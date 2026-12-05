@@ -9,13 +9,27 @@
     <link rel="icon" href="/NextTodo/app/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/NextTodo/app/apple-touch-icon.png" />
     <title>NextTodo</title>
-    <script type="module" crossorigin src="/NextTodo/app/assets/index-CvJfSS8F.js"></script>
+    <script>
+      // Before the first paint, which comes before the app's modules run: light or dark, and the surface
+      // the page last had in it (theme.ts), for it not to show another colour for a moment as it loads.
+      (() => {
+        const theme = localStorage.getItem("nexttodo.theme");
+        const dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        const root = document.documentElement;
+        root.dataset.theme = dark ? "dark" : "light";
+        const surface = localStorage.getItem(`nexttodo.surface.${root.dataset.theme}`);
+        if (!surface) return;
+        root.style.setProperty("--surface", surface);
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", surface);
+      })();
+    </script>
+    <script type="module" crossorigin src="/NextTodo/app/assets/index-D2zDK9xq.js"></script>
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/rolldown-runtime-COiEfhsA.js">
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/dist-CPrVJynL.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/controls-DVatspAd.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/rows-C3HSPyQ9.js">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/controls-BqQAhPEd.js">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/rows-C-zOeMMX.js">
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/md-caret-oIm9tRVP.js">
-    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-Ubgq8HXT.css">
+    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-7pl8UbgE.css">
   <link rel="manifest" href="/NextTodo/app/manifest.webmanifest"></head>
   <body>
     <div id="app"></div>

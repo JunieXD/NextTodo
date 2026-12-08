@@ -12,14 +12,8 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, accounts, app, auth, db, settings, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, settings, start, with_web};
 use tracing_subscriber::EnvFilter;
-
-/// The release's version, as `deploy/build.sh` builds it; the crate's for a development build.
-const VERSION: &str = match option_env!("NEXTTODO_VERSION") {
-    Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
-};
 
 /// The arguments stay as they are: a version downloaded from the settings is run with the ones the
 /// version before it was given (docs/deploy.md#在设置里升级).

@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { useLocalRunner } from "../ai";
 import { useLocation, useSearchParams } from "wouter";
 import { app, webLocal } from "../api/http";
+import { inLocalMode } from "../local";
 import { fetchServerSettings, serverSettings } from "../attach";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Task } from "../api/types/Task";
@@ -68,7 +69,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               <Tidied />
               <Updates />
               <WhatsNew outside={outside} />
-              {(session.user.is_admin || app) && !session.user.local && <ServerVersions admin={session.user.is_admin} />}
+              {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}
             </>
           )}
           <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
@@ -186,8 +187,9 @@ const OLDER_TOLD = "nexttodo.olderServerTold:";
 
 /** As the app hears the server's version (`watchServer`): for its admin, beside the latest release,
  * telling once about each newer (docs/design.md#部署); for others, in an app, telling once of each
- * server version older than the app, which may turn down what the app sends (docs/design/updates.md). */
-function ServerVersions({ admin }: { admin: boolean }) {
+ * server version older than the app, which may turn down what the app sends (docs/design/updates.md),
+ * and so of the computer connected to (docs/local/lan.md). */
+function ServerVersions({ admin, computer }: { admin: boolean; computer: boolean }) {
   const { snack } = useFeedback();
   const [, navigate] = useLocation();
   const versions = useServerVersions();
@@ -200,8 +202,11 @@ function ServerVersions({ admin }: { admin: boolean }) {
     };
     const latest = versions.latest;
     if (admin && latest && newer(latest, versions.server)) tell(SERVER_TOLD, latest, tr("服务器可升级到 {{latest}}", { latest }));
-    if (!admin && newer(import.meta.env.WEB_VERSION, versions.server)) tell(OLDER_TOLD, versions.server, tr("服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器"));
-  }, [versions, admin, snack, navigate]);
+    const older = computer
+      ? tr("电脑上的 NextTodo 比这台设备旧，部分改动可能无法保存，请更新电脑上的 NextTodo")
+      : tr("服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器");
+    if (!admin && newer(import.meta.env.WEB_VERSION, versions.server)) tell(OLDER_TOLD, versions.server, older);
+  }, [versions, admin, computer, snack, navigate]);
   return null;
 }
 

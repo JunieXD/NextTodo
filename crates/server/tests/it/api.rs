@@ -56,6 +56,14 @@ async fn a_page_on_plain_http_gets_a_cookie_it_can_keep() {
     assert!(cleared.starts_with("nt_session=;") && cleared.contains("Max-Age=0") && !cleared.contains("Secure"), "{cleared}");
 }
 
+/// What the apps connected to a computer know its version by, before signing in too.
+#[tokio::test]
+async fn the_version_is_told_to_anyone() {
+    let t = TestApp::new();
+    let r = t.call("GET", "/version", None, None).await;
+    assert_eq!((r.status, r.body), (StatusCode::OK, json!({ "version": nexttodo_server::VERSION })));
+}
+
 #[tokio::test]
 async fn the_first_administrator_is_made_once_with_the_setup_code() {
     let t = TestApp::with_setup("K7MX3PQA");

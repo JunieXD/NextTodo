@@ -28,7 +28,8 @@ type State =
   | { kind: "failed"; message: string; retry: boolean; settings: boolean; taking: boolean }
   | { kind: "in"; session: Session }
   /** In an app, a server too old for it, whose data it does not open (docs/design/updates.md). */
-  | { kind: "old"; version: string; admin: boolean };
+  /** `computer`: the server is a computer's local mode, connected to (docs/local/lan.md). */
+  | { kind: "old"; version: string; admin: boolean; computer: boolean };
 
 type Old = Extract<State, { kind: "old" }>;
 
@@ -50,10 +51,10 @@ const outcome = (opening: Promise<Session | Old | null>): Promise<State> =>
 /** The session this device was in last time, unless its server is too old for the app to read. */
 async function resumed(): Promise<Session | Old | null> {
   const user = Session.signedIn();
-  if (user && !user.local) {
+  if (user) {
     await heardFrom();
     const old = tooOld();
-    if (old) return { kind: "old", version: old, admin: user.is_admin };
+    if (old) return { kind: "old", version: old, admin: user.is_admin, computer: user.local };
   }
   return Session.resume();
 }
@@ -76,7 +77,7 @@ export function App() {
   useEffect(() => (session && !phoneApp && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
   // Only the main window asks GitHub.
   useEffect(
-    () => (session && (session.user.is_admin || app) && !session.user.local ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),
+    () => (session && (session.user.is_admin || app) && !local.inLocalMode() ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),
     [session],
   );
   // Whatever shows, the sign-in page or the app page's first one too: the parts of the version before
@@ -102,7 +103,7 @@ export function App() {
   }, [shown]);
 
   if (state.kind === "loading") return null;
-  const failed = state.kind === "failed" ? state.message : state.kind === "old" ? tooOldText(state.version) : undefined;
+  const failed = state.kind === "failed" ? state.message : state.kind === "old" ? tooOldText(state.version, state.computer) : undefined;
   if (inPanel && state.kind !== "in") {
     return (
       <Root className="app phone panel">
@@ -129,11 +130,12 @@ export function App() {
     return (
       <Root className="app">
         {locked ? (
-          <LockScreen lock={lock} password />
+          <LockScreen lock={lock} password={!state.computer} />
         ) : (
           <OldServerPage
             version={state.version}
             admin={state.admin}
+            computer={state.computer}
             onRetry={() => (resuming = resume()).then(setState)}
             onSignOut={async () => {
               await Session.leave();
@@ -189,14 +191,16 @@ export function App() {
   // Only while still in this session: a sign-out may finish after the user signed in again.
   const signedOut = (notice?: string) => setState((s) => (s.kind === "in" && s.session === open ? { kind: "out", notice } : s));
   // Heard of while the app runs.
-  if (old && !open.user.local) {
+  if (old && !local.inLocalMode()) {
+    const failed = tooOldText(old, open.user.local);
     return inPanel || inCard ? (
-      <Root className={inPanel ? "app phone panel" : "app phone card"}>{inPanel ? <PanelOut failed={tooOldText(old)} /> : <CardOut failed={tooOldText(old)} />}</Root>
+      <Root className={inPanel ? "app phone panel" : "app phone card"}>{inPanel ? <PanelOut failed={failed} /> : <CardOut failed={failed} />}</Root>
     ) : (
       <Root className="app">
         <OldServerPage
           version={old}
           admin={open.user.is_admin}
+          computer={open.user.local}
           onRetry={() => checkServer({ now: true, latest: false })}
           onSignOut={async () => {
             await open.signOut();

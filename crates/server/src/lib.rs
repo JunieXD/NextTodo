@@ -89,6 +89,23 @@ impl Clock {
     }
 }
 
+/// The release's version, as `deploy/build.sh` builds it; the crate's for a development build.
+pub const VERSION: &str = match option_env!("NEXTTODO_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// The server's version, for the apps connected to a computer to know it by (docs/local/lan.md).
+#[derive(serde::Serialize, ts_rs::TS)]
+#[ts(export)]
+pub struct Version {
+    version: &'static str,
+}
+
+async fn version() -> error::Json<Version> {
+    error::Json(Version { version: VERSION })
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
@@ -202,6 +219,7 @@ impl Hub {
 
 pub fn app(state: AppState) -> Router {
     let api = Router::new()
+        .route("/version", get(version))
         .route("/auth/setup", get(auth::setup_needed).post(auth::setup))
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))

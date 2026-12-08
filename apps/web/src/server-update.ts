@@ -1,10 +1,11 @@
 // Whether the server signed in to runs the latest release, for its admin to upgrade it
-// (docs/design.md#部署): its version, from the app updates it serves, beside the latest on GitHub;
-// and upgrading it from the settings.
+// (docs/design.md#部署): its version beside the latest on GitHub; whether it, or the computer connected
+// to (docs/local/lan.md), is older than the app; and upgrading it from the settings.
 
 import { useSyncExternalStore } from "react";
 import { api, app, fetchServer, serverUrl } from "./api/http";
 import type { UpgradeStatus } from "./api/types/UpgradeStatus";
+import type { Version } from "./api/types/Version";
 import { check, newer } from "./updates";
 import { tr } from "./i18n";
 
@@ -46,12 +47,16 @@ async function json<T>(res: Promise<Response>): Promise<T> {
 /** How long the server's version is waited for: a server restarting can leave it unanswered. */
 const WAIT_MS = 20_000;
 
-/** The version the server runs, from the apps' updates it serves, given up on after `WAIT_MS`. */
+/** The version the server runs, given up on after `WAIT_MS`: as it tells it; a server from before it
+ * did, from the desktop app's updates it serves. A computer from before then has none to tell
+ * (docs/local/lan.md). */
 async function serverVersion(): Promise<string> {
   // Not `AbortSignal.timeout`, and cleared once answered, as `api` does.
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), WAIT_MS);
   try {
+    const told = await fetchServer("/api/v1/version", { signal: timeout.signal }, WAIT_MS);
+    if (told.ok) return ((await told.json()) as Version).version;
     return (await json<{ version: string }>(fetchServer("/app/desktop.json", { signal: timeout.signal }, WAIT_MS))).version;
   } finally {
     clearTimeout(timer);
@@ -129,7 +134,10 @@ export async function heardFrom() {
 }
 
 /** Why the app won't open the server's data, in a sentence. */
-export const tooOldText = (version: string) => tr("服务器版本过旧（{{version}}），App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER });
+export const tooOldText = (version: string, computer: boolean) =>
+  computer
+    ? tr("电脑上的 NextTodo 版本过旧（{{version}}），这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER })
+    : tr("服务器版本过旧（{{version}}），App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER });
 
 /** Upgrading from the settings, as the server tells it, and after the switch as far as this side
  * can tell: `restarting` while the server does not answer, since `since`; `upgraded` once the new

@@ -3,6 +3,7 @@
 import { ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { app } from "../api/http";
+import { inLocalMode } from "../local";
 import { checkServer, useServerVersions } from "../server-update";
 import { useSession } from "../session";
 import { ago } from "../domain/dates";
@@ -26,9 +27,9 @@ export function About() {
   useEffect(() => {
     appVersion().then(setInstalled, (e) => snack(forUser(tr("读取版本"), e)));
   }, [snack]);
-  // However lately it was asked: the server may have been upgraded since it was told to be older than
-  // the app. Its admin has it in the server's settings.
-  const asks = !!app && !user.local && !user.is_admin;
+  // However lately it was asked: the server, or the computer connected to (docs/local/lan.md), may have
+  // been upgraded since it was told to be older than the app. A server's admin has it in its settings.
+  const asks = !!app && !inLocalMode() && !user.is_admin;
   useEffect(() => {
     if (asks) void checkServer({ now: true, latest: false });
   }, [asks]);
@@ -58,8 +59,8 @@ export function About() {
           <div className="row">
             <div className="row-inner">
               <span className="folder-main">
-                <span>{tr("服务器版本")}</span>
-                <span className="folder-sub full">{tr("比 App 旧，请联系管理员升级服务器")}</span>
+                <span>{user.local ? tr("电脑上的版本") : tr("服务器版本")}</span>
+                <span className="folder-sub full">{user.local ? tr("比这台设备旧，请更新电脑上的 NextTodo") : tr("比 App 旧，请联系管理员升级服务器")}</span>
               </span>
               <span className="row-value">{server.server}</span>
             </div>

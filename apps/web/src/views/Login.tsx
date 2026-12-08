@@ -67,12 +67,11 @@ export function Login({
     setBusy(true);
     try {
       if (native) setServer(form.server);
-      // Not into a server too old for this app, whose data it would not read (docs/design/updates.md).
-      if (mode !== "pair") {
-        await heardFrom();
-        const old = tooOld();
-        if (old) throw new UserError(tooOldText(old));
-      }
+      // Not into a server too old for this app, whose data it would not read (docs/design/updates.md), nor a
+      // computer (docs/local/lan.md).
+      await heardFrom();
+      const old = tooOld();
+      if (old) throw new UserError(tooOldText(old, mode === "pair"));
       const account = { username: form.username.trim(), password: form.password, device: await thisDeviceName() };
       const named = { ...account, display_name: form.display_name.trim() };
       const body = {
@@ -353,7 +352,20 @@ export function StartFailedPage({
 }
 
 /** In an app, a server older than it takes, in place of the app (docs/design/updates.md). */
-export function OldServerPage({ version, admin, onRetry, onSignOut }: { version: string; admin: boolean; onRetry(): Promise<void>; onSignOut(): Promise<void> }) {
+/** In an app, a server too old for it, or the computer connected to (docs/local/lan.md). */
+export function OldServerPage({
+  version,
+  admin,
+  computer,
+  onRetry,
+  onSignOut,
+}: {
+  version: string;
+  admin: boolean;
+  computer: boolean;
+  onRetry(): Promise<void>;
+  onSignOut(): Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const run = (f: () => Promise<void>) => () => {
     setBusy(true);
@@ -363,15 +375,17 @@ export function OldServerPage({ version, admin, onRetry, onSignOut }: { version:
     <div className="login" data-tauri-drag-region="deep">
       <div className="login-card">
         <Brand />
-        <p className="form-error">{tr("服务器版本过旧")}</p>
+        <p className="form-error">{computer ? tr("电脑上的 NextTodo 版本过旧") : tr("服务器版本过旧")}</p>
         <p className="login-setup">
-          {sentences([tr("服务器是 {{version}}，App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), admin ? tr("请先升级服务器。") : tr("请联系管理员升级服务器。")])}
+          {computer
+            ? sentences([tr("电脑上是 {{version}}，这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), tr("请先更新电脑上的 NextTodo。")])
+            : sentences([tr("服务器是 {{version}}，App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), admin ? tr("请先升级服务器。") : tr("请联系管理员升级服务器。")])}
         </p>
         <button className="filled-btn" disabled={busy} onClick={run(onRetry)}>
           {tr("重试")}
         </button>
         <div className="login-local">
-          <Help to="server#升级">{tr("查看升级方法")}</Help>
+          {!computer && <Help to="server#升级">{tr("查看升级方法")}</Help>}
           <button className="text-btn" disabled={busy} onClick={run(onSignOut)}>
             {tr("退出登录")}
           </button>

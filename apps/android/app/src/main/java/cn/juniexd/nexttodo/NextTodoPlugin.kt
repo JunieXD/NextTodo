@@ -457,11 +457,13 @@ class NextTodoPlugin : Plugin() {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
-    /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. */
+    /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. With
+     * its task: on ColorOS a black NextTodo was seen among the recent apps after it closed, which
+     * `excludeFromRecents` should have kept out. */
     @PluginMethod
     fun closeCard(call: PluginCall) {
         call.getString("toast")?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
-        activity.finish()
+        activity.finishAndRemoveTask()
         call.resolve()
     }
 
@@ -469,7 +471,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun openApp(call: PluginCall) {
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url")!!), context, AppActivity::class.java))
-        activity.finish()
+        activity.finishAndRemoveTask()
         call.resolve()
     }
 

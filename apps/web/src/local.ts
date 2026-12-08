@@ -123,7 +123,7 @@ async function setMode(on: boolean) {
 export class StartFailed extends UserError {
   constructor(
     message: string,
-    readonly reason: "locked" | "blocked" | null,
+    readonly reason: "locked" | "blocked" | "offline" | null,
   ) {
     super(message);
   }
@@ -136,6 +136,7 @@ async function start(renew: boolean): Promise<Started> {
     return await shell.start(renew);
   } catch (e) {
     if (e instanceof browser.Busy) throw new StartFailed(e.unanswered ? tr("另一个窗口没有回应，请关掉它后重试") : tr("NextTodo 已在另一个窗口打开"), "locked");
+    if (e instanceof browser.Unloaded) throw new StartFailed(tr("无法加载 NextTodo，请检查网络后重试"), "offline");
     if (!(e instanceof NativeError || (webLocal && e instanceof UserError))) throw e;
     throw new StartFailed(e.message, e instanceof NativeError && (e.code === "locked" || e.code === "blocked") ? e.code : null);
   }

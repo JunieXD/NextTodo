@@ -42,7 +42,13 @@ async function start(port: MessagePort, language: string, take: boolean) {
     .request(LOCK, options, async (lock) => {
       if (!lock) return reply<"start">(port, () => null);
       await reply<"start">(port, async () => {
-        await init({ module_or_path: wasm });
+        try {
+          await init({ module_or_path: wasm });
+        } catch (e) {
+          // Fetching it failed, which a network that drops does the first time it is fetched.
+          if (e instanceof TypeError) return "unloaded";
+          throw e;
+        }
         speak(language);
         storage = Storage.open();
         server = await (await storage).start();

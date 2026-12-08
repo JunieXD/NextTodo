@@ -12,6 +12,9 @@ export class Busy extends Error {
   }
 }
 
+/** The server's code did not come over the network: to be tried again. */
+export class Unloaded extends Error {}
+
 let make: (() => Worker) | undefined;
 let worker: Worker | undefined;
 /** Whether the page here has the data. */
@@ -79,8 +82,8 @@ export function attach(maker: () => Worker) {
 }
 
 /** Starts the server in a new worker, in place of any started before, speaking `language`; to `take`
- * the data over from the page in another tab that has it. Rejects with `Busy`, or with what to tell
- * the user. */
+ * the data over from the page in another tab that has it. Rejects with `Busy`, `Unloaded`, or with what
+ * to tell the user. */
 export async function start(language: string, take: boolean): Promise<Started> {
   holding = false;
   worker?.terminate();
@@ -99,6 +102,11 @@ export async function start(language: string, take: boolean): Promise<Started> {
   // Its script failing to load, or its server, as soon as it starts and after.
   worker.onerror = fail;
   const started = await ask({ type: "start", language, take });
+  if (started === "unloaded") {
+    // Holding nothing: restoring a backup from here starts it anew.
+    stop();
+    throw new Unloaded();
+  }
   if (!started) throw new Busy(take);
   holding = true;
   return started;

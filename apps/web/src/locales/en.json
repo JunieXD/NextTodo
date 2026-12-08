@@ -1100,6 +1100,7 @@
   "无": "None",
   "无截止时间": "No due date",
   "无法保存到本机，关闭页面前请保持联网": "Can't save on this device; stay online before closing the page",
+  "无法加载 NextTodo，请检查网络后重试": "Couldn't load NextTodo. Check your network and try again.",
   "无法复制{{what}}，请重试": "{{what}}: couldn't copy. Please try again",
   "无法查询最新版本": "Can't check for the latest version",
   "无法解密已保存的密钥，请重新填写": "The saved key can't be decrypted; enter it again",

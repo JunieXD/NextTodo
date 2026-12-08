@@ -17,8 +17,8 @@ export interface Answer {
  * comes with a port to reply through, as a `Reply`. */
 export interface Asked {
   /** Null when a page in another tab has the data, or, taking it over, did not let go of it in time
-   * (docs/local/web.md#多个标签页). */
-  start: Started | null;
+   * (docs/local/web.md#多个标签页); `unloaded` when the server's code did not come over the network. */
+  start: Started | null | "unloaded";
   request: Answer;
   backup: ArrayBuffer;
   /** Prepares the backup to replace the data, for `commitRestore` to put in its place. */

@@ -24,6 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { App } from "@capacitor/app";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { NextTodo, writeAttachment } from "../mobile";
@@ -254,6 +255,32 @@ export function useAddFiles() {
   };
 }
 
+/** Whether a chooser this page opened is up: hidden under it, the page has not been left. */
+let choosing = false;
+export const choosingFiles = () => choosing;
+
+/** Opens the chooser of `input`, as choosing until the page shows again, or the input hears what was
+ * chosen or that none was. A chooser over half the screen, Android's for photos, leaves the page shown,
+ * and WebViews before Chromium 113 tell nothing of it cancelled: the files' and photos' choosers are done
+ * with once the window is back in front too. Not the camera: asking for it first brings the window back
+ * before it opens; it covers the whole screen. */
+function choose(input: HTMLInputElement) {
+  choosing = true;
+  const resumed = input.capture ? null : App.addListener("resume", () => done());
+  const done = () => {
+    choosing = false;
+    document.removeEventListener("visibilitychange", shown);
+    input.removeEventListener("change", done);
+    input.removeEventListener("cancel", done);
+    void resumed?.then((l) => l.remove());
+  };
+  const shown = () => document.visibilityState === "visible" && done();
+  document.addEventListener("visibilitychange", shown);
+  input.addEventListener("change", done);
+  input.addEventListener("cancel", done);
+  input.click();
+}
+
 /** Choosing files to add, with the button `children` makes: on a touch screen from the camera, the
  * photos or the files, else from the files. Calls `onAdd` with those chosen. */
 export function ChooseFiles({ className, label, onAdd, children }: { className: string; label?: string; onAdd(files: File[]): void; children: ReactNode }) {
@@ -268,7 +295,7 @@ export function ChooseFiles({ className, label, onAdd, children }: { className: 
     onAdd(list);
   };
   const button = (
-    <button type="button" className={className} onClick={() => files.current!.click()}>
+    <button type="button" className={className} onClick={() => choose(files.current!)}>
       {children}
     </button>
   );
@@ -280,9 +307,9 @@ export function ChooseFiles({ className, label, onAdd, children }: { className: 
           label={label}
           align="start"
           items={[
-            { icon: Camera, label: tr("拍照"), onSelect: () => camera.current!.click() },
-            { icon: Images, label: tr("相册"), onSelect: () => photos.current!.click() },
-            { icon: FolderOpen, label: tr("文件"), onSelect: () => files.current!.click() },
+            { icon: Camera, label: tr("拍照"), onSelect: () => choose(camera.current!) },
+            { icon: Images, label: tr("相册"), onSelect: () => choose(photos.current!) },
+            { icon: FolderOpen, label: tr("文件"), onSelect: () => choose(files.current!) },
           ]}
         >
           {children}

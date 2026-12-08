@@ -11,7 +11,7 @@ import { type Session, useConnection, useSession, useView } from "../session";
 import { draft, keepDraft, keepStaged, stagedFiles } from "../sync/drafts";
 import { useBack } from "../ui/back";
 import { forUser, useFeedback } from "../ui/feedback";
-import { useKeepFiles } from "./attachments";
+import { choosingFiles, useKeepFiles } from "./attachments";
 import { QuickAdd, type Sent, quickAddPlace } from "./quick-add";
 import { tr } from "../i18n";
 
@@ -157,12 +157,13 @@ export function CardOut({ failed }: { failed?: string }) {
   );
 }
 
-/** The sheet at the bottom; tapping above it, back, or leaving for another app closes the card. */
+/** The sheet at the bottom; tapping above it, back, or leaving for another app closes the card: not
+ * going to the camera, photos or files to add some from. */
 function CardPage({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   useBack("page", onClose);
   const leave = useEffectEvent(onClose);
   useEffect(() => {
-    const left = () => document.visibilityState === "hidden" && leave();
+    const left = () => document.visibilityState === "hidden" && !choosingFiles() && leave();
     left();
     document.addEventListener("visibilitychange", left);
     return () => document.removeEventListener("visibilitychange", left);

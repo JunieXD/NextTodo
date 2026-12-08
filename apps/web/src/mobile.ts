@@ -28,7 +28,8 @@ import type { Store } from "./sync/store";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
 import { type Preset, accentOf } from "./domain/accent";
 import { roles } from "./domain/color";
-import { blockTones, folderColor } from "./domain/folder-color";
+import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
+import { markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, chosenFilter, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
@@ -422,6 +423,7 @@ export function widgetAgenda(board: Board, filter: NextFilter) {
     due: t.due,
     completions: t.completions,
     status: board.status(t),
+    ...(t.tags && { tags: t.tags }),
     ...(!board.mine(t) && { mine: false }),
     ...(!board.editable(t.folder_id) && { editable: false }),
     ...more,
@@ -448,15 +450,22 @@ const LABELLED = 400;
 const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, start).from;
 
 /** The colours the widgets and the reminder card take (docs/android/widgets.md): the accent's, light and
- * dark; and unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
- * their circles and dots (`roles`) and their blocks in the calendar. */
+ * dark; unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
+ * their circles and dots (`roles`) and their blocks in the calendar; and by its name each tag's marked on
+ * the month that has a colour. */
 function nativeColors(board: Board) {
   const prefs = prefsOf(board);
   const folders = prefs.task_colors === false ? [] : board.folderTree().flatMap((f) => {
     const hex = folderColor(board, f);
     return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
   });
-  return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders) };
+  const tags = (prefs.tag_styles ?? []).flatMap((s) => {
+    const hex = s.mark && s.color && hexOfColor(s.color);
+    if (!hex) return [];
+    const { light, dark } = roles(hex);
+    return [[s.name, { light, dark }]];
+  });
+  return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders), tags: Object.fromEntries(tags) };
 }
 
 /** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
@@ -574,10 +583,11 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       const prefs = prefsOf(board);
       const calendars: Calendars = { region: markedRegionOf(prefs), lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
-      const days = JSON.stringify({ from, ...calendars });
+      const marks = markedTags(prefs.tag_styles ?? []);
+      const days = JSON.stringify({ from, ...calendars, marks });
       // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
       if (!inCard && days !== labelled) {
-        await NextTodo.updateDays({ days: JSON.stringify(widgetDays(from, calendars)) });
+        await NextTodo.updateDays({ days: JSON.stringify({ ...widgetDays(from, calendars), marks }) });
         labelled = days;
       }
       const colors = JSON.stringify(nativeColors(board));

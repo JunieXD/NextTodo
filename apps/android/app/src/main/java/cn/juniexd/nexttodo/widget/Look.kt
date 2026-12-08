@@ -207,6 +207,10 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
      * colours, should tasks have them, or else the primary ones. */
     fun mark(path: String) = of { tint(path)?.mark ?: primary } to of { tint(path)?.onMark ?: onPrimary }
     val overdue = of { error }
+
+    /** A tag's name written with a day (docs/design/tags.md#颜色和日历标记): in its colour, should it have one,
+     * or else the primary. */
+    fun tag(name: String) = of { tags[name] ?: primary }
     val today = of { warn }
 
     /** The circle of 休 (`off`) or 班 and the letter in it, as the app's: on the picked day, of the

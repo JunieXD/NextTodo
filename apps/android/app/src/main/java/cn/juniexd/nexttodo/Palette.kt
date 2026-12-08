@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /** The colours of docs/ui.md that the native parts use, on a light background or a dark one: the
  * widgets, the reminder card and the notifications. `folders`, those of the tasks in each folder by
- * path, should they have them (docs/ui.md#事项的颜色). */
+ * path, should they have them (docs/ui.md#事项的颜色); `tags`, those the tags marked on the month are
+ * written in, by name, should they have one (docs/design/tags.md#颜色和日历标记). */
 data class Palette(
     val primary: Color,
     val onPrimary: Color,
@@ -31,6 +32,7 @@ data class Palette(
     /** Fainter than outline-variant: the widget can't draw the app's half-pixel lines. */
     val divider: Color,
     val folders: Map<String, Tint> = emptyMap(),
+    val tags: Map<String, Color> = emptyMap(),
 ) {
     companion object {
         /** Emerald's, the theme colour at first. */
@@ -82,12 +84,12 @@ data class Palette(
             divider = Color(0xFF2A302D),
         )
 
-        fun from(o: JSONObject, folders: Map<String, Tint>) = Palette(
+        fun from(o: JSONObject, folders: Map<String, Tint>, tags: Map<String, Color>) = Palette(
             o.color("primary"), o.color("onPrimary"), o.color("primaryContainer"), o.color("onPrimaryContainer"),
             o.color("secondaryContainer"), o.color("onSecondaryContainer"), o.color("surface"), o.color("group"),
             o.color("surfaceContainer"), o.color("surfaceHigh"), o.color("surfaceHighest"), o.color("onSurface"),
             o.color("onSurfaceVariant"), o.color("outline"), o.color("rail"), o.color("segOn"), o.color("error"),
-            o.color("errorContainer"), o.color("warn"), o.color("onWarn"), o.color("divider"), folders,
+            o.color("errorContainer"), o.color("warn"), o.color("onWarn"), o.color("divider"), folders, tags,
         )
     }
 }
@@ -105,7 +107,8 @@ data class Palettes(val light: Palette, val dark: Palette) {
         val EMERALD = Palettes(Palette.light, Palette.dark)
 
         /** As the app gives them: `{light, dark, folders: {<path>: {mark: {on, light, dark}, block:
-         * {light, onLight, textLight, dark, onDark, textDark}}}}`, a colour `#rrggbb`. */
+         * {light, onLight, textLight, dark, onDark, textDark}}}, tags: {<name>: {light, dark}}}`, a colour
+         * `#rrggbb`; kept before there were `tags`, none. */
         fun from(o: JSONObject): Palettes {
             val folders = o.getJSONObject("folders").let { f -> f.keys().asSequence().associateWith(f::getJSONObject) }
             val tints = { dark: Boolean ->
@@ -119,7 +122,9 @@ data class Palettes(val light: Palette, val dark: Palette) {
                     }
                 }
             }
-            return Palettes(Palette.from(o.getJSONObject("light"), tints(false)), Palette.from(o.getJSONObject("dark"), tints(true)))
+            val tags = o.optJSONObject("tags")?.let { t -> t.keys().asSequence().associateWith(t::getJSONObject) }.orEmpty()
+            val light = Palette.from(o.getJSONObject("light"), tints(false), tags.mapValues { it.value.color("light") })
+            return Palettes(light, Palette.from(o.getJSONObject("dark"), tints(true), tags.mapValues { it.value.color("dark") }))
         }
     }
 }

@@ -8,7 +8,7 @@ import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
-import { type TagUse, grouped, tagsOf } from "../domain/tags";
+import { type TagUse, markedTags, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
@@ -42,11 +42,8 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   const styles = usePrefs().tag_styles;
   const shows = useCalendarShows(board);
   const color = useTagColor();
-  const tags = useTags();
-  // In the order the settings list them (docs/design/tags.md#分组和顺序).
-  const marking = new Set(styles?.filter((s) => s.mark).map((s) => s.name));
-  if (!marking.size) return new Map();
-  const marked = grouped(tags, styles ?? []).flatMap(([, list]) => list.map((u) => u.name).filter((name) => marking.has(name)));
+  const marked = markedTags(styles ?? []);
+  if (!marked.length) return new Map();
   const days = markedBetween(board, from, to, marked, shows);
   return new Map([...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }]));
 }

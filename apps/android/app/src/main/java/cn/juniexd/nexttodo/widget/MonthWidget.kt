@@ -170,7 +170,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val px = { dp: Dp -> (dp.value * context.resources.displayMetrics.density).toInt() }
         val titles = px(size.width) / 7 - 2 * px(DAY_MARGIN) - 2 * px(LABEL_PADDING)
         // A line as high as the fonts here make one, where labels are cut to it.
-        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lineHeight(context, "国", titles, scale) else LINE * grow
+        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) firstLine(context, "国", titles, 10f * scale, MEDIUM) + 2.dp else LINE * grow
         // As many lines as there is room for under a day's number, a view each, all the days' together in what the
         // weeks leave of `WEEK_VIEWS`; none, a dot each, as the app's month, should there be room for them.
         val spare = WEEK_VIEWS - weeks * (ROW_VIEWS + 7 * DAY_VIEWS)
@@ -182,7 +182,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
                 Row(line.defaultWeight().fillMaxWidth()) {
                     for (d in 0..6) {
                         val day = start.plusDays(7L * w + d)
-                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, listed[7 * w + d], week.labels[day], lines, dots, titles, now, scale)
+                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, listed[7 * w + d], week.labels[day], week.marked[day], lines, dots, titles, now, scale)
                     }
                 }
             }
@@ -279,7 +279,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
  * image ground takes two more each, a box around it and its ripple or the image; before Android 12, so
  * does a fixed size. */
 @Composable
-private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
+private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, mark: String?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
     val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = CELL_TOP).clickable(open(context, "nexttodo://calendar/month/$day"))
     Column(if (today) cell.background(colors.todayColumn) else cell) {
@@ -289,14 +289,25 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
             } else {
                 Text("${day.dayOfMonth}", style = TextStyle(color = if (inMonth) colors.text else colors.done, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium))
             }
-            if (label != null) {
+            // A tag marked before the festival, the solar term or the lunar day, as the app has it.
+            val text = mark ?: label?.text
+            if (text != null) {
+                val color = when {
+                    !inMonth -> colors.done
+                    mark != null -> colors.tag(mark)
+                    label?.note == true -> colors.primary
+                    else -> colors.secondary
+                }
+                // A long tag cut where it ends, as a title is.
+                val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val small = GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = listOfNotNull(mark, label?.say).joinToString(" ") }
                 Text(
-                    label.text,
-                    GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = label.say },
-                    style = TextStyle(color = if (!inMonth) colors.done else if (label.note) colors.primary else colors.secondary, fontSize = 8.sp * scale),
-                    maxLines = 1,
+                    text,
+                    if (cut) small.height(firstLine(context, text, titles, 8f * scale, Typeface.DEFAULT)) else small,
+                    style = TextStyle(color = color, fontSize = 8.sp * scale),
+                    maxLines = if (cut) 2 else 1,
                 )
-                label.holiday?.let { HolidayMark(context, it, false, !inMonth, scale) }
+                label?.holiday?.let { HolidayMark(context, it, false, !inMonth, scale) }
             }
         }
         val states = entries.map { stateOf(it, now) }
@@ -346,7 +357,7 @@ private fun Label(title: String, state: State, path: String?, theirs: Boolean, w
     val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Text(
         title,
-        if (cut) label.height(lineHeight(LocalContext.current, title, width, scale)) else label,
+        if (cut) label.height(firstLine(LocalContext.current, title, width, 10f * scale, MEDIUM) + 2.dp) else label,
         style = TextStyle(
             color = text,
             fontSize = 10.sp * scale,
@@ -370,21 +381,21 @@ private fun textLine(context: Context, sp: Float, face: Typeface): Dp {
     return (paint.fontMetricsInt.let { it.bottom - it.top } / metrics.density).dp
 }
 
-/** How high a label of `title` is, its first line `width` pixels wide and the padding, in the size it is drawn at,
- * with the system's font size and the fonts it falls back to, as a `TextView` lays it out: not the whole
- * title on a line, a higher font of a later line would have some of that show. */
+/** How high the first line of `text` is, `width` pixels wide, in `sp` large text in `face`, with the system's font
+ * size and the fonts it falls back to, as a `TextView` lays it out: not the whole text on a line, a higher font
+ * of a later line would have some of that show. */
 @RequiresApi(Build.VERSION_CODES.S)
-private fun lineHeight(context: Context, title: String, width: Int, scale: Float): Dp {
+private fun firstLine(context: Context, text: String, width: Int, sp: Float, face: Typeface): Dp {
     val metrics = context.resources.displayMetrics
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
-        typeface = MEDIUM
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+        typeface = face
     }
-    val layout = StaticLayout.Builder.obtain(title, 0, title.length, paint, width)
+    val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
         .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
         .setUseLineSpacingFromFallbacks(true)
         .build()
-    return (layout.getLineBottom(0) / metrics.density).dp + 2.dp
+    return (layout.getLineBottom(0) / metrics.density).dp
 }
 
 /** A dot for each of the first three of `entries`, in their states, as the app's month: those overdue

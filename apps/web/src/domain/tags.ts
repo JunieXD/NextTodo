@@ -137,6 +137,13 @@ export function tagsOf(tasks: readonly Task[], styles: readonly TagStyle[]): Tag
   return [...uses.values()].sort((a, b) => b.all - a.all || cmp(a.name, b.name));
 }
 
+/** The tags marked on the month, in the order the settings list them: of those a day's tasks have, the
+ * first is written with it (docs/design/tags.md#颜色和日历标记). */
+export function markedTags(styles: readonly TagStyle[]): Tag[] {
+  const marking = new Set(styles.filter((s) => s.mark).map((s) => s.name));
+  return grouped(tagsOf([], styles), styles).flatMap(([, list]) => list.map((u) => u.name).filter((name) => marking.has(name)));
+}
+
 /** The user's tags as the settings list them (docs/design/tags.md#分组和顺序): by group, in order, then
  * those in none, the ones not ordered yet last by name. */
 export function grouped(uses: readonly TagUse[], styles: readonly TagStyle[]): [TagGroup | null, TagUse[]][] {

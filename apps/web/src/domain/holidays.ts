@@ -65,8 +65,11 @@ export function solarTerm(date: string): string | undefined {
 }
 
 /** Each region's holidays but mainland China's, by day: their names in the interface's language, English
- * for one the data has none in (docs/design/repeat.md#其他地区). */
-const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, language === "zh" ? zh : en]))]));
+ * for one the data has none in; and whether each is a day off in place of one on a weekend, whose Chinese
+ * name regions.py ends with 补假 (docs/design/repeat.md#其他地区). */
+const REGION_DAYS = new Map(
+  Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, { name: language === "zh" ? zh : en, observed: zh.endsWith("补假") }]))]),
+);
 
 /** The regions there are, in the order the settings list them. */
 export const REGIONS: Region[] = ["CN", ...Object.keys(regions)];
@@ -81,7 +84,7 @@ export const holidayIn = (date: string, region: Region): Holiday | undefined =>
   region === "CN" ? holiday(date) : REGION_DAYS.get(region)?.has(date) ? "off" : undefined;
 
 /** The name of the holiday `region` has on `date`; mainland China's are festivals. */
-export const holidayName = (date: string, region: Region): string | undefined => REGION_DAYS.get(region)?.get(date);
+export const holidayName = (date: string, region: Region): string | undefined => REGION_DAYS.get(region)?.get(date)?.name;
 
 /** Whether `date` is a day off or a made-up working day, as the State Council has set it. */
 export function holiday(date: string): Holiday | undefined {
@@ -98,10 +101,11 @@ export function shownTerm(date: string, lunar: boolean): string | undefined {
   return lunar || term === tr("清明") ? term : undefined;
 }
 
-/** What a calendar writes under day `date`: the name of the holiday `region` has on it, its festival or
- * solar term, as a `note`, or else its lunar day (on the 1st, its month); with `lunar` off, only a holiday
- * or festival; nothing outside the tables. */
+/** What a calendar writes under day `date`: the name of the holiday `region` has on it, only 补假 for one in
+ * place of a holiday on a weekend, its festival or solar term, as a `note`, or else its lunar day (on the 1st,
+ * its month); with `lunar` off, only a holiday or festival; nothing outside the tables. */
 export function dayLabel(date: string, lunar: boolean, region: Region | undefined): { text: string; note: boolean } {
-  const note = (region && holidayName(date, region)) ?? festival(date) ?? shownTerm(date, lunar);
+  const day = region && REGION_DAYS.get(region)?.get(date);
+  const note = (day && (day.observed ? tr("补假") : day.name)) ?? festival(date) ?? shownTerm(date, lunar);
   return note ? { text: note, note: true } : { text: lunar ? lunarLabel(date) : "", note: false };
 }

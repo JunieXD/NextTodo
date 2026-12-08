@@ -88,10 +88,10 @@
 | 地区 | 不标；中国大陆（默认）；香港、澳门、台湾；新加坡、马来西亚、日本、韩国、泰国、越南、印度尼西亚、菲律宾、印度、阿联酋；美国、加拿大、墨西哥、巴西；英国、爱尔兰、法国、德国、意大利、西班牙、荷兰、瑞士、瑞典、俄罗斯；澳大利亚、新西兰 |
 | 放假 | 那里全国的公众假期，落在周末的也标；假期落在周末、另放一天补假的，补假那天也标（2027 年美国 7 月 4 日是周日，7 月 5 日补假）。州、省各自的假期不标 |
 | 补班 | 只有中国大陆有 |
-| 名字 | 写在农历的位置，在节日之前：“感恩节”“独立日补假”。都用中文名，长的用通行的简称 |
+| 名字 | 写在农历的位置，在节日之前：“感恩节”。补假那天格子里只写“补假”（英文界面“Observed”），点开那天，标题里是全名“独立日补假”，读屏读的也是全名（Android 小组件的也是）。都用中文名，长的用通行的简称 |
 | 年份 | 2026–2035，随版本更新 |
 
-- 中国大陆以外的表由 `crates/core/regions.py`（`uv run crates/core/regions.py`）从 [python-holidays](https://github.com/vacanza/holidays)（MIT 许可）生成：每个地区每年 `public` 一类的假期，英文名按脚本里的中英对照表换成中文名（它自带的中文名有的不对，不用），对照表里没有的名字脚本报错，不会漏。生成 `crates/core/src/regions.json`，核心库和网页端读这一份。不用 date-holidays：它的数据是 CC BY-SA 许可，和本仓库的 MIT 不合。
+- 中国大陆以外的表由 `crates/core/regions.py`（`uv run crates/core/regions.py`）从 [python-holidays](https://github.com/vacanza/holidays)（MIT 许可）生成：每个地区每年 `public` 一类的假期，英文名按脚本里的中英对照表换成中文名（它自带的中文名有的不对，不用），对照表里没有的名字脚本报错，不会漏。生成 `crates/core/src/regions.json`，核心库和网页端读这一份。补假（python-holidays 写作“(observed)”“Alternative holiday for …”“Substitute Holiday”）的中文名都以“补假”结尾，网页端据此在格子里只写“补假”。不用 date-holidays：它的数据是 CC BY-SA 许可，和本仓库的 MIT 不合。
 - 中国大陆照旧用国务院通知的表（上面的 `holidays.json`）。
 - 按伊斯兰历的节日（开斋节、宰牲节等）是推算的日子，以当地公布为准，可能差一天。
 - 节日（春节、中秋节等）在每个地区都照常写：一天既有地区的假期又有节日的，写地区假期的名字。

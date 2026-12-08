@@ -52,6 +52,8 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.Text
@@ -290,7 +292,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
             if (label != null) {
                 Text(
                     label.text,
-                    GlanceModifier.defaultWeight().padding(start = 2.dp),
+                    GlanceModifier.defaultWeight().padding(start = 2.dp).semantics { contentDescription = label.say },
                     style = TextStyle(color = if (!inMonth) colors.done else if (label.note) colors.primary else colors.secondary, fontSize = 8.sp * scale),
                     maxLines = 1,
                 )

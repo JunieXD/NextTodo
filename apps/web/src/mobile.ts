@@ -18,7 +18,7 @@ import type { WeekStart } from "./api/types/WeekStart";
 import { type Board, nowOf } from "./domain/board";
 import { agenda, endedBetween } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
-import { dayLabel, holidayIn } from "./domain/holidays";
+import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { type Telling, digests, reminders } from "./domain/reminders";
 import { type Digest, dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
@@ -428,14 +428,16 @@ function nativeColors(board: Board) {
 type Calendars = { region?: Region; lunar: boolean; week_start: WeekStart };
 
 /** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its holiday,
- * festival, solar term or lunar day, and whether it is a day off or a made-up working day in `region`. */
+ * festival, solar term or lunar day, the holiday's full name where only 补假 is written, for screen
+ * readers, and whether it is a day off or a made-up working day in `region`. */
 function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
     const date = isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
     const { text, note } = dayLabel(date, lunar, region);
+    const name = region && holidayName(date, region);
     const h = region && holidayIn(date, region);
-    return { text, ...(note && { note }), ...(h && { holiday: h }) };
+    return { text, ...(note && { note }), ...(name && name !== text && { name }), ...(h && { holiday: h }) };
   });
   return { from, week_start, days };
 }

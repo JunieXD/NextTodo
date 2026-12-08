@@ -80,9 +80,10 @@ data class Week(
 fun intoWeek(day: LocalDate, start: DayOfWeek) = Math.floorMod(day.dayOfWeek.value - start.value, 7).toLong()
 
 /** What a calendar writes with a day (docs/design/repeat.md#节日和放假), as the app works it out: its festival or
- * solar term, a `note`, or else its lunar day; and whether it is a day off, `off`, or a made-up working
- * day, `work`, unless the app's settings leave those out. */
-data class DayLabel(val text: String, val note: Boolean, val holiday: String?)
+ * solar term, a `note`, or else its lunar day; what screen readers `say` for it, the holiday's full name where
+ * only 补假 is written; and whether it is a day off, `off`, or a made-up working day, `work`, unless the app's
+ * settings leave those out. */
+data class DayLabel(val text: String, val say: String, val note: Boolean, val holiday: String?)
 
 /** The agenda widgets' data, the `agenda` tool's with `done` for the days the “月历” widget may show
  * (`span`), kept in each widget's own preferences (`Widget.of`): written by the app, or fetched from the
@@ -237,7 +238,7 @@ object Agenda {
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
     suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context) { Done.unhide(it, task, occurrence) }
 
-    /** Keeps what is written with each day, the app's `labels`: `{from, days: [{text, note?, holiday?}]}`,
+    /** Keeps what is written with each day, the app's `labels`: `{from, days: [{text, note?, name?, holiday?}]}`,
      * a day each from `from` on. */
     suspend fun label(context: Context, labels: String) {
         val prefs = prefs(context)
@@ -258,7 +259,8 @@ object Agenda {
         val days = kept.getJSONArray("days")
         return (0 until days.length()).associate { i ->
             val d = days.getJSONObject(i)
-            from.plusDays(i.toLong()) to DayLabel(d.getString("text"), d.optBoolean("note"), d.optString("holiday").ifEmpty { null })
+            val text = d.getString("text")
+            from.plusDays(i.toLong()) to DayLabel(text, d.optString("name").ifEmpty { text }, d.optBoolean("note"), d.optString("holiday").ifEmpty { null })
         }
     }
 

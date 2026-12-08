@@ -138,11 +138,20 @@ export async function moveServer(url: string) {
   await Preferences.set({ key: "server", value: url });
 }
 
-/** Forgets the session's token in the app; the server stays for next time. */
-export async function dropSession() {
+/** Connects to a server the app keeps an account of (docs/design/accounts.md#切换), with its session. */
+export async function connectTo({ server: url, token, computer }: { server: string; token: string; computer?: string }) {
+  Object.assign(server, { url, token, local: false, computer });
+  await Preferences.set({ key: "server", value: url });
+  await Preferences.set({ key: "token", value: token });
+  await (computer ? Preferences.set({ key: "computer", value: computer }) : Preferences.remove({ key: "computer" }));
+}
+
+/** Forgets `token` in the app, the session's this page connects with unless given; the server stays for
+ * next time. Kept, should another window of the desktop app have signed in since with one of its own. */
+export async function dropSession(token = server.token) {
   if (!native) return;
-  server.token = undefined;
-  await Preferences.remove({ key: "token" });
+  if (server.token === token) server.token = undefined;
+  if ((await Preferences.get({ key: "token" })).value === token) await Preferences.remove({ key: "token" });
 }
 
 /** The WebSocket address, asking for the interface's language; and the token to say hello with in the app. */
@@ -277,9 +286,9 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
   throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? tr("服务器错误（{{status}}），请稍后重试", { status: res.status }));
 }
 
-export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
+export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS, token = server.token): Promise<T> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body !== undefined && { "Content-Type": "application/json" }) };
-  if (server.token) headers.Authorization = `Bearer ${server.token}`;
+  if (token) headers.Authorization = `Bearer ${token}`;
   // Not `AbortSignal.timeout`, which Chromium has from 103 only (docs/web.md#浏览器).
   const timeout = new AbortController();
   const init = {

@@ -15,7 +15,7 @@ Everything else is the same.
 
 ## Start
 
-Choose "Use on this device" the first time the app opens. If you're signed in to a server, sign out at the bottom of "Settings → Account" first, then choose "Use on this device" on the sign-in page.
+Choose "Use on this device" the first time the app opens. If you're signed in to a server, tap "Add account" near the bottom of "Settings → Account", then choose "Use on this device" on the sign-in page. The server account stays on the device; switch back to it in "Settings → Switch account".
 
 ## Sync through a cloud drive {#drive}
 

@@ -638,6 +638,9 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     unset();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
+    // Saved with the user's own: the native side forgets them should the next session be another
+    // account's (docs/design/accounts.md#离线数据).
+    await takeOver().catch(failed);
     await clear(failed);
   };
 }

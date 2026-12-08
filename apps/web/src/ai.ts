@@ -81,10 +81,12 @@ export function forgetAiConfig(userId: string) {
   localStorage.removeItem(SERVER + userId);
 }
 
-export function forgetOtherAiConfigs(userId: string) {
+/** Deletes the AI settings of everyone but `users`. */
+export function forgetOtherAiConfigs(users: string[]) {
   const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
   for (const key of keys) {
-    if ((key.startsWith(PREFIX) && key !== PREFIX + userId) || (key.startsWith(SERVER) && key !== SERVER + userId)) localStorage.removeItem(key);
+    const of = key.startsWith(PREFIX) ? key.slice(PREFIX.length) : key.startsWith(SERVER) ? key.slice(SERVER.length) : null;
+    if (of !== null && !users.includes(of)) localStorage.removeItem(key);
   }
 }
 

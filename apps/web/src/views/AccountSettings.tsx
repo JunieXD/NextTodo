@@ -1,10 +1,10 @@
 // The account's settings (docs/ui/settings.md): the display name, the password, the devices signed in, signing out, and backups;
 // connected to a desktop in local mode, the devices and signing out (docs/local/lan.md#和别的功能).
 
-import { ChevronRight, Monitor } from "lucide-react";
+import { ChevronRight, Monitor, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { ApiError, OFFLINE, api, fetchExport } from "../api/http";
+import { ApiError, OFFLINE, api, fetchExport, native } from "../api/http";
 import type { ImportBackup } from "../api/types/ImportBackup";
 import type { SessionName } from "../api/types/SessionName";
 import type { TokenInfo } from "../api/types/TokenInfo";
@@ -17,6 +17,7 @@ import { Icon } from "../ui/icons";
 import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
+import { addAccount } from "./accounts";
 import { Action, Password } from "../ui/controls";
 import { tr } from "../i18n";
 
@@ -111,6 +112,16 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
       </div>
       {!!sessions?.length && <p className="group-note">{tr("点设备可修改其名称。")}</p>}
       {!user.local && <Backups />}
+      {native && (
+        <div className="group" style={{ marginTop: 24 }}>
+          <button className="row add-row" onClick={() => void addAccount(session)}>
+            <div className="row-inner">
+              <Icon of={Plus} />
+              {tr("添加账号")}
+            </div>
+          </button>
+        </div>
+      )}
       <div className="group danger" style={{ marginTop: 24 }}>
         <button className="row" onClick={onSignOut}>
           <div className="row-inner">{tr("退出登录")}</div>

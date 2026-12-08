@@ -1,7 +1,8 @@
 // The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
-import { type ReactNode } from "react";
+import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
+import { Fragment, type ReactNode, useState } from "react";
+import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
@@ -25,6 +26,7 @@ import { ServerPage } from "./ServerSettings";
 import { WidgetSettings } from "./WidgetSettings";
 import { type SettingsSection, settingsUrl } from "./nav";
 import { Account } from "./AccountSettings";
+import { AccountsSheet, accountLines, addAccount } from "./accounts";
 import { LocalMode } from "./LocalSettings";
 import { WebLocalMode } from "./WebLocal";
 import { Appearance } from "./AppearanceSettings";
@@ -120,7 +122,13 @@ export function settingsHead({ section, channel }: SettingsAt): { title: string;
 
 function SettingsHome() {
   const [, navigate] = useLocation();
-  const { user } = useSession();
+  const session = useSession();
+  const { user } = session;
+  const accounts = useAccounts();
+  const [switching, setSwitching] = useState(false);
+  const kept = accounts.find((a) => a.user.id === user.id);
+  // In the app, as in the list of accounts to switch to.
+  const card = kept ? accountLines(kept) : { name: user.display_name, sub: tr("用户名 {{username}}", { username: user.username }) };
   const ai = useAiSummary();
   const pending = usePending();
   const server = useServerVersions();
@@ -136,38 +144,49 @@ function SettingsHome() {
     <div className="settings-page">
       {useSections().map((group) => (
         <div key={group[0]} className="group">
-          {group.map((s) => {
-            if (s === "account") {
-              return (
-                <Entry key={s} onClick={open(s)}>
-                  <span className="avatar" style={{ margin: 0 }}>
-                    {[...user.display_name][0]}
-                  </span>
-                  <span className="folder-main">
-                    <span>{user.display_name}</span>
-                    <span className="folder-sub">{tr("用户名 {{username}}", { username: user.username })}</span>
-                  </span>
-                </Entry>
-              );
-            }
-            return (
-              <Entry key={s} onClick={open(s)}>
-                <span className="token-ic">
-                  <Icon of={icon(s)} size={18} />
-                </span>
-                {s === "local" && !webLocal ? (
-                  <LocalCard />
+          {group.map((s) => (
+            <Fragment key={s}>
+              <Entry onClick={open(s)}>
+                {s === "account" ? (
+                  <>
+                    <span className="avatar" style={{ margin: 0 }}>
+                      {[...card.name][0]}
+                    </span>
+                    <span className="folder-main">
+                      <span>{card.name}</span>
+                      <span className="folder-sub">{card.sub}</span>
+                    </span>
+                  </>
                 ) : (
                   <>
-                    <span className="row-name">{settingsTitle(s)}</span>
-                    <span className="row-value long">{values[s]}</span>
+                    <span className="token-ic">
+                      <Icon of={icon(s)} size={18} />
+                    </span>
+                    {s === "local" && !webLocal ? (
+                      <LocalCard />
+                    ) : (
+                      <>
+                        <span className="row-name">{settingsTitle(s)}</span>
+                        <span className="row-value long">{values[s]}</span>
+                      </>
+                    )}
                   </>
                 )}
               </Entry>
-            );
-          })}
+              {(s === "account" || s === "local") && accounts.length > 1 && (
+                <Entry onClick={() => setSwitching(true)}>
+                  <span className="token-ic">
+                    <Icon of={ArrowLeftRight} size={18} />
+                  </span>
+                  <span className="row-name">{tr("切换账号")}</span>
+                  <span className="row-value long">{tr("{{count}} 个", { count: accounts.length, context: "account" })}</span>
+                </Entry>
+              )}
+            </Fragment>
+          ))}
         </div>
       ))}
+      {switching && <AccountsSheet session={session} onAdd={() => void addAccount(session)} onClose={() => setSwitching(false)} />}
     </div>
   );
 }

@@ -11,7 +11,8 @@ import * as desktop from "./desktop";
 import { loadMode } from "./local";
 import { startLock } from "./lock";
 import { invoke } from "./native";
-import { onSignInElsewhere } from "./session";
+import { loadAccounts } from "./accounts";
+import { onAccountElsewhere } from "./session";
 import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
@@ -44,9 +45,10 @@ if (desktop.inPanel) {
     desktop.reportUse();
   }
   restorePage();
-  // A sign-in in the main window, local mode's new session too, loads the panel and the widget again,
-  // whatever they show, for the server and session each keeps in memory (api/http.ts) to be read anew.
-  onSignInElsewhere(() => location.reload());
+  // A sign-in in the main window, local mode's new session too, or its leaving the account to add
+  // another, loads the panel and the widget again, whatever they show, for the server and session each
+  // keeps in memory (api/http.ts) to be read anew.
+  onAccountElsewhere(() => location.reload());
 }
 // Android's quick add card shows the app it is over around its sheet.
 if (mobile.inCard) document.documentElement.classList.add("in-card");
@@ -57,7 +59,7 @@ if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void regist
 
 /** What the app needs before it shows. */
 async function start() {
-  await Promise.all([loadServer(), loadMode(), loadAiMode()]);
+  await Promise.all([loadServer(), loadMode(), loadAiMode(), loadAccounts()]);
   if (app) await (phoneApp ? mobile : desktop).listen();
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);

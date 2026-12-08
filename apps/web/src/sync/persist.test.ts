@@ -3,7 +3,7 @@ import { openDB } from "idb";
 import { IDBFactory } from "fake-indexeddb";
 import { expect, test, vi } from "vitest";
 import { draft, keepDraft, stagedFiles, withdraw, withdrawn } from "./drafts";
-import { COPY_FORMAT, forget, forgetCopy, forgetOthers, load, saver } from "./persist";
+import { COPY_FORMAT, forget, forgetCopy, forgetOthers, load, saver, unsentOfOthers } from "./persist";
 import { type Copy, Store } from "./store";
 
 const user = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -84,19 +84,21 @@ test("a closed saver writes nothing more, and forgetting deletes what is left", 
   expect([await outbox(u), draft(u, "next")]).toEqual([[], ""]);
 });
 
-test("signing in as someone deletes everyone else's data", async () => {
-  const [a, b, c] = [user(6), user(7), user(8)];
-  for (const u of [a, b, c]) {
+test("signing in as someone deletes the data of everyone but them and the accounts kept", async () => {
+  const [a, b, c, d, e] = [user(6), user(7), user(8), user(10), user(11)];
+  for (const u of [a, b, c, d, e]) {
     await load(someone(u), "here");
     const save = saver(u, "here", fail);
     await save.save(copy(1), [pending(1)], []);
     keepDraft(u, "next", u);
   }
-  await forgetOthers(b);
-  expect([a, b, c].map((u) => draft(u, "next"))).toEqual(["", b, ""]);
-  expect([await load(someone(a), "here"), await load(someone(c), "here")]).toEqual([undefined, undefined]);
-  expect([await outbox(a), await outbox(b), await outbox(c)]).toEqual([[], [1], []]);
-  expect((await load(someone(b), "here"))!.seq).toBe(1);
+  // Earlier tests' users have changes waiting too.
+  expect((await unsentOfOthers(b, [d])) - (await unsentOfOthers(b, [a, c, d, e]))).toBe(3);
+  await forgetOthers(b, [d, b]);
+  expect([a, b, c, d, e].map((u) => draft(u, "next"))).toEqual(["", b, "", d, ""]);
+  for (const u of [a, c, e]) expect(await load(someone(u), "here")).toBeUndefined();
+  expect(await Promise.all([a, b, c, d, e].map(outbox))).toEqual([[], [1], [], [1], []]);
+  for (const u of [b, d]) expect((await load(someone(u), "here"))!.seq).toBe(1);
 });
 
 test("a copy saved before sharing has the user in it, and every task as theirs", async () => {

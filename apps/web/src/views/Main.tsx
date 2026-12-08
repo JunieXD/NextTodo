@@ -33,6 +33,7 @@ import { Phone } from "./Phone";
 import { settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
+import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
@@ -53,7 +54,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   }, [open, location, navigate]);
   const signOut = async () => {
     await session.signOut();
-    onSignedOut();
+    await afterSignOut(onSignedOut);
   };
   const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
   return (

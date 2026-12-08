@@ -4,6 +4,7 @@
 // session's token are kept by the page nowhere.
 
 import { Preferences } from "@capacitor/preferences";
+import { keptUsers } from "./accounts";
 import { NextTodo } from "./mobile";
 import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken, webLocal } from "./api/http";
 import * as backups from "./browser/backup";
@@ -147,13 +148,14 @@ async function start(renew: boolean): Promise<Started> {
 export const resume = async (renew = false) => open(await start(renew));
 
 /** Enters local mode from the sign-in page, also when in it already, after the session ended say.
- * Changes of another account not sent yet would be lost: `confirm` is asked first, and null returned
- * when it declines. In the phone apps, the app restarts into it. */
+ * Changes not sent yet of an account not kept in the app (docs/design/accounts.md) would be lost:
+ * `confirm` is asked first, and null returned when it declines. In the phone apps, the app restarts
+ * into it. */
 export async function enter(confirm: (unsent: number) => Promise<boolean>): Promise<Session | null> {
   // The phone apps' open the data as they start; their server starts here already, to say whose it
   // is. The session the page had, if any, has ended.
   const started = phoneApp ? null : await start(true);
-  const unsent = await unsentOfOthers(started?.user ?? (await NextTodo.startLocal()).user);
+  const unsent = await unsentOfOthers(started?.user ?? (await NextTodo.startLocal()).user, keptUsers());
   if (unsent && !(await confirm(unsent))) return null;
   // Should a server's token be kept, it never comes back: after local mode the app signs in afresh.
   await dropSession();
@@ -163,7 +165,20 @@ export async function enter(confirm: (unsent: number) => Promise<boolean>): Prom
   return null;
 }
 
-/** Opens the local user's data, as signing in does: anyone else's on the page goes. */
+/** Switches to local mode, kept in the app (docs/design/accounts.md#切换), the session ended: the app
+ * starts again in it. */
+export async function switchIn() {
+  await dropSession();
+  await setMode(true);
+  await startAgain();
+}
+
+/** Starts the app again, local mode's server too in the phone apps; reloads the page, the desktop app's
+ * windows following, where the server keeps running until the app quits. */
+export const startAgain = () => (phoneApp ? shell.restart() : Promise.resolve(location.reload()));
+
+/** Opens the local user's data, as signing in does: anyone else's on the page goes, but the accounts'
+ * kept in the app. */
 function open({ url, token, user, epoch }: Started): Promise<Session> {
   connectLocal(url, token);
   return Session.open(async () => {

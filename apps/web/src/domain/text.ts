@@ -126,4 +126,6 @@ export const checkDisplayName = (s: string) => line(s, tr("显示名"), 50);
 export const checkTokenName = (s: string) => line(s, tr("令牌名"), 50);
 /** Empty for the name the device gave as it signed in. */
 export const checkDeviceName = (s: string): Checked => (blank(s) ? { ok: true, value: "" } : line(s, tr("设备名称"), 100));
+/** Empty for the account's own name (docs/design/accounts.md#重命名). */
+export const checkAccountName = (s: string): Checked => (blank(s) ? { ok: true, value: "" } : line(s, tr("账号名称"), 50));
 export const checkLinkName = (s: string) => line(s, tr("名字"), 50);

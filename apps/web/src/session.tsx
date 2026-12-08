@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
+import { dropAccount, keptUsers, noteAccount, takesAnothersId } from "./accounts";
 import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { DeviceId } from "./api/types/DeviceId";
@@ -97,18 +98,20 @@ async function logout(device?: DeviceId): Promise<boolean> {
  * the change waiting for it goes; and the changes a closing tab leaves the server to confirm, so that
  * they go from another, not at the next start. A sign-in the desktop app's panel or widget makes as it
  * opens, with no data saved, says so: it takes on the main window's server and session, nothing for
- * the other to load anew. */
+ * the other to load anew. And that the app's main window left its account, keeping its data, to add
+ * another (docs/design/accounts.md#添加账号). */
 type Message =
   | { signedIn: Login; panel?: true }
   | { signedOut: Login }
+  | { away: true }
   | { rejected: MutationId; told?: { user: string; text: string } }
   | { handed: { user: string; changes: Mutation[] } }
   | FileMessage;
 const tabs = new BroadcastChannel("nexttodo");
 
-/** Calls `f` whenever another tab, or the desktop app's main window, signs in. */
-export function onSignInElsewhere(f: () => void) {
-  tabs.addEventListener("message", ({ data }: MessageEvent<Message>) => "signedIn" in data && !data.panel && f());
+/** Calls `f` whenever another tab, or the desktop app's main window, signs in, or leaves its account. */
+export function onAccountElsewhere(f: () => void) {
+  tabs.addEventListener("message", ({ data }: MessageEvent<Message>) => (("signedIn" in data && !data.panel) || "away" in data) && f());
 }
 
 /** Runs `f` while no other tab is signing in or out: what it finds on the device stays so until it
@@ -146,6 +149,8 @@ export class Session {
   private signingOut = false;
   /** Whether signing out has ended the session on the server. */
   private loggedOut = false;
+  /** In the app, the token it connects with. */
+  private readonly token = syncToken();
 
   /** Made in `turn`, so that it hears every sign-in and sign-out after what it was made from. */
   constructor(
@@ -180,25 +185,32 @@ export class Session {
     const failed = (e: unknown) => this.listeners.appFailed(e);
     this.socket = new Socket(this.store, {
       url: syncUrl,
-      token: syncToken(),
+      token: this.token,
       user: user.id,
       resync: async () => this.store.resync(await download(user.id)),
       signedOut: () => this.endedElsewhere(true),
       // A computer the phone is paired with, at another address now (docs/local/lan.md#地址变了).
       ...(phoneApp && {
         relocate: () =>
-          mobile.findComputer().catch((e: unknown) => {
-            failed(e);
-            return false;
-          }),
+          mobile.findComputer().then(
+            (moved) => {
+              if (moved) this.note();
+              return moved;
+            },
+            (e: unknown) => {
+              failed(e);
+              return false;
+            },
+          ),
       }),
       status: (c) => {
         this.connection = c;
-        if (c === "online" && phoneApp) mobile.learnComputer(user).catch(failed);
+        if (c === "online" && phoneApp) mobile.learnComputer(user).then(this.note, failed);
         for (const w of this.watchers) w();
       },
     });
     this.socket.start();
+    this.note();
     // A start comes ten seconds late at most, also after the device has slept.
     this.ticking = setInterval(this.store.tick, 10_000);
     tabs.addEventListener("message", this.heard);
@@ -224,6 +236,8 @@ export class Session {
     } else if ("handed" in data) {
       if (data.handed.user === this.user.id) this.store.adopt(data.handed.changes);
     } else if ("uploaded" in data) this.files.heard(data);
+    // The windows that hear it load again.
+    else if ("away" in data) return;
     // A message can be heard late: only a sign-in or sign-out after this session's sign-in ends it.
     else if ("signedIn" in data) {
       if (data.signedIn.user.id !== this.user.id && data.signedIn.id > this.login) this.endedElsewhere(false);
@@ -247,8 +261,14 @@ export class Session {
     if (this.ended && !this.signingOut) listeners.signedOut();
   }
 
+  /** Keeps the account kept in the app up to date with the session, while it lasts. */
+  private note = () => {
+    if (!this.ended) void noteAccount(this.user, this.token);
+  };
+
   setUser(user: User) {
     this.user = user;
+    this.note();
     void turn(async () => {
       if (cachedLogin()?.id === this.login) localStorage.setItem(LOGIN, JSON.stringify({ id: this.login, user }));
     });
@@ -330,6 +350,38 @@ export class Session {
     });
   }
 
+  /** Ends the session here for the sign-in page to add another account, its data kept: the desktop
+   * app's other windows load again, at the sign-in too. */
+  async leaveForAnother() {
+    await this.close(true);
+    tabs.postMessage({ away: true } satisfies Message);
+  }
+
+  /** Makes `user`'s account, kept in the app and connected to now, the device's latest sign-in, for the
+   * app to open their data as it starts again (docs/design/accounts.md#切换). A sign-out still to finish
+   * goes as when signing in: it is of another account, whose token has gone, and would go out with
+   * this one's. */
+  static async signInKept(user: User) {
+    await turn(async () => {
+      const login: Login = { id: next(), user };
+      localStorage.setItem(LOGIN, JSON.stringify(login));
+      localStorage.removeItem(SIGNED_OUT);
+      tabs.postMessage({ signedIn: login } satisfies Message);
+    });
+  }
+
+  /** Signs out of `user`'s account, kept in the app but not open, as `signOut` does: the app is connected
+   * to its server with its session now. Done here or not at all, the server unreachable say: a sign-out
+   * left to finish as the app starts again would be of the account open then. */
+  static async signOutKept(user: User) {
+    await turn(async () => {
+      const out: SignOut = { id: next(), user, device: thisDevice(user.id) };
+      localStorage.setItem(SIGNED_OUT, JSON.stringify(out));
+      await finishSignOut(out);
+      localStorage.removeItem(SIGNED_OUT);
+    });
+  }
+
   /** The session this device was in last time, if any. */
   static async resume(): Promise<Session | null> {
     // In the app, the session is the token kept on the device: without one, what the widget and the
@@ -392,6 +444,8 @@ export class Session {
       if (e instanceof ApiError && e.status === 401) this.endedElsewhere(true);
       return;
     }
+    // Ended meanwhile, the app switched to another account say: the answer is not this session's news.
+    if (this.ended) return;
     // Someone else signed in meanwhile, in another tab: this copy is not theirs.
     if (me.id !== this.user.id) this.endedElsewhere(false);
     else this.setUser(me);
@@ -427,7 +481,7 @@ export class Session {
     this.files.stop();
     clearInterval(this.ticking);
     // The token goes first, so that the widget, emptied next, asks to sign in.
-    await dropSession();
+    await dropSession(this.token);
     // Reminders that could not be cleared are told of, and hold back neither the rest nor the sign-out.
     await this.unwatch?.().catch((e: unknown) => this.listeners.appFailed(e));
     await this.saver.close();
@@ -441,9 +495,11 @@ export class Session {
     const current = latest?.id === this.login;
     if (latest && !current) {
       // Signed in again since: as the same user, the data is that sign-in's now; as someone else,
-      // their sign-in deleted it, but this session may have saved some again since.
-      if (latest.user.id !== this.user.id) await forget(this.user.id);
-      else if (!keep) await forgetCopy(this.user.id, this.copy);
+      // their sign-in deleted it, but this session may have saved some again since. An account kept in
+      // the app keeps its data (docs/design/accounts.md).
+      if (latest.user.id !== this.user.id) {
+        if (!keptUsers().includes(this.user.id)) await forget(this.user.id);
+      } else if (!keep) await forgetCopy(this.user.id, this.copy);
     } else if (!keep) await forgetUser(this.user);
     else if (current) localStorage.removeItem(LOGIN);
     // Signed out on the server too, and the data deleted: done.
@@ -477,7 +533,8 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
   localStorage.setItem(LOGIN, JSON.stringify(login));
   localStorage.removeItem(SIGNED_OUT);
   tabs.postMessage({ signedIn: login, ...(desktop.inPanel && { panel: true }) } satisfies Message);
-  await forgetOthers(user.id);
+  if (takesAnothersId(user)) await forget(user.id);
+  await forgetOthers(user.id, keptUsers());
   const saved = await load(user, copy);
   return saved ? new Session(user, login.id, copy, saved) : login;
 }
@@ -495,6 +552,8 @@ async function fresh({ id, user }: Login, copy: string): Promise<Session> {
 /** Signs the user out on this device: deletes their data, and their sign-in if it is still the
  * latest; their tabs still open end. In `turn`. */
 async function forgetUser(user: User) {
+  // First: the account's session goes with it.
+  await dropAccount(user.id);
   await forget(user.id);
   // What the widget and reminders could not send yet is this data's too.
   if (phoneApp) await mobile.forget();

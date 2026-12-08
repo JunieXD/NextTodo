@@ -13,6 +13,7 @@ import { CalendarLinks } from "./ical";
 import { TokenRow, useTokens, used } from "./tokens";
 import { tr } from "../i18n";
 import { invoke } from "../native";
+import { Help } from "../ui/help";
 
 type LanState = { on: boolean; port: number; addresses: string[]; problem: string | null };
 type Pairing = { code: string; until: number; qr: string[]; addresses: string[] };
@@ -93,9 +94,16 @@ export function LanGroup() {
         )}
       </div>
       {state.on && (
-        <p className="group-note">
-          {state.problem ?? (state.addresses.length ? tr("其他设备在登录页选择“连接服务器”，填写 {{v1}}，再输入配对码。仅在信任的网络中开启。", { v1: state.addresses.join(tr(" 或 ")) }) : tr("未连接网络。"))}
-        </p>
+        <>
+          <p className="group-note">
+            {state.problem ?? (state.addresses.length ? tr("其他设备在登录页选择“连接服务器”，填写 {{v1}}，再输入配对码。仅在信任的网络中开启。", { v1: state.addresses.join(tr(" 或 ")) }) : tr("未连接网络。"))}
+          </p>
+          {/* A phone paired with both switches between them (docs/design/accounts.md), each with its own data. */}
+          <p className="group-note">
+            {tr("家里和公司的电脑要用同一份数据时，在两台电脑上都开启“借网盘同步”。")}
+            <Help to="local#drive">{tr("了解借网盘同步")}</Help>
+          </p>
+        </>
       )}
       {others.length > 0 && (
         <>

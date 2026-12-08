@@ -1,7 +1,8 @@
 import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { endReplaced, useAccounts } from "../accounts";
 import { NextTodo } from "../mobile";
-import { ApiError, FOREIGN, api, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { ApiError, FOREIGN, api, keepComputer, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
 import { thisDeviceName } from "../devices";
 import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
@@ -13,6 +14,7 @@ import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";
 import { Icon } from "../ui/icons";
+import { AccountsSheet } from "./accounts";
 import { UserError, sentences, tr } from "../i18n";
 
 /** `onSignIn` signs in with `request`, which asks the server and says who signed in; `onLocal` hears
@@ -36,6 +38,19 @@ export function Login({
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const { confirm } = useFeedback();
+  // Back to an account kept in the app, from adding another say (docs/design/accounts.md#添加账号).
+  const accounts = useAccounts();
+  const [switching, setSwitching] = useState(false);
+  const kept = accounts.length > 0 && (
+    <>
+      <p className="help-line">
+        <button type="button" className="text-btn" disabled={busy} onClick={() => setSwitching(true)}>
+          {tr("切换账号")}
+        </button>
+      </p>
+      {switching && <AccountsSheet session={null} onClose={() => setSwitching(false)} />}
+    </>
+  );
   // A server with no account yet makes its first administrator (docs/deploy.md#第一个管理员); a desktop
   // that other devices connect to signs them in with a code (docs/local/lan.md#配对). The apps hear of
   // either as they sign in, the server's address typed in.
@@ -81,11 +96,16 @@ export function Login({
         pair: { code: form.code.trim(), device: account.device },
       }[mode];
       await onSignIn(async () => {
+        // Which computer this is, for the account to be told apart from another's with the same user,
+        // restored from one backup say (docs/design/accounts.md#账号列表).
+        const computer = mode === "pair" ? (await api<SetupNeeded>("GET", "/auth/setup")).computer : undefined;
         const session = await api<SignedIn>("POST", `/auth/${mode}`, body);
+        await endReplaced(session.user, computer);
         // First: in the phone apps, leaving local mode takes the session there with it.
         await local.forgetMode();
         if (phoneApp) await NextTodo.signIn({ user: session.user.id });
         await keepSession(session.secret);
+        if (computer) await keepComputer(computer);
         if (invite) history.replaceState(null, "", "/");
         return session.user;
       });
@@ -170,6 +190,7 @@ export function Login({
           <p className="help-line">
             <Help to="#modes">{tr("了解两种用法")}</Help>
           </p>
+          {kept}
         </div>
       </div>
     );
@@ -234,6 +255,7 @@ export function Login({
             <p>{tr("无须服务器，可借网盘同步")}</p>
           </div>
         )}
+        {kept}
       </form>
     </div>
   );

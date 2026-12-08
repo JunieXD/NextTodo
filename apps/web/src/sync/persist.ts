@@ -76,9 +76,19 @@ export const db = () =>
 /** All of a user's records in a store: arrays sort after strings. */
 export const all = (userId: string) => IDBKeyRange.bound([userId], [userId, []]);
 
-/** Everyone's records but the user's: arrays sort after strings, so their keys lie below `[userId]`
- * or above `[userId, []]`. */
-const others = (userId: string) => [IDBKeyRange.upperBound([userId], true), IDBKeyRange.lowerBound([userId, []], true)];
+/** Everyone's records but those of `user` and `users`: arrays sort after strings, so each one's keys lie
+ * from `[id]` to `[id, []]`, and the rest below, between and above them. IndexedDB orders strings as
+ * `sort` does, by UTF-16 code unit. */
+function others(user: string, users: string[]) {
+  const [first, ...rest] = [...new Set([user, ...users])].sort();
+  const ranges = [IDBKeyRange.upperBound([first], true)];
+  let last = first;
+  for (const id of rest) {
+    ranges.push(IDBKeyRange.bound([last, []], [id], true, true));
+    last = id;
+  }
+  return [...ranges, IDBKeyRange.lowerBound([last, []], true)];
+}
 
 /** The user's data saved on this device: the newest copy, and the outbox in the order the changes
  * were made (mutation ids are UUIDv7). The newest copy becomes `copyId`, in place of the others; a
@@ -308,21 +318,22 @@ export async function unsent() {
   return (await db()).count("outbox");
 }
 
-/** How many changes of everyone but the user wait on this device to be sent. */
-export async function unsentOfOthers(userId: string) {
+/** How many changes of everyone but the user and the accounts `kept` wait on this device to be sent. */
+export async function unsentOfOthers(userId: string, kept: string[]) {
   const outbox = (await db()).transaction("outbox").store;
-  const [below, above] = await Promise.all(others(userId).map((r) => outbox.count(r)));
-  return below + above;
+  const counts = await Promise.all(others(userId, kept).map((r) => outbox.count(r)));
+  return counts.reduce((a, b) => a + b, 0);
 }
 
-/** Deletes everyone's data on this device but the user's. */
-export async function forgetOthers(userId: string) {
-  forgetOtherDrafts(userId);
-  forgetOtherAiConfigs(userId);
+/** Deletes everyone's data on this device but the user's and that of the accounts `kept` in the app
+ * (docs/design/accounts.md). */
+export async function forgetOthers(userId: string, kept: string[]) {
+  forgetOtherDrafts([userId, ...kept]);
+  forgetOtherAiConfigs([userId, ...kept]);
   const names = ["copies", "outbox", "files", "fileInfo"];
   const tx = (await db()).transaction(names, "readwrite");
   const stores = names.map((s) => tx.objectStore(s));
-  await Promise.all([...others(userId).flatMap((r) => stores.map((s) => s.delete(r))), tx.done]);
+  await Promise.all([...others(userId, kept).flatMap((r) => stores.map((s) => s.delete(r))), tx.done]);
 }
 
 /** Deletes one session's copy of the user's data. */

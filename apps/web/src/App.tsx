@@ -13,6 +13,7 @@ import { checkServer, heardFrom, tooOld, tooOldText, useTooOld, watchServer } fr
 import { started, useArrived } from "./updates";
 import { LockScreen } from "./views/Lock";
 import { CardOut } from "./views/Card";
+import { afterSignOut } from "./views/accounts";
 import { Login, OldServerPage, StartFailedPage } from "./views/Login";
 import { Main } from "./views/Main";
 import { PanelLocked, PanelOut } from "./views/Panel";
@@ -139,7 +140,7 @@ export function App() {
             onRetry={() => (resuming = resume()).then(setState)}
             onSignOut={async () => {
               await Session.leave();
-              setState({ kind: "out" });
+              await afterSignOut(() => setState({ kind: "out" }));
             }}
           />
         )}
@@ -204,7 +205,7 @@ export function App() {
           onRetry={() => checkServer({ now: true, latest: false })}
           onSignOut={async () => {
             await open.signOut();
-            signedOut();
+            await afterSignOut(signedOut);
           }}
         />
       </Root>

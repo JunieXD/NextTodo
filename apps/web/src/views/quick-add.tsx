@@ -214,8 +214,7 @@ export function QuickAdd({
     return !refused;
   };
   // The device remembers the mode last used.
-  const canOrganize = !inCard || on === undefined;
-  const ai = useAiMode() && canOrganize;
+  const ai = useAiMode();
   const now = useNow();
   const weekStart = useWeekStart();
   // AI organizing reads the time itself (docs/design/dates.md#写在标题里的时间).
@@ -451,7 +450,7 @@ export function QuickAdd({
     const [left, tags] = takeTags(unfiled);
     const c = checkTitle(left || unfiled);
     if (!c.ok) {
-      snack([...title.trim()].length > 200 && canOrganize ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
+      snack([...title.trim()].length > 200 ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
       return false;
     }
     if (!canSend()) return false;
@@ -535,7 +534,7 @@ export function QuickAdd({
     </ChooseFiles>
   );
   // Not taking the focus from the text: on a phone the keyboard would go down and come up again.
-  const spark = canOrganize && (
+  const spark = (
     <Tip label={tr("AI 添加")}>
       <button type="button" className={`qa-btn icon${ai ? " on" : ""}`} aria-pressed={ai} onMouseDown={(e) => e.preventDefault()} onClick={() => void switchMode()}>
         <Icon of={Sparkles} size={16} />

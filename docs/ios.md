@@ -29,6 +29,8 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 和 [Android](android.md#扫码连接) 相同，扫码页是原生的 `ScanViewController`：AVFoundation 识别二维码（`AVCaptureMetadataOutput`），取景画面随屏幕转向。相机权限的说明是“拍照后加为事项的附件，或扫码连接电脑”。拒绝后扫码页同样写“无法使用相机”和“打开设置”，没有相机时（模拟器）只写“无法使用相机”；在系统设置里改了相机权限，iOS 会结束 App，回来时重新打开。
 
+电脑的地址变了，App 在局域网里找回它（[地址变了](local/lan.md#地址变了)）：原生的 `Computers` 用 Network 框架的 `NWBrowser` 找名字是电脑编号的 `_nexttodo._tcp`，再用 `NWConnection` 连上它，取连上的 IPv4 地址和端口。`Info.plist` 的 `NSBonjourServices` 列出这个服务，没列出的 iOS 不让找；本地网络的权限和连电脑的是同一个。
+
 ## App 图标
 
 [换图标](ui.md#换图标)用 iOS 的备用图标：默认的翡翠绿深色底是 `AppIcon`，另外 17 个是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。

@@ -28,8 +28,8 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
 #[cfg(target_os = "macos")]
-use tauri::{ActivationPolicy, RunEvent};
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::ActivationPolicy;
+use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 #[cfg(windows)]
 use tauri_plugin_deep_link::DeepLinkExt;
@@ -365,11 +365,16 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("the app starts")
-        .run(|_app, _event| {
+        .run(|app, event| match event {
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
-            if let RunEvent::Reopen { .. } = _event {
-                show(_app);
+            RunEvent::Reopen { .. } => show(app),
+            // Unless something else has the server just then, which a goodbye is not worth waiting for.
+            RunEvent::Exit => {
+                if let Ok(mut running) = app.state::<local::Server>().0.try_lock() {
+                    running.lan.withdraw();
+                }
             }
+            _ => {}
         });
 }

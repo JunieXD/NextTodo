@@ -5,6 +5,7 @@ use std::sync::LazyLock;
 use argon2::Argon2;
 use argon2::password_hash::phc::PasswordHash;
 use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use axum::Extension;
 use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -480,11 +481,21 @@ pub struct SetupNeeded {
     needed: bool,
     /// Signing in is with a code from the desktop, which other devices connect to (docs/local/lan.md).
     pairing: bool,
+    /// The desktop's id, at its port for other devices, which find it by that when its address changes
+    /// (docs/local/lan.md#地址变了).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    computer: Option<String>,
 }
 
-pub async fn setup_needed(State(st): State<AppState>) -> Result<Json<SetupNeeded>, ApiError> {
+/// The id of the computer whose port for other devices a request came in at (`lan::listen`).
+#[derive(Clone)]
+pub struct Computer(pub String);
+
+pub async fn setup_needed(State(st): State<AppState>, computer: Option<Extension<Computer>>) -> Result<Json<SetupNeeded>, ApiError> {
     let pairing = st.local.is_some();
-    st.db.call(move |c| Ok(SetupNeeded { needed: no_account(c)?, pairing })).await.map(Json)
+    let computer = computer.map(|Extension(Computer(id))| id);
+    st.db.call(move |c| Ok(SetupNeeded { needed: no_account(c)?, pairing, computer })).await.map(Json)
 }
 
 #[derive(Deserialize, TS)]

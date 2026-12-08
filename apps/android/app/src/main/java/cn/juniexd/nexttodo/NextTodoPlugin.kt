@@ -555,6 +555,15 @@ class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Looks on the local network for the computer with id `computer` for at most `ms`: `server`, where
+     * it is, if found (docs/local/lan.md#地址变了). */
+    @PluginMethod
+    fun findComputer(call: PluginCall) {
+        Computers.find(context, call.getString("computer")!!, call.getInt("ms")!!.toLong()) { server ->
+            call.resolve(if (server == null) JSObject() else JSObject().put("server", server))
+        }
+    }
+
     /** Scans a QR code that starts with `prefix`: `text`, or nothing when the user went back. */
     @PluginMethod
     fun scanQr(call: PluginCall) {

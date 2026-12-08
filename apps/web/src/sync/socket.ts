@@ -11,8 +11,8 @@ import type { Store } from "./store";
 export type Connection = "connecting" | "online" | "offline";
 
 export interface SocketOptions {
-  /** `ws://` or `wss://` URL of `/api/v1/sync`. */
-  url: string;
+  /** `ws://` or `wss://` URL of `/api/v1/sync`, as of each connection. */
+  url(): string;
   /** For apps that sign in with a token; the web app's cookie goes along by itself. */
   token?: string;
   /** Whose local copy this is: the server refuses the connection if someone else is signed in. */
@@ -21,6 +21,9 @@ export interface SocketOptions {
   resync(): Promise<void>;
   /** The server no longer accepts the session. */
   signedOut(): void;
+  /** Looks for the server somewhere else, as it was not reached at all: whether it is there now, to
+   * connect to at once. Tells of its own failures, and answers false. */
+  relocate?(): Promise<boolean>;
   status(c: Connection): void;
 }
 
@@ -29,7 +32,7 @@ const LAST_RETRY = 30_000;
 
 export class Socket {
   private ws: WebSocket | WorkerSocket | null = null;
-  /** Waiting to connect until the server may be sent to. */
+  /** Waiting to connect: until the server may be sent to, or looked for elsewhere. */
   private waiting = false;
   private synced = false;
   private retry = FIRST_RETRY;
@@ -86,15 +89,26 @@ export class Socket {
   }
 
   private open() {
-    const ws = webLocal ? new WorkerSocket() : new WebSocket(this.opts.url);
+    const ws = webLocal ? new WorkerSocket() : new WebSocket(this.opts.url());
     this.ws = ws;
-    ws.onopen = () => this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
+    let opened = false;
+    ws.onopen = () => {
+      opened = true;
+      this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
+    };
     ws.onmessage = (e: { data: string }) => this.handle(JSON.parse(e.data) as ServerMessage);
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
       this.synced = false;
-      this.retryLater();
+      // Closed by `stop`, it was not lost.
+      if (opened || !this.opts.relocate || this.stopped) return this.retryLater();
+      this.waiting = true;
+      void this.opts.relocate().then((moved) => {
+        this.waiting = false;
+        if (moved && !this.stopped) this.connect();
+        else this.retryLater();
+      });
     };
   }
 

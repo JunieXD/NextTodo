@@ -254,12 +254,12 @@ async fn another_device_signs_in_once_with_the_code_shown_and_stays_as_the_app_s
 
 #[cfg(feature = "lan")]
 #[tokio::test]
-async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_closes() {
+async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_closes_and_learn_the_computer_there() {
     let dir = data_dir();
     let local = Local::start(&dir).await.unwrap();
     let session = local.session().await.unwrap();
     let web: WebFiles = Arc::new(|path: &str| (path == "/index.html").then(|| ("网页端".into(), "text/html".into())));
-    let lan = local.open_lan(0, web).await.unwrap();
+    let lan = local.open_lan(0, web.clone()).await.unwrap();
     let port = lan.port();
     let get = |path: &str| {
         let (url, session) = (format!("http://127.0.0.1:{port}{path}"), session.clone());
@@ -274,6 +274,11 @@ async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_cl
     };
     let (status, me) = get("/api/v1/me").await.unwrap().unwrap();
     assert_eq!((status, me.contains("\"username\":\"local\"")), (200, true), "{me}");
+    // Devices learn the computer's id at its port for them; the app's own page has no use for it.
+    let (_, setup) = get("/api/v1/auth/setup").await.unwrap().unwrap();
+    assert!(setup.contains(&format!("\"computer\":\"{}\"", lan.computer())), "{setup}");
+    assert_eq!(call(&local, "GET", "/auth/setup", "", None).await.1.get("computer"), None);
+    let computer = lan.computer().to_owned();
     assert_eq!(get("/folders/x").await.unwrap().unwrap(), (200, "网页端".to_owned()));
     assert_eq!(get("/assets/gone.js").await.unwrap().unwrap().0, 404);
     assert_eq!(get("/api/v1/nothing").await.unwrap().unwrap().0, 404);
@@ -285,6 +290,10 @@ async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_cl
     assert!(first.to_text().unwrap().contains("\"changes\""), "{first}");
     lan.close().await;
     assert!(get("/api/v1/me").await.unwrap().is_err(), "closed");
+    // Opened again, as the next time the app starts, it is the same computer.
+    let again = local.open_lan(0, web).await.unwrap();
+    assert_eq!(again.computer(), computer);
+    again.close().await;
     // Sync connections, handed off as they upgraded, close too: synced already, or yet to say hello.
     let _ = silent.send(hello).await;
     for mut sync in [syncing, silent] {

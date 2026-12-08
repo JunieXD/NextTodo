@@ -1,11 +1,14 @@
 //! Letting other devices connect to local mode's server (docs/local/lan.md): the switch and the port,
-//! kept in the data directory, the addresses to type in, and codes to pair with, as a QR code too.
+//! kept in the data directory, the addresses to type in, codes to pair with, as a QR code too, and this
+//! computer announced on the local network, for the devices paired with it to find when its address
+//! changes.
 
 use std::sync::Arc;
 
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use nexttodo_server::lan::{self, Lan};
+use mdns_sd::{DaemonStatus, IfKind, ServiceDaemon, ServiceInfo};
 use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -34,17 +37,67 @@ fn settings(app: &AppHandle) -> Result<Settings, String> {
     }
 }
 
-/// The port open; or why it isn't, when it should be.
+/// The port open, and this computer announced; or why not, when it should be.
 #[derive(Default)]
 pub struct Open {
     lan: Option<Lan>,
+    announced: Option<Announced>,
     problem: Option<String>,
+}
+
+impl Open {
+    /// Stops announcing this computer, as the app quits: the devices then stop finding it at once,
+    /// rather than once their caches expire.
+    pub fn withdraw(&mut self) {
+        if let Some(announced) = self.announced.take() {
+            announced.withdraw();
+        }
+    }
+}
+
+/// The service the devices look for (docs/local/lan.md#地址变了).
+const SERVICE: &str = "_nexttodo._tcp.local.";
+
+/// This computer announced by mDNS as a `SERVICE` named by its id, at its addresses on IPv4 networks
+/// as they change, each network told its own.
+struct Announced {
+    daemon: ServiceDaemon,
+    name: String,
+}
+
+impl Announced {
+    fn new(computer: &str, port: u16) -> mdns_sd::Result<Announced> {
+        let daemon = ServiceDaemon::new()?;
+        daemon.disable_interface(IfKind::IPv6)?;
+        // The daemon starts with either of its sockets bound, and it announces on the IPv4 one alone.
+        if let DaemonStatus::Running(state) = daemon.status()?.recv().map_err(|_| mdns_sd::Error::DaemonShutdown)?
+            && let Some(e) = state.ipv4_socket().bind_error()
+        {
+            let _ = daemon.shutdown();
+            return Err(mdns_sd::Error::Msg(e.to_owned()));
+        }
+        let service = ServiceInfo::new(SERVICE, computer, &format!("{computer}.local."), (), port, None)?.enable_addr_auto();
+        let name = service.get_fullname().to_owned();
+        daemon.register(service)?;
+        Ok(Announced { daemon, name })
+    }
+
+    /// Says goodbye on the networks, and stops, once the daemon has done both: it does what it is told
+    /// in order, on a thread of its own, which the app quitting would end first.
+    fn withdraw(self) {
+        // Failing only once the daemon has stopped by itself, when there is nothing to withdraw.
+        let _ = self.daemon.unregister(&self.name);
+        if let Ok(stopped) = self.daemon.shutdown() {
+            let _ = stopped.recv();
+        }
+    }
 }
 
 /// Opens the port, or closes it, as the settings say, the server running; whether another program has
 /// the port.
 pub async fn apply(app: &AppHandle, running: &mut Running) -> bool {
     // First let go of the port, which may be the same one.
+    running.lan.withdraw();
     if let Some(lan) = running.lan.lan.take() {
         lan.close().await;
     }
@@ -71,8 +124,15 @@ pub async fn apply(app: &AppHandle, running: &mut Running) -> bool {
     let taken = opened.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse);
     running.lan.problem = match opened {
         Ok(lan) => {
+            let announced = Announced::new(lan.computer(), lan.port());
             running.lan.lan = Some(lan);
-            None
+            match announced {
+                Ok(announced) => {
+                    running.lan.announced = Some(announced);
+                    None
+                }
+                Err(e) => Some(for_user(&tr!("在局域网里登记这台电脑"), &e)),
+            }
         }
         Err(_) if taken => Some(tr!("端口 {{port}} 已被占用，请换一个", port = settings.port)),
         Err(e) => Some(for_user(&tr!("打开端口"), &e)),

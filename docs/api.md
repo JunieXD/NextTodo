@@ -18,7 +18,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/version` | 不用登录：服务端的版本 `{version}`，如 `0.1.640`。App 用它判断服务器和[电脑](local/lan.md)的版本；没有它的旧服务器，从它分发的桌面更新（`/app/desktop.json`）读 |
-| GET | `/auth/setup` | 不用登录：`{needed, pairing}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑时为 true，登录用配对码 |
+| GET | `/auth/setup` | 不用登录：`{needed, pairing, computer?}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑时为 true，登录用配对码；经电脑给其他设备的端口问时另有 `computer`，电脑的编号，见[地址变了](local/lan.md#地址变了) |
 | POST | `/auth/setup` | 凭服务端日志里的设置码创建第一个管理员：`{code, username, password, display_name, device}`，成功后直接登录，同注册；已经有账号时 409 `conflict`，设置码不对时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
 | POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie |

@@ -15,6 +15,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+# This computer announced on the local network, for the devices paired with it to find (src/lan.rs).
+mdns-sd = { version = "0.22.1", default-features = false }
 # The addresses other devices reach local mode at: those on networks with a router (src/lan.rs).
 netdev = { version = "0.48.1", default-features = false, features = ["gateway"] }
 # Attachments' names as files (src/attachments.rs).

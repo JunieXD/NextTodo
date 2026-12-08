@@ -2,6 +2,7 @@
 //! IPv4 interface, open to this computer, the local network and overlay networks alone.
 
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,6 +19,7 @@ use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 use tower_http::compression::CompressionLayer;
 
+use crate::auth::Computer;
 use crate::error::ApiError;
 use crate::web_file;
 use crate::ws::Closing;
@@ -26,11 +28,18 @@ use crate::ws::Closing;
 pub struct Lan {
     task: JoinHandle<()>,
     port: u16,
+    computer: Computer,
 }
 
 impl Lan {
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// The id the devices paired with this computer find it by when its address changes
+    /// (docs/local/lan.md#地址变了).
+    pub fn computer(&self) -> &str {
+        &self.computer.0
     }
 
     /// Stops listening, the connections it took closing too; once done, the port is free again.
@@ -41,12 +50,30 @@ impl Lan {
     }
 }
 
+/// The file in the data directory with this computer's id.
+const COMPUTER: &str = "computer";
+
+/// This computer's id in the data directory `dir`, made there the first time it is asked for: 32
+/// hexadecimal digits, which go in a DNS name.
+pub fn computer(dir: &Path) -> std::io::Result<Computer> {
+    let path = dir.join(COMPUTER);
+    match std::fs::read_to_string(&path) {
+        Ok(id) => Ok(Computer(id)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            let id = format!("{:032x}", rand::random::<u128>());
+            std::fs::write(&path, &id)?;
+            Ok(Computer(id))
+        }
+        Err(e) => Err(e),
+    }
+}
+
 /// The web app's file at a path, `/index.html` say, and its media type.
 pub type WebFiles = Arc<dyn Fn(&str) -> Option<(Vec<u8>, String)> + Send + Sync>;
 
 /// Serves `router` at `port`, 0 for one the system picks, and to browsers the web app from `files`, compressed, as `with_web`
-/// does from a directory.
-pub async fn listen(port: u16, router: Router, files: WebFiles) -> std::io::Result<Lan> {
+/// does from a directory; `/auth/setup` tells the devices the `computer` they reach.
+pub async fn listen(port: u16, router: Router, files: WebFiles, computer: Computer) -> std::io::Result<Lan> {
     let web = Router::new().fallback(move |req: Request| {
         let files = files.clone();
         async move {
@@ -64,7 +91,7 @@ pub async fn listen(port: u16, router: Router, files: WebFiles) -> std::io::Resu
     // Sync connections are handed off as they upgrade, out of `connections`: they end as `open` goes.
     let (open, closing) = watch::channel(());
     let web = web.layer(axum::middleware::from_fn(crate::in_language)).layer(CompressionLayer::new());
-    let router = router.fallback_service(web).layer(Extension(Closing(closing)));
+    let router = router.fallback_service(web).layer(Extension(Closing(closing))).layer(Extension(computer.clone()));
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await?;
     let port = listener.local_addr()?.port();
     let task = crate::spawn(async move {
@@ -93,7 +120,7 @@ pub async fn listen(port: u16, router: Router, files: WebFiles) -> std::io::Resu
             while connections.try_join_next().is_some() {}
         }
     });
-    Ok(Lan { task, port })
+    Ok(Lan { task, port, computer })
 }
 
 /// Whether a connection is from this computer, the local network or an overlay network such as

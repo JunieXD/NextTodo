@@ -437,7 +437,7 @@ test("nothing goes to the app's own server until it is known to be at its addres
   // Hidden again: connecting meanwhile, after the connection was lost say, waits for the check too.
   http.holdLocal(new Promise<void>((resolve) => (checked = resolve)));
   const { Socket } = await import("./sync/socket");
-  const socket = new Socket(s.store, { url: "", user: s.user.id, resync: async () => {}, signedOut() {}, status() {} });
+  const socket = new Socket(s.store, { url: () => "", user: s.user.id, resync: async () => {}, signedOut() {}, status() {} });
   socket.start();
   await new Promise((resolve) => setTimeout(resolve));
   expect(sockets.length).toBe(connections + 1);

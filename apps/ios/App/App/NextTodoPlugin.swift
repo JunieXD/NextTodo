@@ -26,7 +26,8 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
-        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "appIcon", "setAppIcon", "setLanguage",
+        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "appIcon", "setAppIcon",
+        "setLanguage",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -170,6 +171,14 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         DispatchQueue.main.async {
             let scan = ScanViewController(prefix: prefix) { text in call.resolve(text.map { ["text": $0] } ?? [:]) }
             self.bridge?.viewController?.present(scan, animated: true)
+        }
+    }
+
+    /// Looks on the local network for the computer with id `computer` for at most `ms`: `server`, where it
+    /// is, if found (docs/local/lan.md#地址变了).
+    @objc func findComputer(_ call: CAPPluginCall) {
+        Computers.find(call.getString("computer")!, within: Double(call.getInt("ms")!) / 1000) { server in
+            call.resolve(server.map { ["server": $0] } ?? [:])
         }
     }
 

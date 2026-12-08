@@ -4,4 +4,9 @@ export type SetupNeeded = { needed: boolean,
 /**
  * Signing in is with a code from the desktop, which other devices connect to (docs/local/lan.md).
  */
-pairing: boolean, };
+pairing: boolean, 
+/**
+ * The desktop's id, at its port for other devices, which find it by that when its address changes
+ * (docs/local/lan.md#地址变了).
+ */
+computer?: string, };

@@ -102,6 +102,7 @@ A browser on the same network can open the computer's address and use the web ve
 
 - As with a server: changes sync in real time, offline changes catch up when online, and AI uses each device's own setup.
 - It's just you, without shared folders; backup and restore are done on the computer.
+- When the computer's address changes (the router hands out another, or it joins another network), the phone apps find it on the local network by themselves, with no new pairing; over a mesh network like Tailscale they can't. Browsers and other computers pair again at the new address.
 - Connected devices are listed under "Connected devices"; "Sign out" disconnects one, which must pair again to come back. Turning off "Let other devices connect" disconnects them all; turned on again, they need no new pairing.
 - Turn it on only on networks you trust: the connection isn't encrypted, so anyone on the network who can see its traffic can see the data. Connections from the internet are refused.
 

@@ -27,14 +27,16 @@ export const webLocal = import.meta.env.MODE === "app";
 export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "macOS";
 
 /** In the app, where the server is and the session's token; empty in the browser. `local`: the
- * app's own server on this device (docs/local.md), which nothing about is kept. */
-const server = { url: "", token: undefined as string | undefined, local: false };
+ * app's own server on this device (docs/local.md), which nothing about is kept. `computer`: the id of the
+ * computer the server is, which the phone apps find it again by (docs/local/lan.md#地址变了). */
+const server = { url: "", token: undefined as string | undefined, local: false, computer: undefined as string | undefined };
 
 /** Reads where the app connects to. Call before anything talks to the server. */
 export async function loadServer() {
   if (!native) return;
   server.url = (await Preferences.get({ key: "server" })).value ?? "";
   server.token = (await Preferences.get({ key: "token" })).value ?? undefined;
+  server.computer = (await Preferences.get({ key: "computer" })).value ?? undefined;
 }
 
 export const serverUrl = () => server.url;
@@ -49,6 +51,7 @@ export function setServer(typed: string) {
   // A token left from an earlier sign-in is the old server's, and never goes to another.
   server.token = undefined;
   server.local = false;
+  server.computer = undefined;
 }
 
 /** Whether an address typed without a scheme is on this device or the local network, where servers
@@ -79,7 +82,7 @@ function onLocalNetwork(typed: string) {
 
 /** Points the app at its own server on this device, for as long as the page is loaded. */
 export function connectLocal(url: string, token: string) {
-  Object.assign(server, { url, token, local: true });
+  Object.assign(server, { url, token, local: true, computer: undefined });
 }
 
 export const connectedLocally = () => server.local;
@@ -117,6 +120,22 @@ export async function keepSession(token: string) {
   server.token = token;
   await Preferences.set({ key: "server", value: server.url });
   await Preferences.set({ key: "token", value: token });
+  // Another server's, should there be one from before.
+  await Preferences.remove({ key: "computer" });
+}
+
+export const pairedComputer = () => server.computer;
+
+/** Remembers the id of the computer the server is (docs/local/lan.md#地址变了). */
+export async function keepComputer(id: string) {
+  server.computer = id;
+  await Preferences.set({ key: "computer", value: id });
+}
+
+/** Connects to the same server at `url`, where it is now, with the session. */
+export async function moveServer(url: string) {
+  server.url = url;
+  await Preferences.set({ key: "server", value: url });
 }
 
 /** Forgets the session's token in the app; the server stays for next time. */

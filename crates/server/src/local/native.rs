@@ -137,7 +137,8 @@ impl Local {
     /// `files`; until what it gives is dropped.
     #[cfg(feature = "lan")]
     pub async fn open_lan(&self, port: u16, files: crate::lan::WebFiles) -> std::io::Result<crate::lan::Lan> {
-        crate::lan::listen(port, app(self.state.clone()), files).await
+        let computer = crate::lan::computer(&self.dir)?;
+        crate::lan::listen(port, app(self.state.clone()), files, computer).await
     }
 
     /// A code for another device to sign in with (docs/local/lan.md#配对), and until when it lasts.

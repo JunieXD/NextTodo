@@ -177,14 +177,24 @@ export class Session {
       told: (text) => this.listeners.told(text),
       signedOut: () => this.endedElsewhere(true),
     });
+    const failed = (e: unknown) => this.listeners.appFailed(e);
     this.socket = new Socket(this.store, {
-      url: syncUrl(),
+      url: syncUrl,
       token: syncToken(),
       user: user.id,
       resync: async () => this.store.resync(await download(user.id)),
       signedOut: () => this.endedElsewhere(true),
+      // A computer the phone is paired with, at another address now (docs/local/lan.md#地址变了).
+      ...(phoneApp && {
+        relocate: () =>
+          mobile.findComputer().catch((e: unknown) => {
+            failed(e);
+            return false;
+          }),
+      }),
       status: (c) => {
         this.connection = c;
+        if (c === "online" && phoneApp) mobile.learnComputer(user).catch(failed);
         for (const w of this.watchers) w();
       },
     });
@@ -192,7 +202,6 @@ export class Session {
     // A start comes ten seconds late at most, also after the device has slept.
     this.ticking = setInterval(this.store.tick, 10_000);
     tabs.addEventListener("message", this.heard);
-    const failed = (e: unknown) => this.listeners.appFailed(e);
     // The main window hands the desktop app the reminders, not the panel too.
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
     else if (app === "desktop" && !desktop.inPanel) {

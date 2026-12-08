@@ -33,6 +33,10 @@
 	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to a NextTodo server or an AI model on the local network</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_nexttodo._tcp</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

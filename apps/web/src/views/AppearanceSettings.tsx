@@ -1,16 +1,20 @@
-// The look (docs/ui/settings.md): the theme, the accent colour, tasks in their folder's, the calendar and,
-// in the phone apps the app icon, in the desktop app the zoom.
+// The look (docs/ui/settings.md): the theme, light or dark, the accent colour, the glass theme's look, tasks
+// in their folder's, the calendar and, in the phone apps the app icon, in the desktop app the zoom.
 
+import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
+import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { app, desktopOs, phoneApp } from "../api/http";
 import { baseOf, follow, following } from "../app-icon";
+import { keepPicture } from "../backdrop";
+import { desktopShows } from "../desktop";
 import { type Hex } from "../domain/color";
-import { type Preset, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
+import { type Preset, backdrop, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
 import { type AppIcon, type IconBase, type IconColour, NextTodo } from "../mobile";
-import { type Theme, setTheme, startOwn, tuneAccent, useAccent, useDark, useTheme } from "../theme";
+import { type Backdrop, type Scheme, setGlass, setScheme, startOwn, tuneAccent, useAccent, useDark, useGlass, useScheme, useTheme } from "../theme";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
@@ -18,11 +22,19 @@ import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { useTimeGridOn } from "./calendar";
 import { useMarkedRegion } from "./daynote";
 import { forUser, useFeedback } from "../ui/feedback";
+import { useWide } from "../ui/hooks";
 import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
 
 const LANGUAGE_SETTINGS: [LanguageSetting, string][] = [["system", tr("跟随系统")], ...LANGUAGES];
 
 const THEMES: [Theme, string][] = [
+  ["default", tr("默认")],
+  ["plain", tr("简洁")],
+  ["paper", tr("纸张")],
+  ["glass", tr("玻璃")],
+];
+
+const SCHEMES: [Scheme, string][] = [
   ["system", tr("跟随系统")],
   ["light", tr("浅色")],
   ["dark", tr("深色")],
@@ -55,6 +67,7 @@ const ACCENTS: ["emerald" | Preset, string][] = [
 let resting: number | undefined;
 
 export function Appearance() {
+  const scheme = useScheme();
   const theme = useTheme();
   const grid = useTimeGridOn();
   const region = useMarkedRegion();
@@ -94,8 +107,27 @@ export function Appearance() {
         />
       </div>
       <h2 className="group-title">{tr("主题")}</h2>
+      <RadioGroup.Root className="theme-tiles" aria-label={tr("主题")} value={theme} onValueChange={(t) => setPrefs({ theme: t as Theme })}>
+        {THEMES.map(([t, name]) => (
+          <RadioGroup.Item key={t} value={t} className={`theme-tile ${t}`}>
+            <span className="theme-shot" style={t === "glass" ? { "--shot-bg": glassShot(accent, dark) } : undefined}>
+              <b>Aa</b>
+              <span>
+                <i />
+                <i />
+                <i />
+              </span>
+              <u>
+                <i />
+              </u>
+            </span>
+            {name}
+          </RadioGroup.Item>
+        ))}
+      </RadioGroup.Root>
+      <h2 className="group-title">{tr("明暗")}</h2>
       <div style={{ margin: "0 16px" }}>
-        <Seg<Theme> label={tr("主题")} items={THEMES} value={theme} onChange={setTheme} />
+        <Seg<Scheme> label={tr("明暗")} items={SCHEMES} value={scheme} onChange={setScheme} />
       </div>
       <h2 className="group-title">{tr("主题色")}</h2>
       <div className="color-choices accents">
@@ -122,6 +154,7 @@ export function Appearance() {
           {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">{tr("与逾期的红色、今天到期的琥珀色相近，可能难以区分")}</p>}
         </div>
       )}
+      {theme === "glass" && <GlassLook />}
       <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
@@ -154,6 +187,83 @@ export function Appearance() {
 }
 
 const swatchOf = (a: "emerald" | Preset, dark: boolean) => (a === "emerald" ? "var(--accent-emerald)" : primaryOf(a, dark));
+
+/** The glass theme's background, as its tile shows it. */
+const glassShot = (a: ReturnType<typeof useAccent>, dark: boolean) => {
+  const { surface, image } = backdrop(a, dark);
+  return `${image}, ${surface}`;
+};
+
+/** The glass theme's look on this device (docs/ui/themes.md#玻璃): what is behind it, how much it blurs, how
+ * opaque its cards are, and, where there is a tab bar, whether it floats. */
+function GlassLook() {
+  const look = useGlass();
+  const wide = useWide();
+  const { snack } = useFeedback();
+  const file = useRef<HTMLInputElement>(null);
+  const [throughDesktop, setThroughDesktop] = useState(false);
+  useEffect(() => void desktopShows.then(setThroughDesktop), []);
+  const kinds: [Backdrop, string][] = [
+    ["gradient", tr("渐变")],
+    ["picture", tr("图片")],
+  ];
+  // The one kept is listed before `desktopShows` answers, too.
+  if (throughDesktop || look.backdrop === "desktop") kinds.push(["desktop", tr("桌面")]);
+  // Each choice of a background, for a picture still being made ready to give way to a later one.
+  const chosen = useRef(0);
+  const pick = (picture: File) => {
+    const mine = ++chosen.current;
+    const wanted = () => mine === chosen.current;
+    return keepPicture(picture, wanted).then(
+      () => wanted() && setGlass({ backdrop: "picture", picked: Date.now() }),
+      (e: unknown) => snack(forUser(tr("设置背景图片"), e)),
+    );
+  };
+  const range = (name: string, value: number, change: (v: number) => void) => (
+    <label className="row">
+      <div className="row-inner">
+        <span className="row-name">{name}</span>
+        <input className="range" type="range" min={0} max={100} step={5} value={value} aria-valuetext={`${value}%`} onChange={(e) => change(Number(e.target.value))} />
+        <span className="row-value range-value">{value}%</span>
+      </div>
+    </label>
+  );
+  return (
+    <>
+      <h2 className="group-title">{tr("玻璃")}</h2>
+      <div className="group settings">
+        <Select<Backdrop> look="row" label={tr("背景")} items={kinds} value={look.backdrop} onChange={(k) => {
+            if (k === "picture") return file.current?.click();
+            chosen.current++;
+            setGlass({ backdrop: k });
+          }}
+        />
+        {look.backdrop === "picture" && (
+          <button className="row pick" onClick={() => file.current?.click()}>
+            <div className="row-inner">
+              <span className="row-name">{tr("换一张图片")}</span>
+            </div>
+          </button>
+        )}
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const picture = e.target.files?.[0];
+            e.target.value = "";
+            if (picture) void pick(picture);
+          }}
+        />
+        {range(tr("模糊"), look.blur, (blur) => setGlass({ blur }))}
+        {range(tr("卡片不透明度"), look.opacity, (opacity) => setGlass({ opacity }))}
+        {!wide && <Switch label={tr("悬浮底部栏")} on={look.floating} onChange={(floating) => setGlass({ floating })} />}
+      </div>
+      <p className="group-note">{tr("渐变由主题色生成，也可选一张图片，电脑上还可以透出桌面。图片只存在这台设备上。")}</p>
+    </>
+  );
+}
 
 /** The accents' columns, and under 自定义 black and white, which no accent's icon is. */
 const ICON_COLOURS: [IconColour, string][] = [...ACCENTS, ["mono", tr("黑白")]];

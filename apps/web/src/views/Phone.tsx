@@ -11,6 +11,7 @@ import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { lens } from "../ui/lens";
 import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { NextTodo } from "../mobile";
@@ -32,6 +33,9 @@ import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
 
+/** The tabs, in the order of the tab bar. */
+const TABS = ["next", "calendar", "folders", "settings"];
+
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
   const { board } = useView();
@@ -50,7 +54,6 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       : location === "/calendar"
         ? "calendar"
         : "next";
-
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
@@ -99,7 +102,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className="tabbar">
+        <nav className="tabbar" ref={lens} style={{ "--n": 4, "--i": TABS.indexOf(tab) }}>
           {tabButton("next", tr("接下来"), CircleCheck, "/")}
           {tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}

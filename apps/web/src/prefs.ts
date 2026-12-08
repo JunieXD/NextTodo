@@ -12,8 +12,10 @@ import { reloadWhenIdle } from "./reload";
 import { keep } from "./kept";
 import type { Session } from "./session";
 
-/** Where this device kept them. The accent stays there too, for the theme to show before a sign-in. */
+/** Where this device kept them. The accent and the theme stay there too, for the page to show them
+ * before a sign-in and as it loads. */
 export const ACCENT = "nexttodo.accent";
+export const THEME = "nexttodo.theme";
 const DEFAULT_REMINDERS = "nexttodo.defaultReminders";
 const TIME_GRID = "nexttodo.timeGrid";
 const HOLIDAY_MARKS = "nexttodo.holidayMarks";
@@ -97,10 +99,11 @@ export function systemLanguageHere(session: Zoning) {
 }
 
 /** Once the account's settings are known, has this device's own go into it where it has none yet, and
- * the language and accent kept on this device follow the account's; returns how to stop. */
+ * the language, the theme and the accent kept on this device follow the account's; returns how to stop. */
 export function followPrefs({ store, user }: Following): () => void {
   let moving = false;
   let accent: string | null | undefined;
+  let theme: string | null | undefined;
   let spoken: LanguageSetting | undefined;
   const follow = () => {
     if (!store.getView().board.snapshot.prefs) return;
@@ -120,6 +123,8 @@ export function followPrefs({ store, user }: Following): () => void {
     // Only as the account's changes: a colour of the user's own being dragged meanwhile stays.
     const now = store.getView().board.snapshot.prefs?.accent ?? null;
     if (now !== accent) keep(ACCENT, (accent = now));
+    const look = store.getView().board.snapshot.prefs?.theme ?? null;
+    if (look !== theme) keep(THEME, (theme = look));
   };
   follow();
   return store.subscribe(follow);

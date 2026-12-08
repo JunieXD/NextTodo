@@ -500,6 +500,7 @@ impl Cx<'_> {
                 language,
                 reminders,
                 accent,
+                theme,
                 week_start,
                 time_grid,
                 holidays,
@@ -525,6 +526,7 @@ impl Cx<'_> {
                 set(&mut p.language, language, *if_unset);
                 set(&mut p.reminders, reminders, *if_unset);
                 set(&mut p.accent, accent, *if_unset);
+                set(&mut p.theme, theme, *if_unset);
                 set(&mut p.week_start, week_start, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
                 set(&mut p.holidays, holidays, *if_unset);

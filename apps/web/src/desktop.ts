@@ -1,9 +1,9 @@
 // What only the desktop app does: reminders, shown by the app while it runs, the panel of the
 // menu bar or tray icon and its shortcut, and the command line it carries. See docs/desktop.md.
 
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import { navigate } from "wouter/use-browser-location";
-import { app } from "./api/http";
+import { app, desktopOs } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { Language } from "./api/types/Language";
 import { digestText, digests, reminders } from "./domain/reminders";
@@ -11,6 +11,7 @@ import { isLocked, lockNow, onLock, privacyLock } from "./lock";
 import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
+import type { Scheme } from "./theme";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
@@ -97,6 +98,24 @@ export const inWidget = widgetLabel !== null;
 /** In the menu bar or tray panel (docs/desktop.md#菜单栏小窗), or the desktop widget, which shows the
  * same, rather than the main window. */
 export const inPanel = label === "panel" || inWidget;
+
+/** Whether the desktop can show through this window, in the system's material (docs/ui/themes.md#玻璃): the
+ * main window, on macOS, and on Windows from 11, whose builds WebView2 gives as platform version 13 on. */
+export const desktopShows: Promise<boolean> =
+  app !== "desktop" || inPanel || desktopOs === "Linux"
+    ? Promise.resolve(false)
+    : desktopOs === "macOS"
+      ? Promise.resolve(true)
+      : (navigator.userAgentData?.getHighEntropyValues(["platformVersion"]).then((v) => Number(v.platformVersion.split(".")[0]) >= 13) ?? Promise.resolve(false));
+
+/** Has the desktop show through this window, as light or dark as the page's `scheme`; or not, without one. */
+export async function showDesktop(scheme: Scheme | undefined) {
+  const window = getCurrentWindow();
+  // The material is as light or dark as the window (on macOS, the whole app), which follows the system
+  // unless told otherwise: told only what the user picked, so that it goes on following the system else.
+  await window.setTheme(scheme === "system" ? null : scheme);
+  await (scheme ? window.setEffects({ effects: [desktopOs === "macOS" ? Effect.Sidebar : Effect.Mica] }) : window.clearEffects());
+}
 
 /** Tells the native part the interface's language, for the tray and reminders (docs/design/languages.md#用哪种). */
 export const setLanguage = (language: Language) => invoke<void>("set_language", { language });

@@ -97,8 +97,8 @@
 .cal-grid :is(.heat-3, .heat-4) { background: var(--primary-container); }
 .cal-grid .heat-3::before { opacity: .12; }
 .cal-grid .heat-4::before { opacity: .24; }
-:root[data-theme="dark"] .cal-grid .heat-3::before { opacity: .07; }
-:root[data-theme="dark"] .cal-grid .heat-4::before { opacity: .14; }
+:root[data-scheme="dark"] .cal-grid .heat-3::before { opacity: .07; }
+:root[data-scheme="dark"] .cal-grid .heat-4::before { opacity: .14; }
 .cal-year { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; margin: 10px 16px; }
 .desk .cal-year { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cal-mini h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; }

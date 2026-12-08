@@ -214,6 +214,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_remind_dated,
             accent,
             no_accent,
+            theme,
             week_start,
             time_grid,
             holidays,
@@ -270,6 +271,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("filters", filters.map(Value::from), no_filters),
             ];
             let set = [
+                ("theme", theme.map(Value::from)),
                 ("week_start", week_start.map(Value::from)),
                 ("time_grid", time_grid.map(Value::from)),
                 ("holidays", holidays.map(Value::from)),

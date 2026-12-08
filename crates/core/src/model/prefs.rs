@@ -28,6 +28,9 @@ pub struct Prefs {
     pub accent: Option<Accent>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub theme: Option<Theme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub week_start: Option<WeekStart>,
     /// Whether the calendar offers the time grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -167,6 +170,18 @@ text_enum!(
 pub enum WeekStart {
     Monday,
     Sunday,
+}
+
+/// The whole look of the apps, not only their colours (docs/ui/themes.md).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Theme {
+    #[default]
+    Default,
+    Plain,
+    Paper,
+    Glass,
 }
 
 /// What becomes of the pictures the model saw once a request is organized: put with the tasks like

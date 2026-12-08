@@ -1,59 +1,153 @@
-// Light, dark, or following the system; and the accent colour (docs/ui.md#颜色), which goes with the
-// account (`prefs.ts`). Switching cross-fades the whole page instead of letting every element run its
-// own transition.
+// Light, dark, or following the system; the theme, the whole look (docs/ui/themes.md); and the accent
+// colour (docs/ui.md#颜色). The theme and the accent go with the account (`prefs.ts`). Switching
+// cross-fades the whole page instead of letting every element run its own transition.
 
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app } from "./api/http";
-import { type Accent, accentOf, colors, hueOf } from "./domain/accent";
+import type { Theme } from "./api/types/Theme";
+import { type Accent, accentOf, backdrop, colors, hueOf } from "./domain/accent";
 import { type Hex, parseHex } from "./domain/color";
 import { onKept } from "./kept";
-import { ACCENT } from "./prefs";
+import { keptPicture } from "./backdrop";
+import { inPanel, showDesktop } from "./desktop";
+import { ACCENT, THEME } from "./prefs";
 import { NextTodo, inCard } from "./mobile";
 
-export type Theme = "system" | "light" | "dark";
+export type Scheme = "system" | "light" | "dark";
 
-const KEY = "nexttodo.theme";
+const SCHEME = "nexttodo.scheme";
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
-const theme = (): Theme => (localStorage.getItem(KEY) as Theme | null) ?? "system";
-export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
-export const isDark = () => theme() === "dark" || (theme() === "system" && dark.matches);
+const THEMES: readonly Theme[] = ["default", "plain", "paper", "glass"];
 
-/** Where a colour of the user's own starts, to change a little: the primary the page shows now. */
+const scheme = (): Scheme => (localStorage.getItem(SCHEME) as Scheme | null) ?? "system";
+export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
+export const theme = (): Theme => {
+  const kept = localStorage.getItem(THEME);
+  return THEMES.find((t) => t === kept) ?? "default";
+};
+export const isDark = () => scheme() === "dark" || (scheme() === "system" && dark.matches);
+
+/** What is behind the glass: a gradient of the accent, a picture, or in the desktop app the desktop. */
+export type Backdrop = "gradient" | "picture" | "desktop";
+
+/** The glass theme's look on this device (docs/ui/themes.md#玻璃): what is behind it, and when the picture
+ * was `picked`, for each window to read it anew; how much its cards blur what is behind them and how
+ * opaque they are, in percent; and whether the tab bar floats. */
+export type Glass = { backdrop: Backdrop; picked?: number; blur: number; opacity: number; floating: boolean };
+const GLASS = "nexttodo.glass";
+const GLASS_DEFAULT: Glass = { backdrop: "gradient", blur: 60, opacity: 56, floating: true };
+let glassKept: [string | null, Glass] = [null, GLASS_DEFAULT];
+export const glass = (): Glass => {
+  const kept = localStorage.getItem(GLASS);
+  if (kept !== glassKept[0]) glassKept = [kept, { ...GLASS_DEFAULT, ...(kept && (JSON.parse(kept) as Partial<Glass>)) }];
+  return glassKept[1];
+};
+
+/** What the other themes take of the accent's colours; the rest are their own. */
+const ACCENTED = new Set(["--primary", "--on-primary", "--primary-container", "--on-primary-container", "--inverse-primary"]);
+
+/** Where a colour of the user's own starts, to change a little: the accent's primary now. */
 export function startOwn(): Hex {
-  const primary = getComputedStyle(document.documentElement).getPropertyValue("--primary");
+  const primary = getComputedStyle(document.documentElement).getPropertyValue("--accent");
   const hex = parseHex(primary);
-  if (!hex) throw new Error(`--primary is not a colour: ${primary}`);
+  if (!hex) throw new Error(`--accent is not a colour: ${primary}`);
   return hex;
 }
 
-/** The colours put on the page for the accent, to take off for another; at first the surface put there
- * before the first paint, by index.html. */
-let applied = ["--surface"];
+/** The picture behind the glass, as picked then, once read. */
+type Picture = { picked?: number; url?: string };
+let picture: Picture | undefined;
+
+function showPicture(picked: number | undefined) {
+  if (picture?.url) URL.revokeObjectURL(picture.url);
+  const reading: Picture = (picture = { picked });
+  void keptPicture().then((blob) => {
+    if (picture !== reading || !blob) return;
+    reading.url = URL.createObjectURL(blob);
+    changed();
+  });
+}
+
+/** The glass's background of `kind`, with the colour under it, the `surface`, in light or `night`; a
+ * picture at `url`, none until it is read. */
+function behind(a: Accent, kind: Backdrop, night: boolean, url?: string): { surface: string; backdrop: string } {
+  const { surface, image } = backdrop(a, night);
+  if (kind === "desktop") return { surface, backdrop: "transparent" };
+  if (kind === "gradient") return { surface, backdrop: `${image}, ${surface}` };
+  // Toned down, for what is written on it between the cards.
+  const veil = night ? "rgba(0, 0, 0, .35)" : "rgba(255, 255, 255, .3)";
+  return { surface, backdrop: url ? `linear-gradient(${veil}, ${veil}), url("${url}") center / cover no-repeat, ${surface}` : surface };
+}
+
+/** What is behind the glass here: the desktop shows through the main window alone, the gradient through
+ * the others. */
+const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "desktop" || inPanel) ? "gradient" : g.backdrop);
+
+/** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
+let showing: Scheme | undefined;
+
+/** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
+ * the accent makes it, and the glass's background, but for a picture, which is read later. */
+function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
+  if (t === "glass") return behind(a, kindHere(glass()), night);
+  return t === "default" && a !== "emerald" ? { surface: colors(hueOf(a), night)["--surface"] } : {};
+}
+
+/** The colours put on the page for the accent and the theme, to take off for others; at first those
+ * index.html put there before the first paint. */
+let applied = ["--surface", "--backdrop"];
 
 export function applyTheme() {
   const root = document.documentElement;
-  const a = accent();
-  const made = a === "emerald" ? {} : colors(hueOf(a), isDark());
-  root.dataset.theme = isDark() ? "dark" : "light";
+  const [a, t, night] = [accent(), theme(), isDark()];
+  // The accent's primary as `--accent`, which each theme makes its own primary of.
+  const made: Record<string, string> = Object.fromEntries(
+    a === "emerald"
+      ? []
+      : Object.entries(colors(hueOf(a), night)).flatMap(([name, value]) => (t === "default" || ACCENTED.has(name) ? [[name === "--primary" ? "--accent" : name, value]] : [])),
+  );
+  const g = t === "glass" ? glass() : undefined;
+  if (g) {
+    if (g.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
+    const shown = behind(a, kindHere(g), night, picture?.url);
+    Object.assign(made, {
+      "--surface": shown.surface,
+      "--backdrop": shown.backdrop,
+      "--glass": g.blur ? `blur(${(g.blur * 0.44).toFixed(1)}px) saturate(1.8)` : "none",
+      "--glass-alpha": String(g.opacity / 100),
+    });
+  }
+  root.dataset.scheme = night ? "dark" : "light";
+  if (t === "default") delete root.dataset.theme;
+  else root.dataset.theme = t;
+  root.toggleAttribute("data-floating", g?.floating === true);
+  const through = g && kindHere(g) === "desktop" ? scheme() : undefined;
+  if (through !== showing) {
+    showing = through;
+    void showDesktop(through);
+  }
   for (const name of applied) root.style.removeProperty(name);
   for (const [name, value] of Object.entries(made)) root.style.setProperty(name, value);
   applied = Object.keys(made);
   // Older engines keep the space before a custom property's value.
   const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
-  // For index.html to paint the next load with, in either: the other as the accent makes it, or for the
-  // default, whose are the CSS's, none until it is shown.
-  const other = isDark() ? "light" : "dark";
-  localStorage.setItem(`nexttodo.surface.${root.dataset.theme}`, surface);
-  if (a === "emerald") localStorage.removeItem(`nexttodo.surface.${other}`);
-  else localStorage.setItem(`nexttodo.surface.${other}`, colors(hueOf(a), !isDark())["--surface"]);
+  for (const night of [false, true]) {
+    const paint = firstPaint(a, t, night);
+    for (const what of ["surface", "backdrop"] as const) {
+      const key = `nexttodo.${what}.${night ? "dark" : "light"}`;
+      const value = paint[what];
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    }
+  }
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
-  if (app === "ios") void SystemBars.setStyle({ style: isDark() ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
+  if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   // The quick add card leaves the bars to the app it is over.
-  else if (app === "android" && !inCard) void NextTodo.setSystemBars({ color: surface, dark: isDark() });
+  else if (app === "android" && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
 }
 
 // Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the
@@ -71,9 +165,14 @@ const changed = () => {
 };
 
 // Kept at once, in the order chosen; the cross-fade only shows it, as it is by then.
-export function setTheme(t: Theme) {
-  localStorage.setItem(KEY, t);
+export function setScheme(s: Scheme) {
+  localStorage.setItem(SCHEME, s);
   crossFade(changed);
+}
+/** The glass theme's look changed: shown at once, as a slider is dragged. */
+export function setGlass(g: Partial<Glass>) {
+  localStorage.setItem(GLASS, JSON.stringify({ ...glass(), ...g }));
+  changed();
 }
 /** A colour of the user's own as it is being picked: shown at once, not cross-faded, and kept in the
  * account once the user lets go of it. */
@@ -83,15 +182,29 @@ export function tuneAccent(color: Hex) {
 }
 
 dark.addEventListener("change", () => crossFade(changed));
-// Switched in another tab, the desktop app's other window, or, the accent, on another device.
-onKept((key) => (key === null || key === KEY || key === ACCENT) && crossFade(changed));
+// Where the last tap was, for the glass theme's dialogs to grow out of (styles/themes.css).
+addEventListener(
+  "pointerdown",
+  (e) => {
+    if (theme() !== "glass") return;
+    document.documentElement.style.setProperty("--tap-x", `${e.clientX}px`);
+    document.documentElement.style.setProperty("--tap-y", `${e.clientY}px`);
+  },
+  { capture: true, passive: true },
+);
+// Switched in another tab, the desktop app's other window, or, the theme and the accent, on another
+// device.
+onKept((key) => (key === GLASS ? changed() : (key === null || key === SCHEME || key === THEME || key === ACCENT) && crossFade(changed)));
 
-/** Calls `l` each time the theme or the accent changes; returns how to stop. */
+/** Calls `l` each time the scheme, the theme, the glass's look or the accent changes; returns how to
+ * stop. */
 export const onThemeChange = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
 
+export const useScheme = () => useSyncExternalStore(onThemeChange, scheme);
 export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
+export const useGlass = () => useSyncExternalStore(onThemeChange, glass);

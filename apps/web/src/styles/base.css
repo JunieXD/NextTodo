@@ -1,7 +1,8 @@
 :root {
-  /* The default accent's primary, which its swatch shows too; the others are made in theme.ts. */
-  --accent-emerald: #1B6B51;
-  --primary: var(--accent-emerald); --on-primary: #FFFFFF;
+  /* The default accent's primary, which its swatch shows too; the others are made in theme.ts. Each
+     theme makes its primary of the accent's (styles/themes.css). */
+  --accent-emerald: #1B6B51; --accent: var(--accent-emerald);
+  --primary: var(--accent); --on-primary: #FFFFFF;
   --primary-container: #A6F2D1; --on-primary-container: #002116;
   --secondary-container: #CEE9DB; --on-secondary-container: #082016;
   --surface: #F5FBF6; --group-bg: #FFFFFF;
@@ -34,9 +35,9 @@
   --ease-move: cubic-bezier(.2, 0, 0, 1);
   color-scheme: light;
 }
-:root[data-theme="dark"] {
+:root[data-scheme="dark"] {
   --accent-emerald: #8BD6B6;
-  --primary: var(--accent-emerald); --on-primary: #003827;
+  --on-primary: #003827;
   --primary-container: #00513B; --on-primary-container: #A6F2D1;
   --secondary-container: #334B40; --on-secondary-container: #CEE9DB;
   --surface: #0F1512; --group-bg: #1B211E;

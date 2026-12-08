@@ -92,6 +92,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `language` | 界面的[语言](design/languages.md#用哪种)：`zh`、`en` | 没有：各台设备跟随系统 |
 | `reminders` | `{timed, dated}`：有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`，写法同事项的[提醒](data-model.md#tasks) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
+| `theme` | [主题](ui/themes.md)：`default`、`plain`（简洁）、`paper`（纸张）、`glass`（玻璃） | `default` |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
 | `time_grid`、`holidays`、`lunar` | 日历有没有时间轴视图、标不标[节假日](design/repeat.md#节日和放假)、写不写农历日子和节气（节日照常写） | `true` |
 | `holiday_region` | 标哪里的[节假日](design/repeat.md#其他地区)，也是之后设的每个法定工作日按的地区：`CN`（中国大陆）、`HK`、`MO`、`TW`、`SG`、`MY`、`JP`、`KR`、`TH`、`VN`、`ID`、`PH`、`IN`、`AE`、`US`、`CA`、`MX`、`BR`、`GB`、`IE`、`FR`、`DE`、`IT`、`ES`、`NL`、`CH`、`SE`、`RU`、`AU`、`NZ` | `CN` |

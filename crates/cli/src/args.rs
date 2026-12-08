@@ -223,6 +223,8 @@ pub struct PrefsArgs {
     pub accent: Option<String>,
     #[arg(long, help = tr!("主题色改回默认"))]
     pub no_accent: bool,
+    #[arg(long, value_parser = ["default", "plain", "paper", "glass"], help = tr!("主题：default 默认、plain 简洁、paper 纸张、glass 玻璃"))]
+    pub theme: Option<String>,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历里一周从周一还是周日开始"))]
     pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("日历里有没有时间轴视图"))]

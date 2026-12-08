@@ -5,8 +5,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AiPictures, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone,
-    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup, TidyPrompts, Time, Title,
-    WeekStart, Weekdays,
+    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup, Theme, TidyPrompts, Time,
+    Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -465,6 +465,11 @@ pub struct SetPrefsArgs {
         description = "主题色：预设的 emerald（默认）、lime、cyan、blue、indigo、purple、pink、gray，或自己调的 #rrggbb；null 改回默认；不给就不改"
     )]
     pub accent: Option<Option<Accent>>,
+    #[schemars(
+        with = "Option<String>",
+        description = "主题，整套界面的样子：default（默认）、plain（简洁）、paper（纸张）、glass（玻璃）；不给就不改"
+    )]
+    pub theme: Option<Theme>,
     #[schemars(with = "Option<String>", description = "日历里一周从哪天开始：monday（默认）或 sunday；不给就不改")]
     pub week_start: Option<WeekStart>,
     #[schemars(description = "日历里有没有时间轴视图，默认 true")]

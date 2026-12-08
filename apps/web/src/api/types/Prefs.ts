@@ -10,6 +10,7 @@ import type { Language } from "./Language";
 import type { NewTasks } from "./NewTasks";
 import type { Region } from "./Region";
 import type { TagStyles } from "./TagStyles";
+import type { Theme } from "./Theme";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { TimeZone } from "./TimeZone";
 import type { WeekStart } from "./WeekStart";
@@ -25,7 +26,7 @@ language?: Language,
 /**
  * The reminders a task gets as it is given a due date.
  */
-reminders?: DefaultReminders, accent?: Accent, week_start?: WeekStart, 
+reminders?: DefaultReminders, accent?: Accent, theme?: Theme, week_start?: WeekStart, 
 /**
  * Whether the calendar offers the time grid.
  */

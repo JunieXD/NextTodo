@@ -4,7 +4,7 @@ use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiPictures, Date, DefaultReminders, Due, DueAfter, Language, NewTasks, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat,
-    RepeatFrom, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    RepeatFrom, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -133,6 +133,15 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("语言：{{language}}", language = language),
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
         tr!("只有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
+        tr!(
+            "主题：{{theme}}",
+            theme = match p.theme.unwrap_or_default() {
+                Theme::Default => tr!("默认"),
+                Theme::Plain => tr!("简洁"),
+                Theme::Paper => tr!("纸张"),
+                Theme::Glass => tr!("玻璃"),
+            }
+        ),
         tr!("主题色：{{accent}}", accent = accent),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
         tr!("时间轴视图：{{on}}", on = words(on(p.time_grid))),
@@ -168,6 +177,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
         "remind_dated": dated.iter().map(remind_text).collect::<Vec<_>>(),
         "accent": accent,
+        "theme": p.theme.unwrap_or_default(),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
         "time_grid": on(p.time_grid),
         "holidays": on(p.holidays),

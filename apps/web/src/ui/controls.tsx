@@ -7,6 +7,7 @@ import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { Icon } from "./icons";
+import { lens } from "./lens";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
 import { tr } from "../i18n";
@@ -120,6 +121,7 @@ export function Seg<T extends string>({
 }) {
   return (
     <RadioGroup.Root
+      ref={lens}
       className={`seg${small ? " sm" : ""}`}
       style={{ "--n": items.length, "--i": items.findIndex(([v]) => v === value) }}
       aria-label={label}

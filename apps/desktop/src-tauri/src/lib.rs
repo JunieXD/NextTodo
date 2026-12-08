@@ -81,6 +81,9 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     if let Some(page) = page {
         config.url = WebviewUrl::App(page.into());
     }
+    // Clear, for the desktop to show through in the glass theme where the system has a material for it
+    // (docs/ui/themes.md#玻璃); the page paints it otherwise.
+    config.transparent = cfg!(any(target_os = "macos", target_os = "windows"));
     let window = common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
     if let Err(e) = main_window::restore(&window) {
         tracing::warn!("main window not put where it was left: {e}");

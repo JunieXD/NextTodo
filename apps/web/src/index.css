@@ -10,6 +10,7 @@
 @import "./styles/dates.css" layer(components);
 @import "./styles/drag.css" layer(components);
 @import "./styles/sharing.css" layer(components);
+@import "./styles/themes.css" layer(components);
 
 /* Colors as Tailwind utilities (`text-primary`, `bg-surface-container` …); the values follow the theme. */
 @theme inline {

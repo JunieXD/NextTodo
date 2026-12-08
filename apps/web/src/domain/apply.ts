@@ -573,6 +573,7 @@ class Applier {
           language: to(was.language, op.language),
           reminders: to(was.reminders, op.reminders),
           accent: to(was.accent, op.accent),
+          theme: to(was.theme, op.theme),
           week_start: to(was.week_start, op.week_start),
           time_grid: to(was.time_grid, op.time_grid),
           holidays: to(was.holidays, op.holidays),

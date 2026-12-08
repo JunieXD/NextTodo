@@ -26,13 +26,15 @@
 .swipe-bg { position: absolute; inset: 0; display: flex; font-size: 14px; font-weight: 600; }
 .swipe-bg span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
 .swipe-bg span + span { flex-direction: row-reverse; }
+/* Only while swiped, as a clear row (the desktop widget's, the glass theme's) shows what is under it. */
+.row:not(.swiping) .swipe-bg { visibility: hidden; }
 /* Sideways is the row's own, to swipe it (docs/ui.md#交互细节); up and down scroll. */
 .row.task { touch-action: pan-y pinch-zoom; }
 .row.swiping .swipe-bg { color: var(--on-primary); }
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }
 .row.swiping .row-inner { transition: none; }
-:root[data-theme="dark"] .row.swiping .swipe-bg { color: var(--surface); }
+:root[data-scheme="dark"] .row.swiping .swipe-bg { color: var(--surface); }
 
 .check { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--outline); display: grid; place-items: center; color: transparent; flex: none; background: var(--group-bg); transition: background .2s, border-color .2s, color .15s; }
 .check::before { content: ""; position: absolute; inset: -10px; }
@@ -135,7 +137,7 @@
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
 .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); }
-:root[data-theme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); }
+:root[data-scheme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); }
 /* A task's marks in its folder's colour (docs/ui.md#事项的颜色). */
 :is(.check, .dot, .rail circle, .cal-dots i).fc { --primary: var(--fc-accent); --on-primary: var(--fc-on); }
 .node.ready.fc { --ring: var(--tc); background: var(--tc); color: var(--tc-on); }
@@ -152,7 +154,7 @@
 /* The app icons (docs/ui.md#换图标): a swatch's size, rounded as the phones round them, the white ones edged. */
 .color-choice .app-icon { box-sizing: border-box; width: 28px; height: 28px; border-radius: 22.5%; }
 .color-choice .app-icon.white { border: 1px solid var(--outline-variant); }
-:root[data-theme="dark"] .color-choice .app-icon.mono.dark { border: 1px solid var(--outline-variant); }
+:root[data-scheme="dark"] .color-choice .app-icon.mono.dark { border: 1px solid var(--outline-variant); }
 .color-choice[aria-pressed="true"] .app-icon { outline: 2px solid var(--swatch); outline-offset: 2px; }
 .color-choices + .color-choices { margin-top: 4px; }
 /* Every hue, as on the bar a colour of one's own is picked on. */

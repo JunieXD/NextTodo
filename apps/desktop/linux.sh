@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Linux app, an AppImage, a deb and an rpm, in Docker (docs/desktop.md#构建): Tauri builds for Linux
-# only on Linux. For x86_64, which is released; ARCH=arm64 for trying it in an ARM virtual machine.
+# only on Linux. For x86_64; ARCH=arm64 for ARM, whose deb and rpm are released and whose AppImage is only
+# tried in an ARM virtual machine.
 # The arguments go to `tauri build`, as deploy/build.sh's --config. The bundles and, with the updater
 # key in the environment, their signatures land in src-tauri/target/linux-<arch>/.
 set -euo pipefail

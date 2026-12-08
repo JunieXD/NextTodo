@@ -35,7 +35,7 @@
 .cal-bar { display: flex; align-items: center; gap: 4px; height: 40px; margin: 14px 16px 6px; scroll-margin-top: 14px; }
 .cal-tools { display: flex; align-items: center; gap: 4px; }
 /* As high and as wide with “今天” as without it: kept in its place, nothing beside it moves. */
-.cal-tools > .text-btn:disabled { visibility: hidden; }
+.cal-tools > .go-today:disabled { visibility: hidden; }
 /* Over the time grid and the window's month with titles, the month and its arrows stay on top too, the
    days of the week under them; a day the arrow keys move to, below them. Not in a widget, whose own
    colours are behind it. */
@@ -50,9 +50,9 @@
 .head-bar { flex: 1 1 auto; min-width: 0; display: flex; }
 .head-bar .cal-bar { flex: 1; margin: 0; }
 .cal-bar > :first-child { flex: 1; margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* As a title, below the other tabs' on a phone: at 32 “2026年12月” and “今天” beside it take two lines 360
-   wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in a
-   narrow middle column or window or with a large system font. */
+/* As a title, below the other tabs' on a phone: at 32 “2026年12月” and the buttons beside it take two lines
+   360 wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in
+   a narrow middle column or window or with a large system font. */
 :is(.cal-hero, .head-bar) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
 :is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: 28px; font-weight: 700; line-height: 1.2; }
 /* As high as the other pages' titles, under the line of where they are. */

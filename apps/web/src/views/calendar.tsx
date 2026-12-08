@@ -1,7 +1,7 @@
 // The calendar page (docs/ui/calendar.md): a month, a week or a year, what is due and done on each day,
 // and the day picked listed under it.
 
-import { ChevronLeft, ChevronRight, LetterText } from "lucide-react";
+import { Calendar1, ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
@@ -229,9 +229,18 @@ export function CalendarBody({
     <div className="cal-bar">
       <Month aria-live="polite">{view === "year" ? yearTitle(shown.getFullYear()) : monthTitle(shown.getFullYear(), shown.getMonth())}</Month>
       <div className="cal-tools">
-        <button type="button" className="text-btn" disabled={current} onClick={() => setPicked(today)}>
-          {tr("今天")}
-        </button>
+        {/* On a phone, where the title row is short of room, and text grows with the system's font size. */}
+        {!hero ? (
+          <button type="button" className="text-btn go-today" disabled={current} onClick={() => setPicked(today)}>
+            {tr("今天")}
+          </button>
+        ) : (
+          <Tip label={tr("今天")}>
+            <button type="button" className="icon-btn sm go-today" disabled={current} onClick={() => setPicked(today)}>
+              <Icon of={Calendar1} size={18} />
+            </button>
+          </Tip>
+        )}
         {headed && <FilterButton page="calendar" bare={!wide} small />}
         {view === "month" && !compact && (
           <Tip label={tr("显示标题")}>

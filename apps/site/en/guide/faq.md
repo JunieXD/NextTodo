@@ -172,7 +172,7 @@ On time, the system wakes the app to send a reminder. When the system freezes th
 1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
 2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
 
-When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders", to see them in your inbox even if the phone stayed quiet.
+When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders → Email", to see them in your inbox even if the phone stayed quiet.
 
 ### No reminders on the computer {#desktop-reminders}
 

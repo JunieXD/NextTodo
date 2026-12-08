@@ -22,6 +22,7 @@
 | password_hash | TEXT | Argon2id，PHC 字符串 |
 | is_admin | INTEGER | 0 或 1 |
 | next_task_number | INTEGER | 下一个事项编号，从 1 开始 |
+| email | TEXT，可空 | [验证过的邮箱](design/push.md#邮箱)，邮件提醒发到这里 |
 | pruned_seq | INTEGER | 改动日志已删除到的序号，客户端的 `since` 比它小就要重新下载；加入、退出或被移出[共享](design/sharing.md)时设为那个改动的序号，让这个人的设备重新下载 |
 | created_at | INTEGER | |
 
@@ -193,9 +194,41 @@
 |---|---|---|
 | id | INTEGER PK | 固定为 1 |
 | compress_images | INTEGER | 上传前是否[压缩图片](design/attachments.md)，默认 1 |
-| smtp | TEXT，可空 | [发信邮箱](design/email.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
+| smtp | TEXT，可空 | [发信邮箱](design/push.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
 | private_network | INTEGER | AI 整理能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
 | env_imported | INTEGER | 环境变量里的发信邮箱和 `NEXTTODO_AI_PRIVATE_NETWORK` 导入过没有，导入过的不再读，默认 0 |
+
+### channels
+
+每个用户每种[提醒方式](design/push.md#设置页)的设置，没改过的没有行，按默认的算。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| user_id | TEXT → users | |
+| kind | TEXT | `email`，发到 `users.email` |
+| enabled | INTEGER | 开没开，默认 0 |
+| remind | INTEGER | 到点提醒，默认 1 |
+| digest | TEXT，可空 | 每日汇总的发送时间 `HH:MM`；空为不发 |
+| digested | TEXT，可空 | 上次发每日汇总的日期，一天只发一次 |
+| filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?}`；空为全部 |
+| hide | INTEGER | 隐藏内容，默认 0 |
+| quiet | TEXT（JSON），可空 | 免打扰时段 `{from, to}`；空为关 |
+
+主键 `(user_id, kind)`。
+
+### pushed
+
+各方式发过的提醒，不重发：哪个事项哪个时刻由哪种方式发过。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| user_id | TEXT → users | |
+| kind | TEXT | 同 `channels.kind` |
+| task_id | TEXT | |
+| at | INTEGER | 提醒的时刻（毫秒） |
+| sent_at | INTEGER | 什么时候发的；发了一天以上的删掉，也用来数 24 小时内发了几条 |
+
+主键 `(user_id, kind, task_id, at)`。
 
 ### ai_jobs
 

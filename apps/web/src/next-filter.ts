@@ -123,8 +123,15 @@ export function useCalendarShows(board: Board): (t: Task) => boolean {
 export const readyIn = (board: Board, { folders, tags }: NextFilter): Task[] =>
   board.next().filter((t) => folders.some((f) => board.inNext(t, f)) && tagged(tags, t));
 
-/** A saved filter as one to go by, its folders deleted or no longer shared left out. */
-export const savedFilter = (board: Board, f: Filter): NextFilter => live(board, { folders: f.folders?.length ? f.folders : [null], tags: f.tags ?? [] });
+/** A filter saved, or a way's (views/Channels.tsx), as one to go by, its folders deleted or no longer
+ * shared left out. */
+export const savedFilter = (board: Board, f: Omit<Filter, "name">): NextFilter => live(board, { folders: f.folders?.length ? f.folders : [null], tags: f.tags ?? [] });
+
+/** `filter` as one is saved: what it leaves out of all, none when nothing. */
+export const keptFilter = ({ folders, tags }: NextFilter): Omit<Filter, "name"> => ({
+  ...(!folders.includes(null) && { folders: folders.filter((f) => f !== null) }),
+  ...(tags.length > 0 && { tags }),
+});
 
 export const MAX_FILTERS = 20;
 

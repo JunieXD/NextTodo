@@ -27,7 +27,7 @@ import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
 import { folderUrl, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
-import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Settings";
+import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
@@ -83,7 +83,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   }
   const [view] = useFolderView();
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
-  const section = useSectionAt(location);
+  const settings = useSettingsAt(location);
   const at =
     location === "/done"
       ? "done"
@@ -119,24 +119,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
   } else if (at === "settings") {
     main =
-      section === undefined ? (
-        <Redirect to={settingsUrl()} replace />
-      ) : (
-        <Page
-          title={section ? settingsTitle(section) : tr("设置")}
-          crumbs={
-            section && (
-              <Link className="crumb-back" to={settingsUrl()}>
-                <Icon of={ChevronLeft} size={16} />
-                {tr("设置")}
-              </Link>
-            )
-          }
-          narrow="settings"
-        >
-          {section ? <SettingsPage section={section} onSignOut={onSignOut} /> : <SettingsHome />}
-        </Page>
-      );
+      settings === undefined ? <Redirect to={settingsUrl()} replace /> : <SettingsMain at={settings} onSignOut={onSignOut} />;
   } else if (at === "done") {
     const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t));
     const actions = batch.on ? (
@@ -222,7 +205,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           </Tip>
         </div>
         {/* Each place a page of its own, which fades in. */}
-        <Fragment key={query.trim() ? "search" : `${at} ${section} ${view}`}>{main}</Fragment>
+        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${view}`}>{main}</Fragment>
       </main>
       <aside className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>
@@ -252,6 +235,27 @@ function CalendarPage({ now }: { now: Date }) {
       narrow={view !== "time" && !(view === "month" && titled) ? "calendar" : undefined}
     >
       <CalendarBody now={now} view={view} onView={setView} pick={pick} head={head} />
+    </Page>
+  );
+}
+
+/** A page of the settings, with the way back to the one above it. */
+function SettingsMain({ at, onSignOut }: { at: SettingsAt; onSignOut(): void }) {
+  const { title, up } = settingsHead(at);
+  return (
+    <Page
+      title={title}
+      crumbs={
+        up && (
+          <Link className="crumb-back" to={up[0]}>
+            <Icon of={ChevronLeft} size={16} />
+            {up[1]}
+          </Link>
+        )
+      }
+      narrow="settings"
+    >
+      <SettingsPage at={at} onSignOut={onSignOut} />
     </Page>
   );
 }

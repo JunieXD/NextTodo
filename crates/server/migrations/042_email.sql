@@ -1,4 +1,4 @@
--- Email reminders (docs/design/email.md): the address a user verified, whether they are on, and the
+-- Email reminders (docs/design/push.md): the address a user verified, whether they are on, and the
 -- reminders sent, each once.
 ALTER TABLE users ADD COLUMN email TEXT;
 ALTER TABLE users ADD COLUMN email_reminders INTEGER NOT NULL DEFAULT 0 CHECK (email_reminders IN (0, 1) AND (email_reminders = 0 OR email IS NOT NULL));

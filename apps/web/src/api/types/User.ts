@@ -7,7 +7,6 @@ export type User = { id: string, username: string, display_name: string, is_admi
  */
 local: boolean, 
 /**
- * The address the user verified for email reminders, and whether they are on
- * (docs/design/email.md#用户的设置).
+ * The address the user verified for email reminders (docs/design/push.md#邮箱).
  */
-email: string | null, email_reminders: boolean, };
+email: string | null, };

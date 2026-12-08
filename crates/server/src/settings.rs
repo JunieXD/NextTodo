@@ -21,7 +21,7 @@ pub struct ServerSettings {
     pub compress_images: bool,
     /// Whether AI may reach the network the server runs in, a model there such as Ollama (docs/ai.md).
     pub private_network: bool,
-    /// Whether the server sends email reminders: its mailbox is set (docs/design/email.md#发信邮箱).
+    /// Whether the server sends email reminders: its mailbox is set (docs/design/push.md#发信邮箱).
     pub mail: bool,
 }
 

@@ -93,7 +93,7 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub filters: Option<Filters>,
-    /// Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
+    /// Where the device last opened is, for email reminders to come on time (docs/design/push.md#什么时候发).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_zone: Option<TimeZone>,

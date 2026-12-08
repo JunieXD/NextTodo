@@ -344,7 +344,7 @@ function ServerSwitch({ setting, label, sub }: { setting: keyof SetServerSetting
   return <Switch label={label} sub={sub} on={on} onChange={(to) => void change(to)} />;
 }
 
-/** The mailbox email reminders go out from (docs/design/email.md#发信邮箱): none until it is set. */
+/** The mailbox email reminders go out from (docs/design/push.md#发信邮箱): none until it is set. */
 function MailSettings() {
   const [kept, setKept] = useState<SmtpSettings | null>();
   const [editing, setEditing] = useState(false);

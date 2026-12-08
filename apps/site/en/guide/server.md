@@ -288,7 +288,7 @@ NextTodo is in a container, where `127.0.0.1` is the container itself. For Ollam
 
 ## 7. Send email reminders {#mail}
 
-With a sending mailbox set up, everyone can turn on [email reminders](./basics#email) in "Settings → Reminders": an email goes out too when a reminder is due, for people who use only the web version or don't get notifications. Without it, that option isn't there.
+With a sending mailbox set up, everyone can turn on [email reminders](./basics#email) in "Settings → Reminders → Email": an email goes out too when a reminder is due, for people who use only the web version or don't get notifications. Without it, that option isn't there.
 
 Mailboxes like QQ Mail and 163 Mail can send: turn on the SMTP service in the webmail's settings and note the authorization code it gives.
 

@@ -9,7 +9,7 @@ import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
-import { type FilterPage, MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFilter, savedFilter, setFilter, useFilter } from "../next-filter";
+import { type FilterPage, MAX_FILTERS, type NextFilter, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, useFilter } from "../next-filter";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -45,12 +45,6 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   );
 }
 
-/** `filter` kept as `name`. */
-const asKept = (name: string, { folders, tags }: NextFilter): Filter => ({
-  name,
-  ...(!folders.includes(null) && { folders: folders.filter((f) => f !== null) }),
-  ...(tags.length > 0 && { tags }),
-});
 
 /** The panel picking `filter`'s folders and tags, each change `set`; with the filters kept to switch to,
  * and to keep it as one, when `saving`. */
@@ -93,7 +87,7 @@ export function FilterPanel({ filter, set, saving = false, onClose }: { filter: 
         return c.ok && saved.some((f) => f.name === c.value) ? { ok: false, error: tr("已有同名的筛选") } : c;
       },
     });
-    if (name !== null) setPrefs({ filters: [...saved, asKept(name, filter)] });
+    if (name !== null) setPrefs({ filters: [...saved, { name, ...keptFilter(filter) }] });
   };
   if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={close} />;
 

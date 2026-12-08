@@ -91,7 +91,7 @@ tag_styles?: TagStyles,
  */
 filters?: Filters, 
 /**
- * Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
+ * Where the device last opened is, for email reminders to come on time (docs/design/push.md#什么时候发).
  */
 time_zone?: TimeZone, 
 /**

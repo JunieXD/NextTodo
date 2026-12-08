@@ -5,7 +5,7 @@ import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
-import { reminders } from "./reminders";
+import { digests, reminders } from "./reminders";
 
 interface Case {
   name: string;
@@ -43,6 +43,8 @@ interface Case {
     agenda?: { from?: string; days: number; overdue: string[]; due: Record<string, string[]>; done?: Record<string, string[]> };
     /** Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes. */
     reminders?: [string, string, string][];
+    /** What a daily digest of today lists. */
+    digest?: string[];
   };
 }
 
@@ -145,6 +147,10 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     const got = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);
     got.sort(([ta, a], [tb, b]) => (a === b ? (ta < tb ? -1 : 1) : a < b ? -1 : 1));
     expect(got).toEqual(c.expect.reminders ?? []);
+  });
+  test.runIf(c.expect.digest)("digest", () => {
+    const today = digests(board, "21:00").find((d) => isoDate(d.at) === board.now.today);
+    expect(today?.tasks.map((t) => t.title) ?? []).toEqual(c.expect.digest);
   });
   test("within", () => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);

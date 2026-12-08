@@ -1,5 +1,6 @@
 //! When to remind of the user's tasks (docs/design/dates.md#提醒) and what a reminder says, as the web
-//! app's `domain/reminders.ts` has it: for the email reminders the server sends (docs/design/email.md).
+//! app's `domain/reminders.ts` has it, and what a daily digest lists: for the email reminders the server
+//! sends (docs/design/push.md).
 //! `fixtures/board.json` holds both to the same.
 
 use crate::board::Board;
@@ -31,6 +32,15 @@ pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone) -> Vec<Reminder<'a>> {
     let mut all: Vec<Reminder> = b.tasks().flat_map(|t| reminders_of(b, t, zone)).collect();
     all.sort_by_key(|r| r.at);
     all
+}
+
+/// The user's unfinished tasks due by the end of `date`, earliest due first: what a daily digest of that
+/// day lists (docs/design/dates.md#提醒), as the web app's `digests` has it.
+pub fn digest<'a>(b: &Board<'a>, date: &Date) -> Vec<&'a Task> {
+    let mut left: Vec<&Task> =
+        b.tasks().filter(|t| t.done_at.is_none() && b.mine(t) && t.due.as_ref().is_some_and(|d| d.date <= *date)).collect();
+    b.by_due(&mut left);
+    left
 }
 
 /// A due date or a start, which reminders go by.

@@ -3,6 +3,7 @@
 import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
 import { type ReactNode } from "react";
 import { useLocation } from "wouter";
+import type { ChannelKind } from "../api/types/ChannelKind";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
@@ -13,6 +14,7 @@ import { About } from "./About";
 import { AiPage, useAiSummary } from "./AiSettings";
 import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
+import { ChannelPage, channelAt, channelTitle } from "./Channels";
 import { CalendarLinks } from "./ical";
 import { LanCalendarLinks } from "./lan";
 import { RemindSettings } from "./RemindSettings";
@@ -93,14 +95,30 @@ function useSections(): SettingsSection[][] {
   return groups;
 }
 
-/** The section at `location`: null on the home page, undefined for one not here, such as the
- * invites for someone not an admin. */
-export function useSectionAt(location: string): SettingsSection | null | undefined {
-  const sections = useSections().flat();
-  return location === settingsUrl() ? null : sections.find((s) => location === settingsUrl(s));
+/** A page of the settings: the home page, with no section; a section; or a way's page in “提醒”. */
+export interface SettingsAt {
+  section: SettingsSection | null;
+  channel: ChannelKind | null;
 }
 
-export function SettingsHome() {
+/** The page at `location`; undefined for one not here, such as the invites for someone not an admin, or
+ * a way's page in local mode, where the server sends nothing. */
+export function useSettingsAt(location: string): SettingsAt | undefined {
+  const sections = useSections().flat();
+  const channel = local.inLocalMode() ? null : channelAt(location);
+  if (channel) return { section: "reminders", channel };
+  if (location === settingsUrl()) return { section: null, channel: null };
+  const section = sections.find((s) => location === settingsUrl(s));
+  return section && { section, channel: null };
+}
+
+/** The title of page `at`, and the address and title of the page above it, for going back to. */
+export function settingsHead({ section, channel }: SettingsAt): { title: string; up: [string, string] | null } {
+  if (channel) return { title: channelTitle(channel), up: [settingsUrl("reminders"), settingsTitle("reminders")] };
+  return section ? { title: settingsTitle(section), up: [settingsUrl(), tr("设置")] } : { title: tr("设置"), up: null };
+}
+
+function SettingsHome() {
   const [, navigate] = useLocation();
   const { user } = useSession();
   const ai = useAiSummary();
@@ -168,7 +186,15 @@ function Entry({ onClick, children }: { onClick(): void; children: ReactNode }) 
   );
 }
 
-export function SettingsPage({ section, onSignOut }: { section: SettingsSection; onSignOut(): void }) {
+export function SettingsPage({ at: { section, channel }, onSignOut }: { at: SettingsAt; onSignOut(): void }) {
+  if (channel) {
+    return (
+      <div className="settings-page">
+        <ChannelPage kind={channel} />
+      </div>
+    );
+  }
+  if (!section) return <SettingsHome />;
   const pages: Record<SettingsSection, () => ReactNode> = {
     account: () => <Account onSignOut={onSignOut} />,
     local: () => (webLocal ? <WebLocalMode /> : <LocalMode />),

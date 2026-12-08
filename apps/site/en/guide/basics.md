@@ -193,12 +193,19 @@ How Next groups and orders tasks by due time: see [Order](#order).
 
 If you use only the web version, have no app on your phone, or the system keeps holding back notifications, reminders can also go to your email when connected to a server:
 
-1. Open "Settings → Reminders" and turn on "Email reminders".
+1. Open "Settings → Reminders", tap "Email" under "Email and push", and turn on "Email reminders".
 2. Fill in your email, tap "Send code", enter the 6 digits from the email, and tap "Verify".
 
-<img src="../../../../docs/images/en/guide-email.webp" width="560" alt="Settings → Reminders, with Email reminders on and the email on the row below; the Verify email dialog has the email and a 6-digit code filled in">
+<img src="../../../../docs/images/en/guide-email.webp" width="560" alt="Settings → Reminders → Email: Email reminders on, with the email, the daily digest, quiet hours and other settings below; the Verify email dialog has the email and a 6-digit code filled in">
 
-From then on, each reminder also sends an email when it's due, with the task's title, when, and its folder, without the description. To change the email, tap the "Email" row. Emails pass through the server's sending mailbox and your email provider. If there's no "Email reminders" group, the server has no sending mailbox yet: ask the admin to set one up as in [Send email reminders](./server#mail). Used on the device, there are no email reminders.
+From then on, each reminder also sends an email when it's due, with the task's title, when, and its folder, without the description. On the same page you can also:
+
+- Turn on "Daily digest" to get one email a day of the tasks due today or overdue; for the digest alone, turn off "Reminders on time".
+- Pick in "Folders and tags" which tasks' reminders are sent.
+- Turn on "Hide content", so the emails say only how many reminders there are.
+- Set "Quiet hours": reminders during them go out together in one email when they end.
+
+To change the email, tap the "Email" row on that page. Emails pass through the server's sending mailbox and your email provider. If there's no "Email" row, the server has no sending mailbox yet: ask the admin to set one up as in [Send email reminders](./server#mail). Used on the device, there are no email reminders.
 
 ## Start time
 

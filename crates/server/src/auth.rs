@@ -296,25 +296,15 @@ pub struct User {
     /// The user of an app in local mode (docs/local.md#本机用户), also on the devices that connect
     /// to it (docs/local/lan.md): no password, and the backups are the app's.
     local: bool,
-    /// The address the user verified for email reminders, and whether they are on
-    /// (docs/design/email.md#用户的设置).
+    /// The address the user verified for email reminders (docs/design/push.md#邮箱).
     email: Option<String>,
-    email_reminders: bool,
 }
 
 pub(crate) fn load_user(c: &Connection, id: &str) -> rusqlite::Result<User> {
     // The local user's password is the empty hash (local::local_user).
-    let sql = "SELECT id, username, display_name, is_admin, password_hash = '', email, email_reminders FROM users WHERE id = ?1";
+    let sql = "SELECT id, username, display_name, is_admin, password_hash = '', email FROM users WHERE id = ?1";
     c.query_row(sql, [id], |r| {
-        Ok(User {
-            id: r.get(0)?,
-            username: r.get(1)?,
-            display_name: r.get(2)?,
-            is_admin: r.get(3)?,
-            local: r.get(4)?,
-            email: r.get(5)?,
-            email_reminders: r.get(6)?,
-        })
+        Ok(User { id: r.get(0)?, username: r.get(1)?, display_name: r.get(2)?, is_admin: r.get(3)?, local: r.get(4)?, email: r.get(5)? })
     })
 }
 
@@ -605,37 +595,24 @@ pub async fn me(State(st): State<AppState>, auth: Auth) -> Result<Json<User>, Ap
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Profile {
-    #[serde(default)]
-    #[ts(optional)]
-    display_name: Option<DisplayName>,
-    #[serde(default)]
-    #[ts(optional)]
-    email_reminders: Option<bool>,
+    display_name: DisplayName,
 }
 
-/// Changes the user's display name, which the people they share folders with see too, or turns email
-/// reminders on or off: on only with an address verified (docs/design/email.md#用户的设置).
+/// Changes the user's display name, which the people they share folders with see too.
 pub async fn update_me(State(st): State<AppState>, auth: Auth, Json(req): Json<Profile>) -> Result<Json<User>, ApiError> {
     auth.require_session()?;
     let (hub, now) = (st.hub.clone(), st.clock.now());
     st.db
         .call(move |c| {
             let tx = c.transaction()?;
-            if let Some(on) = req.email_reminders {
-                let set = "UPDATE users SET email_reminders = ?1 WHERE id = ?2 AND (NOT ?1 OR email IS NOT NULL)";
-                if tx.execute(set, params![on, auth.user_id])? == 0 {
-                    return Err(ApiError::invalid(tr!("须先验证邮箱"), Some("email_reminders".into())));
-                }
-            }
             let before = store::person(&tx, &auth.user_id)?;
-            let recorded = match req.display_name.filter(|name| name.0 != before.display_name) {
-                Some(name) => {
-                    tx.execute("UPDATE users SET display_name = ?1 WHERE id = ?2", params![name.0, auth.user_id])?;
-                    let after = store::person(&tx, &auth.user_id)?;
-                    let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: None };
-                    Some(mutate::renamed(&tx, &actor, before, after, now)?)
-                }
-                None => None,
+            let recorded = if req.display_name.0 == before.display_name {
+                None
+            } else {
+                tx.execute("UPDATE users SET display_name = ?1 WHERE id = ?2", params![req.display_name.0, auth.user_id])?;
+                let after = store::person(&tx, &auth.user_id)?;
+                let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: None };
+                Some(mutate::renamed(&tx, &actor, before, after, now)?)
             };
             let user = load_user(&tx, &auth.user_id)?;
             tx.commit()?;

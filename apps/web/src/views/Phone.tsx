@@ -25,8 +25,8 @@ import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResul
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { folderUrl, type SettingsSection, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
-import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Settings";
+import { folderUrl, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
+import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
@@ -42,7 +42,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const keyboard = useKeyboardUp();
   const [searching, setSearching] = useState(false);
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
-  const section = useSectionAt(location);
+  const settings = useSettingsAt(location);
   const tab = location.startsWith("/folders")
     ? "folders"
     : location.startsWith("/settings")
@@ -54,7 +54,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done") : tab === "settings" ? Number(!!section) : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done") : tab === "settings" ? (settings?.channel ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, anim: "" });
   if (page.tab !== tab || page.depth !== depth) {
     const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
@@ -66,7 +66,12 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   if (location === "/done") screen = <DoneScreen key="done" anim={anim} now={now} />;
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
   else if (tab === "settings") {
-    screen = section === undefined ? <Redirect to={settingsUrl()} replace /> : <SettingsScreen key={section ?? "home"} section={section} anim={anim} onSignOut={onSignOut} />;
+    screen =
+      settings === undefined ? (
+        <Redirect to={settingsUrl()} replace />
+      ) : (
+        <SettingsScreen key={settings.channel ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
+      );
   } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
   else if (folder && !board.folder(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
@@ -210,15 +215,15 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   );
 }
 
-/** The settings' home page, or a section of them. */
-function SettingsScreen({ section, anim, onSignOut }: { section: SettingsSection | null; anim: string; onSignOut(): void }) {
-  const title = section ? settingsTitle(section) : tr("设置");
+/** A page of the settings. */
+function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string; onSignOut(): void }) {
+  const { title, up } = settingsHead(at);
   return (
-    <Screen title={title} nav={section && <Back to={settingsUrl()} label={tr("设置")} />} anim={anim}>
+    <Screen title={title} nav={up && <Back to={up[0]} label={up[1]} />} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
       </div>
-      {section ? <SettingsPage section={section} onSignOut={onSignOut} /> : <SettingsHome />}
+      <SettingsPage at={at} onSignOut={onSignOut} />
     </Screen>
   );
 }

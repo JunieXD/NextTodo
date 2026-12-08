@@ -25,9 +25,12 @@
 | POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
 | GET | `/me` | 当前用户 |
-| PATCH | `/me` | 改显示名 `{display_name}`，或开关[邮件提醒](design/email.md#用户的设置) `{email_reminders}`（要先验证过邮箱，否则 400）→ 用户。用户带着 `email`（验证过的邮箱，没有是 `null`）和 `email_reminders` |
+| PATCH | `/me` | 改显示名 `{display_name}` → 用户。用户带着 `email`（[验证过的邮箱](design/push.md#邮箱)，没有是 `null`） |
 | POST | `/me/email` | 往 `{address}` 发验证码 → 204；1 分钟内发过或 24 小时内发满 10 次时 429，发不出去时 502，服务器没配发信邮箱时 404。只能用会话 |
 | POST | `/me/email/verify` | `{code}`：验证码对了，邮箱换成发验证码的那个地址，打开邮件提醒 → 用户；不对、过期或输错 5 次时 400（`field` 是 `code`）。只能用会话 |
+| GET | `/me/channels` | 服务器提供的每种[提醒方式](design/push.md#设置页)的设置：`[{kind, enabled, remind, digest, filter, hide, quiet}]`，没改过的是默认的；现在只有 `email`，服务器配了发信邮箱才有。只能用会话 |
+| PUT | `/me/channels/{kind}` | 改这种方式的设置，只给要改的：`enabled`、`remind`、`hide` 是布尔；`digest` 是每日汇总的发送时间 `HH:MM`，`null` 为不发；`filter` 是 `{folders?, tags?}`，`{}` 为全部；`quiet` 是免打扰 `{from, to}`，`null` 为关，开始和结束相同时 400 → 改后的设置。打开邮件要先验证过邮箱，否则 400（`field` 是 `enabled`）；服务器不提供时 404。只能用会话 |
+| POST | `/me/channels/{kind}/test` | 往这种方式发一条测试消息 → 204；邮件发到验证过的邮箱，没有时 400，发不出去时 502。只能用会话 |
 | POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
 | POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
 | GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`；会话另有 `default_name`，登录时设备报的名称，改过名的 `name` 是改后的。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
@@ -50,9 +53,9 @@
 | GET | `/files/{id}` | 下载附件的文件 |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, batch}`，加了几个事项、几个文件夹，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
-| GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/email.md)（配了发信邮箱） |
+| GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱） |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images?, private_network?}`，只改给出的 → 设置；只能用会话 |
-| GET | `/settings/mail` | 管理员：[发信邮箱](design/email.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |
+| GET | `/settings/mail` | 管理员：[发信邮箱](design/push.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |
 | PUT | `/settings/mail` | 管理员：保存发信邮箱，立即生效；`password` 空着且 `username` 没变时沿用存着的。格式不对时 400（`field` 是出错的那项），不连发信服务器；只能用会话 |
 | DELETE | `/settings/mail` | 管理员：删除发信邮箱，不再发邮件 → 204；只能用会话 |
 | POST | `/settings/mail/test` | 管理员：用给的发信邮箱（同 `PUT`，不保存）发一封测试邮件给自己验证过的邮箱，没有就发给发信邮箱自己 → `{to}`；发不出去时 502，写着发信服务器回的原因；只能用会话 |
@@ -89,7 +92,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`；同一个改动里的几项按新建的顺序 | `top` |
 | `hidden_from_next` | 文件夹的 ID：它们和里面的子文件夹的事项不在[接下来](design.md#接下来)里，筛选时选了它或它里面的文件夹的除外；删了的留着也不碍事 | `[]` |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
-| `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/email.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
+| `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/push.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[分组、顺序](design/tags.md#分组和顺序)、[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`group` 是分组名（最多 20 字，没有的是未分组），`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出，`countdown` 为 `true` 时带它的事项截止写还有几天；只有在设置里建的和设过的标签，都没有的是建了还没设 | `[]` |
 | `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，两样至少有一样 | `[]` |
@@ -244,8 +247,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |
-| 429 | `too_many` | 发[邮件提醒](design/email.md#用户的设置)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
-| 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码时发信服务器出错 |
+| 429 | `too_many` | 发[邮件提醒](design/push.md#邮箱)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
+| 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码或测试邮件时发信服务器出错 |
 | 410 | `resync` | `since` 早于保留期，或者服务端恢复过快照，需要重新下载 `/snapshot` |
 | 503 | `unavailable` | 本机模式借网盘同步时连不上网盘：改动还没发出，没有生效，见[排定先后](local/drive.md#排定先后)；开启时连不上网盘 |
 | 503 | `outcome_unknown` | 本机模式借网盘同步时，改动已经发出，网盘没有及时回应，可能已经生效；`details.mutation_id` 是改动 ID，用它原样重发不会重复生效，见[重试](agent.md#重试)；保存 AI 整理的说明没有改动 ID，再保存一次即可 |

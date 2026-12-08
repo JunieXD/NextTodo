@@ -13,6 +13,6 @@ compress_images: boolean,
  */
 private_network: boolean, 
 /**
- * Whether the server sends email reminders: its mailbox is set (docs/design/email.md#发信邮箱).
+ * Whether the server sends email reminders: its mailbox is set (docs/design/push.md#发信邮箱).
  */
 mail: boolean, };

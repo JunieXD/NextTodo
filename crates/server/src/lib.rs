@@ -7,6 +7,8 @@ pub mod ai;
 pub mod attachments;
 pub mod auth;
 pub mod backup;
+#[cfg(feature = "mail")]
+pub mod channels;
 pub mod db;
 pub mod drive;
 pub mod error;
@@ -21,6 +23,8 @@ pub mod mail;
 pub mod mcp;
 pub mod mutate;
 pub mod pairing;
+#[cfg(feature = "mail")]
+pub mod push;
 pub mod rt;
 pub mod settings;
 pub mod start;
@@ -125,7 +129,7 @@ pub struct AppState {
     pub setup: Option<Arc<str>>,
     /// In local mode, the code other devices sign in with (docs/local/lan.md#配对).
     pub pairing: Arc<pairing::Pairing>,
-    /// Where email reminders come from, should the server send them (docs/design/email.md).
+    /// Where email reminders come from, should the server send them (docs/design/push.md).
     #[cfg(feature = "mail")]
     pub mail: Option<Arc<mail::Mail>>,
     /// Whether AI reaches only public addresses over HTTPS, as the server's settings have it, shared with
@@ -265,7 +269,10 @@ pub fn app(state: AppState) -> Router {
         .route("/me/email", post(mail::send_code))
         .route("/me/email/verify", post(mail::verify))
         .route("/settings/mail", get(mail::get_mailbox).put(mail::put_mailbox).delete(mail::delete_mailbox))
-        .route("/settings/mail/test", post(mail::test_mailbox));
+        .route("/settings/mail/test", post(mail::test_mailbox))
+        .route("/me/channels", get(channels::list))
+        .route("/me/channels/{kind}", axum::routing::put(channels::set))
+        .route("/me/channels/{kind}/test", post(channels::test));
     let api = api.fallback(|| async { ApiError::not_found(tr!("接口不存在")) });
     // Not the calendar's path, which is its secret (docs/design/ical.md).
     #[cfg(not(target_family = "wasm"))]

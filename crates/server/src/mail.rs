@@ -1,5 +1,5 @@
-//! Email reminders (docs/design/email.md): the mailbox they come from, which the administrator sets, the
-//! user's address verified with a code, and each reminder sent as it comes.
+//! Email reminders (docs/design/push.md): the mailbox they come from, which the administrator sets, and
+//! the user's address verified with a code.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -9,14 +9,9 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use axum::extract::State;
 use axum::http::StatusCode;
-use jiff::{Timestamp, civil, tz};
 use lettre::message::{Mailbox, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncFileTransport, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use nexttodo_core::board::{Board, Now};
-use nexttodo_core::i18n;
-use nexttodo_core::model::{Date, TaskId, Time};
-use nexttodo_core::reminders::{self, Zone};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -25,7 +20,7 @@ use uuid::Uuid;
 
 use crate::auth::{self, Auth, User};
 use crate::error::{ApiError, Json};
-use crate::{AppState, store};
+use crate::{AppState, channels};
 
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -35,12 +30,8 @@ const CODE_HOLDS: i64 = 10 * MINUTE;
 const CODE_TRIES: u8 = 5;
 /// How many codes a user may be sent in a day.
 const CODES_A_DAY: usize = 10;
-/// How long after its time a reminder is still sent.
-const LATE: i64 = 10 * MINUTE;
-/// How many reminders a user may be sent in a day.
-const REMINDERS_A_DAY: usize = 200;
 
-/// The mailbox reminders go out from, as its administrator sets it (docs/design/email.md#发信邮箱).
+/// The mailbox reminders go out from, as its administrator sets it (docs/design/push.md#发信邮箱).
 #[derive(Serialize, Deserialize, TS, Clone)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "SmtpSettings")]
@@ -171,6 +162,11 @@ impl Mail {
     }
 
     /// Whether a mailbox is set to send from.
+    /// Whether `zone` of `user` is told unknown for the first time here.
+    pub(crate) fn first_unknown(&self, user: &str, zone: &str) -> bool {
+        self.unknown.lock().expect("not poisoned").insert((user.to_owned(), zone.to_owned()))
+    }
+
     pub fn sends(&self) -> bool {
         self.sender.read().expect("not poisoned").is_some()
     }
@@ -180,7 +176,7 @@ impl Mail {
     }
 
     /// Sends `body` to `to` under `subject`; on failure, why, to be logged.
-    async fn send(&self, to: Address, subject: &str, body: String) -> Result<(), String> {
+    pub(crate) async fn send(&self, to: Address, subject: &str, body: String) -> Result<(), String> {
         let sender = self.sender().ok_or("no mailbox")?;
         send(&sender, to, subject, body).await.map_err(|why| why.logged)
     }
@@ -229,7 +225,7 @@ impl AppState {
     }
 }
 
-fn mail(st: &AppState) -> Result<&Mail, ApiError> {
+pub(crate) fn mail(st: &AppState) -> Result<&Mail, ApiError> {
     st.mail.as_deref().filter(|m| m.sends()).ok_or_else(|| ApiError::not_found(tr!("服务器未配置发信邮箱")))
 }
 
@@ -326,7 +322,7 @@ pub struct EmailAddress {
     address: String,
 }
 
-/// Sends a code to verify `address` with (docs/design/email.md#用户的设置).
+/// Sends a code to verify `address` with (docs/design/push.md#邮箱).
 pub async fn send_code(State(st): State<AppState>, auth: Auth, Json(req): Json<EmailAddress>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
     let mail = mail(&st)?;
@@ -387,122 +383,28 @@ pub async fn verify(State(st): State<AppState>, auth: Auth, Json(req): Json<Emai
     let user = auth.user_id;
     st.db
         .call(move |c| {
-            c.execute("UPDATE users SET email = ?1, email_reminders = 1 WHERE id = ?2", params![address.to_string(), user])?;
-            Ok(auth::load_user(c, &user)?)
+            let tx = c.transaction()?;
+            tx.execute("UPDATE users SET email = ?1 WHERE id = ?2", params![address.to_string(), user])?;
+            channels::email_on(&tx, &user)?;
+            let user = auth::load_user(&tx, &user)?;
+            tx.commit()?;
+            Ok(user)
         })
         .await
         .map(Json)
 }
 
-/// Sends the reminders that have come, at the start of each minute (docs/design/email.md#什么时候发).
-pub async fn run(st: AppState) {
-    loop {
-        let wait = MINUTE - st.clock.now().rem_euclid(MINUTE);
-        tokio::time::sleep(Duration::from_millis(wait.unsigned_abs())).await;
-        send_due(&st).await;
+/// Sends a test of the email reminders to the user's address (docs/design/push.md#设置页).
+pub async fn test_reminder(st: &AppState, user: &str) -> Result<(), ApiError> {
+    let mail = mail(st)?;
+    let id = user.to_owned();
+    let address: Option<String> =
+        st.db.call(move |c| Ok(c.query_row("SELECT email FROM users WHERE id = ?1", [id], |r| r.get(0))?)).await?;
+    let Some(address) = address else { return Err(ApiError::invalid(tr!("须先验证邮箱"), None)) };
+    let body = tr!("提醒到点时，邮件会这样发到这个邮箱。\n\n可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。");
+    if let Err(why) = mail.send(address.parse().expect("an address verified"), &tr!("NextTodo 测试邮件"), body).await {
+        tracing::warn!(user, why, "test email not sent");
+        return Err(ApiError::upstream(tr!("无法发送测试邮件，请联系管理员检查发信邮箱")));
     }
-}
-
-/// Sends the reminders that have come by now, not long ago, and have not been sent. A failure is
-/// logged, and tried again the next time while not too late, with the user's others after it: waiting
-/// on the mail server once, not for each, should it or the address keep failing.
-pub async fn send_due(st: &AppState) {
-    let Some(mail) = st.mail.as_deref().filter(|m| m.sends()) else { return };
-    let now = st.clock.now();
-    // A failure is already logged by the error conversion, here and below.
-    let Ok(users) = st.db.call(move |c| Ok(users(c, now)?)).await else { return };
-    for (user, address, zone) in users {
-        let zone = match tz::TimeZone::get(&zone) {
-            Ok(zone) => Local(zone),
-            Err(_) => {
-                if mail.unknown.lock().expect("not poisoned").insert((user.clone(), zone.clone())) {
-                    tracing::warn!(user, zone, "unknown time zone, no email reminders");
-                }
-                continue;
-            }
-        };
-        let id = user.clone();
-        let Ok(due) = st.db.call(move |c| due(c, &id, &zone, now)).await else { continue };
-        let address: Address = address.parse().expect("an address verified");
-        for r in due {
-            if let Err(why) = mail.send(address.clone(), &r.title, r.body).await {
-                tracing::warn!(user, why, "email reminder not sent");
-                break;
-            }
-            let (user, sent) = (user.clone(), st.clock.now());
-            let _ = st
-                .db
-                .call(move |c| {
-                    c.execute(
-                        "INSERT INTO email_sent (user_id, task_id, at, sent_at) VALUES (?1, ?2, ?3, ?4)",
-                        params![user, r.task, r.at, sent],
-                    )?;
-                    Ok(())
-                })
-                .await;
-        }
-    }
-}
-
-/// The users with email reminders on and a time zone: id, address and time zone. Clears what was
-/// sent a day ago and before, which counts no more.
-fn users(c: &Connection, now: i64) -> rusqlite::Result<Vec<(String, String, String)>> {
-    c.execute("DELETE FROM email_sent WHERE sent_at <= ?1", [now - DAY])?;
-    c.prepare_cached("SELECT id, email, prefs ->> 'time_zone' FROM users WHERE email_reminders AND prefs ->> 'time_zone' IS NOT NULL")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect()
-}
-
-struct Due {
-    task: TaskId,
-    at: i64,
-    title: String,
-    body: String,
-}
-
-/// The reminders of `user` that have come by `now`, not too late, and not sent yet, as many as the day
-/// has room for; their bodies in the user's language.
-fn due(c: &Connection, user: &str, zone: &Local, now: i64) -> Result<Vec<Due>, ApiError> {
-    let snap = store::snapshot(c, user)?;
-    let board = Board::new(&snap, Now::utc(now), user);
-    let sent: HashSet<(TaskId, i64)> = c
-        .prepare_cached("SELECT task_id, at FROM email_sent WHERE user_id = ?1 AND at > ?2")?
-        .query_map(params![user, now - LATE], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let today: u32 =
-        c.query_row("SELECT count(*) FROM email_sent WHERE user_id = ?1 AND sent_at > ?2", params![user, now - DAY], |r| r.get(0))?;
-    let due: Vec<Due> = i18n::answering_blocking(store::language(c, user)?, || {
-        let off = tr!("可在 NextTodo 的“设置 → 提醒”中关闭邮件提醒。");
-        reminders::reminders(&board, zone)
-            .into_iter()
-            .filter(|r| r.at > now - LATE && r.at <= now && !sent.contains(&(r.task.id, r.at)))
-            .map(|r| Due {
-                task: r.task.id,
-                at: r.at,
-                title: r.task.title.as_str().to_owned(),
-                body: if r.body.is_empty() { off.clone() } else { format!("{}\n\n{off}", r.body) },
-            })
-            .collect()
-    });
-    let room = REMINDERS_A_DAY.saturating_sub(today as usize);
-    if due.len() > room {
-        tracing::warn!(user, "over the email reminders a day");
-    }
-    Ok(due.into_iter().take(room).collect())
-}
-
-/// A time zone of the database here.
-struct Local(tz::TimeZone);
-
-impl Zone for Local {
-    fn moment(&self, date: &Date, time: &Time) -> Option<i64> {
-        let date: civil::Date = date.as_str().parse().expect("YYYY-MM-DD");
-        let time: civil::Time = time.as_str().parse().expect("HH:MM");
-        self.0.to_timestamp(date.to_datetime(time)).ok().map(Timestamp::as_millisecond)
-    }
-
-    fn date(&self, ms: i64) -> Option<Date> {
-        let d = self.0.to_datetime(Timestamp::from_millisecond(ms).ok()?).date();
-        Date::try_from(format!("{:04}-{:02}-{:02}", d.year(), d.month(), d.day())).ok()
-    }
+    Ok(())
 }

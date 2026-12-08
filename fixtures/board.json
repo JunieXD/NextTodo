@@ -407,6 +407,7 @@
     "deps": [],
     "expect": {
       "next": ["晚会", "卷子", "早会", "例会", "滤芯", "月报", "交费", "无期"],
+      "digest": ["晚会", "卷子", "早会", "例会"],
       "agenda": {
         "days": 7,
         "overdue": ["晚会", "卷子"],
@@ -590,6 +591,7 @@
     "calendar_only_mine": ["garden"],
     "expect": {
       "next": ["own", "free", "weed"],
+      "digest": ["own"],
       "next_start": "2026-11-20 09:00",
       "agenda": {
         "days": 7,

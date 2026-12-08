@@ -12,7 +12,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, settings, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, push, settings, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The arguments stay as they are: a version downloaded from the settings is run with the ones the
@@ -121,7 +121,7 @@ async fn main() -> anyhow::Result<()> {
                 state
             };
             let mails = state.mails();
-            nexttodo_server::spawn(mail::run(state.clone()));
+            nexttodo_server::spawn(push::run(state.clone()));
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),

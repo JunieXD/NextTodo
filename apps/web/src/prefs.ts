@@ -79,7 +79,7 @@ function tellHere(session: Zoning, here: (prefs: Prefs) => Omit<Extract<Op, { op
 }
 
 /** Has the account's time zone be this device's, for email reminders to come on time by its clock
- * (docs/design/email.md#什么时候发). */
+ * (docs/design/push.md#什么时候发). */
 export function zoneHere(session: Zoning) {
   tellHere(session, (p) => {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;

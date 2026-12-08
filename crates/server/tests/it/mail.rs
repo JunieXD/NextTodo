@@ -1,9 +1,9 @@
-//! Email reminders (docs/design/email.md).
+//! Email reminders (docs/design/push.md).
 
 use axum::http::StatusCode;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use nexttodo_server::mail::send_due;
+use nexttodo_server::push::send_due;
 use serde_json::{Value, json};
 
 use crate::common::TestApp;
@@ -93,9 +93,13 @@ async fn an_address_is_the_users_once_the_code_sent_to_it_is_entered() {
     assert_eq!(t.call("GET", "/settings", Some(&alice), None).await.body["mail"], true);
     let plain = TestApp::new();
     assert_eq!(plain.call("GET", "/settings", Some(&plain.admin().await), None).await.body["mail"], false);
-    let me = t.call("GET", "/me", Some(&alice), None).await.body;
-    assert_eq!((&me["email"], &me["email_reminders"]), (&Value::Null, &json!(false)));
-    let r = t.call("PATCH", "/me", Some(&alice), Some(json!({ "email_reminders": true }))).await;
+    assert_eq!(t.call("GET", "/me", Some(&alice), None).await.body["email"], Value::Null);
+    let r = t.call("GET", "/me/channels", Some(&alice), None).await;
+    assert_eq!(
+        r.body,
+        json!([{ "kind": "email", "enabled": false, "remind": true, "digest": null, "filter": {}, "hide": false, "quiet": null }])
+    );
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "enabled": true }))).await;
     assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_REQUEST, &json!("须先验证邮箱")));
     let r = t.call("POST", "/me/email", Some(&alice), Some(json!({ "address": "alice" }))).await;
     assert_eq!((r.status, &r.body["details"]["field"]), (StatusCode::BAD_REQUEST, &json!("address")));
@@ -113,15 +117,17 @@ async fn an_address_is_the_users_once_the_code_sent_to_it_is_entered() {
     );
     let r = t.call("POST", "/me/email/verify", Some(&alice), Some(json!({ "code": code }))).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    assert_eq!((&r.body["email"], &r.body["email_reminders"]), (&json!("alice@example.com"), &json!(true)));
+    assert_eq!(r.body["email"], "alice@example.com");
+    assert_eq!(t.call("GET", "/me/channels", Some(&alice), None).await.body[0]["enabled"], true);
     let r = t.call("POST", "/me/email/verify", Some(&alice), Some(json!({ "code": code }))).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "used up");
 
     // Off and on again, with the address kept.
-    let r = t.call("PATCH", "/me", Some(&alice), Some(json!({ "email_reminders": false }))).await;
-    assert_eq!((&r.body["email"], &r.body["email_reminders"]), (&json!("alice@example.com"), &json!(false)));
-    let r = t.call("PATCH", "/me", Some(&alice), Some(json!({ "email_reminders": true }))).await;
-    assert_eq!(r.body["email_reminders"], true);
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "enabled": false }))).await;
+    assert_eq!(r.body["enabled"], false);
+    assert_eq!(t.call("GET", "/me", Some(&alice), None).await.body["email"], "alice@example.com");
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "enabled": true }))).await;
+    assert_eq!(r.body["enabled"], true);
 
     // Another address: the one before until the code sent to it is entered.
     t.advance(61_000);
@@ -137,7 +143,9 @@ async fn an_address_is_the_users_once_the_code_sent_to_it_is_entered() {
     let token = token.as_str().unwrap();
     t.advance(61_000);
     assert_eq!(t.call("POST", "/me/email", Some(token), Some(json!({ "address": "x@example.org" }))).await.status, StatusCode::FORBIDDEN);
-    assert_eq!(t.call("PATCH", "/me", Some(token), Some(json!({ "email_reminders": false }))).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.call("GET", "/me/channels", Some(token), None).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.call("PUT", "/me/channels/email", Some(token), Some(json!({ "enabled": false }))).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.call("POST", "/me/channels/email/test", Some(token), None).await.status, StatusCode::FORBIDDEN);
     assert!(take(&t).is_empty());
 }
 
@@ -195,7 +203,7 @@ async fn reminders_go_out_once_as_they_come_by_the_users_clock_while_not_too_lat
 
     t.advance(4 * 60_000);
     send_due(&t.state).await;
-    let footer = "可在 NextTodo 的“设置 → 提醒”中关闭邮件提醒。";
+    let footer = "可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。";
     let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}\n\n{footer}"));
     assert_eq!(take(&t), [sent("交周报", "今天 20:30 截止 · 工作")]);
     send_due(&t.state).await;
@@ -218,7 +226,7 @@ async fn reminders_go_out_once_as_they_come_by_the_users_clock_while_not_too_lat
     assert_eq!(take(&t), [sent("再试", "今天 20:32 截止")]);
 
     // Off, none.
-    t.call("PATCH", "/me", Some(&alice), Some(json!({ "email_reminders": false }))).await;
+    t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "enabled": false }))).await;
     t.ok(&alice, "add", json!({ "title": "关了", "due": "2025-11-01 20:34", "remind": 0 })).await;
     t.advance(60_000);
     send_due(&t.state).await;
@@ -237,7 +245,7 @@ async fn a_reminder_is_written_in_its_users_language() {
     t.ok(&alice, "add", json!({ "title": "Visa", "due": "2025-11-20", "remind": "19d 20:30" })).await;
     t.advance(4 * 60_000);
     send_due(&t.state).await;
-    let footer = "Turn email reminders off in NextTodo under “Settings → Reminders”.";
+    let footer = "Turn this off in NextTodo under “Settings → Reminders → Email”.";
     let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}\n\n{footer}"));
     assert_eq!(take(&t), [sent("Report", "Due today 20:30 · Work"), sent("Visa", "Due Nov 20")]);
 }
@@ -294,4 +302,94 @@ async fn the_administrator_sets_the_mailbox_and_its_password_stays_on_the_server
     let r = t.call("POST", "/me/email", Some(&bob), Some(json!({ "address": "bob@example.com" }))).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
     assert_eq!(t.call("GET", "/settings/mail", Some(&alice), None).await.body, Value::Null);
+}
+
+#[tokio::test]
+async fn a_way_sends_what_of_which_tasks_and_when_its_settings_say() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    verify(&t, &alice, "alice@example.com").await;
+    // In Shanghai the clock is at 2025-11-01 20:26:40.
+    assert_eq!(t.mutate(&alice, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await.status, StatusCode::OK);
+    t.ok(&alice, "add", json!({ "title": "周报", "tags": ["工作"], "due": "2025-11-01 20:30", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "买菜", "due": "2025-11-01 20:30", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "开会", "tags": ["工作"], "due": "2025-11-01 20:32", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "旧账", "tags": ["工作"], "due": "2025-10-30" })).await;
+    let quiet = |from: &str, to: &str| json!({ "quiet": { "from": from, "to": to } });
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(quiet("20:00", "20:00"))).await;
+    assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_REQUEST, &json!("开始和结束不能相同")));
+    let mut set = quiet("20:00", "20:35");
+    set["filter"] = json!({ "tags": ["工作"] });
+    set["digest"] = json!("20:40");
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(set)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let footer = "可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。";
+    let sent = |title: &str, body: &str| {
+        ("alice@example.com".to_owned(), title.to_owned(), if body.is_empty() { footer.to_owned() } else { format!("{body}\n\n{footer}") })
+    };
+
+    // Held through the quiet hours, then together as they end; what the filter leaves out, never.
+    for _ in 0..2 {
+        t.advance(2 * 60_000);
+        send_due(&t.state).await;
+        assert_eq!(take(&t), []);
+    }
+    t.advance(5 * 60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [sent("2 项提醒", "周报 · 今天 20:30 截止\n开会 · 今天 20:32 截止")]);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [], "sent once");
+
+    // Saying only how many.
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "hide": true, "quiet": null }))).await;
+    assert_eq!((&r.body["hide"], &r.body["quiet"], &r.body["digest"]), (&json!(true), &Value::Null, &json!("20:40")));
+    t.ok(&alice, "add", json!({ "title": "签合同", "tags": ["工作"], "due": "2025-11-01 20:37", "remind": 0 })).await;
+    t.advance(2 * 60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [sent("NextTodo 提醒", "有 1 项提醒")]);
+
+    // The digest, once a day, of what the filter lets through.
+    t.advance(3 * 60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [sent("今天还有 4 项未完成", "")]);
+    t.advance(60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), []);
+    t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "hide": false, "remind": false }))).await;
+    t.ok(&alice, "add", json!({ "title": "明晚", "tags": ["工作"], "due": "2025-11-02 20:40", "remind": 0 })).await;
+    t.advance(24 * 3_600_000 - 60_000);
+    send_due(&t.state).await;
+    assert_eq!(take(&t), [sent("今天还有 5 项未完成", "旧账、周报、开会、签合同、明晚")], "no reminder, the digest still");
+}
+
+#[tokio::test]
+async fn a_test_email_goes_to_the_address_verified() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    let r = t.call("POST", "/me/channels/email/test", Some(&alice), None).await;
+    assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_REQUEST, &json!("须先验证邮箱")));
+    verify(&t, &alice, "alice@example.com").await;
+    assert_eq!(t.call("POST", "/me/channels/email/test", Some(&alice), None).await.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        take(&t).into_iter().map(|(to, subject, _)| (to, subject)).collect::<Vec<_>>(),
+        [("alice@example.com".into(), "NextTodo 测试邮件".into())]
+    );
+}
+
+#[tokio::test]
+async fn a_ways_filter_follows_its_tags_renamed() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    t.ok(&alice, "add", json!({ "title": "周报", "tags": ["工作", "急"] })).await;
+    let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "filter": { "tags": ["工作", "急"] } }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let filter = async || t.call("GET", "/me/channels", Some(&alice), None).await.body[0]["filter"].clone();
+    assert_eq!(t.mutate(&alice, json!([{ "op": "tag.rename", "from": "工作", "to": "办公" }])).await.status, StatusCode::OK);
+    assert_eq!(filter().await, json!({ "tags": ["办公", "急"] }));
+    // Merged into one there, it is there once.
+    assert_eq!(t.mutate(&alice, json!([{ "op": "tag.rename", "from": "急", "to": "办公" }])).await.status, StatusCode::OK);
+    assert_eq!(filter().await, json!({ "tags": ["办公"] }));
+    // Deleted, the filter keeps it, rather than let all through.
+    assert_eq!(t.mutate(&alice, json!([{ "op": "tag.delete", "name": "办公" }])).await.status, StatusCode::OK);
+    assert_eq!(filter().await, json!({ "tags": ["办公"] }));
 }

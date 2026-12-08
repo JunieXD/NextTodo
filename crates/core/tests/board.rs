@@ -66,6 +66,8 @@ struct Expect {
     /// Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes.
     #[serde(default)]
     reminders: Vec<(String, String, String)>,
+    /// What a daily digest of today lists.
+    digest: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -249,6 +251,10 @@ fn board_matches_fixtures() {
             .collect();
         got.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
         assert_eq!(got, case.expect.reminders, "{c}: reminders");
+        if let Some(want) = &case.expect.digest {
+            let got: Vec<String> = reminders::digest(&board, &board.now().today).into_iter().map(|t| names.name(t)).collect();
+            assert_eq!(&got, want, "{c}: digest");
+        }
         for (f, want) in &case.expect.within {
             let f = folder(&mut names, f);
             let mut got = list(&names, board.within(f));

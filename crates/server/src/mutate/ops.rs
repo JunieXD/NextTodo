@@ -595,8 +595,8 @@ impl Cx<'_> {
 
     /// Puts tag `to` in place of `tag` on the tasks the user sees, or with none takes it off: those
     /// where they can only view them keep it. The user's style for it follows, and so do their kept
-    /// filters when it is renamed: deleted, a filter keeps it, rather than show more than it did
-    /// (docs/design/tags.md#颜色和日历标记).
+    /// filters and the filters of the ways their reminders go out by when it is renamed: deleted, a
+    /// filter keeps it, rather than show more than it did (docs/design/tags.md#颜色和日历标记).
     fn retag_all(&mut self, tag: &Tag, to: Option<&Tag>) -> Result<(), ApiError> {
         if to == Some(tag) {
             return Ok(());
@@ -613,6 +613,10 @@ impl Cx<'_> {
         if let (Some(filters), Some(_)) = (&p.filters, to) {
             let kept: Vec<Filter> = filters.get().iter().map(|f| Filter { tags: renamed(&f.tags, tag, to), ..f.clone() }).collect();
             p.filters = Some(kept.try_into().expect("as many, each named once still"));
+        }
+        #[cfg(feature = "mail")]
+        if to.is_some() {
+            crate::channels::retag(self.c, self.user, |tags| renamed(tags, tag, to))?;
         }
         self.set_prefs(before, p)
     }

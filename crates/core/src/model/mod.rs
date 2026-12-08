@@ -119,7 +119,7 @@ pub fn line(s: String, what: impl Fn() -> String, max: usize) -> Result<String, 
 }
 
 /// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
-pub(crate) fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+pub fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 

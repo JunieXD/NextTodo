@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { useHistoryState } from "wouter/use-browser-location";
+import type { ChannelKind } from "../api/types/ChannelKind";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -14,6 +15,9 @@ import { useView } from "../session";
 export type SettingsSection = "account" | "local" | "log" | "lock" | "appearance" | "lists" | "tags" | "reminders" | "widget" | "system" | "ai" | "agent" | "server" | "about";
 
 export const settingsUrl = (section?: SettingsSection) => (section ? `/settings/${section}` : "/settings");
+
+/** The page of a way reminders also go out by, under “提醒” (views/Channels.tsx). */
+export const channelUrl = (kind: ChannelKind) => `${settingsUrl("reminders")}/${kind}`;
 
 export function useSelection(): { selected: TaskId | null; select(id: TaskId): void; close(): void } {
   const [params] = useSearchParams();

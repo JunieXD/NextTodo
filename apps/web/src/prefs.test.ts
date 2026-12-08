@@ -6,7 +6,7 @@ import type { Connection } from "./sync/socket";
 import { Store } from "./sync/store";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
-const user: User = { id: ME, username: "me", display_name: "我", is_admin: false, local: false, email: null };
+const user: User = { id: ME, username: "me", display_name: "我", is_admin: false, local: false, email: null, qq: null };
 
 /** A window following the settings, its copy having the account's or, `undefined`, not knowing them. */
 function following(prefs: Prefs | undefined) {

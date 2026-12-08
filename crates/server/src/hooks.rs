@@ -28,18 +28,13 @@ pub(crate) struct Unsent {
 /// Sends `note` by `kind` to `to` at moment `now`, in milliseconds; blocking, for 10 seconds at most.
 pub(crate) fn send(http: &Http, kind: ChannelKind, to: &Target, note: &Note, now: i64) -> Result<(), Unsent> {
     let (url, body) = request(kind, to, note, now);
-    let (status, answer) = http.post_json(&url, &body, TIMEOUT).map_err(|told| Unsent { told, logged: "not reached".into() })?;
+    let (status, answer) = http.post_json(&url, &[], &body, TIMEOUT).map_err(|told| Unsent { told, logged: "not reached".into() })?;
     answered(kind, status, answer)
 }
 
 /// Where to post what, to send `note` by `kind` to `to` at moment `now`.
 fn request(kind: ChannelKind, to: &Target, note: &Note, now: i64) -> (String, String) {
-    let link = match note.task {
-        Some(task) => format!("{}/?t={task}", to.origin),
-        None => format!("{}/", to.origin),
-    };
-    let said = [note.title.as_str(), &note.body].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
-    let text = format!("{}\n{link}", cut(&said, MAX_TEXT - link.len() - 1));
+    let text = text(note, &to.origin);
     match kind {
         ChannelKind::Feishu => {
             let mut body = json!({ "msg_type": "text", "content": { "text": text } });
@@ -62,6 +57,7 @@ fn request(kind: ChannelKind, to: &Target, note: &Note, now: i64) -> (String, St
             (url, json!({ "msgtype": "text", "text": { "content": text } }).to_string())
         }
         ChannelKind::Webhook => {
+            let link = link(note, &to.origin);
             let fields = fields(note, &link);
             let body = match &to.body {
                 Some(template) => filled(template, &fields),
@@ -70,8 +66,23 @@ fn request(kind: ChannelKind, to: &Target, note: &Note, now: i64) -> (String, St
             };
             (to.url.clone(), body)
         }
-        ChannelKind::Email => unreachable!("email goes by mail"),
+        ChannelKind::Email | ChannelKind::Qq => unreachable!("sent by mail and by the bot"),
     }
+}
+
+/// A link to the task `note` is of, or to the next tasks, at `origin`.
+fn link(note: &Note, origin: &str) -> String {
+    match note.task {
+        Some(task) => format!("{origin}/?t={task}"),
+        None => format!("{origin}/"),
+    }
+}
+
+/// The plain text a bot or QQ is sent of `note`: the title, the body, cut off to fit, and a link at `origin`.
+pub(crate) fn text(note: &Note, origin: &str) -> String {
+    let link = link(note, origin);
+    let said = [note.title.as_str(), &note.body].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n");
+    format!("{}\n{link}", cut(&said, MAX_TEXT - link.len() - 1))
 }
 
 /// `text` in `max` bytes at most: its end cut off for "…" where it is longer.

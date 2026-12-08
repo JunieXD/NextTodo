@@ -9,4 +9,8 @@ local: boolean,
 /**
  * The address the user verified for email reminders (docs/design/push.md#邮箱).
  */
-email: string | null, };
+email: string | null, 
+/**
+ * When the user bound the QQ their QQ reminders go to (docs/design/push.md#绑定-qq).
+ */
+qq: number | null, };

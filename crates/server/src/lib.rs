@@ -27,6 +27,8 @@ pub mod mutate;
 pub mod pairing;
 #[cfg(feature = "mail")]
 pub mod push;
+#[cfg(feature = "mail")]
+pub mod qq;
 pub mod rt;
 pub mod settings;
 pub mod start;
@@ -134,6 +136,9 @@ pub struct AppState {
     /// Where email reminders come from, should the server send them (docs/design/push.md).
     #[cfg(feature = "mail")]
     pub mail: Option<Arc<mail::Mail>>,
+    /// The QQ bot reminders go by, should it be set (docs/design/push.md#qq-机器人).
+    #[cfg(feature = "mail")]
+    pub qq: Arc<qq::Qq>,
     /// Whether AI reaches only public addresses over HTTPS, as the server's settings have it, shared with
     /// the HTTP client of its `ai` (docs/ai.md).
     pub public_only: Arc<AtomicBool>,
@@ -161,6 +166,8 @@ impl AppState {
             pairing: Arc::default(),
             #[cfg(feature = "mail")]
             mail: None,
+            #[cfg(feature = "mail")]
+            qq: Arc::new(qq::Qq::new(qq::Platform::default())),
             public_only,
         }
     }
@@ -272,6 +279,9 @@ pub fn app(state: AppState) -> Router {
         .route("/me/email/verify", post(mail::verify))
         .route("/settings/mail", get(mail::get_mailbox).put(mail::put_mailbox).delete(mail::delete_mailbox))
         .route("/settings/mail/test", post(mail::test_mailbox))
+        .route("/me/qq", post(qq::new_code))
+        .route("/settings/qq", get(qq::get_bot).put(qq::put_bot).delete(qq::delete_bot))
+        .route("/settings/qq/test", post(qq::test_bot))
         .route("/me/channels", get(channels::list))
         .route("/me/channels/{kind}", axum::routing::put(channels::set))
         .route("/me/channels/{kind}/test", post(push::test));

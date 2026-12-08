@@ -203,21 +203,40 @@ impl Http {
         listed(&Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?)
     }
 
-    /// Posts JSON `body` to `url`, a bot's or a Webhook (docs/design/push.md#群机器人和-webhook), within
+    /// Posts JSON `body` to `url` with `headers`, a bot's, a Webhook or QQ's (docs/design/push.md), within
     /// `timeout`, once: a message is not to go twice. The status, and the answer, as long as an error's,
     /// or why it was not read; or why the request was not made, for the user.
     #[cfg(feature = "mail")]
-    pub(crate) fn post_json(&self, url: &str, body: &str, timeout: Duration) -> Result<(u16, Result<String, String>), String> {
-        let res = agent(timeout, self.public_only.load(Ordering::Relaxed))
-            .post(url)
-            .content_type("application/json")
-            .send(body)
-            .map_err(|e| transport(e).message)?;
+    pub(crate) fn post_json(&self, url: &str, headers: &[(&str, &str)], body: &str, timeout: Duration) -> Result<Answered, String> {
+        let mut req = agent(timeout, self.public_only.load(Ordering::Relaxed)).post(url).content_type("application/json");
+        for &(name, value) in headers {
+            req = req.header(name, value);
+        }
+        Self::read(req.send(body))
+    }
+
+    /// As `post_json`, a GET.
+    #[cfg(feature = "mail")]
+    pub(crate) fn get_json(&self, url: &str, headers: &[(&str, &str)], timeout: Duration) -> Result<Answered, String> {
+        let mut req = agent(timeout, self.public_only.load(Ordering::Relaxed)).get(url);
+        for &(name, value) in headers {
+            req = req.header(name, value);
+        }
+        Self::read(req.call())
+    }
+
+    #[cfg(feature = "mail")]
+    fn read(res: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Answered, String> {
+        let res = res.map_err(|e| transport(e).message)?;
         let status = res.status().as_u16();
         let text = res.into_body().with_config().limit(MAX_ERROR).lossy_utf8(true).read_to_string();
         Ok((status, text.map_err(|e| transport(e).message)))
     }
 }
+
+/// What a request was answered: the status, and the answer, or why it was not read.
+#[cfg(feature = "mail")]
+pub(crate) type Answered = (u16, Result<String, String>);
 
 impl Api for Http {
     fn chat(&self, c: Config, prompt: Prompt, json: bool, timeout: Duration) -> Calling<'_, Reply> {

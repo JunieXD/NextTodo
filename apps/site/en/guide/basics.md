@@ -207,6 +207,15 @@ From then on, each reminder also sends an email when it's due, with the task's t
 
 To change the email, tap the "Email" row on that page. Emails pass through the server's sending mailbox and your email provider. If there's no "Email" row, the server has no sending mailbox yet: ask the admin to set one up as in [Send email reminders](./server#mail). Used on the device, there are no email reminders.
 
+### QQ reminders {#qq}
+
+If the server's admin set up a QQ bot, it can message your reminders to your QQ:
+
+1. Open "Settings → Reminders", tap "QQ" under "Email and push", and turn on "QQ reminders".
+2. "Link QQ" shows a 6-digit link code. Tap "Open QQ" to add the bot and send it the code; once the bot answers that it's linked, the dialog closes by itself.
+
+The daily digest, folders and tags, hide content and quiet hours work as for email. To use another QQ, tap the "QQ account" row and link again. No "QQ" row means the server has no QQ bot yet: ask the admin to set one up as in [Send QQ reminders](./server#qq).
+
 ### To Feishu, DingTalk, WeCom or a Webhook {#bots}
 
 Reminders can also go to a Feishu, DingTalk or WeCom group by its bot, or to a Webhook URL, such as a push service like Bark. They're there whenever you're connected to a server, with nothing for the admin to set up:

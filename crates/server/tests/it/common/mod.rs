@@ -72,6 +72,17 @@ impl TestApp {
         Self::build(Db::open_in_memory().unwrap(), |s, files| s.with_mail(Mail::new(None, Some(files.join("mail"))).unwrap()))
     }
 
+    /// A server that sends email into files, and to QQ through `platform`, one on this computer: over
+    /// plain HTTP to its own network.
+    #[cfg(feature = "mail")]
+    pub fn with_qq(platform: nexttodo_server::qq::Platform) -> Self {
+        let t = Self::build(Db::open_in_memory().unwrap(), |s, files| {
+            s.with_mail(Mail::new(None, Some(files.join("mail"))).unwrap()).with_qq(nexttodo_server::qq::Qq::new(platform))
+        });
+        t.state.public_only.store(false, Ordering::Relaxed);
+        t
+    }
+
     #[cfg(feature = "mail")]
     pub fn mail_dir(&self) -> std::path::PathBuf {
         self.files.join("mail")

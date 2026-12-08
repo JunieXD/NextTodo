@@ -299,13 +299,24 @@ pub struct User {
     local: bool,
     /// The address the user verified for email reminders (docs/design/push.md#邮箱).
     email: Option<String>,
+    /// When the user bound the QQ their QQ reminders go to (docs/design/push.md#绑定-qq).
+    #[ts(type = "number | null")]
+    qq: Option<i64>,
 }
 
 pub(crate) fn load_user(c: &Connection, id: &str) -> rusqlite::Result<User> {
     // The local user's password is the empty hash (local::local_user).
-    let sql = "SELECT id, username, display_name, is_admin, password_hash = '', email FROM users WHERE id = ?1";
+    let sql = "SELECT id, username, display_name, is_admin, password_hash = '', email, qq ->> 'at' FROM users WHERE id = ?1";
     c.query_row(sql, [id], |r| {
-        Ok(User { id: r.get(0)?, username: r.get(1)?, display_name: r.get(2)?, is_admin: r.get(3)?, local: r.get(4)?, email: r.get(5)? })
+        Ok(User {
+            id: r.get(0)?,
+            username: r.get(1)?,
+            display_name: r.get(2)?,
+            is_admin: r.get(3)?,
+            local: r.get(4)?,
+            email: r.get(5)?,
+            qq: r.get(6)?,
+        })
     })
 }
 

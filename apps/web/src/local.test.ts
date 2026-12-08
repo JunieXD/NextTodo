@@ -40,7 +40,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({
     const path = url.replace(/^.*\/api\/v1/, "");
     const body =
       path === "/me"
-        ? { id: app.user, username: "local", display_name: "我", is_admin: false, local: true, email: null }
+        ? { id: app.user, username: "local", display_name: "我", is_admin: false, local: true, email: null, qq: null }
         : { user: app.user, seq: 0, folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [] };
     return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
   },
@@ -55,7 +55,7 @@ async function leftOver(u: string) {
   const { load, saver } = await import("./sync/persist");
   const { Store } = await import("./sync/store");
   const { keepDraft } = await import("./sync/drafts");
-  await load({ id: u, username: "local", display_name: "我", is_admin: false, local: true, email: null }, "earlier");
+  await load({ id: u, username: "local", display_name: "我", is_admin: false, local: true, email: null, qq: null }, "earlier");
   const pending: Pending = { mutation: { id: "019a4b2c-0000-7000-8000-000000000100", ops: [] }, at: 1 };
   await saver(u, "earlier", (e) => {
     throw e;

@@ -12,7 +12,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, push, settings, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, push, qq, settings, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The arguments stay as they are: a version downloaded from the settings is run with the ones the
@@ -109,10 +109,11 @@ async fn main() -> anyhow::Result<()> {
             };
             // What the environment set before the app could, taken once (docs/deploy.md).
             state.db.call(|c| Ok(settings::import(c, |name| std::env::var(name).ok()))).await??;
-            let (private, smtp) = state.db.call(|c| Ok((settings::private_network(c)?, mail::kept(c)?))).await?;
+            let (private, smtp, bot) = state.db.call(|c| Ok((settings::private_network(c)?, mail::kept(c)?, qq::kept(c)?))).await?;
             public_only.store(!private, Ordering::Relaxed);
             let dir = std::env::var_os("NEXTTODO_MAIL_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
             let state = state.with_mail(Mail::new(smtp, dir)?).with_public_only(public_only);
+            state.qq.set(bot);
             let state = if state.db.call(|c| Ok(auth::no_account(c)?)).await? {
                 let code = auth::setup_code();
                 tracing::info!("no account yet: create the administrator in the web app or the app with setup code {code}");
@@ -122,6 +123,7 @@ async fn main() -> anyhow::Result<()> {
             };
             let mails = state.mails();
             nexttodo_server::spawn(push::run(state.clone()));
+            nexttodo_server::spawn(qq::run(state.clone()));
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),

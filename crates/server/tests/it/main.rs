@@ -15,6 +15,8 @@ mod language;
 mod local;
 #[cfg(feature = "mail")]
 mod mail;
+#[cfg(feature = "mail")]
+mod qq;
 mod share;
 mod snapshot;
 mod sync;

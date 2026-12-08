@@ -23,6 +23,7 @@
 | is_admin | INTEGER | 0 或 1 |
 | next_task_number | INTEGER | 下一个事项编号，从 1 开始 |
 | email | TEXT，可空 | [验证过的邮箱](design/push.md#邮箱)，邮件提醒发到这里 |
+| qq | TEXT（JSON），可空 | [绑定的 QQ](design/push.md#绑定-qq) `{openid, origin, at}`：QQ 在服务器的机器人那里的 openid，绑定时设备连接的地址（提醒里的链接用），和绑定的时刻；QQ 提醒发到这里。换了机器人时清空 |
 | pruned_seq | INTEGER | 改动日志已删除到的序号，客户端的 `since` 比它小就要重新下载；加入、退出或被移出[共享](design/sharing.md)时设为那个改动的序号，让这个人的设备重新下载 |
 | created_at | INTEGER | |
 
@@ -196,6 +197,7 @@
 | compress_images | INTEGER | 上传前是否[压缩图片](design/attachments.md)，默认 1 |
 | smtp | TEXT，可空 | [发信邮箱](design/push.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
 | private_network | INTEGER | AI 整理能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
+| qq | TEXT，可空 | [QQ 机器人](design/push.md#qq-机器人)，JSON `{app_id, secret, share}`，含 AppSecret；没配置时为空。不随网盘同步的快照出去 |
 | env_imported | INTEGER | 环境变量里的发信邮箱和 `NEXTTODO_AI_PRIVATE_NETWORK` 导入过没有，导入过的不再读，默认 0 |
 
 ### channels
@@ -205,7 +207,7 @@
 | 列 | 类型 | 说明 |
 |---|---|---|
 | user_id | TEXT → users | |
-| kind | TEXT | `email`，发到 `users.email`；`feishu`、`dingtalk`、`wecom`、`webhook`，发到 `target` |
+| kind | TEXT | `email`，发到 `users.email`；`qq`，发到 `users.qq`；`feishu`、`dingtalk`、`wecom`、`webhook`，发到 `target` |
 | enabled | INTEGER | 开没开，默认 0 |
 | remind | INTEGER | 到点提醒，默认 1 |
 | digest | TEXT，可空 | 每日汇总的发送时间 `HH:MM`；空为不发 |
@@ -213,7 +215,7 @@
 | filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?}`；空为全部 |
 | hide | INTEGER | 隐藏内容，默认 0 |
 | quiet | TEXT（JSON），可空 | 免打扰时段 `{from, to}`；空为关 |
-| target | TEXT（JSON），可空 | 邮件以外的方式发到哪里：`{url, secret?, body?, origin}`，机器人或 Webhook 的地址、签名密钥、Webhook 自定义的请求体，和链接用的网页版地址（[群机器人和 Webhook](design/push.md#群机器人和-webhook)）；没填过为空 |
+| target | TEXT（JSON），可空 | 群机器人和 Webhook 发到哪里：`{url, secret?, body?, origin}`，机器人或 Webhook 的地址、签名密钥、Webhook 自定义的请求体，和链接用的网页版地址（[群机器人和 Webhook](design/push.md#群机器人和-webhook)）；没填过和邮件、QQ 的为空 |
 
 主键 `(user_id, kind)`。
 

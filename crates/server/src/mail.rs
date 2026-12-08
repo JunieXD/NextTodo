@@ -223,6 +223,11 @@ impl AppState {
     pub fn with_mail(self, mail: Mail) -> Self {
         AppState { mail: Some(Arc::new(mail)), ..self }
     }
+
+    /// Sending to QQ through `qq`, a platform for tests say.
+    pub fn with_qq(self, qq: crate::qq::Qq) -> Self {
+        AppState { qq: Arc::new(qq), ..self }
+    }
 }
 
 pub(crate) fn mail(st: &AppState) -> Result<&Mail, ApiError> {
@@ -385,7 +390,7 @@ pub async fn verify(State(st): State<AppState>, auth: Auth, Json(req): Json<Emai
         .call(move |c| {
             let tx = c.transaction()?;
             tx.execute("UPDATE users SET email = ?1 WHERE id = ?2", params![address.to_string(), user])?;
-            channels::email_on(&tx, &user)?;
+            channels::turn_on(&tx, &user, channels::ChannelKind::Email)?;
             let user = auth::load_user(&tx, &user)?;
             tx.commit()?;
             Ok(user)

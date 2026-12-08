@@ -8,6 +8,7 @@ import { ApiError, api, serverUrl } from "../api/http";
 import type { Account } from "../api/types/Account";
 import type { Invite } from "../api/types/Invite";
 import type { MailboxTested } from "../api/types/MailboxTested";
+import type { QqBotSettings } from "../api/types/QqBotSettings";
 import type { ServerSettings } from "../api/types/ServerSettings";
 import type { SetPassword } from "../api/types/SetPassword";
 import type { SetServerSettings } from "../api/types/SetServerSettings";
@@ -51,7 +52,7 @@ export function ServerPage() {
       <h2 className="group-title">{tr("邀请注册")}</h2>
       <Invites />
       <h2 className="group-title">{tr("邮件和推送")}</h2>
-      <MailSettings />
+      <PushSettings />
       <h2 className="group-title">{tr("网络")}</h2>
       <div className="group">
         <ServerSwitch
@@ -344,32 +345,128 @@ function ServerSwitch({ setting, label, sub }: { setting: keyof SetServerSetting
   return <Switch label={label} sub={sub} on={on} onChange={(to) => void change(to)} />;
 }
 
-/** The mailbox email reminders go out from (docs/design/push.md#发信邮箱): none until it is set. */
-function MailSettings() {
-  const [kept, setKept] = useState<SmtpSettings | null>();
-  const [editing, setEditing] = useState(false);
+/** The mailbox email reminders go out from (docs/design/push.md#发信邮箱), and the bot QQ reminders go by
+ * (docs/design/push.md#qq-机器人): none until they are set. */
+function PushSettings() {
+  const [mailbox, setMailbox] = useState<SmtpSettings | null>();
+  const [bot, setBot] = useState<QqBotSettings | null>();
+  const [editing, setEditing] = useState<"mail" | "qq" | null>(null);
   const [error, failed] = useFailure();
   useEffect(() => {
-    api<SmtpSettings | null>("GET", "/settings/mail").then(setKept, failed);
+    api<SmtpSettings | null>("GET", "/settings/mail").then(setMailbox, failed);
+    api<QqBotSettings | null>("GET", "/settings/qq").then(setBot, failed);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
   }, []);
   const changed = (smtp: SmtpSettings | null) => {
-    setKept(smtp);
+    setMailbox(smtp);
     keepServerSettings({ ...serverSettings(), mail: smtp !== null });
   };
   return (
     <>
       {error && <p className="form-error">{error}</p>}
       <div className="group">
-        <Action label={tr("发信邮箱")} value={kept === undefined ? "" : (kept?.host ?? tr("未配置"))} onClick={() => setEditing(kept !== undefined)} />
+        <Action label={tr("发信邮箱")} value={mailbox === undefined ? "" : (mailbox?.host ?? tr("未配置"))} onClick={() => mailbox !== undefined && setEditing("mail")} />
+        <Action label={tr("QQ 机器人")} value={bot === undefined ? "" : bot ? tr("已配置") : tr("未配置")} onClick={() => bot !== undefined && setEditing("qq")} />
       </div>
-      <p className="group-note">{tr("配置后，用户可在“提醒”中开启邮件提醒。")}</p>
-      {editing && kept !== undefined && <MailboxEditor kept={kept} onSaved={changed} onClose={() => setEditing(false)} />}
+      <p className="group-note">{tr("配置后，用户可在“提醒”中开启邮件提醒、绑定 QQ。")}</p>
+      {editing === "mail" && mailbox !== undefined && <MailboxEditor kept={mailbox} onSaved={changed} onClose={() => setEditing(null)} />}
+      {editing === "qq" && bot !== undefined && <QqBotEditor kept={bot} onSaved={setBot} onClose={() => setEditing(null)} />}
     </>
   );
 }
 
-type MailBusy = "test" | "save" | "delete";
+/** Sets the QQ bot, after trying it if the administrator likes; its secret is kept where none is typed
+ * and the AppID stays. */
+function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; onSaved(bot: QqBotSettings | null): void; onClose(): void }) {
+  const [form, setForm] = useState<QqBotSettings>(() => kept ?? { app_id: "", secret: "", share: "" });
+  const [ok, setOk] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const { confirm, snack } = useFeedback();
+  /** Counts the edits, so that a test's result is not taken for settings changed since. */
+  const edits = useRef(0);
+  const set = (change: Partial<QqBotSettings>) => {
+    edits.current++;
+    setForm({ ...form, ...change });
+    setOk("");
+    setError("");
+  };
+  const typed: QqBotSettings = { app_id: form.app_id.trim(), secret: form.secret.trim(), share: form.share.trim() };
+  const run = async (what: Busy, f: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await f();
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  const test = () =>
+    run("test", async () => {
+      const at = edits.current;
+      await api("POST", "/settings/qq/test", typed, 60_000);
+      if (edits.current === at) setOk(tr("连接成功"));
+    });
+  const save = () =>
+    run("save", async () => {
+      onSaved(await api<QqBotSettings>("PUT", "/settings/qq", typed));
+      onClose();
+    });
+  const remove = () =>
+    run("delete", async () => {
+      const body = tr("用户不再收到 QQ 提醒，绑定的 QQ 一并解除。");
+      if (!(await confirm({ title: tr("删除 QQ 机器人？"), body, ok: tr("删除"), danger: true }))) return;
+      await api("DELETE", "/settings/qq");
+      onSaved(null);
+      onClose();
+      snack(tr("已删除 QQ 机器人"));
+    });
+  return (
+    <Modal
+      title={tr("QQ 机器人")}
+      onClose={onClose}
+      footer={
+        <>
+          {kept && (
+            <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
+              {tr("删除")}
+            </button>
+          )}
+          <button type="button" className="tonal-btn" onClick={test} disabled={busy !== null}>
+            {busy === "test" ? tr("正在测试…") : tr("测试")}
+          </button>
+          <button type="button" className="filled-btn" onClick={save} disabled={busy !== null}>
+            {tr("保存")}
+          </button>
+        </>
+      }
+    >
+      <p className="group-note">{tr("在 QQ 开放平台（q.qq.com）创建机器人，将本服务器的公网 IP 加入其 IP 白名单，再填写以下各项。")}</p>
+      <label className="field">
+        AppID
+        <input value={form.app_id} inputMode="numeric" autoComplete="off" spellCheck={false} onChange={(e) => set({ app_id: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>
+          AppSecret {kept && form.app_id.trim() === kept.app_id && <span className="hint">{tr("已保存，不修改请留空")}</span>}
+        </span>
+        <Password autoComplete="off" value={form.secret} onChange={(e) => set({ secret: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>
+          {tr("分享链接")} <span className="hint">{tr("用户绑定时由此添加机器人")}</span>
+        </span>
+        <input value={form.share} placeholder="https://" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ share: e.target.value })} />
+      </label>
+      {ok && <p className="form-ok">{ok}</p>}
+      {error && <p className="form-error">{error}</p>}
+    </Modal>
+  );
+}
+
+type Busy = "test" | "save" | "delete";
 
 /** 465 is encrypted as it connects, any other port with STARTTLS: those two, and another one kept. */
 const ports = (port: number): [string, string][] => [
@@ -382,7 +479,7 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
   const [form, setForm] = useState<SmtpSettings>(() => kept ?? { host: "", port: 465, username: "", password: "", name: "NextTodo" });
   const [sent, setSent] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<MailBusy | null>(null);
+  const [busy, setBusy] = useState<Busy | null>(null);
   const { confirm, snack } = useFeedback();
   /** Counts the edits, so that a test's result is not taken for settings changed since. */
   const edits = useRef(0);
@@ -393,7 +490,7 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
     setError("");
   };
   const typed: SmtpSettings = { ...form, host: form.host.trim(), username: form.username.trim(), from: form.from?.trim() || undefined, name: form.name.trim() };
-  const run = async (what: MailBusy, f: () => Promise<void>) => {
+  const run = async (what: Busy, f: () => Promise<void>) => {
     setBusy(what);
     try {
       await f();

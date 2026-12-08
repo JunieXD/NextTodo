@@ -21,6 +21,7 @@ use crate::auth::Auth;
 use crate::channels::{self, Channel, ChannelKind, Note, Quiet, Target};
 use crate::error::ApiError;
 use crate::mail::{self, Mail};
+use crate::qq::{self, Bound};
 use crate::{AppState, hooks, store};
 
 const MINUTE: i64 = 60_000;
@@ -51,6 +52,7 @@ struct On {
 /// Where a way sends to.
 enum To {
     Email(Address),
+    Qq(Bound),
     Hook(Target),
 }
 
@@ -71,9 +73,9 @@ struct Due {
 /// once, not for each, should it or the address keep failing.
 pub async fn send_due(st: &AppState) {
     let Some(mail) = st.mail.as_deref() else { return };
-    let (now, mails) = (st.clock.now(), mail.sends());
+    let (now, mails, bot) = (st.clock.now(), mail.sends(), st.qq.sends());
     // A failure is already logged by the error conversion, here and below.
-    let Ok(on) = st.db.call(move |c| Ok(turned_on(c, now, mails)?)).await else { return };
+    let Ok(on) = st.db.call(move |c| Ok(turned_on(c, now, mails, bot)?)).await else { return };
     'users: for On { user, zone, channel, to, digested } in on {
         let zone = match tz::TimeZone::get(&zone) {
             Ok(zone) => Local(zone),
@@ -128,8 +130,15 @@ pub async fn send_due(st: &AppState) {
 async fn deliver(st: &AppState, mail: &Mail, kind: ChannelKind, to: &To, note: Note) -> Result<(), String> {
     match to {
         To::Email(address) => mail.send(address.clone(), &note.title, note.body).await,
+        To::Qq(to) => qq(st, to.clone(), note).await.map_err(|why| why.logged),
         To::Hook(target) => hook(st, kind, target.clone(), note).await.map_err(|why| why.logged),
     }
+}
+
+/// Sends `note` to the QQ `to`.
+async fn qq(st: &AppState, to: Bound, note: Note) -> Result<(), hooks::Unsent> {
+    let st = st.clone();
+    crate::spawn_blocking(move || qq::send(&st, &to, &note)).await.expect("sending panicked")
 }
 
 /// Sends `note` by `kind`, a way but email, to `to`.
@@ -147,11 +156,19 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<Chann
         return Ok(StatusCode::NO_CONTENT);
     }
     let user = auth.user_id.clone();
-    let Some(to) = st.db.call(move |c| Ok(channels::load(c, &user, kind)?.target)).await? else {
-        return Err(ApiError::invalid(tr!("须先填写地址"), None));
-    };
     let note = Note::new(tr!("NextTodo 测试消息"), tr!("提醒会这样发到这里。"));
-    if let Err(why) = hook(&st, kind, to, note).await {
+    let sent = if kind == ChannelKind::Qq {
+        let Some(to) = st.db.call(move |c| Ok(qq::bound(c, &user)?)).await? else {
+            return Err(ApiError::invalid(tr!("须先绑定 QQ"), None));
+        };
+        qq(&st, to, note).await
+    } else {
+        let Some(to) = st.db.call(move |c| Ok(channels::load(c, &user, kind)?.target)).await? else {
+            return Err(ApiError::invalid(tr!("须先填写地址"), None));
+        };
+        hook(&st, kind, to, note).await
+    };
+    if let Err(why) = sent {
         tracing::warn!(user = auth.user_id, kind = kind.as_str(), why = why.logged, "test message not sent");
         return Err(ApiError::upstream(tr!("无法发送测试消息：{{why}}", why = why.told)));
     }
@@ -159,24 +176,25 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<Chann
 }
 
 /// The ways turned on of the users with somewhere for them to go and a time zone: email only where the
-/// server `mails`. Clears what was sent a day ago and before, which counts no more.
-fn turned_on(c: &Connection, now: i64, mails: bool) -> rusqlite::Result<Vec<On>> {
+/// server `mails`, QQ where it has a bot. Clears what was sent a day ago and before, which counts no more.
+fn turned_on(c: &Connection, now: i64, mails: bool, bot: bool) -> rusqlite::Result<Vec<On>> {
     c.execute("DELETE FROM pushed WHERE sent_at <= ?1", [now - DAY])?;
     let sql = format!(
-        "SELECT {}, digested, u.id, u.email, u.prefs ->> 'time_zone' FROM channels JOIN users u ON u.id = user_id
+        "SELECT {}, digested, u.id, u.email, u.qq, u.prefs ->> 'time_zone' FROM channels JOIN users u ON u.id = user_id
          WHERE enabled AND u.prefs ->> 'time_zone' IS NOT NULL
-           AND CASE kind WHEN 'email' THEN ?1 AND u.email IS NOT NULL ELSE target IS NOT NULL END",
+           AND CASE kind WHEN 'email' THEN ?1 AND u.email IS NOT NULL WHEN 'qq' THEN ?2 AND u.qq IS NOT NULL
+               ELSE target IS NOT NULL END",
         channels::COLUMNS
     );
     c.prepare_cached(&sql)?
-        .query_map([mails], |r| {
+        .query_map(params![mails, bot], |r| {
             let mut channel = channels::read(r)?;
-            // Email has none.
-            let to = match channel.target.take() {
-                Some(target) => To::Hook(target),
-                None => To::Email(r.get::<_, String>(10)?.parse().expect("an address verified")),
+            let to = match channel.kind {
+                ChannelKind::Email => To::Email(r.get::<_, String>(10)?.parse().expect("an address verified")),
+                ChannelKind::Qq => To::Qq(serde_json::from_str(&r.get::<_, String>(11)?).expect("written by `qq::heard`")),
+                _ => To::Hook(channel.target.take().expect("only those with one")),
             };
-            Ok(On { channel, to, digested: r.get(8)?, user: r.get(9)?, zone: r.get(11)? })
+            Ok(On { channel, to, digested: r.get(8)?, user: r.get(9)?, zone: r.get(12)? })
         })?
         .collect()
 }

@@ -48,6 +48,7 @@ const TABLES: &[(&str, Kept)] = &[
             ("created_at", None),
             ("prefs", None),
             ("email", Some("NULL")),
+            ("qq", Some("NULL")),
         ]),
     ),
     ("folders", Kept::Shared),
@@ -92,7 +93,7 @@ const TABLES: &[(&str, Kept)] = &[
     ),
     // A new one is given by whoever reads the snapshot.
     ("epoch", Kept::Partly(&[("id", None), ("value", Some("''"))])),
-    // The mailbox, with its password, is the server's, not shared through a drive.
+    // The mailbox and the QQ bot, with their secrets, are the server's, not shared through a drive.
     (
         "server_settings",
         Kept::Partly(&[
@@ -101,6 +102,7 @@ const TABLES: &[(&str, Kept)] = &[
             ("smtp", Some("NULL")),
             ("private_network", Some("0")),
             ("env_imported", Some("0")),
+            ("qq", Some("NULL")),
         ]),
     ),
     ("ai_configs", Kept::Shared),

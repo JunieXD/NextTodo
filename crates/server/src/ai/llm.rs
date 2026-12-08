@@ -17,6 +17,8 @@ mod browser;
 mod native;
 #[cfg(target_family = "wasm")]
 pub use browser::Http;
+#[cfg(feature = "mail")]
+pub(crate) use native::Answered;
 #[cfg(not(target_family = "wasm"))]
 pub use native::Http;
 

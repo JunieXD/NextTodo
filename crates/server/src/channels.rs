@@ -24,6 +24,7 @@ use crate::hooks;
 #[ts(export)]
 pub enum ChannelKind {
     Email,
+    Qq,
     Feishu,
     Dingtalk,
     Wecom,
@@ -32,11 +33,12 @@ pub enum ChannelKind {
 
 impl ChannelKind {
     /// In the order they are listed.
-    const ALL: [Self; 5] = [Self::Email, Self::Feishu, Self::Dingtalk, Self::Wecom, Self::Webhook];
+    const ALL: [Self; 6] = [Self::Email, Self::Qq, Self::Feishu, Self::Dingtalk, Self::Wecom, Self::Webhook];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Email => "email",
+            Self::Qq => "qq",
             Self::Feishu => "feishu",
             Self::Dingtalk => "dingtalk",
             Self::Wecom => "wecom",
@@ -44,9 +46,13 @@ impl ChannelKind {
         }
     }
 
-    /// Whether the server offers it: email where a mailbox is set, the others anywhere.
+    /// Whether the server offers it: email where a mailbox is set, QQ where a bot is, the others anywhere.
     fn offered(self, st: &AppState) -> bool {
-        self != Self::Email || st.mails()
+        match self {
+            Self::Email => st.mails(),
+            Self::Qq => st.qq.sends(),
+            _ => true,
+        }
     }
 }
 
@@ -131,6 +137,7 @@ impl Target {
         let invalid = |message: String, field: &str| ApiError::invalid(message, Some(field.into()));
         let (prefixes, wrong): (&[&str], _) = match kind {
             ChannelKind::Email => return Err(invalid(tr!("邮件提醒发到验证过的邮箱"), "target")),
+            ChannelKind::Qq => return Err(invalid(tr!("QQ 提醒发到绑定的 QQ"), "target")),
             ChannelKind::Feishu => (
                 &["https://open.feishu.cn/open-apis/bot/v2/hook/", "https://open.larksuite.com/open-apis/bot/v2/hook/"],
                 tr!("不是飞书机器人的 Webhook 地址"),
@@ -155,7 +162,7 @@ impl Target {
 
 /// `url` as browsers write it, should it be one to send a request to: http or https, a host, no user.
 /// Read as they read it, with a name in Chinese as its ASCII form, it is one they read again the same.
-fn link(url: &str) -> Option<String> {
+pub(crate) fn link(url: &str) -> Option<String> {
     let url = url::Url::parse(url.trim()).ok()?;
     let to = matches!(url.scheme(), "https" | "http") && url.host().is_some() && url.username().is_empty() && url.password().is_none();
     to.then(|| url.into())
@@ -293,9 +300,9 @@ pub(crate) fn retag(c: &Connection, user: &str, rename: impl Fn(&[Tag]) -> Vec<T
     Ok(())
 }
 
-/// Turns email reminders on, the user's address just verified.
-pub fn email_on(c: &Connection, user: &str) -> rusqlite::Result<()> {
-    let mut ch = load(c, user, ChannelKind::Email)?;
+/// Turns `kind` on, where it goes just set: an address verified, a QQ bound.
+pub(crate) fn turn_on(c: &Connection, user: &str, kind: ChannelKind) -> rusqlite::Result<()> {
+    let mut ch = load(c, user, kind)?;
     ch.enabled = true;
     save(c, user, &ch)
 }
@@ -325,11 +332,11 @@ pub async fn set(
             ch.target = target.or(ch.target);
             if req.enabled == Some(true) && !ch.enabled {
                 match kind {
-                    ChannelKind::Email => {
-                        let verified: bool =
-                            tx.query_row("SELECT email IS NOT NULL FROM users WHERE id = ?1", [&auth.user_id], |r| r.get(0))?;
-                        if !verified {
-                            return Err(ApiError::invalid(tr!("须先验证邮箱"), Some("enabled".into())));
+                    ChannelKind::Email | ChannelKind::Qq => {
+                        let sql = format!("SELECT {} IS NOT NULL FROM users WHERE id = ?1", kind.as_str());
+                        if !tx.query_row(&sql, [&auth.user_id], |r| r.get::<_, bool>(0))? {
+                            let first = if kind == ChannelKind::Email { tr!("须先验证邮箱") } else { tr!("须先绑定 QQ") };
+                            return Err(ApiError::invalid(first, Some("enabled".into())));
                         }
                     }
                     _ if ch.target.is_none() => return Err(ApiError::invalid(tr!("须先填写地址"), Some("enabled".into()))),
@@ -352,5 +359,9 @@ pub async fn set(
 
 /// Whether the server offers `kind`: 404 when not.
 pub(crate) fn offered(st: &AppState, kind: ChannelKind) -> Result<(), ApiError> {
-    if kind.offered(st) { Ok(()) } else { Err(ApiError::not_found(tr!("服务器未配置发信邮箱"))) }
+    match kind {
+        _ if kind.offered(st) => Ok(()),
+        ChannelKind::Qq => Err(crate::qq::not_set()),
+        _ => Err(ApiError::not_found(tr!("服务器未配置发信邮箱"))),
+    }
 }

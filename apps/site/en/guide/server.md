@@ -378,6 +378,18 @@ Mailboxes like QQ Mail and 163 Mail can send: turn on the SMTP service in the we
 
 Once set up, verify an email address yourself in "Settings → Reminders" to try it.
 
+## 8. Send QQ reminders {#qq}
+
+With a QQ bot set up, everyone can link their QQ in "Settings → Reminders → QQ" and get [QQ reminders](./basics#qq). The server needs no public address, but its outgoing IP must be fixed and added to the bot's IP allowlist.
+
+1. Sign up on the [QQ Open Platform](https://q.qq.com) and create a bot. In its development settings, note the AppID and AppSecret and add the server's public IP to the IP allowlist; allow private chats in its usage scope, and copy its share link.
+2. Open "Settings → Server" with an administrator's account, tap "QQ bot" in the "Email and push" group, and fill in the AppID, the AppSecret and the share link.
+3. Tap "Test", and once it says "Connected", "Save". It takes effect at once.
+
+- If the test fails, the dialog shows what the QQ Open Platform answered, such as a wrong AppSecret or an IP not on the allowlist.
+- After switching to another bot (a new AppID) or deleting it, everyone has to link their QQ again.
+- Reminders are messages the bot starts itself, which the QQ Open Platform may limit; why one couldn't be sent is in the log.
+
 ## Upgrades {#升级}
 
 When a new version is out, the admin sees "The server can be upgraded to 0.1.N" on the bar on opening NextTodo, and in "Settings → Server" too.

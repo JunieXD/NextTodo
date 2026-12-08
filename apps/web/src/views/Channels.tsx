@@ -9,6 +9,8 @@ import type { ChannelKind } from "../api/types/ChannelKind";
 import type { ChannelTarget } from "../api/types/ChannelTarget";
 import type { EmailAddress } from "../api/types/EmailAddress";
 import type { EmailCode } from "../api/types/EmailCode";
+import type { QqCode } from "../api/types/QqCode";
+import type { QqOrigin } from "../api/types/QqOrigin";
 import type { Quiet } from "../api/types/Quiet";
 import type { SetChannel } from "../api/types/SetChannel";
 import type { User } from "../api/types/User";
@@ -18,13 +20,14 @@ import { tr } from "../i18n";
 import { filterParts, keptFilter, savedFilter } from "../next-filter";
 import { zoneHere } from "../prefs";
 import { useSession, useView } from "../session";
-import { Action, Password, Seg, Switch } from "../ui/controls";
+import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./due";
 import { FilterPanel } from "./filter";
 import { channelUrl, settingsUrl } from "./nav";
 
-const TITLES: Record<ChannelKind, string> = { email: tr("邮件"), feishu: tr("飞书"), dingtalk: tr("钉钉"), wecom: tr("企业微信"), webhook: "Webhook" };
+/** In the order they are listed. */
+const TITLES: Record<ChannelKind, string> = { email: tr("邮件"), qq: "QQ", feishu: tr("飞书"), dingtalk: tr("钉钉"), wecom: tr("企业微信"), webhook: "Webhook" };
 
 /** A way's page: its switch, and what goes where it sends to. */
 const PAGES: Record<ChannelKind, { on: string; sub: string; note: string }> = {
@@ -33,13 +36,17 @@ const PAGES: Record<ChannelKind, { on: string; sub: string; note: string }> = {
     sub: tr("到点时同时发送邮件，供收不到通知的设备使用"),
     note: tr("邮件经由服务器的发信邮箱和所用邮箱的服务商送达，含事项的标题、时间和文件夹。"),
   },
+  qq: { on: tr("QQ 提醒"), sub: tr("到点时由机器人发送 QQ 消息"), note: tr("事项的标题、时间和文件夹经由服务器的 QQ 机器人发送。") },
   feishu: { on: tr("飞书提醒"), sub: tr("到点时由飞书群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该飞书群。") },
   dingtalk: { on: tr("钉钉提醒"), sub: tr("到点时由钉钉群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该钉钉群。") },
   wecom: { on: tr("企业微信提醒"), sub: tr("到点时由企业微信群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该企业微信群。") },
   webhook: { on: tr("Webhook 提醒"), sub: tr("到点时向指定地址发送请求"), note: tr("事项的标题、时间和文件夹会发送到该地址。") },
 };
 
-type Bot = Exclude<ChannelKind, "email" | "webhook">;
+/** Those sent to an address the user gives. */
+type Hook = Exclude<ChannelKind, "email" | "qq">;
+
+type Bot = Exclude<Hook, "webhook">;
 
 /** A bot's dialog: where to get its address, and what its secret is called, should it have one. */
 const BOTS: Record<Bot, { title: string; how: string; secret?: [string, string?] }> = {
@@ -95,16 +102,19 @@ export function ChannelRows() {
   }, []);
   if (error) return <p className="form-error">{error}</p>;
   if (!channels) return null;
-  const mails = channels.some((c) => c.kind === "email");
   if (!channels.length && !user.is_admin) return null;
+  // What the administrator has yet to set up, where.
+  const unset: Partial<Record<ChannelKind, string>> = user.is_admin ? { email: tr("未配置发信邮箱"), qq: tr("未配置机器人") } : {};
   return (
     <>
       <h2 className="group-title">{tr("邮件和推送")}</h2>
       <div className="group settings">
-        {!mails && user.is_admin && <Action label={channelTitle("email")} value={tr("未配置发信邮箱")} onClick={() => navigate(settingsUrl("server"))} />}
-        {channels.map((c) => (
-          <Action key={c.kind} label={channelTitle(c.kind)} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(c.kind))} />
-        ))}
+        {(Object.keys(TITLES) as ChannelKind[]).map((kind) => {
+          const c = channels.find((c) => c.kind === kind);
+          if (c) return <Action key={kind} label={channelTitle(kind)} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(kind))} />;
+          const why = unset[kind];
+          return why && <Action key={kind} label={channelTitle(kind)} value={why} onClick={() => navigate(settingsUrl("server"))} />;
+        })}
       </div>
       <p className="group-note">{tr("到点时同时通过这些方式提醒，供收不到通知的设备使用。")}</p>
     </>
@@ -120,7 +130,7 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
   // Undefined until fetched; null where the server no longer offers it.
   const [ch, setCh] = useState<Channel | null>();
   const [user, setUser] = useState(session.user);
-  const [open, setOpen] = useState<"address" | "target" | "filter" | "quiet" | null>(null);
+  const [open, setOpen] = useState<"address" | "qq" | "target" | "filter" | "quiet" | null>(null);
   const [testing, setTesting] = useState(false);
   const [error, failed] = useFailure();
   // The settings as the server has them, as last heard.
@@ -168,8 +178,10 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
     setCh(kept.current);
   };
   const mail = kind === "email";
+  // Where it goes, which is asked for first.
+  const [to, there] = mail ? (["address", !!user.email] as const) : kind === "qq" ? (["qq", user.qq !== null] as const) : (["target", !!ch.target] as const);
   const turn = (on: boolean) => {
-    if (on && (mail ? !user.email : !ch.target)) return setOpen(mail ? "address" : "target");
+    if (on && !there) return setOpen(to);
     if (on) zoneHere(session);
     change({ enabled: on });
   };
@@ -198,15 +210,19 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
     <>
       <div className="group settings">
         <Switch label={PAGES[kind].on} sub={PAGES[kind].sub} on={ch.enabled} onChange={turn} />
-        {mail
-          ? user.email && <Action label={tr("邮箱")} value={user.email} onClick={() => setOpen("address")} />
-          : ch.target && (
+        {mail ? (
+          user.email && <Action label={tr("邮箱")} value={user.email} onClick={() => setOpen("address")} />
+        ) : kind === "qq" ? (
+          user.qq !== null && <Action label={tr("QQ 账号")} value={tr("已绑定")} onClick={() => setOpen("qq")} />
+        ) : (
+          ch.target && (
               <Action
                 label={kind === "webhook" ? tr("地址") : tr("机器人")}
                 value={kind === "webhook" ? new URL(ch.target.url).host : tr("已设置")}
                 onClick={() => setOpen("target")}
               />
-            )}
+            )
+        )}
       </div>
       {ch.enabled && (
         <>
@@ -244,7 +260,23 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
           }}
         />
       )}
-      {open === "target" && kind !== "email" && <TargetDialog kind={kind} target={ch.target} onClose={() => setOpen(null)} save={aim} />}
+      {open === "qq" && (
+        <BindQq
+          bound={user.qq}
+          onClose={() => setOpen(null)}
+          onBound={(u) => {
+            zoneHere(session);
+            session.setUser(u);
+            setUser(u);
+            // Bound, the QQ takes QQ reminders on.
+            if (kept.current) kept.current = { ...kept.current, enabled: true };
+            setCh((c) => c && { ...c, enabled: true });
+            setOpen(null);
+            snack(tr("已绑定 QQ"));
+          }}
+        />
+      )}
+      {open === "target" && kind !== "email" && kind !== "qq" && <TargetDialog kind={kind} target={ch.target} onClose={() => setOpen(null)} save={aim} />}
       {open === "filter" && <FilterPanel filter={filter} set={(to) => change({ filter: keptFilter({ ...filter, ...to }) })} onClose={() => setOpen(null)} />}
       {open === "quiet" && <QuietHours quiet={ch.quiet} save={(quiet) => change({ quiet })} onClose={() => setOpen(null)} />}
     </>
@@ -259,7 +291,7 @@ function TargetDialog({
   onClose,
   save,
 }: {
-  kind: Exclude<ChannelKind, "email">;
+  kind: Hook;
   target?: ChannelTarget;
   onClose(): void;
   save(to: ChannelTarget): Promise<void>;
@@ -366,6 +398,71 @@ function TargetDialog({
         )}
       </form>
       {!bot && own && <p className="group-note">{FIELDS.map(([name, what]) => `{{${name}}} ${what}`).join(tr("、"))}</p>}
+    </Modal>
+  );
+}
+
+/** Binds a QQ by the code it sends the bot (docs/design/push.md#绑定-qq): a new one as it opens, and before
+ * that runs out; closed once the server says a QQ was bound since `bound`, as it was when it opened. What
+ * fails meanwhile is shown until it works again, a code that may have run out taken away. */
+function BindQq({ bound, onClose, onBound }: { bound: number | null; onClose(): void; onBound(u: User): void }) {
+  const [code, setCode] = useState<QqCode>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let shown = true;
+    let timer: ReturnType<typeof setTimeout>;
+    let made = 0;
+    // A little before the 10 minutes a code holds.
+    const old = () => Date.now() - made > 9 * 60_000;
+    const look = async () => {
+      try {
+        if (old()) {
+          const c = await api<QqCode>("POST", "/me/qq", { origin: serverUrl() || location.origin } satisfies QqOrigin);
+          made = Date.now();
+          if (shown) setCode(c);
+        }
+        const u = await api<User>("GET", "/me");
+        if (!shown) return;
+        setError("");
+        if (u.qq !== null && u.qq !== bound) {
+          shown = false;
+          return onBound(u);
+        }
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e;
+        if (!shown) return;
+        if (old()) setCode(undefined);
+        setError(e.message);
+      }
+      timer = setTimeout(() => void look(), 2000);
+    };
+    void look();
+    return () => {
+      shown = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the dialog opens
+  }, []);
+  return (
+    <Modal
+      title={tr("绑定 QQ")}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="text-btn" onClick={onClose}>
+            {tr("取消")}
+          </button>
+          {code && (
+            <a className="filled-btn" href={code.share} target="_blank" rel="noreferrer">
+              {tr("打开 QQ")}
+            </a>
+          )}
+        </>
+      }
+    >
+      {error && <p className="form-error">{error}</p>}
+      <p className="group-note">{tr("在 QQ 中打开机器人，向它发送下面的绑定码。绑定后此窗口自动关闭。")}</p>
+      {code && <Copyable label={tr("绑定码")} hint={tr("10 分钟内有效")} text={`${code.code.slice(0, 3)} ${code.code.slice(3)}`} />}
     </Modal>
   );
 }

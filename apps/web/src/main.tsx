@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Router } from "wouter";
 import { App } from "./App";
-import { followAccent } from "./app-icon";
+import { followAccent, iconChanges } from "./app-icon";
 import { loadAiMode } from "./ai";
 import { app, desktopOs, loadServer, native, phoneApp } from "./api/http";
 import { refuseStrayDrops } from "./attach";
@@ -50,9 +50,10 @@ if (desktop.inPanel) {
   // keeps in memory (api/http.ts) to be read anew.
   onAccountElsewhere(() => location.reload());
 }
-// Android's quick add card shows the app it is over around its sheet.
+// Android's quick add card shows the app it is over around its sheet. The app icon follows the accent
+// from the main window on a computer, there from start to end.
 if (mobile.inCard) document.documentElement.classList.add("in-card");
-else if (phoneApp) followAccent();
+else if (iconChanges && !desktop.inPanel) followAccent();
 // The app carries its files in the package; only the web app needs a service worker for offline use, and
 // only as built: Vite serves the files in development. None where the page is not a secure context.
 if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void registerWorker();

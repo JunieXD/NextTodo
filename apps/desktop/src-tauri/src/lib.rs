@@ -3,6 +3,8 @@
 //! it runs, updates, the server inside it for local mode, and the command line it carries. See
 //! docs/desktop.md.
 
+#[cfg(not(target_os = "linux"))]
+mod app_icon;
 mod attachments;
 mod cli;
 mod frame;
@@ -42,7 +44,7 @@ use tracing_subscriber::EnvFilter;
 const HIDDEN: &str = "--hidden";
 
 /// The menu bar or tray icon.
-const TRAY: &str = "tray";
+pub(crate) const TRAY: &str = "tray";
 
 fn show(app: &AppHandle) {
     // Started at login in the menu bar only, the app takes its place in the Dock with the window.
@@ -266,6 +268,10 @@ pub fn run() {
             shortcut::shortcut,
             shortcut::set_shortcut,
             shortcut::pause_shortcut,
+            #[cfg(not(target_os = "linux"))]
+            app_icon::app_icon,
+            #[cfg(not(target_os = "linux"))]
+            app_icon::set_app_icon,
             tray_click::tray_opens_main,
             tray_click::set_tray_opens_main,
             widget::widgets,
@@ -369,6 +375,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("the app starts")
         .run(|app, event| match event {
+            // Once the main window and the tray are there, and after a development build has put the default
+            // icon in the Dock.
+            #[cfg(not(target_os = "linux"))]
+            RunEvent::Ready => app_icon::start(app),
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show(app),

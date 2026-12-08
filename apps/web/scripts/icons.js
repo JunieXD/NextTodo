@@ -1,5 +1,5 @@
 // Draws the logo (docs/ui.md#产品图标) and writes every icon made from it: the web's, Android's, iOS's
-// and the desktop app's, and the phone apps' other icons in the accents' colours (docs/ui.md#换图标). Run
+// and the desktop app's, and the apps' other icons in the accents' colours (docs/ui.md#换图标). Run
 // it from apps/web with `node scripts/icons.js` after changing the logo; it needs rsvg-convert (librsvg)
 // and macOS's iconutil.
 //
@@ -314,5 +314,13 @@ sizes.forEach((s, i) => {
   offset += images[i].length;
 });
 writeFileSync(`${DESKTOP}/icon.ico`, Buffer.concat([ico, ...images]));
+
+// The other app icons for the desktop app to switch to as it runs (docs/desktop.md#app-图标), each drawn
+// as the platform's own: macOS's at the largest the Dock shows, Windows's at the largest in its .ico.
+for (const os of ["macos", "windows"]) mkdirSync(`${DESKTOP}/app/${os}`, { recursive: true });
+for (const [name, icon] of others) {
+  png(tileSvg({ icon, inset: 100, radius: 185, shadow: true }), 512, `${DESKTOP}/app/macos/${name}.png`);
+  png(tileSvg({ icon }), 256, `${DESKTOP}/app/windows/${name}.png`);
+}
 
 rmSync(tmp, { recursive: true });

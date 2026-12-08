@@ -7,13 +7,13 @@ import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
 import { useEffect, useRef, useState } from "react";
-import { app, desktopOs, phoneApp } from "../api/http";
-import { baseOf, follow, following } from "../app-icon";
+import { app, desktopOs } from "../api/http";
+import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
 import { keepPicture } from "../backdrop";
 import { desktopShows } from "../desktop";
 import { type Hex } from "../domain/color";
 import { type Preset, backdrop, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
-import { type AppIcon, type IconBase, type IconColour, NextTodo } from "../mobile";
+import type { AppIcon, IconBase, IconColour } from "../mobile";
 import { type Backdrop, type Scheme, setGlass, setScheme, startOwn, tuneAccent, useAccent, useDark, useGlass, useScheme, useTheme } from "../theme";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
@@ -160,7 +160,7 @@ export function Appearance() {
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
         <Switch label={tr("倒数日")} sub={tr("截止时间显示为剩余天数，如“剩余 20 天”")} on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
       </div>
-      {phoneApp && <AppIcons />}
+      {iconChanges && <AppIcons />}
       {app === "desktop" && <Zooms />}
       <h2 className="group-title">{tr("日历")}</h2>
       <div className="group settings">
@@ -281,7 +281,7 @@ function AppIcons() {
   const color = nearestPreset(useAccent());
   const [shown, setShown] = useState<AppIcon>();
   const [follows, setFollows] = useState(following);
-  useEffect(() => void NextTodo.appIcon().then(({ icon }) => setShown(icon)), []);
+  useEffect(() => void currentIcon().then(setShown), []);
   // Following, the icon is the accent's, which the app puts on the home screen a moment after it changes.
   const icon: AppIcon | undefined = follows ? `${color}-${follows}` : shown;
   const show = (next: AppIcon, base: IconBase | null) => {
@@ -290,11 +290,11 @@ function AppIcons() {
     setFollows(base);
     setShown(next);
     // Not changed: back to following as before, and to the icon there is.
-    NextTodo.setAppIcon({ icon: next }).catch((e: unknown) => {
+    changeIcon(next).catch((e: unknown) => {
       snack(forUser(tr("更换图标"), e));
       follow(was);
       setFollows(was);
-      void NextTodo.appIcon().then(({ icon }) => setShown(icon));
+      void currentIcon().then(setShown);
     });
   };
   return (
@@ -324,6 +324,7 @@ function AppIcons() {
         />
       </div>
       {app === "android" && <p className="group-note">{tr("离开 NextTodo 后更换图标，部分桌面可能将其移到其他位置")}</p>}
+      {app === "desktop" && <p className="group-note">{desktopOs === "macOS" ? tr("仅在 NextTodo 运行时更换程序坞中的图标，访达和启动台中的图标不变") : tr("仅更换窗口和托盘中的图标，任务栏、开始菜单和桌面快捷方式中的图标不变")}</p>}
     </>
   );
 }

@@ -1,5 +1,8 @@
 {
   "bundle": {
-    "externalBin": ["binaries/nexttodo"]
+    "externalBin": ["binaries/nexttodo"],
+    "resources": {
+      "icons/app/macos/": "app-icons/"
+    }
   }
 }

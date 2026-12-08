@@ -6,6 +6,7 @@ import { navigate } from "wouter/use-browser-location";
 import { app, desktopOs } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { Language } from "./api/types/Language";
+import type { AppIcon } from "./mobile";
 import { digestText, digests, reminders } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
 import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
@@ -227,6 +228,12 @@ export const shortcut = {
   get: () => invoke<Shortcut | null>("shortcut"),
   set: (keys: string | null) => invoke<void>("set_shortcut", { keys }),
   pause: (paused: boolean) => invoke<void>("pause_shortcut", { paused }),
+};
+
+/** The app icon on this computer, not on Linux (`apps/desktop/src-tauri/src/app_icon.rs`). */
+export const appIcon = {
+  get: () => invoke<AppIcon>("app_icon"),
+  set: (icon: AppIcon) => invoke<void>("set_app_icon", { icon }),
 };
 
 /** Whether a click on the menu bar or tray icon opens the main window instead of the panel

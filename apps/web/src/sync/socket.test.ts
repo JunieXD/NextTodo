@@ -19,8 +19,11 @@ class FakeSocket {
   constructor(readonly url: string) {
     made.push(this);
   }
+  closed = false;
   send() {}
-  close() {}
+  close() {
+    this.closed = true;
+  }
 }
 vi.stubGlobal("WebSocket", FakeSocket);
 
@@ -116,5 +119,24 @@ test("without a computer to look for, a server not reached is tried again later"
   expect(made.length).toBe(1);
   await vi.advanceTimersByTimeAsync(1000);
   expect(made.length).toBe(2);
+  socket.stop();
+});
+
+test("a server that takes the connection and never answers is given up on, as a request would be", async () => {
+  const { socket, statuses } = connect();
+  await settled();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(made[0].closed).toBe(true);
+  made[0].onclose!();
+  expect(statuses.at(-1)).toBe("offline");
+  socket.stop();
+});
+
+test("a connection that opened is kept however long the server takes to answer", async () => {
+  const { socket } = connect();
+  await settled();
+  made[0].onopen!();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(made[0].closed).toBe(false);
   socket.stop();
 });

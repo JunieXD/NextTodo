@@ -1,6 +1,6 @@
 // The WebSocket to the server. See `docs/api.md#同步协议` and `docs/web.md#同步`.
 
-import { reachable, webLocal } from "../api/http";
+import { TIMEOUT_MS, reachable, webLocal } from "../api/http";
 import { WorkerSocket } from "../browser/link";
 import type { ClientMessage } from "../api/types/ClientMessage";
 import type { Mutation } from "../api/types/Mutation";
@@ -92,12 +92,17 @@ export class Socket {
     const ws = webLocal ? new WorkerSocket() : new WebSocket(this.opts.url());
     this.ws = ws;
     let opened = false;
+    // A server that takes the connection and never answers would keep it connecting for good, the
+    // quick add card waiting on it: lost, as a request would be.
+    const opening = setTimeout(() => ws.close(), TIMEOUT_MS);
     ws.onopen = () => {
       opened = true;
+      clearTimeout(opening);
       this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
     };
     ws.onmessage = (e: { data: string }) => this.handle(JSON.parse(e.data) as ServerMessage);
     ws.onclose = () => {
+      clearTimeout(opening);
       if (this.ws !== ws) return;
       this.ws = null;
       this.synced = false;

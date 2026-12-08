@@ -204,7 +204,7 @@ async function route(signal?: AbortSignal | null) {
 
 /** How long a request may take, its answer included: some are made while the other tabs wait to
  * sign in or out. Those that wait for a model give their own. */
-const TIMEOUT_MS = 20_000;
+export const TIMEOUT_MS = 20_000;
 
 /** Fetches `path` from the server, within `timeoutMs`. From another origin than the server's: the phone
  * apps' fetch goes through CapacitorHttp, the desktop app's through Tauri's HTTP plugin, so that the

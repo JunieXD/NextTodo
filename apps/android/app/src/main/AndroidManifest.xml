@@ -291,6 +291,8 @@
     <!-- Scanning a QR code to pair with a desktop: docs/android.md#扫码连接. Not needed to install. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- Finding the paired computer when its address has changed: docs/local/lan.md#地址变了. -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- The camera app, for 拍照 in attachments: unseen, Capacitor falls back to the photo picker. -->
     <queries>
         <intent>

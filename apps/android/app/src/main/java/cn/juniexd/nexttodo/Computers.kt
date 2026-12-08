@@ -3,6 +3,7 @@ package cn.juniexd.nexttodo
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 
@@ -15,6 +16,10 @@ object Computers {
      * `http://<ip>:<port>`, or null. */
     fun find(context: Context, computer: String, ms: Long, done: (String?) -> Unit) {
         val nsd = context.getSystemService(NsdManager::class.java)
+        // Before T extension 7 (Android 12 and older, and 13 without it), Wi-Fi drops multicast packets
+        // unless an app holds this, the computer's answers with them. None on a device without Wi-Fi.
+        val multicast = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("nexttodo-find")
+        multicast?.acquire()
         // What the system calls back with comes on its own threads: all of it goes on here, in order.
         val main = Handler(Looper.getMainLooper())
         var looking = true
@@ -25,6 +30,7 @@ object Computers {
             looking = false
             main.removeCallbacksAndMessages(null)
             if (discovering) nsd.stopServiceDiscovery(discovery)
+            multicast?.release()
             done(server)
         }
         val resolved = object : NsdManager.ResolveListener {

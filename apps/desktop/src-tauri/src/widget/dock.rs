@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
-use super::{Frame, is_widget};
+use super::is_widget;
+use crate::frame::Frame;
 
 /// What stays in sight, in logical pixels.
 const STRIP: f64 = 5.0;

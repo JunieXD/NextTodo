@@ -9,7 +9,9 @@ use std::sync::Mutex;
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
+
+use crate::frame::{Frame, frame_of, on_screen, set_frame};
 
 mod dock;
 
@@ -22,20 +24,9 @@ const REMOVE: &str = "widget-remove";
 const SIZE: (f64, f64) = (340.0, 440.0);
 const LEAST: (f64, f64) = (280.0, 240.0);
 const MARGIN: f64 = 24.0;
-const GRIP: f64 = 22.0;
 
 pub fn is_widget(label: &str) -> bool {
     label.starts_with(PREFIX)
-}
-
-/// Logical pixels at the scale of the screen it was on: on Windows the scale gives back its pixels.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-struct Frame {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-    scale: f64,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -126,13 +117,7 @@ fn update<T>(app: &AppHandle, change: impl FnOnce(&mut Kept) -> Result<T, String
     let _file = FILE.lock().unwrap();
     let mut kept = kept(app)?;
     let result = change(&mut kept)?;
-    let file = file(app)?;
-    // Written whole, then put in its place: a write cut short leaves the last one as it was.
-    let part = file.with_extension("json.part");
-    std::fs::create_dir_all(file.parent().expect("in the config directory"))
-        .and_then(|()| std::fs::write(&part, serde_json::to_vec(&kept).expect("plain data")))
-        .and_then(|()| std::fs::rename(&part, &file))
-        .map_err(|e| for_user(&tr!("保存桌面小组件的设置"), &e))?;
+    crate::write_json(&file(app)?, &kept).map_err(|e| for_user(&tr!("保存桌面小组件的设置"), &e))?;
     Ok(result)
 }
 
@@ -308,13 +293,6 @@ fn keep(app: &AppHandle, label: &str, frame: Frame) {
     }
 }
 
-/// None once it has closed.
-fn frame_of(window: &Window) -> Option<Frame> {
-    let (at, size, scale) = (window.outer_position().ok()?, window.inner_size().ok()?, window.scale_factor().ok()?);
-    let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
-    Some(Frame { x: at.x, y: at.y, width: size.width, height: size.height, scale })
-}
-
 /// Where it was, or the top right corner of the main screen, with the screen it was on gone or scaled
 /// otherwise. Not in the taskbar or Alt+Tab, and unless `pinned` never in front of another window:
 /// clicked or typed in, it stays under them. Not focused as it shows. A new one opens at the `first` page chosen for
@@ -363,19 +341,6 @@ fn configure(_widget: &WebviewWindow, _frame: Frame) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Moves it to `frame` and makes it that size: in pixels at the frame's scale on Windows, where the
-/// screens have pixels in common, moved first, as Windows scales one moved onto a screen of another
-/// scale; in points on macOS, sized first, as macOS keeps the bottom left corner of one sized.
-fn set_frame(widget: &WebviewWindow, Frame { x, y, width, height, scale }: Frame) -> tauri::Result<()> {
-    if cfg!(target_os = "macos") {
-        widget.set_size(tauri::LogicalSize::new(width, height))?;
-        widget.set_position(LogicalPosition::new(x, y))
-    } else {
-        widget.set_position(LogicalPosition::new(x, y).to_physical::<i32>(scale))?;
-        widget.set_size(tauri::LogicalSize::new(width, height).to_physical::<u32>(scale))
-    }
-}
-
 /// Where a new one goes, made to fit there: one no screen shows, its screen gone.
 fn rescue(app: &AppHandle, widget: &WebviewWindow) {
     let rescued = widget
@@ -385,20 +350,6 @@ fn rescue(app: &AppHandle, widget: &WebviewWindow) {
     if let Err(e) = rescued {
         tracing::warn!("desktop widget off the screens not brought back: {e}");
     }
-}
-
-/// Whether the middle of its top row, where it is moved by, is on a screen at the scale it was on.
-/// When tao lists no screens, as on some macOS versions (see panel.rs), where it was.
-fn on_screen(app: &AppHandle, frame: &Frame) -> bool {
-    let at = LogicalPosition::new(frame.x + frame.width / 2.0, frame.y + GRIP).to_physical::<f64>(frame.scale);
-    let screens = app.available_monitors().unwrap_or_default();
-    screens.is_empty()
-        || screens.iter().any(|s| {
-            let (corner, size) = (s.position().cast::<f64>(), s.size().cast::<f64>());
-            s.scale_factor() == frame.scale
-                && (corner.x..corner.x + size.width).contains(&at.x)
-                && (corner.y..corner.y + size.height).contains(&at.y)
-        })
 }
 
 /// The top right corner of the main screen's work area, `offset` times a margin to the bottom left, or

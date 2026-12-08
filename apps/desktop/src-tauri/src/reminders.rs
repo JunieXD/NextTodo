@@ -97,11 +97,7 @@ impl Queue {
     /// Writes the list down for the next start, which shows what of it came due meanwhile.
     fn keep(&self) -> std::io::Result<()> {
         let Some(file) = &self.file else { return Ok(()) };
-        // Written whole, then put in its place: a write cut short leaves the last one as it was.
-        let part = file.with_extension("json.part");
-        std::fs::create_dir_all(file.parent().expect("in the data directory"))?;
-        std::fs::write(&part, serde_json::to_vec(&self.list).expect("plain data"))?;
-        std::fs::rename(&part, file)
+        crate::write_json(file, &self.list)
     }
 }
 

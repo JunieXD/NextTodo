@@ -5,9 +5,11 @@
 
 mod attachments;
 mod cli;
+mod frame;
 mod lan;
 mod language;
 mod local;
+mod main_window;
 mod panel;
 #[cfg(target_os = "linux")]
 mod proxy;
@@ -79,8 +81,19 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     if let Some(page) = page {
         config.url = WebviewUrl::App(page.into());
     }
-    common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
+    let window = common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
+    if let Err(e) = main_window::restore(&window) {
+        tracing::warn!("main window not put where it was left: {e}");
+    }
     Ok(())
+}
+
+/// Writes `value` to `file` whole, then puts it in its place: a write cut short leaves the last one as it was.
+fn write_json(file: &std::path::Path, value: &impl serde::Serialize) -> std::io::Result<()> {
+    let part = file.with_extension("json.part");
+    std::fs::create_dir_all(file.parent().expect("in a directory"))?;
+    std::fs::write(&part, serde_json::to_vec(value).expect("plain data"))?;
+    std::fs::rename(&part, file)
 }
 
 /// The main window, at `path` of the web app: for the panel, a task or what it shows; for a
@@ -325,25 +338,30 @@ pub fn run() {
             }
             Ok(())
         })
-        .on_window_event(|window, event| match event {
-            // Closing a window keeps the app in the menu bar or tray, syncing and reminding. The widget,
-            // closed in the settings, stays.
-            WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                if !widget::is_widget(window.label()) {
-                    let _ = seen::hide(&webview(window));
-                }
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, WindowEvent::Moved(_) | WindowEvent::Resized(_)) {
+                main_window::moved(window);
             }
-            WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
-            WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
-            WindowEvent::Focused(true) => local::focused(window.app_handle()),
-            #[cfg(windows)]
-            WindowEvent::Resized(_) => {
-                if let Err(e) = seen::tell(&webview(window)) {
-                    tracing::warn!("telling the page whether it is in sight: {e}");
+            match event {
+                // Closing a window keeps the app in the menu bar or tray, syncing and reminding. The widget,
+                // closed in the settings, stays.
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    if !widget::is_widget(window.label()) {
+                        let _ = seen::hide(&webview(window));
+                    }
                 }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
+                WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
+                WindowEvent::Focused(true) => local::focused(window.app_handle()),
+                #[cfg(windows)]
+                WindowEvent::Resized(_) => {
+                    if let Err(e) = seen::tell(&webview(window)) {
+                        tracing::warn!("telling the page whether it is in sight: {e}");
+                    }
+                }
+                _ => {}
             }
-            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("the app starts")

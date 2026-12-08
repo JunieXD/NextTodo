@@ -11,6 +11,7 @@ use nexttodo_server::ai::Ai;
 use nexttodo_server::files::Files;
 #[cfg(feature = "mail")]
 use nexttodo_server::mail::Mail;
+use nexttodo_server::snapshots::Daily;
 #[cfg(unix)]
 use nexttodo_server::upgrade::Upgrade;
 use nexttodo_server::{AppState, Clock, Db, app, auth};
@@ -57,8 +58,12 @@ impl TestApp {
     }
 
     /// A server keeping its daily snapshots in `snapshots` among the attachments' files, deleted with them.
+    /// Its database is in memory: a snapshot needs one in a file.
     pub fn with_snapshots() -> Self {
-        Self::build(Db::open_in_memory().unwrap(), |s, files| AppState { snapshots: Some(files.join("snapshots")), ..s })
+        Self::build(Db::open_in_memory().unwrap(), |s, files| AppState {
+            snapshots: Some(Daily::new(files.join("in-memory.db"), files.join("snapshots"))),
+            ..s
+        })
     }
 
     /// A server that started with no account, as `serve` makes it.

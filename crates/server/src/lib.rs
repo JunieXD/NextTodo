@@ -128,8 +128,10 @@ pub struct AppState {
     pub files: Arc<Files>,
     /// In the app, for its one user, with its data directory (docs/local.md).
     pub local: Option<PathBuf>,
-    /// Where the daily snapshots of the database go (docs/deploy.md#备份和恢复): none in the browser.
-    pub snapshots: Option<PathBuf>,
+    /// The daily snapshots of the database (docs/deploy.md#备份和恢复). None in the browser: beside the
+    /// data there, they would not outlast it (docs/local/web.md#数据).
+    #[cfg(not(target_family = "wasm"))]
+    pub snapshots: Option<snapshots::Daily>,
     /// Syncing through a drive, every change to the shared data goes through it (docs/local/drive.md).
     pub drive: Arc<drive::Syncing>,
     /// The code the first administrator is made with, where the server started with no account
@@ -165,6 +167,7 @@ impl AppState {
             upgrade: None,
             files: Arc::new(files),
             local: None,
+            #[cfg(not(target_family = "wasm"))]
             snapshots: None,
             drive: Arc::default(),
             setup: None,
@@ -274,6 +277,10 @@ pub fn app(state: AppState) -> Router {
     let api = api
         .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
         .route("/admin/snapshots", get(snapshots::get))
+        .route(
+            "/admin/snapshots/upload",
+            post(snapshots::post_upload).put(snapshots::put_upload).patch(snapshots::patch_upload).delete(snapshots::delete_upload),
+        )
         .route("/sync", get(ws::sync))
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))

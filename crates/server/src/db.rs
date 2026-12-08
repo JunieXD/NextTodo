@@ -66,6 +66,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/051_device_names.sql"),
     include_str!("../migrations/052_server_mail.sql"),
     include_str!("../migrations/053_channels.sql"),
+    include_str!("../migrations/054_backup_upload.sql"),
 ];
 
 #[derive(Clone)]
@@ -225,16 +226,20 @@ fn named(dir: &Path, suffix: &str) -> std::io::Result<Vec<(i64, PathBuf)>> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
-        let name = entry.file_name();
-        let secs = name.to_str().and_then(|n| n.strip_prefix("snapshot-")?.strip_suffix(suffix));
-        if let Some(secs) = secs.filter(|s| s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit()))
+        if let Some(secs) = entry.file_name().to_str().and_then(|n| snapshot_secs(n, suffix))
             && entry.file_type()?.is_file()
         {
-            found.push((secs.parse().expect("ten digits"), entry.path()));
+            found.push((secs, entry.path()));
         }
     }
     found.sort();
     Ok(found)
+}
+
+/// When the snapshot named `name`, ending in `suffix`, was taken, in seconds; none for another name.
+pub(crate) fn snapshot_secs(name: &str, suffix: &str) -> Option<i64> {
+    let secs = name.strip_prefix("snapshot-")?.strip_suffix(suffix)?;
+    (secs.len() == 10 && secs.bytes().all(|b| b.is_ascii_digit())).then(|| secs.parse().expect("ten digits"))
 }
 
 /// Whether the database `c` is NextTodo's and intact, of this version or an earlier one: its tables

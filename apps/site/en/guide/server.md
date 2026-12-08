@@ -428,7 +428,12 @@ If `NEXTTODO_IMAGE` in `.env` pins a version, change its version number to the n
 - Attachments' files aren't in the snapshots: they're in `data/files/`.
 - Admins see when the last snapshot was taken and both folders in "Settings → Server → Backup". Deployed with Docker, it shows the paths inside the container, `/data/…`: that's the `data/` folder beside `compose.yaml`.
 
-Copying these snapshots and `data/files/` elsewhere regularly makes a backup. How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese).
+They're on the same disk as the server; to make a real backup, keep them somewhere else:
+
+- **Upload to a cloud drive**: in "Settings → Server → Backup → Upload to a cloud drive", fill in a WebDAV or S3 drive as for [syncing through a cloud drive](./local#drive), with an empty or new folder. From then on, after each daily snapshot, the snapshot and new attachments go up; "Keep" sets how many snapshots the drive keeps (7, 30 or 90), and "Upload now" sends one of the data as it is now.
+- **Copy them yourself**: copy `data/snapshots/` and `data/files/` elsewhere regularly.
+
+How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese); to restore from the drive, first download the snapshot you want into `data/snapshots/`, and the drive's `files/` into `data/files/`.
 
 Each user can also export their own data in the settings, to move it to a device or another server; see [Moving to a server and back](./local#move). It's no substitute for backing up the whole server.
 

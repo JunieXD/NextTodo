@@ -71,7 +71,7 @@ pub(crate) fn pointer(id: &str) -> Vec<u8> {
 }
 
 /// How to reach the drive, as the user set it up.
-#[derive(Clone, Serialize, Deserialize, TS)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 #[ts(export, rename = "DriveConfig")]
 pub enum Config {
@@ -106,12 +106,12 @@ pub enum View {
 impl Config {
     /// Pages can't reach the drives (docs/local/web.md#不做).
     #[cfg(target_family = "wasm")]
-    fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
+    pub(crate) fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
         Err(ApiError::invalid(tr!("网页端不能借网盘同步"), None))
     }
 
     #[cfg(not(target_family = "wasm"))]
-    fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
+    pub(crate) fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
         let invalid = |m: String, field: &str| ApiError::invalid(m, Some(field.into()));
         let folder = match self {
             Config::Webdav { folder, .. } | Config::S3 { folder, .. } => folder,
@@ -139,7 +139,7 @@ impl Config {
         })
     }
 
-    fn view(&self) -> View {
+    pub(crate) fn view(&self) -> View {
         match self.clone() {
             Config::Webdav { url, user, folder, .. } => View::Webdav { url, user, folder },
             Config::S3 { endpoint, region, bucket, access_key, path_style, folder, .. } => {

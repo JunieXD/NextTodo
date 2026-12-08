@@ -45,9 +45,10 @@ async fn snapshots_hold_the_data_and_only_the_newest_are_kept() {
 async fn the_administrator_sees_where_the_snapshots_are_and_when_the_last_was_taken() {
     let t = TestApp::with_snapshots();
     let alice = t.admin().await;
-    let dir = t.state.snapshots.clone().unwrap();
+    let dir = t.state.snapshots.clone().unwrap().dir;
     let seen = async |who: &str| t.call("GET", "/admin/snapshots", Some(who), None).await;
-    let shown = json!({ "dir": dir.display().to_string(), "files": t.files.display().to_string(), "kept": 7, "last": null });
+    let shown =
+        json!({ "dir": dir.display().to_string(), "files": t.files.display().to_string(), "kept": 7, "last": null, "upload": null });
     assert_eq!(seen(&alice).await.body, shown, "none taken yet");
     // The newest snapshot's time; not a copy cut short, nor a file put there by hand.
     std::fs::create_dir_all(&dir).unwrap();
@@ -60,6 +61,33 @@ async fn the_administrator_sees_where_the_snapshots_are_and_when_the_last_was_ta
     assert_eq!(seen(&bob).await.status, StatusCode::FORBIDDEN);
     let token = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "agent", "scope": "read" }))).await.body["secret"].clone();
     assert_eq!(seen(token.as_str().unwrap()).await.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn uploading_to_a_drive_is_turned_on_only_for_a_drive_that_works() {
+    let t = TestApp::with_snapshots();
+    let alice = t.admin().await;
+    let call =
+        async |method: &str, who: &str, body: Option<serde_json::Value>| t.call(method, "/admin/snapshots/upload", Some(who), body).await;
+    let webdav = |url: &str, folder: &str| json!({ "drive": { "kind": "webdav", "url": url, "user": "alice", "password": "secret", "folder": folder } });
+
+    // Wrong, or out of reach: not turned on.
+    let wrong = call("PUT", &alice, Some(webdav("dav.example.com", "备份"))).await;
+    assert_eq!((wrong.status, wrong.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("url")));
+    let wrong = call("PUT", &alice, Some(webdav("http://127.0.0.1:1", ""))).await;
+    assert_eq!((wrong.status, wrong.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("folder")));
+    assert_eq!(call("PUT", &alice, Some(webdav("http://127.0.0.1:1", "备份"))).await.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(t.call("GET", "/admin/snapshots", Some(&alice), None).await.body["upload"], json!(null));
+
+    // Off: nothing to keep or upload, and turning it off again is done.
+    assert_eq!(call("PATCH", &alice, Some(json!({ "keep": 30 }))).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(call("PATCH", &alice, Some(json!({ "keep": 60 }))).await.status, StatusCode::BAD_REQUEST);
+    assert_eq!(call("POST", &alice, None).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(call("DELETE", &alice, None).await.status, StatusCode::NO_CONTENT);
+
+    // The server's, not for anyone else to set.
+    let bob = t.user(&alice, "bob").await;
+    assert_eq!(call("PUT", &bob, Some(webdav("http://127.0.0.1:1", "备份"))).await.status, StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

@@ -7,7 +7,7 @@
 mod commit;
 #[cfg(not(target_family = "wasm"))]
 mod http;
-mod remote;
+pub(crate) mod remote;
 mod replay;
 #[cfg(not(target_family = "wasm"))]
 mod s3;

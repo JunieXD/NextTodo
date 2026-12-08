@@ -3,15 +3,14 @@
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { ApiError, api, webLocal } from "../api/http";
-import type { DriveConfig } from "../api/types/DriveConfig";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
 import type { DriveSync } from "../api/types/DriveSync";
 import { ago } from "../domain/dates";
 import * as local from "../local";
 import { useSession } from "../session";
-import { Password, Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
+import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Icon } from "../ui/icons";
 import { BETWEEN, tr } from "../i18n";
 
@@ -100,7 +99,7 @@ export function SyncLine() {
 }
 
 /** The drive, in a few words: its host or bucket, and the folder. */
-const where = (d: DriveConfigView) => `${d.kind === "webdav" ? new URL(d.url).host : d.bucket}/${d.folder}`;
+const where = (d: DriveConfigView) => `${driveHost(d)}/${d.folder}`;
 
 /** How syncing goes, in a line: on the settings' card, and over the dialog's buttons. */
 export function syncLine(sync: DriveSync, now: Date): string {
@@ -159,38 +158,26 @@ function Syncing({ sync, onEdit, onStopped, onClose }: { sync: DriveSync; onEdit
   );
 }
 
-type Kind = DriveConfig["kind"];
-
-const JIANGUOYUN = "https://dav.jianguoyun.com/dav/";
-
 /** The drive's settings: to turn syncing on with, or, `shown` those it has, to reach it with from now on,
  * its password or key given again. */
 function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveConfigView; stopped?: string | null; onCancel(): void; onDone(): void }) {
   const session = useSession();
   const { confirm, snack } = useFeedback();
-  const [kind, setKind] = useState<Kind>(shown?.kind ?? "webdav");
-  const [dav, setDav] = useState(shown?.kind === "webdav" ? { url: shown.url, user: shown.user, password: "" } : { url: JIANGUOYUN, user: "", password: "" });
-  const [s3, setS3] = useState(
-    shown?.kind === "s3"
-      ? { endpoint: shown.endpoint, region: shown.region, bucket: shown.bucket, access_key: shown.access_key, secret_key: "", path_style: shown.path_style }
-      : { endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", path_style: false },
-  );
-  const [folder, setFolder] = useState(shown?.folder ?? "NextTodo");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; field?: string } | null>(stopped ? { message: tr("同步已停止：{{stopped}}", { stopped }) } : null);
+  const [error, setError] = useState<FieldError | null>(stopped ? { message: tr("同步已停止：{{stopped}}", { stopped }) } : null);
+  const drive = useDriveFields(shown, "NextTodo", error, () => setError(null));
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const config: DriveConfig = kind === "webdav" ? { kind, ...dav, folder } : { kind, ...s3, folder };
     setBusy(true);
     setError(null);
     try {
       if (shown) {
-        await local.changeDrive(config);
+        await local.changeDrive(drive.config);
         snack(tr("已保存，照常同步"));
         return onDone();
       }
       const replace = (body: string) => confirm({ title: tr("用网盘里的数据替换这台设备上的全部数据？"), body, ok: tr("替换"), danger: true });
-      if (await local.syncThrough(config, replace, session)) {
+      if (await local.syncThrough(drive.config, replace, session)) {
         snack(tr("已开启借网盘同步"));
         onDone();
       }
@@ -201,25 +188,6 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
       setBusy(false);
     }
   };
-  const field = (name: string, label: string, value: string, set: (v: string) => void, hint?: string, secret = false) => (
-    <label className={`field${error?.field === name ? " error" : ""}`}>
-      <span>
-        {label} {hint && <span className="hint">{hint}</span>}
-      </span>
-      {secret ? (
-        <Password autoComplete="off" value={value} onChange={(e) => (set(e.target.value), setError(null))} aria-invalid={error?.field === name} />
-      ) : (
-        <input
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={value}
-          onChange={(e) => (set(e.target.value), setError(null))}
-          aria-invalid={error?.field === name}
-        />
-      )}
-    </label>
-  );
   const form = useId();
   return (
     <Modal
@@ -253,49 +221,8 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
             </>
           )}
         </p>
-        {!shown && (
-          <div style={{ margin: "0 16px 14px" }}>
-            <Seg<Kind>
-              label={tr("网盘")}
-              items={[
-                ["webdav", "WebDAV"],
-                ["s3", "S3"],
-              ]}
-              value={kind}
-              onChange={setKind}
-            />
-          </div>
-        )}
-        {kind === "webdav" ? (
-          <>
-            {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云不用改"))}
-            {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }))}
-            {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云要用应用密码"), true)}
-          </>
-        ) : (
-          <>
-            {field("endpoint", tr("接口地址"), s3.endpoint, (endpoint) => setS3({ ...s3, endpoint }), tr("如 https://s3.example.com"))}
-            {field("region", tr("区域"), s3.region, (region) => setS3({ ...s3, region }), tr("不填为 us-east-1"))}
-            {field("bucket", tr("存储桶"), s3.bucket, (bucket) => setS3({ ...s3, bucket }))}
-            {field("access_key", "Access Key ID", s3.access_key, (access_key) => setS3({ ...s3, access_key }))}
-            {field("secret_key", "Secret Access Key", s3.secret_key, (secret_key) => setS3({ ...s3, secret_key }), undefined, true)}
-            <div className="field">
-              <span>
-                {tr("地址风格")} <span className="hint">{tr("MinIO 这类自建的选路径")}</span>
-              </span>
-              <Seg<"host" | "path">
-                label={tr("地址风格")}
-                items={[
-                  ["host", tr("虚拟主机")],
-                  ["path", tr("路径")],
-                ]}
-                value={s3.path_style ? "path" : "host"}
-                onChange={(style) => setS3({ ...s3, path_style: style === "path" })}
-              />
-            </div>
-          </>
-        )}
-        {field("folder", tr("文件夹", { context: "single" }), folder, setFolder, shown ? undefined : tr("不存在就新建"))}
+        {!shown && drive.kinds}
+        {drive.fields}
       </form>
     </Modal>
   );

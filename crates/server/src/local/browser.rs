@@ -63,9 +63,7 @@ impl Browser {
         let files = Files::open(&files_path(name))?;
         let state = AppState { local: Some(PathBuf::from("/")), ..AppState::new(Db::open(&db)?, Clock::system(), files) };
         let (user, epoch) = start::ready(&state, prepare(false, state.clock.now())).await?;
-        // No daily snapshots: beside the data in the same browser, they would not outlast it
-        // (docs/local/web.md#数据).
-        start::background(state.clone(), None);
+        start::background(state.clone());
         Ok(Browser { state, user, epoch })
     }
 

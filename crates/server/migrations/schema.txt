@@ -927,3 +927,9 @@ table users:
         created_at INTEGER NOT NULL
     , prefs TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(prefs)), email TEXT, qq TEXT CHECK (qq IS NULL OR json_valid(qq))) STRICT
 table email_sent: dropped
+-- migration 54
+table server_settings:
+    CREATE TABLE server_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        compress_images INTEGER NOT NULL CHECK (compress_images IN (0, 1))
+    , smtp TEXT, private_network INTEGER NOT NULL DEFAULT 0 CHECK (private_network IN (0, 1)), env_imported INTEGER NOT NULL DEFAULT 0 CHECK (env_imported IN (0, 1)), qq TEXT CHECK (qq IS NULL OR json_valid(qq)), backup TEXT CHECK (backup IS NULL OR json_valid(backup))) STRICT

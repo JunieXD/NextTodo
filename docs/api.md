@@ -46,7 +46,11 @@
 | DELETE | `/admin/users/{id}` | 管理员：删除别人的账号，见[账号](design.md#账号)；是自己时 400 |
 | GET | `/admin/upgrade` | 管理员：[在设置里升级](deploy.md#在设置里升级)的状态 `{state, …}`。`state` 是 `idle`；`downloading`，带 `version`、`received`、`total`（字节数）；`switching`，带 `version`；`failed`，带 `version` 和给用户看的 `message`；不能这样升级的（开发版）是 `unsupported` |
 | POST | `/admin/upgrade` | 管理员：开始升级到 `{version}`，返回状态；正在下载或切换时只返回当前的状态。版本号要比服务端的新，否则 400 |
-| GET | `/admin/snapshots` | 管理员：[每日快照](deploy.md#备份和恢复) `{dir, files, kept, last}`：快照和附件的文件在服务器上的目录，保留几份，最新一份的时间（毫秒，还没有时为空） |
+| GET | `/admin/snapshots` | 管理员：[每日快照](deploy.md#备份和恢复) `{dir, files, kept, last, upload}`：快照和附件的文件在服务器上的目录，保留几份，最新一份的时间（毫秒，还没有时为空）；`upload` 是[上传到网盘](deploy.md#上传到网盘) `{drive, keep, uploaded, failed, uploading}`，`drive` 不含密码和密钥（同 `GET /local/sync`），`uploaded` 是上次上传成功的时间，`failed` 是之后那次失败的原因，没开启时为空 |
+| PUT | `/admin/snapshots/upload` | 管理员：开启上传到网盘或换一个网盘 `{drive}`，`drive` 同 `PUT /local/sync` 的，含密码或密钥。先试网盘，填得不对时 400（`field` 是出错的那一栏），文件夹里有别的东西时 400，连不上或网盘拒绝时 503；成功后马上开始上传 → 同 `GET /admin/snapshots`。本机模式下这几个都是 404 |
+| PATCH | `/admin/snapshots/upload` | 管理员：`{keep}`，网盘里保留几份快照，7、30 或 90，下次上传时删掉多的 → 同 `GET /admin/snapshots`；没开启时 404 |
+| POST | `/admin/snapshots/upload` | 管理员：立即上传，复制一份现在的数据库上传 → 202，进度看 `GET /admin/snapshots` 的 `uploading`；正在上传时不另开一次；没开启时 404 |
+| DELETE | `/admin/snapshots/upload` | 管理员：停止上传到网盘，网盘里的不删 → 204 |
 | GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是能远程锁定的设备（网页和桌面 App），见[远程锁定和解锁](design.md#远程锁定和解锁)。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
 | GET | `/changes?since=<seq>` | 增量：`{seq, changes}`；`since` 早于保留期时返回 410 |
 | POST | `/mutations` | 提交一个改动，见下文 |

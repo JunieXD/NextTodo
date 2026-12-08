@@ -6,6 +6,7 @@ import { Copy, KeyRound, Mail, Trash2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, serverUrl } from "../api/http";
 import type { Account } from "../api/types/Account";
+import type { DriveConfigView } from "../api/types/DriveConfigView";
 import type { Invite } from "../api/types/Invite";
 import type { MailboxTested } from "../api/types/MailboxTested";
 import type { QqBotSettings } from "../api/types/QqBotSettings";
@@ -14,18 +15,21 @@ import type { SetPassword } from "../api/types/SetPassword";
 import type { SetServerSettings } from "../api/types/SetServerSettings";
 import type { SmtpSettings } from "../api/types/SmtpSettings";
 import type { Snapshots } from "../api/types/Snapshots";
+import type { UploadKeep } from "../api/types/UploadKeep";
+import type { UploadTo } from "../api/types/UploadTo";
 import { fetchServerSettings, keepServerSettings, serverSettings } from "../attach";
 import { ago } from "../domain/dates";
 import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Action, Info, Password, Seg, Switch } from "../ui/controls";
+import { Action, Info, Password, Seg, Select, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { newer } from "../updates";
+import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Avatar } from "./share";
 import { BETWEEN, tr } from "../i18n";
 
@@ -70,29 +74,161 @@ export function ServerPage() {
   );
 }
 
-/** The daily snapshots of the database, and where they and the attachments' files are on the server
- * (docs/deploy.md#备份和恢复). */
+/** How many snapshots a drive may keep (docs/deploy.md#上传到网盘). */
+const KEEPS = [7, 30, 90];
+
+/** How often the settings look again while an upload is under way. */
+const UPLOADING_LOOK_MS = 2000;
+
+/** The daily snapshots of the database, where they and the attachments' files are on the server, and
+ * uploading them to a drive (docs/deploy.md#备份和恢复). */
 function Backups() {
   const [snapshots, setSnapshots] = useState<Snapshots | null>(null);
+  const [editing, setEditing] = useState(false);
   const [error, failed] = useFailure();
+  // Counts what was asked or changed: an answer to an earlier request, coming in late, would undo it.
+  const asked = useRef(0);
+  const show = (answer: Promise<Snapshots>) => {
+    const n = ++asked.current;
+    return answer.then((s) => void (n === asked.current && setSnapshots(s)), failed);
+  };
+  const changed = (s: Snapshots) => {
+    asked.current++;
+    setSnapshots(s);
+  };
+  // Each look ended, whatever came of it.
+  const [looked, setLooked] = useState(0);
+  const load = () => show(api<Snapshots>("GET", "/admin/snapshots")).finally(() => setLooked((n) => n + 1));
   useEffect(() => {
-    api<Snapshots>("GET", "/admin/snapshots").then(setSnapshots, failed);
+    void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
   }, []);
+  // A while after each look or change, not on a clock: answers slower than that would each be outdated by
+  // the next.
+  useEffect(() => {
+    if (!snapshots?.upload?.uploading) return;
+    const timer = setTimeout(() => void load(), UPLOADING_LOOK_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- load only sets the state
+  }, [snapshots, looked]);
   if (!snapshots) return error && <p className="form-error">{error}</p>;
-  const { dir, files, kept, last } = snapshots;
+  const { dir, files, kept, last, upload } = snapshots;
+  const keep = (n: string) => void show(api<Snapshots>("PATCH", "/admin/snapshots/upload", { keep: Number(n) } satisfies UploadKeep));
+  const now = () => void api("POST", "/admin/snapshots/upload").then(load, failed);
   return (
     <>
+      {error && <p className="form-error">{error}</p>}
       <div className="group">
         <Info label={tr("数据库快照")} value={tr("每天一份，保留 {{count}} 份", { count: kept })} />
         <Info label={tr("上次快照")} value={last === null ? tr("还没有") : ago(last, new Date())} />
+        <Action
+          label={tr("上传到网盘")}
+          value={upload ? `${upload.drive.kind === "webdav" ? "WebDAV" : "S3"} · ${driveHost(upload.drive)}` : tr("未开启")}
+          onClick={() => setEditing(true)}
+        />
+        {upload && (
+          <>
+            <Select
+              look="row"
+              label={tr("保留")}
+              items={KEEPS.map((n): [string, string] => [String(n), tr("{{count}} 份", { count: n })])}
+              value={String(upload.keep)}
+              onChange={keep}
+            />
+            <Info label={tr("上次上传")} value={upload.uploading ? tr("正在上传…") : upload.uploaded === null ? tr("还没有") : ago(upload.uploaded, new Date())} />
+            <button className="row" disabled={upload.uploading} onClick={now}>
+              <div className="row-inner">
+                <span>{tr("立即上传")}</span>
+              </div>
+            </button>
+          </>
+        )}
       </div>
+      {upload?.failed && <p className="group-note error-text">{tr("上传失败：{{failed}}", { failed: upload.failed })}</p>}
       <p className="group-note">
-        {tr("快照在 {{dir}}，附件在 {{files}}（服务器上的路径），和服务器在同一块盘上，盘损坏时会一起丢失，请定期复制到别处。", { dir, files })}
+        {tr("快照在 {{dir}}，附件在 {{files}}（服务器上的路径），和服务器在同一块盘上，盘损坏时会一起丢失：请上传到网盘，或定期复制到别处。", { dir, files })}
         {BETWEEN}
         <Help to="server#backup">{tr("恢复方法")}</Help>
       </p>
+      {editing && (
+        <UploadEditor
+          shown={upload?.drive}
+          onSaved={changed}
+          onStopped={() => changed({ ...snapshots, upload: null })}
+          onClose={() => setEditing(false)}
+        />
+      )}
     </>
+  );
+}
+
+/** Turns uploading to a drive on, or reaches the drive `shown` anew, its password or key given again, or
+ * another; or stops it. */
+function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConfigView | undefined; onSaved(s: Snapshots): void; onStopped(): void; onClose(): void }) {
+  const { confirm, snack } = useFeedback();
+  const [busy, setBusy] = useState<"save" | "stop" | null>(null);
+  const [error, setError] = useState<FieldError | null>(null);
+  const drive = useDriveFields(shown, tr("NextTodo 备份"), error, () => setError(null));
+  const run = async (what: "save" | "stop", f: () => Promise<void>) => {
+    setBusy(what);
+    setError(null);
+    try {
+      await f();
+    } catch (e) {
+      if (!(e instanceof ApiError)) return snack(forUser(what === "save" ? tr("开启上传") : tr("停止上传"), e));
+      setError({ message: e.message, field: e.field });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    void run("save", async () => {
+      onSaved(await api<Snapshots>("PUT", "/admin/snapshots/upload", { drive: drive.config } satisfies UploadTo));
+      onClose();
+    });
+  };
+  const stop = async () => {
+    if (!(await confirm({ title: tr("停止上传到网盘？"), body: tr("网盘里已上传的快照和附件留着。"), ok: tr("停止上传"), danger: true }))) return;
+    await run("stop", async () => {
+      await api("DELETE", "/admin/snapshots/upload");
+      onStopped();
+      onClose();
+      snack(tr("已停止上传到网盘"));
+    });
+  };
+  const form = useId();
+  return (
+    <Modal
+      title={tr("上传到网盘")}
+      onClose={onClose}
+      footer={
+        <>
+          {error && (
+            <p className="form-error" role="alert">
+              {error.message}
+            </p>
+          )}
+          {shown && (
+            <button type="button" className="text-btn danger-text" onClick={() => void stop()} disabled={busy !== null}>
+              {tr("停止上传")}
+            </button>
+          )}
+          <button type="button" className="text-btn" onClick={onClose}>
+            {tr("取消")}
+          </button>
+          <button className="filled-btn" form={form} disabled={busy !== null}>
+            {busy === "save" ? tr("正在连接网盘…") : shown ? tr("保存") : tr("开启")}
+          </button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={save}>
+        <p className="empty">{tr("每天快照后，把快照和新增的附件上传到网盘。")}</p>
+        {drive.kinds}
+        {drive.fields}
+      </form>
+    </Modal>
   );
 }
 

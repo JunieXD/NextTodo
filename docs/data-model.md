@@ -198,6 +198,7 @@
 | smtp | TEXT，可空 | [发信邮箱](design/push.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
 | private_network | INTEGER | AI 整理能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
 | qq | TEXT，可空 | [QQ 机器人](design/push.md#qq-机器人)，JSON `{app_id, secret, share}`，含 AppSecret；没配置时为空。不随网盘同步的快照出去 |
+| backup | TEXT，可空 | [上传到网盘](deploy.md#上传到网盘)，JSON `{drive, keep, language, uploaded, failed}`：`drive` 同借网盘同步的网盘设置，含密码或密钥；`keep` 是网盘里保留几份快照；`language` 是开启上传的管理员的语言，失败的原因用它写；`uploaded` 是上次上传成功的时间（毫秒），`failed` 是之后那次失败的原因，没有时为空；没开启时为空 |
 | env_imported | INTEGER | 环境变量里的发信邮箱和 `NEXTTODO_AI_PRIVATE_NETWORK` 导入过没有，导入过的不再读，默认 0 |
 
 ### channels

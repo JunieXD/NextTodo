@@ -6,8 +6,7 @@
 #[cfg(not(target_family = "wasm"))]
 use std::net::SocketAddr;
 #[cfg(not(target_family = "wasm"))]
-use std::path::Path;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[cfg(not(target_family = "wasm"))]
@@ -25,17 +24,13 @@ use crate::error::ApiError;
 use crate::files::{self, Files};
 use crate::{AppState, MUTATION_RETENTION_MS, attachments, db};
 #[cfg(not(target_family = "wasm"))]
-use crate::{Clock, Db};
-
-/// How many daily snapshots of the database are kept.
-pub(crate) const SNAPSHOTS_KEPT: usize = 7;
+use crate::{Clock, Db, snapshots::Daily};
 
 #[cfg(not(target_family = "wasm"))]
 /// Ready to serve, with nothing running yet.
 pub struct Started {
     pub state: AppState,
     pub listener: TcpListener,
-    db: PathBuf,
 }
 
 /// Opens the database at `db`, runs `prepare` on it, fails the jobs a stop cut short and listens on
@@ -52,10 +47,14 @@ pub async fn start<T: Send + 'static>(
     prepare: impl FnOnce(&mut Connection) -> Result<T, ApiError> + Send + 'static,
 ) -> anyhow::Result<(Started, T)> {
     let files = Files::new(db.parent().expect("a database in a directory").join(files::DIR));
-    let state = AppState { local, snapshots: Some(snapshots), ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai) };
+    let state = AppState {
+        local,
+        snapshots: Some(Daily::new(db.to_owned(), snapshots)),
+        ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai)
+    };
     let prepared = ready(&state, prepare).await?;
     let listener = TcpListener::bind(listen).await?;
-    Ok((Started { state, listener, db: db.to_owned() }, prepared))
+    Ok((Started { state, listener }, prepared))
 }
 
 /// Runs `prepare` on the database of `state` and fails the jobs a stop cut short, so that requests can
@@ -79,23 +78,21 @@ pub async fn ready<T: Send + 'static>(
 impl Started {
     /// Starts the daily snapshots and the AI queue, and serves `router`.
     pub fn serve(self, router: Router) -> axum::serve::Serve<TcpListener, Router, Router> {
-        let snapshot = self.state.snapshots.clone().map(|dir| (self.db, dir));
-        background(self.state, snapshot);
+        background(self.state);
         axum::serve(self.listener, router)
     }
 }
 
-/// Starts the daily clearing, with snapshots of the database at `db` into `snapshots` when given, and
-/// the AI queue.
-pub fn background(state: AppState, snapshot: Option<(PathBuf, PathBuf)>) {
-    crate::spawn(daily(state.clone(), snapshot));
+/// Starts the daily clearing and snapshots, and the AI queue.
+pub fn background(state: AppState) {
+    crate::spawn(daily(state.clone()));
     crate::spawn(ai::run_queue(state));
 }
 
 /// Once at start and then every day: clears the old part of the mutation log and the files no longer
-/// used, and snapshots the database at `db` into `snapshots`. A failure is logged and tried again the
+/// used, and snapshots the database where the state says. A failure is logged and tried again the
 /// next day.
-async fn daily(state: AppState, snapshot: Option<(PathBuf, PathBuf)>) {
+async fn daily(state: AppState) {
     let mut tick = crate::rt::interval(Duration::from_secs(24 * 3600));
     loop {
         tick.tick().await;
@@ -119,11 +116,9 @@ async fn daily(state: AppState, snapshot: Option<(PathBuf, PathBuf)>) {
                 }
             }
         }
-        let Some((db, snapshots)) = snapshot.clone() else { continue };
-        let now = state.clock.now();
-        match crate::spawn_blocking(move || db::snapshot(&db, &snapshots, now, SNAPSHOTS_KEPT)).await.expect("snapshot task panicked") {
-            Ok(path) => tracing::info!(path = %path.display(), "snapshot written"),
-            Err(e) => tracing::error!("snapshot failed: {e:#}"),
+        #[cfg(not(target_family = "wasm"))]
+        if let Some(daily) = &state.snapshots {
+            crate::snapshots::take(&state, daily).await;
         }
     }
 }

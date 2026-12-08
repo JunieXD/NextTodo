@@ -131,8 +131,8 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "files_not_here", tr!("部分附件的文件尚未从网盘下载，现在停止同步将无法打开这些附件"))
     }
 
-    /// What was asked could not be done for now, and nothing came of it: the drive local mode syncs
-    /// through was out of reach (docs/local/drive.md#排定先后).
+    /// What was asked could not be done for now, and nothing came of it: a drive was out of reach, the
+    /// one local mode syncs through (docs/local/drive.md#排定先后) or one backups go to.
     pub fn unavailable(message: impl Into<String>) -> Self {
         Self::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable", message)
     }

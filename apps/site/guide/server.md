@@ -428,7 +428,12 @@ docker compose pull && docker compose up -d
 - 附件的文件不在快照里，在 `data/files/`。
 - 管理员在“设置 → 服务器 → 备份”里看得到上次快照的时间和这两个目录。用 Docker 部署的，那里写的是容器里的路径 `/data/…`，就是 `compose.yaml` 旁边的 `data/`。
 
-把这些快照和 `data/files/` 定期复制到别处，就是备份。从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)。
+它们和服务器在同一块盘上，要真正算备份，得放到别处：
+
+- **上传到网盘**：在“设置 → 服务器 → 备份 → 上传到网盘”里填 WebDAV 或 S3 网盘，填法同[借网盘同步](./local#drive)，文件夹要是空的或新的。之后每天快照后，把快照和新增的附件传上去；“保留”选网盘里留几份快照（7、30 或 90 份），“立即上传”马上传一份现在的。
+- **自己复制**：把 `data/snapshots/` 和 `data/files/` 定期复制到别处。
+
+从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)；从网盘恢复时，先把要用的快照下载到 `data/snapshots/`，网盘里 `files/` 的文件下载到 `data/files/`。
 
 每个用户也可以在设置里导出自己的数据，用来搬到本机或别的服务器，见[搬到服务器和搬回本机](./local#move)；它不能代替整台服务器的备份。
 

@@ -26,7 +26,7 @@
 .password input { flex: 1; min-width: 0; padding-right: 48px; }
 .password input::-ms-reveal { display: none; }
 .password .icon-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
-.field .hint.error-text { color: var(--error); }
+.field .hint.error-text, .group-note.error-text { color: var(--error); }
 .due-mode { margin: 0 16px 12px; }
 .form-error { margin: -4px 16px 12px; font-size: 13px; color: var(--error); }
 .filled-btn, .tonal-btn { height: 40px; border-radius: 20px; padding: 0 20px; font-size: 14px; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

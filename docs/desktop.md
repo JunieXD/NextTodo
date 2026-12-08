@@ -119,7 +119,9 @@
 - 选了的图标名存在 App 配置目录的 `app-icon` 文件里，同[点击图标](#点击图标)的 `tray-click`；改回默认时删掉它。App 准备好时（`RunEvent::Ready`，窗口和托盘都已建好）读出来，不是默认的就换上。
 - macOS：
   - 运行时设 `NSApplication` 的 `applicationIconImage`，程序坞里的图标立即换。访达、启动台里的图标是安装包的，不变。
-  - App 退出后，固定在程序坞里的图标变回安装包的。开发版（`tauri dev`）在 App 准备好时会先放一次默认图标，所以选了的要在这之后换上。
+  - App 没在运行时，固定在程序坞里的图标由程序坞插件画（`NSDockTilePlugIn`，`Contents/PlugIns/NextTodoDock.docktileplugin`，Info.plist 里写明）：程序坞在它自己的进程里加载插件，插件按 App 的标识读同一个 `app-icon` 文件，从安装包的资源里取图；没选或读不到时不画，程序坞用安装包的图标。App 换了图标后发一个分布式通知 `<标识>.app-icon`，插件收到就重画，所以退出后还是选了的那个。
+  - 程序坞只加载打开过的 App 的插件，刚装上还没打开过的，固定的是默认图标。
+  - 插件用 Objective-C 写（`src-tauri/dock-tile/`），打包前由 `dock-tile.sh` 用 Xcode 的 clang（`xcrun clang`，发版时 PATH 里在前面的是 Homebrew 的 LLVM）编成 arm64 和 x86_64 通用的插件、做本机签名，同 `cli.sh` 一样由 Tauri 在构建前运行，再由 `tauri.macos.conf.json` 的 `bundle.macOS.files` 放进安装包。开发版（`tauri dev`）不打包，没有插件；它在 App 准备好时会先放一次默认图标，所以选了的要在这之后换上。
 - Windows：
   - 主窗口和托盘的图标用 Tauri 的 `set_icon` 换，标题栏和 Alt+Tab 里的跟着变；换回默认时用安装包本来的图标。
   - 任务栏按钮不换：要换它得给窗口设 AppUserModel 属性，可固定到任务栏时系统会记下当时的图标，之后再换图标，固定的和运行中的就分成两个按钮（虚拟机里试过）。开始菜单和桌面上的快捷方式是安装程序建的，也不变。

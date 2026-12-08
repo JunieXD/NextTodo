@@ -351,7 +351,7 @@ In "Settings → Appearance" you can set:
 
 The language, the accent color, tasks in folder colors, countdown and these calendar settings [follow the account](#prefs); the theme follows the device.
 
-On Android, iPhone, Mac and Windows you can also change the app's icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes; on a Mac only the Dock icon changes, back to the original once NextTodo quits; on Windows only the window and tray icons change, not those on the taskbar, in the Start menu or on desktop shortcuts.
+On Android, iPhone, Mac and Windows you can also change the app's icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes; on a Mac only the Dock icon changes; on Windows only the window and tray icons change, not those on the taskbar, in the Start menu or on desktop shortcuts.
 
 <img src="../../../../docs/images/en/guide-app-icon.webp" width="270" alt="Settings → Appearance: two rows of icons in the App icon group, dark backgrounds above and white below, with the Follow accent color switch beneath">
 

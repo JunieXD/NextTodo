@@ -1,6 +1,7 @@
 //! The app icon chosen in the settings, kept on this computer and put on as the app runs: the Dock's on
-//! macOS, the main window's and the tray's on Windows. Not on Linux, where the desktop takes the icon the
-//! .desktop file names. See docs/desktop.md#app-图标.
+//! macOS, which the Dock's plug-in (dock-tile/) draws while the app is not running; the main window's and
+//! the tray's on Windows. Not on Linux, where the desktop takes the icon the .desktop file names. See
+//! docs/desktop.md#app-图标.
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -57,7 +58,21 @@ pub fn set_app_icon(app: AppHandle, icon: String) -> Result<(), String> {
         std::fs::create_dir_all(file.parent().expect("in the config directory")).and_then(|()| std::fs::write(&file, &icon))
     };
     saved.map_err(|e| for_user(&tr!("保存 App 图标的设置"), &e))?;
+    #[cfg(target_os = "macos")]
+    tell_dock(&app);
     put_on(&app, png)
+}
+
+/// Has the Dock's plug-in draw the icon saved, on the tile pinned in the Dock while the app is not running.
+#[cfg(target_os = "macos")]
+fn tell_dock(app: &AppHandle) {
+    use objc2_foundation::{NSDistributedNotificationCenter, NSString};
+    let name = NSString::from_str(&format!("{}.app-icon", app.config().identifier));
+    // SAFETY: no user info, whose type is what could be wrong.
+    #[expect(unsafe_code, reason = "objc2-foundation marks posting unsafe for the user info")]
+    unsafe {
+        NSDistributedNotificationCenter::defaultCenter().postNotificationName_object_userInfo_deliverImmediately(&name, None, None, true);
+    }
 }
 
 /// The picture of `icon`, none for the app's own.

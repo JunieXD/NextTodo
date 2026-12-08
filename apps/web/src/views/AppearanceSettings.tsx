@@ -324,7 +324,7 @@ function AppIcons() {
         />
       </div>
       {app === "android" && <p className="group-note">{tr("离开 NextTodo 后更换图标，部分桌面可能将其移到其他位置")}</p>}
-      {app === "desktop" && <p className="group-note">{desktopOs === "macOS" ? tr("仅在 NextTodo 运行时更换程序坞中的图标，访达和启动台中的图标不变") : tr("仅更换窗口和托盘中的图标，任务栏、开始菜单和桌面快捷方式中的图标不变")}</p>}
+      {app === "desktop" && <p className="group-note">{desktopOs === "macOS" ? tr("仅更换程序坞中的图标，访达和启动台中的图标不变") : tr("仅更换窗口和托盘中的图标，任务栏、开始菜单和桌面快捷方式中的图标不变")}</p>}
     </>
   );
 }

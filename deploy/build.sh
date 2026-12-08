@@ -39,8 +39,9 @@ version=0.1.$(git rev-list --count "$commit")
 # cargo-xwin builds the Windows app with clang-cl and llvm-rc, which Homebrew's llvm has but does not
 # put on the PATH.
 PATH="$(brew --prefix llvm)/bin:$PATH"
-# The web app is built below for all; the command line the desktop app carries, for each.
-tauri="{\"version\":\"$version\",\"build\":{\"beforeBuildCommand\":\"./cli.sh\"}}"
+# The web app is built below for all; the command line the desktop app carries, and on macOS the Dock's
+# plug-in, for each.
+tauri="{\"version\":\"$version\",\"build\":{\"beforeBuildCommand\":\"./cli.sh && ./dock-tile.sh\"}}"
 # Panic messages carry the paths of the sources: the ones on the build machine, which name its user
 # and disks, become neutral ones. cargo-xwin and cargo-zigbuild add their own flags to these.
 export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$(rustc --print sysroot)=/rustc --remap-path-prefix=$PWD=/nexttodo"

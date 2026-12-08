@@ -23,6 +23,7 @@
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
 | POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie |
 | POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
+| POST | `/auth/agent-code` | 不用登录：凭[接入码](design/agent-setup.md#接入码)生成 API 令牌：`{code, name}` → `{token, secret}`，同 `POST /tokens`，权限是接入码的。接入码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
 | GET | `/me` | 当前用户 |
 | PATCH | `/me` | 改显示名 `{display_name}` → 用户。用户带着 `email`（[验证过的邮箱](design/push.md#邮箱)，没有是 `null`）和 `qq`（[绑定 QQ](design/push.md#绑定-qq) 的时刻，没绑定是 `null`） |
@@ -37,6 +38,7 @@
 | GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`；会话另有 `default_name`，登录时设备报的名称，改过名的 `name` 是改后的。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
 | PATCH | `/tokens/{id}` | 给会话改名 `{name}`，`null` 或空白改回默认名称；不是会话时 400。只能用会话。经这个会话登记的[设备](design.md#远程锁定和解锁)跟着改名（`device.alias`）；设备没改成时会话改回原名，网盘没有回应、可能已改成时不改回 |
 | POST | `/tokens` | 生成 API 令牌：`{name, scope}` → `{token, secret}` |
+| POST | `/agent-codes` | 生成[接入码](design/agent-setup.md#接入码)：`{scope}` → `{code, expires_at}`，这个用户原来的作废。只能用会话 |
 | POST | `/tokens/calendar` | 生成日历订阅的链接：`{name}` → `{token, secret}`，链接是 `/api/v1/calendar/<secret>.ics` |
 | DELETE | `/tokens/{id}` | 注销会话、删除令牌或停用日历订阅的链接 |
 | GET | `/invites` | 管理员：自己生成的邀请码 |
@@ -79,7 +81,7 @@
 | PATCH | `/local/sync` | 本机模式：[修改账号](local/drive.md#修改账号)，`{config}`，写法同 `PUT`。文件夹里要是正在同步的这一代，否则返回 400 `invalid`，`field` 为 `folder`；没在同步或正在开启时返回 409。成功返回 204 |
 | DELETE | `/local/sync` | 本机模式：停止同步，先下载在用的附件里本机还没有的文件。下载不了时返回 409 `files_not_here`，带 `?force=true` 不下载、直接停止。成功返回 204 |
 
-MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp)。
+MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp)。[一句话接入](design/agent-setup.md#给-agent-读的说明)的说明 `/agent.md`、`/agent.en.md`，安装脚本 `/install.sh`、`/install.ps1` 和命令行 `/cli/*` 也不在 `/api/v1` 下，不用登录。
 
 `seq` 是这个用户能看到的最新改动序号；`/snapshot` 和 `/changes` 返回的数据都截止到这个序号。
 

@@ -133,6 +133,48 @@ async fn invites_registration_and_token_permissions() {
 }
 
 #[tokio::test]
+async fn an_agent_gets_a_token_with_a_code_once() {
+    let t = TestApp::new();
+    let admin = t.admin().await;
+    let code = |scope: &'static str| {
+        let admin = admin.clone();
+        let t = &t;
+        async move {
+            t.call("POST", "/agent-codes", Some(&admin), Some(json!({ "scope": scope }))).await.body["code"].as_str().unwrap().to_owned()
+        }
+    };
+    let login = |code: String| t.call("POST", "/auth/agent-code", None, Some(json!({ "code": code, "name": "Claude Code" })));
+
+    let read = code("read").await;
+    let pasted = format!("{}-{} ", &read[..4], &read[4..]).to_lowercase();
+    let made = login(pasted).await;
+    assert_eq!(made.status, StatusCode::OK, "{}", made.body);
+    let agent = made.body["secret"].as_str().unwrap();
+    assert_eq!(t.call("GET", "/snapshot", Some(agent), None).await.status, StatusCode::OK);
+    let denied = t.mutate(agent, json!([{ "op": "folder.create", "id": id(), "name": "工作" }])).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN, "the code's scope");
+    let tokens = t.call("GET", "/tokens", Some(&admin), None).await.body;
+    assert!(
+        tokens.as_array().unwrap().iter().any(|t| t["name"] == "Claude Code" && t["kind"] == "api" && t["scope"] == "read"),
+        "{tokens}"
+    );
+    assert_eq!(login(read).await.status, StatusCode::BAD_REQUEST, "used up");
+    assert_eq!(
+        t.call("POST", "/agent-codes", Some(agent), Some(json!({ "scope": "write" }))).await.status,
+        StatusCode::FORBIDDEN,
+        "only devices make codes"
+    );
+
+    let (first, second) = (code("write").await, code("write").await);
+    assert_eq!(login(first).await.status, StatusCode::BAD_REQUEST, "a new code puts the one before out");
+    assert_eq!(login(second).await.status, StatusCode::OK);
+
+    let late = code("write").await;
+    t.advance(10 * 60_000);
+    assert_eq!(login(late).await.status, StatusCode::BAD_REQUEST, "10 minutes on");
+}
+
+#[tokio::test]
 async fn one_mutation_creates_folders_tasks_and_dependencies() {
     let t = TestApp::new();
     let s = t.admin().await;

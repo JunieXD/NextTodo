@@ -23,7 +23,7 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    #[command(about = tr!("用用户名和密码登录，生成令牌并保存到配置文件"))]
+    #[command(about = tr!("用用户名和密码或接入码登录，生成令牌并保存到配置文件"))]
     Login(LoginArgs),
     #[command(about = tr!("文件夹树"))]
     Tree,
@@ -117,9 +117,11 @@ pub enum Command {
 pub struct LoginArgs {
     #[arg(long, help = tr!("服务器地址，如 https://todo.example.com"))]
     pub url: Option<String>,
+    #[arg(long, help = tr!("接入码，代替用户名和密码：在 App 的“设置 → agent 接入”中复制接入的话即可获得"))]
+    pub code: Option<String>,
     #[arg(long, default_value = tr!("命令行"), help = tr!("令牌名，将显示在改动记录中"))]
     pub name: String,
-    #[arg(long, help = tr!("生成只读令牌"))]
+    #[arg(long, conflicts_with = "code", help = tr!("生成只读令牌"))]
     pub read_only: bool,
 }
 
@@ -603,6 +605,8 @@ pub enum Skill {
         #[arg(long, help = tr!("skill 目录，可指定多个"))]
         dir: Vec<PathBuf>,
     },
+    #[command(about = tr!("输出 skill 的内容，供不支持 skill 的 agent 写入长期记忆或规则文件"))]
+    Show,
 }
 
 #[derive(Subcommand)]

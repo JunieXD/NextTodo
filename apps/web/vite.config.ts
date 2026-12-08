@@ -108,6 +108,8 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/api": { target: server, ws: true },
         "/mcp": server,
+        // What the sentence connecting an agent points at (docs/design/agent-setup.md).
+        "^/(agent(\\.en)?\\.md|install\\.(sh|ps1))$": server,
       },
     },
     test: {

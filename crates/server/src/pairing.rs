@@ -31,8 +31,7 @@ impl Pairing {
     pub(crate) fn redeem(&self, given: &str, now: i64) -> bool {
         let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(code) = held.as_mut().filter(|c| now < c.until) else { return false };
-        let given: String = given.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase();
-        if given == code.code {
+        if auth::typed_code(given) == code.code {
             *held = None;
             return true;
         }

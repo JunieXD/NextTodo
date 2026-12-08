@@ -14,6 +14,8 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 
 工具的改动走同一条改动管线，和在 App 里操作一样实时同步到所有设备，记进改动记录，能撤销。
 
+能运行终端命令的 agent 最省事的接法是[一句话接入](design/agent-setup.md)：在“设置 → agent 接入”里复制一句话发给它，它自己装上命令行、用里面的接入码换到令牌、学会用法。
+
 ## 引用
 
 - **事项**用编号：`12` 或 `#12`。别人[共享](design/sharing.md)给我的文件夹里的事项用共享人的编号，前面加上共享人的用户名：`@alice#42`。
@@ -222,6 +224,7 @@ $ nexttodo graph 工作
 安装：
 
 - **桌面 App**：在设置的“命令行”一组点“安装”，App 更新时命令行一起更新，见[桌面 App](desktop.md#命令行)。
+- **从服务器**：服务端带着同一版本的命令行和安装脚本，[一句话接入](design/agent-setup.md#命令行从哪下载)用的就是它们：macOS、Linux 上 `curl -fsSL <服务器>/install.sh | NEXTTODO_FROM=<服务器> sh`，Windows 的 PowerShell 里 `$env:NEXTTODO_FROM = "<服务器>"; irm <服务器>/install.ps1 | iex`。
 - **macOS 和 Linux**：运行安装脚本（`apps/site/public/install.sh`，随官网发布）。它下载最新版到 `~/.local/bin`，这个目录不在 `PATH` 里时，给出要加进 shell 配置文件的一行：
 
   ```sh
@@ -251,8 +254,9 @@ nexttodo skill install                   # 见 Skill
 - 也可以不登录，用 App 里生成的令牌设置下面的环境变量，令牌页面会给出填好的写法。
 
 - `login` 用用户名和密码登录，生成一个以 `--name` 命名（默认“命令行”）的读写令牌，加 `--read-only` 生成只读令牌。令牌存在 `~/.config/nexttodo/config.json`（权限 600），登录用的会话随即注销。
-- 环境变量 `NEXTTODO_URL`、`NEXTTODO_TOKEN` 优先于配置文件，可以给不同的 agent 用不同的令牌，改动记录里就能分清是谁做的。
-- `NEXTTODO_URL` 写 `local` 时，连这台电脑上[本机模式](local.md#agent-接入)的 App。
+- `login --code <接入码>` 不用用户名和密码，用[一句话接入](design/agent-setup.md#接入码)里的接入码换令牌，权限由接入码定。`--url local` 时连这台电脑上本机模式的 App，只能用接入码。
+- 配置文件只存一份登录，后登录的覆盖先登录的。环境变量 `NEXTTODO_URL`、`NEXTTODO_TOKEN` 优先于配置文件，可以给不同的 agent 用不同的令牌，改动记录里就能分清是谁做的。
+- `NEXTTODO_URL` 写 `local`（或配置文件里存的是 `local`）时，连这台电脑上[本机模式](local.md#agent-接入)的 App。
 - 网络出错时，写操作用同一个改动 ID 自动重试两次，不会重复生效；`--request-id` 指定改动 ID，见[重试](#重试)。
 - `nexttodo export [<文件>]` 把这个账号的数据下载成备份文件，默认存成当前目录下的 `NextTodo-<用户名>-<日期>.tar`，不覆盖已有的文件（先写 `.partial`，下完再改名；`.partial` 已经有了就停下，可能是另一个导出正在写）；`nexttodo import <备份文件>` 把本机模式的备份（或导出的文件）加进这个账号，输出加了多少和批次号，用 `nexttodo undo <批次>` 撤销；没收到回复时提示加上 `--request-id` 重发，不会导入两次。连本机模式时这两个命令提示用 App 的备份和恢复。见[搬到服务器和搬回本机](local/backup.md#搬到服务器和搬回本机)。
 
@@ -309,4 +313,5 @@ nexttodo skill install --dir <目录>       # 装到其他 agent 的 skill 目�
 ```
 
 - 写到 `<目录>/nexttodo/SKILL.md`，覆盖已有的；升级命令行后再运行一次。
+- 不支持 skill 的 agent 运行 `nexttodo skill show`，它打印同一份内容，由 agent 记进自己的长期记忆或规则文件。
 - `<目录>/nexttodo` 是链接时跳过，比如开发时把它链接到了仓库里的 `skills/nexttodo`。

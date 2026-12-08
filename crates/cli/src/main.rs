@@ -57,12 +57,26 @@ fn call(name: &str, change: Option<&str>, mut args: Value, out: &Out) -> anyhow:
     Ok(())
 }
 
-fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<()> {
+fn login(LoginArgs { url, code, name, read_only }: LoginArgs) -> anyhow::Result<()> {
     let url = url.or_else(|| read_config().ok().flatten().map(|c| c.url)).context(tr!("请用 --url 指定服务器地址"))?;
-    if url == LOCAL {
-        bail!(tr!("本机模式无需登录：在 App 的设置中生成令牌，设置 NEXTTODO_URL=local 和 NEXTTODO_TOKEN"));
-    }
-    let server = Server::new(&url);
+    let config = match code {
+        Some(code) => {
+            let server = Server::at(&url)?;
+            let made = server.post("/api/v1/auth/agent-code", None, &json!({ "code": code, "name": name }))?;
+            let token = made["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中缺少令牌")))?.to_owned();
+            Config { url: if server.local { url } else { server.url }, token }
+        }
+        None if url == LOCAL => bail!(tr!("本机模式须用 --code 指定接入码：在 App 的“设置 → agent 接入”中复制接入的话即可获得")),
+        None => password_login(Server::at(&url)?, &name, read_only)?,
+    };
+    let path = write_config(&config)?;
+    println!("{}", printable(&tr!("已登录，令牌“{{name}}”保存在 {{path}}", name = name, path = path.display())));
+    println!("{}", tr!("让 agent 学会使用 NextTodo：nexttodo skill install"));
+    Ok(())
+}
+
+/// Signs in as the user, asking for their username and password, to make a token with.
+fn password_login(server: Server, name: &str, read_only: bool) -> anyhow::Result<Config> {
     print!("{}", tr!("用户名："));
     std::io::stdout().flush()?;
     let mut username = String::new();
@@ -85,10 +99,7 @@ fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<(
     // The session only existed to make the token.
     server.post("/api/v1/auth/logout", Some(&session), &json!({}))?;
     let token = made?["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中缺少令牌")))?.to_owned();
-    let path = write_config(&Config { url: server.url.clone(), token })?;
-    println!("{}", printable(&tr!("已登录，令牌“{{name}}”保存在 {{path}}", name = name, path = path.display())));
-    println!("{}", tr!("让 agent 学会使用 NextTodo：nexttodo skill install"));
-    Ok(())
+    Ok(Config { url: server.url, token })
 }
 
 /// Writes the skill into `<dir>/nexttodo/SKILL.md` for each skill directory: those given, or those
@@ -160,7 +171,7 @@ impl Out {
 fn run(cli: Cli) -> anyhow::Result<()> {
     let j = &Out { json: cli.json, request_id: cli.request_id };
     match cli.command {
-        Command::Login(LoginArgs { url, name, read_only }) => login(url, name, read_only),
+        Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
         Command::Next(NextArgs { folders, tags, limit }) => {
@@ -480,6 +491,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Undo(UndoArgs { batch }) => write("undo", json!({ "batch": batch }), j),
         Command::Mcp => mcp(),
         Command::Skill { command: Skill::Install { dir } } => install_skill(dir),
+        Command::Skill { command: Skill::Show } => {
+            print!("{SKILL}");
+            Ok(())
+        }
     }
 }
 

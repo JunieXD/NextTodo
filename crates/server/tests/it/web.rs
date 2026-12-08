@@ -10,6 +10,8 @@ async fn pages_get_the_app_and_missing_files_get_404() {
     std::fs::create_dir_all(dir.join("assets")).unwrap();
     std::fs::write(dir.join("index.html"), "<!doctype html>app").unwrap();
     std::fs::write(dir.join("assets/app-1a2b.js"), "console.log(1)").unwrap();
+    std::fs::create_dir_all(dir.join("cli")).unwrap();
+    std::fs::write(dir.join("cli/nexttodo-linux-x64"), "ELF").unwrap();
     let app = nexttodo_server::with_web(TestApp::new().app.clone(), &dir);
     let get = |path: &str| {
         let req = Request::get(path).header(header::ACCEPT_LANGUAGE, "en").body(Body::empty()).unwrap();
@@ -30,6 +32,19 @@ async fn pages_get_the_app_and_missing_files_get_404() {
     assert_eq!((status, cache.as_str()), (StatusCode::OK, "public, max-age=31536000, immutable"));
     let (status, _, cache, _) = get("/assets/app-gone.js").await;
     assert_eq!((status, cache.as_str()), (StatusCode::NOT_FOUND, "no-cache"), "never cache a page in place of a missing asset");
+    let (status, _, cache, body) = get("/cli/nexttodo-linux-x64").await;
+    assert_eq!(
+        (status, cache.as_str(), body.as_str()),
+        (StatusCode::OK, "no-cache", "ELF"),
+        "the command line, though it has no extension"
+    );
+    assert_eq!(get("/cli/nexttodo-freebsd-x64").await.0, StatusCode::NOT_FOUND, "not the app in its place");
+    let (status, kind, _, body) = get("/agent.en.md").await;
+    assert_eq!((status, kind.as_str()), (StatusCode::OK, "text/markdown; charset=utf-8"));
+    assert!(body.contains("nexttodo login --url <server> --code <code>"), "{body}");
+    let (status, kind, _, body) = get("/install.ps1").await;
+    assert_eq!((status, kind.as_str()), (StatusCode::OK, "text/plain; charset=utf-8"), "PowerShell reads it as UTF-8");
+    assert!(body.contains("NEXTTODO_FROM"));
     for path in ["/api", "/api/v2/me", "/mcp/x"] {
         let (status, kind, _, body) = get(path).await;
         assert_eq!((status, kind.as_str()), (StatusCode::NOT_FOUND, "application/json"), "{path}");

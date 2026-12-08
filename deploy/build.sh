@@ -2,7 +2,8 @@
 # Builds a release of NextTodo on a Mac (docs/deploy.md#构建发布), into two directories:
 #
 #   target/deploy           what the server image holds: static Linux server binaries for amd64 and
-#                           arm64, the web app, and under its `/app/` the apps' updates
+#                           arm64, the web app, under its `/app/` the apps' updates, and under `/cli/`
+#                           the command line
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
 #                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
 #                           AppImage, deb and rpm (deb and rpm for ARM too), the command line for macOS,
@@ -154,6 +155,11 @@ cp target/x86_64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-x64"
 cp target/x86_64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-x64"
 cp target/aarch64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-arm64"
 cp target/x86_64-pc-windows-msvc/release/nexttodo.exe "$assets/nexttodo-windows-x64.exe"
+# The server hands out the same, for agents to install the version it runs (docs/design/agent-setup.md).
+mkdir "$stage/web/cli"
+for cli in nexttodo-macos-arm64 nexttodo-macos-x64 nexttodo-linux-x64 nexttodo-linux-arm64 nexttodo-windows-x64.exe; do
+  cp "$assets/$cli" "$stage/web/cli/"
+done
 # The same updates for the apps in local mode, which take the manifests from the latest release
 # (docs/local.md#更新): their downloads named in full, in this release, so that a manifest never
 # points into another one.

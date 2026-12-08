@@ -3,6 +3,7 @@
 pub mod accounts;
 #[cfg(feature = "agent-port")]
 mod agent_port;
+pub mod agent_setup;
 pub mod ai;
 pub mod attachments;
 pub mod auth;
@@ -139,6 +140,8 @@ pub struct AppState {
     pub setup: Option<Arc<str>>,
     /// In local mode, the code other devices sign in with (docs/local/lan.md#配对).
     pub pairing: Arc<pairing::Pairing>,
+    /// The codes agents get their tokens with (docs/design/agent-setup.md#接入码).
+    pub agent_codes: Arc<agent_setup::AgentCodes>,
     /// Where email reminders come from, should the server send them (docs/design/push.md).
     #[cfg(feature = "mail")]
     pub mail: Option<Arc<mail::Mail>>,
@@ -172,6 +175,7 @@ impl AppState {
             drive: Arc::default(),
             setup: None,
             pairing: Arc::default(),
+            agent_codes: Arc::default(),
             #[cfg(feature = "mail")]
             mail: None,
             #[cfg(feature = "mail")]
@@ -245,12 +249,14 @@ pub fn app(state: AppState) -> Router {
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
         .route("/auth/pair", post(auth::pair))
+        .route("/auth/agent-code", post(auth::agent_login))
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(auth::me).patch(auth::update_me))
         .route("/auth/password", post(auth::change_password))
         .route("/auth/verify", post(auth::verify))
         .route("/tokens", get(auth::list_tokens).post(auth::create_token))
         .route("/tokens/calendar", post(auth::create_calendar_token))
+        .route("/agent-codes", post(auth::create_agent_code))
         .route("/tokens/{id}", delete(auth::delete_token).patch(auth::rename_session))
         .route("/invites", get(auth::list_invites).post(auth::create_invite))
         .route("/admin/users", get(accounts::list))
@@ -306,7 +312,12 @@ pub fn app(state: AppState) -> Router {
         let path = if path.starts_with("/api/v1/calendar/") { "/api/v1/calendar/…" } else { path };
         tracing::debug_span!("request", method = %req.method(), path)
     });
-    let router = Router::new().nest("/api/v1", api);
+    let router = Router::new()
+        .nest("/api/v1", api)
+        .route("/agent.md", get(agent_setup::guide))
+        .route("/agent.en.md", get(agent_setup::guide_en))
+        .route("/install.sh", get(agent_setup::install_sh))
+        .route("/install.ps1", get(agent_setup::install_ps1));
     #[cfg(not(target_family = "wasm"))]
     let router = router.merge(
         Router::new()
@@ -343,8 +354,9 @@ pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
 
 #[cfg(not(target_family = "wasm"))]
 /// Adds the web app's files from `dir`, using the compressed copies made at build time. Page
-/// addresses (no file extension in the last segment) get `index.html`, so the app's own routes work
-/// when opened directly; a missing file is a 404, and unknown `/api` and `/mcp` paths answer in JSON.
+/// addresses (no file extension in the last segment, outside `/cli/`) get `index.html`, so the app's
+/// own routes work when opened directly; a missing file is a 404, and unknown `/api` and `/mcp` paths
+/// answer in JSON.
 pub fn with_web(router: Router, dir: &Path) -> Router {
     let files = ServeDir::new(dir).precompressed_br().precompressed_gzip();
     router.fallback_service(Router::new().fallback(move |req: Request| web(files.clone(), req)).layer(middleware::from_fn(in_language)))
@@ -396,7 +408,9 @@ pub(crate) fn web_file(path: &str) -> Option<WebFile> {
     if path == "/api" || path.starts_with("/api/") || path.starts_with("/mcp/") {
         return None;
     }
-    Some(WebFile { page: !path.rsplit('/').next().is_some_and(|last| last.contains('.')), immutable: path.starts_with("/assets/") })
+    // The command line's downloads have no extension either (docs/design/agent-setup.md#命令行从哪下载).
+    let page = !path.starts_with("/cli/") && !path.rsplit('/').next().is_some_and(|last| last.contains('.'));
+    Some(WebFile { page, immutable: path.starts_with("/assets/") })
 }
 
 #[cfg(test)]

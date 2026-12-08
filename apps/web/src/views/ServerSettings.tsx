@@ -257,7 +257,7 @@ function ServerVersion({ server }: { server: ServerVersions }) {
   const stalled = at !== null && at === stalledAt;
   const start = async (version: string) => {
     setStalledAt(null);
-    const body = tr("服务器将下载约 45 MB，更新时各设备断开几秒；新版本无法启动时自动回退。");
+    const body = tr("服务器将下载约 55 MB，更新时各设备断开几秒；新版本无法启动时自动回退。");
     if (await confirm({ title: tr("升级到 {{version}}？", { version }), body, ok: tr("升级") })) await upgrade(version).catch((e) => snack(forUser(tr("升级"), e)));
   };
   // Once the server can upgrade itself: those that cannot, and those not asked yet, have the way by hand.

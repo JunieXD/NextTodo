@@ -46,6 +46,11 @@ pub fn setup_code() -> String {
     (0..8).map(|_| char::from(SETUP[rand::random_range(0..SETUP.len())])).collect()
 }
 
+/// A code made by `setup_code` as someone typed or pasted it: no spaces or dashes, in capitals.
+pub(crate) fn typed_code(given: &str) -> String {
+    given.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase()
+}
+
 pub fn no_account(c: &Connection) -> rusqlite::Result<bool> {
     c.query_row("SELECT NOT EXISTS (SELECT 1 FROM users)", [], |r| r.get(0))
 }
@@ -799,18 +804,57 @@ pub async fn create_calendar_token(
 async fn new_token(st: AppState, auth: Auth, kind: TokenKind, name: String, scope: Scope) -> Result<Json<CreatedToken>, ApiError> {
     auth.require_session()?;
     let now = st.clock.now();
-    st.db
-        .call(move |c| {
-            let (id, secret) = (Uuid::now_v7().to_string(), new_secret());
-            c.execute(
-                "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![id, auth.user_id, kind, name, scope, secret_hash(&secret), now],
-            )?;
-            let token = TokenInfo { id, kind, name, default_name: None, scope, created_at: now, last_used_at: None, current: false };
-            Ok(CreatedToken { token, secret })
-        })
-        .await
-        .map(Json)
+    st.db.call(move |c| Ok(insert_token(c, &auth.user_id, kind, name, scope, now)?)).await.map(Json)
+}
+
+fn insert_token(c: &Connection, user_id: &str, kind: TokenKind, name: String, scope: Scope, now: i64) -> rusqlite::Result<CreatedToken> {
+    let (id, secret) = (Uuid::now_v7().to_string(), new_secret());
+    c.execute(
+        "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![id, user_id, kind, name, scope, secret_hash(&secret), now],
+    )?;
+    let token = TokenInfo { id, kind, name, default_name: None, scope, created_at: now, last_used_at: None, current: false };
+    Ok(CreatedToken { token, secret })
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct NewAgentCode {
+    scope: Scope,
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct AgentCode {
+    code: String,
+    expires_at: i64,
+}
+
+/// A code for an agent to get a token with, in the sentence the user sends it
+/// (docs/design/agent-setup.md#接入码).
+pub async fn create_agent_code(State(st): State<AppState>, auth: Auth, Json(req): Json<NewAgentCode>) -> Result<Json<AgentCode>, ApiError> {
+    auth.require_session()?;
+    let (code, expires_at) = st.agent_codes.code(auth.user_id, req.scope, st.clock.now());
+    Ok(Json(AgentCode { code, expires_at }))
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct AgentLogin {
+    code: String,
+    name: TokenName,
+}
+
+/// An API token for the agent with the code, as the user would make it.
+pub async fn agent_login(State(st): State<AppState>, Json(req): Json<AgentLogin>) -> Result<Json<CreatedToken>, ApiError> {
+    let now = st.clock.now();
+    let (user, scope) = st.agent_codes.redeem(&req.code, now).ok_or_else(|| {
+        ApiError::invalid(tr!("接入码错误或已过期，请在 NextTodo 的“设置 → agent 接入”中重新复制接入的话"), Some("code".into()))
+    })?;
+    let name = req.name.0;
+    st.db.call(move |c| Ok(insert_token(c, &user, TokenKind::Api, name, scope, now)?)).await.map(Json)
 }
 
 #[derive(Deserialize, TS)]

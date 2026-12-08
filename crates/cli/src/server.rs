@@ -59,7 +59,7 @@ fn create_private(path: &Path) -> std::io::Result<File> {
     File::create(path)
 }
 
-/// What `NEXTTODO_URL` is set to for the app on this computer in local mode.
+/// The address of the app on this computer in local mode, in `NEXTTODO_URL` or the configuration file.
 pub const LOCAL: &str = "local";
 
 fn local_unreachable() -> String {
@@ -70,15 +70,16 @@ fn local_unreachable() -> String {
 /// the token comes from the environment only: the file's is a server's.
 pub fn connect() -> anyhow::Result<(Server, String)> {
     let (url, token) = (std::env::var("NEXTTODO_URL").ok(), std::env::var("NEXTTODO_TOKEN").ok());
-    if url.as_deref() == Some(LOCAL) {
-        let token = token.context(tr!("本机模式须设置 NEXTTODO_TOKEN：在 App 的设置中生成令牌"))?;
-        return Ok((Server::local()?, token));
-    }
     let config = if url.is_some() && token.is_some() { None } else { read_config()? };
     let url = url.or_else(|| config.as_ref().map(|c| c.url.clone()));
-    let token = token.or_else(|| config.map(|c| c.token));
+    // The file's token if it is for the same kind of address: local mode's goes to no server, nor a
+    // server's to the app here.
+    let token = token.or_else(|| config.filter(|c| url.as_ref().is_some_and(|u| (u == LOCAL) == (c.url == LOCAL))).map(|c| c.token));
     match (url, token) {
-        (Some(url), Some(token)) => Ok((Server::new(&url), token)),
+        (Some(url), Some(token)) => Ok((Server::at(&url)?, token)),
+        (Some(url), None) if url == LOCAL => {
+            bail!(tr!("尚未登录本机模式的 NextTodo：请在 App 的“设置 → agent 接入”中复制接入的话，发给 agent"))
+        }
         _ => bail!(tr!("尚未登录：请先运行 nexttodo login --url <服务器地址>，或设置 NEXTTODO_URL 和 NEXTTODO_TOKEN")),
     }
 }
@@ -128,7 +129,12 @@ fn in_language(mut request: http::Request<SendBody>, next: MiddlewareNext) -> Re
 }
 
 impl Server {
-    pub fn new(url: &str) -> Self {
+    /// The server at `url`, or the app here at `local`.
+    pub fn at(url: &str) -> anyhow::Result<Self> {
+        if url == LOCAL { Self::local() } else { Ok(Self::new(url)) }
+    }
+
+    fn new(url: &str) -> Self {
         let config = ureq::Agent::config_builder().http_status_as_error(false).middleware(in_language).build();
         Server { agent: config.into(), url: url.trim_end_matches('/').to_owned(), local: false, timeout: TIMEOUT }
     }

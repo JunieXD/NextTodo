@@ -127,7 +127,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
   - `openAttachment`：经 FileProvider 用 `ACTION_VIEW` 交给别的 App，授予临时的读权限；没有能打开的 App 时报“没有能打开这种文件的应用”。
   - `saveAttachment`：用 `ACTION_CREATE_DOCUMENT` 让用户选位置，复制进去。
   - 这些文件在下次启动 App 时删掉。
-- 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。
+- 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
 
 ## 更新
 

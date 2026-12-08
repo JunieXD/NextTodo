@@ -43,7 +43,7 @@ NextTodo's pages are shown by the phone's Android System WebView, which must be 
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, not the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
 ## The two ways to use it, and syncing
 

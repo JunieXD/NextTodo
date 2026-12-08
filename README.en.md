@@ -85,7 +85,7 @@ The iOS app isn't on the App Store: install it with [SideStore](https://sidestor
 The first time the app opens, pick one of two ways; their data is kept apart:
 
 - **Use on this device**: no server or account; the data stays on the device, with backup and restore. Several devices can sync through a cloud drive, or phones can connect to the app on a computer.
-- **Connect to a server**: sync between devices, and use the web version too. Set up the server with Docker first, as [Deploy a server](https://juniexd.github.io/NextTodo/en/guide/server) on the website shows; the details are in the [deployment docs](docs/deploy.md) (in Chinese).
+- **Connect to a server**: sync between devices, and use the web version too. Set up the server first, with Docker or without, as [Deploy a server](https://juniexd.github.io/NextTodo/en/guide/server) on the website shows; the details are in the [deployment docs](docs/deploy.md) (in Chinese).
 
 <p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/en/modes-alone-dark.svg"><img src="docs/images/en/modes-alone-light.svg" width="49%" alt="One device: no account, the data stays on this phone or computer, backed up to a file"></picture>

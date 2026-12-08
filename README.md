@@ -85,7 +85,7 @@ iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的
 App 第一次打开时，在两种用法之间选一种，两者的数据互不相通：
 
 - **在本机使用**：不需要服务器和账号，数据存在这台设备上，可以备份和恢复，也可以借网盘在几台设备之间同步，或者让手机连到电脑上的 App。
-- **连接服务器**：在多台设备之间同步，也可以用网页版。需要先用 Docker 部署服务端，步骤见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server)，细节见[部署文档](docs/deploy.md)。
+- **连接服务器**：在多台设备之间同步，也可以用网页版。需要先部署服务端（用 Docker，或者直接运行），步骤见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server)，细节见[部署文档](docs/deploy.md)。
 
 <p>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/modes-alone-dark.svg"><img src="docs/images/modes-alone-light.svg" width="49%" alt="只用一台设备：不用账号，数据只在这台手机或电脑上，可以备份成文件"></picture>

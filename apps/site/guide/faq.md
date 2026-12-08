@@ -43,7 +43,7 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 ### Linux 上能用吗？ {#linux}
 
-能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，见 [Linux](./install#linux)。ARM 的 Linux 电脑没有桌面 App，可以在浏览器里用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，不是 App。
+能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，见 [Linux](./install#linux)。ARM 的 Linux 电脑没有桌面 App，可以在浏览器里用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
 
 ## 两种用法和同步
 

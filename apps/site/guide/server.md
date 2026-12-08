@@ -7,7 +7,7 @@
 ## 需要准备
 
 - **一台 Linux 服务器**：云服务器（VPS）、家里的 NAS 或小主机都可以，amd64 或 arm64。NextTodo 占用很少，配置要求不高。
-- **Docker**：按 [Docker 官方文档](https://docs.docker.com/engine/install/)安装 Docker Engine，它自带 Docker Compose。NAS 的系统里一般叫 Container Manager 或“容器”。
+- **Docker**：按 [Docker 官方文档](https://docs.docker.com/engine/install/)安装 Docker Engine，它自带 Docker Compose。NAS 的系统里一般叫 Container Manager 或“容器”。不想装 Docker 的也可以不用，见[不用 Docker](#no-docker)。
 - **受信任的 HTTPS 证书**：HTTPS 加密 App 和服务器之间传的密码和数据，经公网访问时最好配上。证书要是手机和浏览器默认信任的，比如 Let's Encrypt 签发的；自己签发的证书手机不认，用这种证书的地址连不上。证书一般给域名申请：
   - 服务器在公网上：在域名服务商那里添加一条 A 记录，把域名（比如 `todo.example.com`）指向服务器的公网 IP。在中国大陆的服务器上用域名提供网站，需要先完成备案。
   - 没有域名，或者域名暂时用不了（比如还在备案）：可以直接用服务器的公网 IP，Let's Encrypt 也给公网 IP 签证书，见[只用 IP 地址](#ip)。
@@ -75,6 +75,82 @@ NextTodo 默认只在这台机器内部的 `127.0.0.1:8080` 上运行，外面�
 
 - **换端口**：8080 被占用时，在 `nexttodo` 目录里的 `.env` 文件（没有就新建）里另起一行写上 `NEXTTODO_PORT=8790`，再运行 `docker compose up -d`。下面的 8080 都换成新端口。
 - **反向代理连不到 `127.0.0.1`**：反向代理在另一台机器上，或者它自己也跑在 Docker 容器里（且不是 host 网络）时，它那边的 `127.0.0.1` 指的不是这台机器。这时把 `compose.yaml` 里 `ports` 一行开头的 `127.0.0.1` 换成反向代理能访问到的地址（比如这台机器的局域网 IP），再运行 `docker compose up -d`。这个端口是不加密的 HTTP，不要对公网开放。
+
+### 不用 Docker {#no-docker}
+
+不想装 Docker 的，可以直接运行 NextTodo。[Releases](https://github.com/JunieXD/NextTodo/releases) 里的 `nexttodo-server-linux-x64.tar.gz`（ARM 的服务器用 `nexttodo-server-linux-arm64.tar.gz`）里就是镜像里的服务端和网页版。下面用大多数 Linux 发行版自带的 systemd 运行它：
+
+1. 下载解压到 `/opt/nexttodo`，建一个运行它的系统用户和只有它能读写的数据目录：
+
+   ```sh
+   curl -fsSLo /tmp/nexttodo.tar.gz https://github.com/JunieXD/NextTodo/releases/latest/download/nexttodo-server-linux-x64.tar.gz
+   sudo tar -xzf /tmp/nexttodo.tar.gz -C /opt
+   sudo useradd --system --home-dir /var/lib/nexttodo --shell /usr/sbin/nologin nexttodo
+   sudo install -d -o nexttodo -g nexttodo -m 700 /var/lib/nexttodo
+   sudo mkdir -p /etc/nexttodo
+   ```
+
+2. 新建设置文件 `/etc/nexttodo/env`（比如运行 `sudo nano /etc/nexttodo/env`），写上下面几行，保存：
+
+   ```sh
+   NEXTTODO_DATA=/var/lib/nexttodo
+   NEXTTODO_WEB=/opt/nexttodo/web
+   NEXTTODO_LISTEN=127.0.0.1:8080
+   ```
+
+   换端口就改这里的 8080。其他设备要[直接用 HTTP](#http) 连它，或者反向代理在别的机器上时，把 `127.0.0.1` 换成这台机器在局域网（或组网）里的 IP。下文写在 `.env` 里的设置，比如 AI 整理用的 `NEXTTODO_SECRET_KEY`、改从镜像站下载升级的 `NEXTTODO_IMAGE`，也写在这个文件里。里面会有密钥，只让 root 和 nexttodo 读：
+
+   ```sh
+   sudo chown root:nexttodo /etc/nexttodo/env
+   sudo chmod 640 /etc/nexttodo/env
+   ```
+
+3. 新建 `/etc/systemd/system/nexttodo.service`，写上：
+
+   ```ini
+   [Unit]
+   Description=NextTodo
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   User=nexttodo
+   Group=nexttodo
+   EnvironmentFile=/etc/nexttodo/env
+   ExecStart=/opt/nexttodo/nexttodo-server serve
+   Restart=on-failure
+   RestartSec=3
+   TimeoutStopSec=15
+   NoNewPrivileges=true
+   PrivateTmp=true
+   ProtectSystem=strict
+   ReadWritePaths=/var/lib/nexttodo
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+4. 启动，以后开机也自动启动：
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now nexttodo
+   ```
+
+后面的步骤照常，只是用 Docker 的命令要换一换：
+
+| 用 Docker | 不用 Docker |
+|---|---|
+| `docker compose logs nexttodo` | `sudo journalctl -u nexttodo` |
+| `docker compose exec nexttodo /nexttodo-server <命令>` | `sudo -u nexttodo /opt/nexttodo/nexttodo-server --data /var/lib/nexttodo <命令>` |
+| 改了 `.env` 后 `docker compose up -d` | 改了 `/etc/nexttodo/env` 后 `sudo systemctl restart nexttodo` |
+| `data` 目录 | `/var/lib/nexttodo` |
+
+在设置里升级照常可用：新版本下载到 `/var/lib/nexttodo/versions/`，从那里运行，所以服务配置里的 `ReadWritePaths` 一行不能少；新版本起不来时，靠 `Restart=on-failure` 重新启动，退回原来的版本。用命令升级时，按第 1 步的第一行下载新版本，再换掉 `/opt/nexttodo`：
+
+```sh
+sudo rm -rf /opt/nexttodo && sudo tar -xzf /tmp/nexttodo.tar.gz -C /opt && sudo systemctl restart nexttodo
+```
 
 ## 2. 配置反向代理和 HTTPS {#proxy}
 
@@ -172,7 +248,7 @@ server {
 
 只在家里的局域网，或 Tailscale、ZeroTier 这类组网里用时，可以不要证书和反向代理，直接用 HTTP 连 NextTodo：
 
-1. 把 `compose.yaml` 里 `ports` 一行开头的 `127.0.0.1` 换成这台机器的局域网 IP（用 Tailscale 这类组网的，换成组网里的 IP），比如 `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`，再运行 `docker compose up -d`。
+1. 把 `compose.yaml` 里 `ports` 一行开头的 `127.0.0.1` 换成这台机器的局域网 IP（用 Tailscale 这类组网的，换成组网里的 IP），比如 `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`，再运行 `docker compose up -d`。[不用 Docker](#no-docker) 的，改的是 `/etc/nexttodo/env` 里 `NEXTTODO_LISTEN` 开头的 `127.0.0.1`，再运行 `sudo systemctl restart nexttodo`。
 
    这样只有这个网络里的设备连得上；这台机器最好在路由器里设成固定 IP。不要删掉整个 IP：那样会在所有网卡上监听，机器有公网地址时，公网也能连上这个不加密的端口。
 2. 浏览器打开 `http://` 加这台机器的局域网 IP 和端口，比如 `http://192.168.1.10:8080`。App 里的服务器地址填 `192.168.1.10:8080` 就行，局域网的地址不写协议时按 `http://` 连。
@@ -180,7 +256,7 @@ server {
 ::: warning HTTP 不加密
 同一网络里的人能看到你的密码和待办，也能篡改。只在信任的网络里这样用。
 
-经公网访问的最好配上 HTTPS。一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
+经公网访问的最好配上 HTTPS。一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`；不用 Docker 的，`NEXTTODO_LISTEN` 写 `0.0.0.0:8080`），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
 :::
 
 网页版经 HTTP 打开时，断网后刷新就打不开页面（已经打开的照常可以离线用），也不能拷贝图片。

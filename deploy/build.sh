@@ -5,8 +5,8 @@
 #                           arm64, the web app, and under its `/app/` the apps' updates
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
 #                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
-#                           AppImage, deb and rpm, the command line for macOS, Linux and Windows, and the
-#                           apps' updates for local mode
+#                           AppImage, deb and rpm, the command line for macOS, Linux and Windows, the
+#                           server for Linux without Docker, and the apps' updates for local mode
 #
 # The apps are signed with keys given in the environment, never in the repository:
 # NEXTTODO_KEYSTORE and NEXTTODO_KEYSTORE_PASSWORD (docs/android.md#构建和签名),
@@ -179,6 +179,14 @@ jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -
       versions: [{version: $version, buildVersion: $build, date: $date, downloadURL: $url, size: $size, minOSVersion: "16.4"}],
       appPermissions: {entitlements: [], privacy: $privacy}}],
     news: []}' > "$assets/sidestore.json"
+# The server without Docker (docs/deploy.md#不用-docker): what the image holds, under `nexttodo/`; owned by
+# root, without macOS's extended attributes, which GNU tar warns of.
+server_tarball() {
+  COPYFILE_DISABLE=1 tar -czf "$assets/nexttodo-server-linux-$2.tar.gz" -C "$stage" --no-xattrs --uid 0 --gid 0 --uname root --gname root \
+    -s ",^nexttodo-server-$1\$,nexttodo/nexttodo-server," -s ",^web,nexttodo/web," "nexttodo-server-$1" web
+}
+server_tarball amd64 x64
+server_tarball arm64 arm64
 (cd "$assets" && shasum -a 256 NextTodo* nexttodo-* > SHA256SUMS)
 # Last, once all of it is built: deploy.sh takes it as it is for this commit, unless it was built from
 # something else.

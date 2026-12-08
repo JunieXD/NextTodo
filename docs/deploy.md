@@ -1,6 +1,6 @@
 # 部署
 
-NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、macOS、Windows 和 Linux 就都能连上。决策见[总体设计](design.md#部署)。
+NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、macOS、Windows 和 Linux 就都能连上；不用 Docker 的，见[不用 Docker](#不用-docker)。决策见[总体设计](design.md#部署)。
 
 ## 用 Docker 部署
 
@@ -44,6 +44,15 @@ docker compose logs nexttodo | grep "setup code"
   - `docker compose exec nexttodo /nexttodo-server delete-user <用户名>`：删除账号，再输一次用户名确认。
   - 命令行不在服务端的进程里，告诉不了它：服务端每 30 秒给每个连接发心跳时顺带看一次，所以重设密码、删除账号后，正连着的设备最晚 30 秒后退出登录、去掉删掉的共享。
 - 在设置里升级过、镜像还是旧的，旧的服务端认不出这些命令，先按[升级](#升级)里的命令拉取新镜像。
+
+## 不用 Docker
+
+每次发布在 [Releases](https://github.com/JunieXD/NextTodo/releases) 里附上服务端的安装包 `nexttodo-server-linux-x64.tar.gz` 和 `nexttodo-server-linux-arm64.tar.gz`，里面的 `nexttodo/` 下是和镜像里一样的 `nexttodo-server` 和 `web/`（含 App 的更新）。用 systemd 运行的步骤见官网的[不用 Docker](https://juniexd.github.io/NextTodo/guide/server#no-docker)。
+
+- 设置和镜像里一样用环境变量（`NEXTTODO_DATA`、`NEXTTODO_WEB`、`NEXTTODO_LISTEN`、`NEXTTODO_SECRET_KEY`、`NEXTTODO_IMAGE`），写在 systemd 的 `EnvironmentFile` 里。服务端只写数据目录。
+- [在设置里升级](#在设置里升级)照常：新版本同样从 `NEXTTODO_IMAGE` 写的仓库（没写就是 GHCR）下载到数据目录的 `versions/` 里，从那里运行，所以数据目录要能写、能执行程序（`ProtectSystem=strict` 时写进 `ReadWritePaths`）。新版本起不来时进程退出，要靠 systemd 重新启动（`Restart=on-failure`），才会退回原来的版本。
+- 命令行：上面的 `docker compose exec nexttodo /nexttodo-server <命令>` 换成 `sudo -u nexttodo /opt/nexttodo/nexttodo-server --data /var/lib/nexttodo <命令>`。
+- 用命令升级：下载新版本的安装包，换掉原来的 `/opt/nexttodo`，重启服务。
 
 ## 反向代理
 
@@ -188,13 +197,13 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页和 `/app/` 下的更新），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、各平台的命令行 `nexttodo-*`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页和 `/app/` 下的更新），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
 | `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），安装包传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）并登录 `gh` |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。
 - `release.sh` 推送镜像失败时停下，不发 Release；已经推上去的标签不撤回，修好后在同一个提交上重跑。
-- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`nexttodo-<平台>`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ## 官网
 

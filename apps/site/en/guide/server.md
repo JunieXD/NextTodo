@@ -7,7 +7,7 @@ If you'd rather not deploy a server, the apps can work on their own device, sync
 ## What you need
 
 - **A Linux server**: a cloud server (VPS), a NAS at home or a small PC, amd64 or arm64. NextTodo uses little, so it needn't be powerful.
-- **Docker**: install Docker Engine as [Docker's docs](https://docs.docker.com/engine/install/) show; it comes with Docker Compose. On a NAS it's usually called Container Manager or "Containers".
+- **Docker**: install Docker Engine as [Docker's docs](https://docs.docker.com/engine/install/) show; it comes with Docker Compose. On a NAS it's usually called Container Manager or "Containers". You can also do without it, see [Without Docker](#no-docker).
 - **A trusted HTTPS certificate**: HTTPS encrypts the passwords and data between the apps and the server, and is best had when reaching it over the internet. The certificate must be one phones and browsers trust by default, like those Let's Encrypt issues; phones don't accept self-signed certificates, and addresses using them can't be connected to. Certificates are usually issued for a domain:
   - For a server on the internet: add an A record at your domain registrar, pointing the domain (like `todo.example.com`) at the server's public IP. Serving websites by domain from a server in mainland China needs ICP filing first.
   - Without a domain, or while it can't be used yet (still being filed, say): use the server's public IP directly; Let's Encrypt issues certificates for public IPs too, see [IP address only](#ip).
@@ -75,6 +75,82 @@ By default NextTodo runs only inside this machine, on `127.0.0.1:8080`, out of r
 
 - **Another port**: when 8080 is taken, add `NEXTTODO_PORT=8790` on a line of its own in the `.env` file in the `nexttodo` folder (make one if there's none), and run `docker compose up -d`. Use the new port wherever 8080 appears below.
 - **The reverse proxy can't reach `127.0.0.1`**: when the reverse proxy is on another machine, or runs in a Docker container itself (not on the host network), its `127.0.0.1` isn't this machine. Then change the `127.0.0.1` at the start of the `ports` line in `compose.yaml` to an address the reverse proxy can reach (like this machine's LAN IP), and run `docker compose up -d`. This port is unencrypted HTTP: don't open it to the internet.
+
+### Without Docker {#no-docker}
+
+You can also run NextTodo without installing Docker. `nexttodo-server-linux-x64.tar.gz` on the [Releases](https://github.com/JunieXD/NextTodo/releases) page (`nexttodo-server-linux-arm64.tar.gz` for an ARM server) holds the image's server and web version. Below, it runs under systemd, which most Linux distributions come with:
+
+1. Download and unpack it into `/opt/nexttodo`, and make a system user to run it and a data folder only it can read and write:
+
+   ```sh
+   curl -fsSLo /tmp/nexttodo.tar.gz https://github.com/JunieXD/NextTodo/releases/latest/download/nexttodo-server-linux-x64.tar.gz
+   sudo tar -xzf /tmp/nexttodo.tar.gz -C /opt
+   sudo useradd --system --home-dir /var/lib/nexttodo --shell /usr/sbin/nologin nexttodo
+   sudo install -d -o nexttodo -g nexttodo -m 700 /var/lib/nexttodo
+   sudo mkdir -p /etc/nexttodo
+   ```
+
+2. Make the settings file `/etc/nexttodo/env` (with `sudo nano /etc/nexttodo/env`, say), write these lines in it and save:
+
+   ```sh
+   NEXTTODO_DATA=/var/lib/nexttodo
+   NEXTTODO_WEB=/opt/nexttodo/web
+   NEXTTODO_LISTEN=127.0.0.1:8080
+   ```
+
+   For another port, change the 8080 here. For other devices to connect to it over [plain HTTP](#http), or a reverse proxy on another machine, change `127.0.0.1` to this machine's IP on the LAN (or the mesh network). The settings written in `.env` further on, like `NEXTTODO_SECRET_KEY` for AI organizing or `NEXTTODO_IMAGE` to upgrade from a mirror, go in this file too. It will hold keys, so let only root and nexttodo read it:
+
+   ```sh
+   sudo chown root:nexttodo /etc/nexttodo/env
+   sudo chmod 640 /etc/nexttodo/env
+   ```
+
+3. Make `/etc/systemd/system/nexttodo.service` with:
+
+   ```ini
+   [Unit]
+   Description=NextTodo
+   After=network-online.target
+   Wants=network-online.target
+
+   [Service]
+   User=nexttodo
+   Group=nexttodo
+   EnvironmentFile=/etc/nexttodo/env
+   ExecStart=/opt/nexttodo/nexttodo-server serve
+   Restart=on-failure
+   RestartSec=3
+   TimeoutStopSec=15
+   NoNewPrivileges=true
+   PrivateTmp=true
+   ProtectSystem=strict
+   ReadWritePaths=/var/lib/nexttodo
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+4. Start it, and have it start with the machine from now on:
+
+   ```sh
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now nexttodo
+   ```
+
+The steps after this are the same, with the Docker commands swapped:
+
+| With Docker | Without Docker |
+|---|---|
+| `docker compose logs nexttodo` | `sudo journalctl -u nexttodo` |
+| `docker compose exec nexttodo /nexttodo-server <command>` | `sudo -u nexttodo /opt/nexttodo/nexttodo-server --data /var/lib/nexttodo <command>` |
+| `docker compose up -d` after changing `.env` | `sudo systemctl restart nexttodo` after changing `/etc/nexttodo/env` |
+| the `data` folder | `/var/lib/nexttodo` |
+
+Upgrading in the settings works as usual: the new version is downloaded into `/var/lib/nexttodo/versions/` and runs from there, so the service's `ReadWritePaths` line must stay; if the new version can't start, `Restart=on-failure` starts it again, back on the version before. To upgrade with a command, download the new version with the first line of step 1, then replace `/opt/nexttodo`:
+
+```sh
+sudo rm -rf /opt/nexttodo && sudo tar -xzf /tmp/nexttodo.tar.gz -C /opt && sudo systemctl restart nexttodo
+```
 
 ## 2. Set up the reverse proxy and HTTPS {#proxy}
 
@@ -172,7 +248,7 @@ Other tools work too, as long as they support Let's Encrypt's `shortlived` profi
 
 Used only on your home network, or in a mesh network like Tailscale or ZeroTier, NextTodo can go without a certificate or reverse proxy, reached over plain HTTP:
 
-1. Change the `127.0.0.1` at the start of the `ports` line in `compose.yaml` to this machine's LAN IP (its IP in the mesh network, for Tailscale and the like), like `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`, and run `docker compose up -d`.
+1. Change the `127.0.0.1` at the start of the `ports` line in `compose.yaml` to this machine's LAN IP (its IP in the mesh network, for Tailscale and the like), like `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`, and run `docker compose up -d`. [Without Docker](#no-docker), it's the `127.0.0.1` at the start of `NEXTTODO_LISTEN` in `/etc/nexttodo/env`, then run `sudo systemctl restart nexttodo`.
 
    Then only devices on that network can connect; best give this machine a fixed IP in your router. Don't remove the IP altogether: it would then listen on every network interface, and if the machine has a public address, the internet could reach this unencrypted port too.
 2. Open `http://` with this machine's LAN IP and port in a browser, like `http://192.168.1.10:8080`. In the app, `192.168.1.10:8080` is enough as the server address: local addresses without a scheme connect over `http://`.
@@ -180,7 +256,7 @@ Used only on your home network, or in a mesh network like Tailscale or ZeroTier,
 ::: warning HTTP isn't encrypted
 People on the same network can see your password and tasks, and tamper with them. Use it only on networks you trust.
 
-Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
+Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`; without Docker, `NEXTTODO_LISTEN=0.0.0.0:8080`), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
 :::
 
 Opened over HTTP, the web version can't be reloaded while offline (pages already open work offline as usual), and can't copy images.

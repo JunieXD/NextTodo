@@ -1,9 +1,12 @@
 //! The reminders sent by the ways the users turned on, at the start of each minute: each as it comes,
-//! those the quiet hours held together as they end, and the daily digest (docs/design/push.md#什么时候发).
+//! those the quiet hours held together as they end, and the daily digest (docs/design/push.md#什么时候发);
+//! and a message to try a way with.
 
 use std::collections::HashSet;
 use std::time::Duration;
 
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
 use jiff::{Timestamp, civil, tz};
 use lettre::Address;
 use nexttodo_core::board::{Board, Now};
@@ -13,9 +16,12 @@ use nexttodo_core::reminders::{self, Reminder, Zone};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 
-use crate::channels::{self, Channel, ChannelKind, Quiet};
+use crate::ai::llm::Http;
+use crate::auth::Auth;
+use crate::channels::{self, Channel, ChannelKind, Note, Quiet, Target};
 use crate::error::ApiError;
-use crate::{AppState, store};
+use crate::mail::{self, Mail};
+use crate::{AppState, hooks, store};
 
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -35,17 +41,22 @@ pub async fn run(st: AppState) {
 /// A way turned on, with where its user is.
 struct On {
     user: String,
-    address: String,
     zone: String,
     channel: Channel,
+    to: To,
     /// The day the last digest went out.
     digested: Option<String>,
 }
 
-/// What goes out under `title`, saying `body`: of the reminders `of`, each recorded as sent once it is.
+/// Where a way sends to.
+enum To {
+    Email(Address),
+    Hook(Target),
+}
+
+/// What goes out, of the reminders `of`, each recorded as sent once it is.
 struct Message {
-    title: String,
-    body: String,
+    note: Note,
     of: Vec<(TaskId, i64)>,
 }
 
@@ -59,11 +70,11 @@ struct Due {
 /// the next time while not too late, with the user's others by that way after it: waiting on the way
 /// once, not for each, should it or the address keep failing.
 pub async fn send_due(st: &AppState) {
-    let Some(mail) = st.mail.as_deref().filter(|m| m.sends()) else { return };
-    let now = st.clock.now();
+    let Some(mail) = st.mail.as_deref() else { return };
+    let (now, mails) = (st.clock.now(), mail.sends());
     // A failure is already logged by the error conversion, here and below.
-    let Ok(on) = st.db.call(move |c| Ok(turned_on(c, now)?)).await else { return };
-    'users: for On { user, address, zone, channel, digested } in on {
+    let Ok(on) = st.db.call(move |c| Ok(turned_on(c, now, mails)?)).await else { return };
+    'users: for On { user, zone, channel, to, digested } in on {
         let zone = match tz::TimeZone::get(&zone) {
             Ok(zone) => Local(zone),
             Err(_) => {
@@ -75,10 +86,9 @@ pub async fn send_due(st: &AppState) {
         };
         let (id, kind) = (user.clone(), channel.kind);
         let Ok(due) = st.db.call(move |c| due(c, &id, &channel, digested.as_deref(), &zone, now)).await else { continue };
-        let address: Address = address.parse().expect("an address verified");
         for m in due.messages {
-            if let Err(why) = mail.send(address.clone(), &m.title, m.body).await {
-                tracing::warn!(user, why, "email reminder not sent");
+            if let Err(why) = deliver(st, mail, kind, &to, m.note).await {
+                tracing::warn!(user, kind = kind.as_str(), why, "reminder not sent");
                 continue 'users;
             }
             let (user, sent) = (user.clone(), st.clock.now());
@@ -96,9 +106,9 @@ pub async fn send_due(st: &AppState) {
         }
         let Some((day, digest)) = due.digest else { continue };
         if let Some(m) = digest
-            && let Err(why) = mail.send(address, &m.title, m.body).await
+            && let Err(why) = deliver(st, mail, kind, &to, m.note).await
         {
-            tracing::warn!(user, why, "daily digest not sent");
+            tracing::warn!(user, kind = kind.as_str(), why, "daily digest not sent");
             continue;
         }
         let _ = st
@@ -114,24 +124,59 @@ pub async fn send_due(st: &AppState) {
     }
 }
 
-/// The ways turned on of the users with somewhere for them to go and a time zone. Clears what was sent a
-/// day ago and before, which counts no more.
-fn turned_on(c: &Connection, now: i64) -> rusqlite::Result<Vec<On>> {
+/// Sends `note` by `kind` to `to`; on failure, why, for the log.
+async fn deliver(st: &AppState, mail: &Mail, kind: ChannelKind, to: &To, note: Note) -> Result<(), String> {
+    match to {
+        To::Email(address) => mail.send(address.clone(), &note.title, note.body).await,
+        To::Hook(target) => hook(st, kind, target.clone(), note).await.map_err(|why| why.logged),
+    }
+}
+
+/// Sends `note` by `kind`, a way but email, to `to`.
+async fn hook(st: &AppState, kind: ChannelKind, to: Target, note: Note) -> Result<(), hooks::Unsent> {
+    let (http, now) = (Http { public_only: st.public_only.clone() }, st.clock.now());
+    crate::spawn_blocking(move || hooks::send(&http, kind, &to, &note, now)).await.expect("sending panicked")
+}
+
+/// Sends a message by `kind` to where its reminders go, to see that they get there.
+pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<ChannelKind>) -> Result<StatusCode, ApiError> {
+    auth.require_device()?;
+    channels::offered(&st, kind)?;
+    if kind == ChannelKind::Email {
+        mail::test_reminder(&st, &auth.user_id).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    let user = auth.user_id.clone();
+    let Some(to) = st.db.call(move |c| Ok(channels::load(c, &user, kind)?.target)).await? else {
+        return Err(ApiError::invalid(tr!("须先填写地址"), None));
+    };
+    let note = Note::new(tr!("NextTodo 测试消息"), tr!("提醒会这样发到这里。"));
+    if let Err(why) = hook(&st, kind, to, note).await {
+        tracing::warn!(user = auth.user_id, kind = kind.as_str(), why = why.logged, "test message not sent");
+        return Err(ApiError::upstream(tr!("无法发送测试消息：{{why}}", why = why.told)));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The ways turned on of the users with somewhere for them to go and a time zone: email only where the
+/// server `mails`. Clears what was sent a day ago and before, which counts no more.
+fn turned_on(c: &Connection, now: i64, mails: bool) -> rusqlite::Result<Vec<On>> {
     c.execute("DELETE FROM pushed WHERE sent_at <= ?1", [now - DAY])?;
     let sql = format!(
         "SELECT {}, digested, u.id, u.email, u.prefs ->> 'time_zone' FROM channels JOIN users u ON u.id = user_id
-         WHERE enabled AND kind = 'email' AND u.email IS NOT NULL AND u.prefs ->> 'time_zone' IS NOT NULL",
+         WHERE enabled AND u.prefs ->> 'time_zone' IS NOT NULL
+           AND CASE kind WHEN 'email' THEN ?1 AND u.email IS NOT NULL ELSE target IS NOT NULL END",
         channels::COLUMNS
     );
     c.prepare_cached(&sql)?
-        .query_map([], |r| {
-            Ok(On {
-                channel: channels::read(ChannelKind::Email, r)?,
-                digested: r.get(6)?,
-                user: r.get(7)?,
-                address: r.get(8)?,
-                zone: r.get(9)?,
-            })
+        .query_map([mails], |r| {
+            let mut channel = channels::read(r)?;
+            // Email has none.
+            let to = match channel.target.take() {
+                Some(target) => To::Hook(target),
+                None => To::Email(r.get::<_, String>(10)?.parse().expect("an address verified")),
+            };
+            Ok(On { channel, to, digested: r.get(8)?, user: r.get(9)?, zone: r.get(11)? })
         })?
         .collect()
 }
@@ -167,7 +212,13 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
             let m = digest_of(&board, ch, &day);
             (day, m)
         });
-        Due { messages, digest }
+        let mut due = Due { messages, digest };
+        if ch.kind == ChannelKind::Email {
+            for m in due.messages.iter_mut().chain(due.digest.as_mut().and_then(|(_, m)| m.as_mut())) {
+                m.note.body = signed(std::mem::take(&mut m.note.body));
+            }
+        }
+        due
     });
     let mut room = A_DAY.saturating_sub(today as usize);
     let fits = due
@@ -189,12 +240,18 @@ fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &
 /// One message of `rs`, the reminders earliest first: one alone as it comes, under its title; more, under
 /// how many, a line each.
 fn together(rs: &[&Reminder], hide: bool) -> Message {
-    let (title, body) =
+    let note =
         match rs {
-            [r] if !hide => (r.task.title.as_str().to_owned(), r.body.clone()),
-            [_] => (tr!("NextTodo 提醒"), tr!("有 {{count}} 项提醒", count = 1)),
-            _ if hide => (tr!("{{count}} 项提醒", count = rs.len()), String::new()),
-            _ => (
+            [r] if !hide => Note {
+                title: r.task.title.as_str().to_owned(),
+                body: r.body.clone(),
+                time: r.when.clone(),
+                folder: r.place.clone(),
+                task: Some(r.task.id),
+            },
+            [_] => Note::new(tr!("NextTodo 提醒"), tr!("有 {{count}} 项提醒", count = 1)),
+            _ if hide => Note::new(tr!("{{count}} 项提醒", count = rs.len()), String::new()),
+            _ => Note::new(
                 tr!("{{count}} 项提醒", count = rs.len()),
                 rs.iter()
                     .map(|r| {
@@ -208,21 +265,18 @@ fn together(rs: &[&Reminder], hide: bool) -> Message {
                     .join("\n"),
             ),
         };
-    Message { title, body: signed(body), of: rs.iter().map(|r| (r.task.id, r.at)).collect() }
+    Message { note, of: rs.iter().map(|r| (r.task.id, r.at)).collect() }
 }
 
 /// The digest of `date`, of the tasks `ch` lets through; none when there are none.
 fn digest_of(b: &Board, ch: &Channel, date: &Date) -> Option<Message> {
     let left: Vec<_> = reminders::digest(b, date).into_iter().filter(|t| ch.filter.passes(b, t)).collect();
     let titles = if ch.hide { String::new() } else { left.iter().map(|t| t.title.as_str()).collect::<Vec<_>>().join("、") };
-    (!left.is_empty()).then(|| Message {
-        title: tr!("今天还有 {{count}} 项未完成", count = left.len()),
-        body: signed(titles),
-        of: Vec::new(),
-    })
+    (!left.is_empty())
+        .then(|| Message { note: Note::new(tr!("今天还有 {{count}} 项未完成", count = left.len()), titles), of: Vec::new() })
 }
 
-/// `body` with how to turn the reminders off under it.
+/// An email's `body` with how to turn its reminders off under it.
 fn signed(body: String) -> String {
     let off = tr!("可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。");
     if body.is_empty() { off } else { format!("{body}\n\n{off}") }

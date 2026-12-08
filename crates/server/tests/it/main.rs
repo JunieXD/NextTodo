@@ -8,6 +8,8 @@ mod ai;
 mod api;
 mod apply;
 mod attachments;
+#[cfg(feature = "mail")]
+mod hooks;
 mod ical;
 mod language;
 mod local;

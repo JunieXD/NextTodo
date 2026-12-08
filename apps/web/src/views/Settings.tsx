@@ -101,11 +101,11 @@ export interface SettingsAt {
   channel: ChannelKind | null;
 }
 
-/** The page at `location`; undefined for one not here, such as the invites for someone not an admin, or
- * a way's page in local mode, where the server sends nothing. */
+/** The page at `location`; undefined for one not here, such as the invites for someone not an admin. A
+ * way's page where the server sends nothing, an app's own, finds so itself. */
 export function useSettingsAt(location: string): SettingsAt | undefined {
   const sections = useSections().flat();
-  const channel = local.inLocalMode() ? null : channelAt(location);
+  const channel = channelAt(location);
   if (channel) return { section: "reminders", channel };
   if (location === settingsUrl()) return { section: null, channel: null };
   const section = sections.find((s) => location === settingsUrl(s));

@@ -19,7 +19,7 @@ export const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
 const SETTINGS = "nexttodo.serverSettings";
 
-const DEFAULT_SETTINGS: ServerSettings = { compress_images: true, private_network: false, mail: false };
+const DEFAULT_SETTINGS: ServerSettings = { compress_images: true, private_network: false, mail: false, channels: false };
 
 /** The server's settings as last fetched, with those it had none of then as by default: photos are made
  * smaller until they have been. */

@@ -3,4 +3,4 @@
 /**
  * A way reminders go out.
  */
-export type ChannelKind = "email";
+export type ChannelKind = "email" | "feishu" | "dingtalk" | "wecom" | "webhook";

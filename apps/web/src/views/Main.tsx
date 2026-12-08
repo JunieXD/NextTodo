@@ -124,11 +124,11 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   });
   useEffect(() => {
     void session.check();
-    // As the app opens and comes back to the front, the last one in use: where the server sends email
-    // reminders as it says now, or offline, as it said last; and the language the server writes in.
+    // As the app opens and comes back to the front, the last one in use: where the server sends reminders
+    // other ways as it says now, or offline, as it said last; and the language the server writes in.
     const here = () => {
       systemLanguageHere(session);
-      if (serverSettings().mail) zoneHere(session);
+      if (serverSettings().channels) zoneHere(session);
     };
     void fetchServerSettings().then(here);
     const back = () => {

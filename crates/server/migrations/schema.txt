@@ -890,7 +890,7 @@ table server_settings:
 table channels:
     CREATE TABLE channels (
         user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-        kind TEXT NOT NULL CHECK (kind IN ('email')),
+        kind TEXT NOT NULL CHECK (kind IN ('email', 'feishu', 'dingtalk', 'wecom', 'webhook')),
         enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
         remind INTEGER NOT NULL DEFAULT 1 CHECK (remind IN (0, 1)),
         digest TEXT,
@@ -898,6 +898,7 @@ table channels:
         filter TEXT CHECK (filter IS NULL OR json_valid(filter)),
         hide INTEGER NOT NULL DEFAULT 0 CHECK (hide IN (0, 1)),
         quiet TEXT CHECK (quiet IS NULL OR json_valid(quiet)),
+        target TEXT CHECK (target IS NULL OR json_valid(target)),
         PRIMARY KEY (user_id, kind)
     ) STRICT, WITHOUT ROWID
 table pushed:

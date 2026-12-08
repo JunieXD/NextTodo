@@ -15,8 +15,8 @@ required-features = ["mail"]
 
 [features]
 default = ["mail"]
-# Email reminders (src/mail.rs), only on a server: the apps' own servers have none.
-mail = ["dep:jiff", "dep:lettre"]
+# Reminders by email, bots and Webhooks (src/push.rs), only on a server: the apps' own servers have none.
+mail = ["dep:jiff", "dep:lettre", "dep:url"]
 # Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls"]
 # Local mode's port for other devices, on the desktop (src/lan.rs).
@@ -58,6 +58,8 @@ tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["cors", "trace"] }
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
+# Addresses of bots and Webhooks, read as browsers do (src/channels.rs).
+url = { version = "2.5.8", optional = true }
 uuid = { version = "1.29.0", features = ["v7", "serde"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

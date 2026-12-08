@@ -96,8 +96,8 @@ async fn an_address_is_the_users_once_the_code_sent_to_it_is_entered() {
     assert_eq!(t.call("GET", "/me", Some(&alice), None).await.body["email"], Value::Null);
     let r = t.call("GET", "/me/channels", Some(&alice), None).await;
     assert_eq!(
-        r.body,
-        json!([{ "kind": "email", "enabled": false, "remind": true, "digest": null, "filter": {}, "hide": false, "quiet": null }])
+        r.body[0],
+        json!({ "kind": "email", "enabled": false, "remind": true, "digest": null, "filter": {}, "hide": false, "quiet": null })
     );
     let r = t.call("PUT", "/me/channels/email", Some(&alice), Some(json!({ "enabled": true }))).await;
     assert_eq!((r.status, &r.body["message"]), (StatusCode::BAD_REQUEST, &json!("须先验证邮箱")));

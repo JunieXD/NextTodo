@@ -23,6 +23,9 @@ pub struct ServerSettings {
     pub private_network: bool,
     /// Whether the server sends email reminders: its mailbox is set (docs/design/push.md#发信邮箱).
     pub mail: bool,
+    /// Whether the server sends reminders other ways than to the devices, as a server's program does and
+    /// an app's own server doesn't (docs/design/push.md#提醒页的入口).
+    pub channels: bool,
 }
 
 /// Those of the server's settings given, to be changed.
@@ -40,7 +43,7 @@ pub struct SetServerSettings {
 
 fn settings(c: &Connection, mail: bool) -> rusqlite::Result<ServerSettings> {
     c.query_row("SELECT compress_images, private_network FROM server_settings", [], |r| {
-        Ok(ServerSettings { compress_images: r.get(0)?, private_network: r.get(1)?, mail })
+        Ok(ServerSettings { compress_images: r.get(0)?, private_network: r.get(1)?, mail, channels: cfg!(feature = "mail") })
     })
 }
 

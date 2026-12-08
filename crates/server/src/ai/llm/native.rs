@@ -67,11 +67,11 @@ fn public(ip: IpAddr) -> bool {
 }
 
 fn not_public() -> String {
-    tr!("接口地址不是公网地址，服务器不会访问；内网里的模型要服务器管理员放行")
+    tr!("接口地址不是公网地址，服务器不会访问；内网地址要服务器管理员放行")
 }
 
 fn not_https() -> String {
-    tr!("服务器只访问 https:// 的接口地址；内网里的模型要服务器管理员放行")
+    tr!("服务器只访问 https:// 的接口地址；内网地址要服务器管理员放行")
 }
 
 /// Resolves names as usual and, told to, keeps only public addresses, whatever a name resolves to.
@@ -118,7 +118,7 @@ fn transport(e: ureq::Error) -> Failure {
         ureq::Error::HostNotFound => tr!("无法解析接口地址的域名，请检查接口地址"),
         ureq::Error::Tls(_) | ureq::Error::Rustls(_) => tr!("接口的 HTTPS 证书无效，请检查接口地址"),
         e => {
-            tracing::warn!("can't reach the model's API: {e}");
+            tracing::warn!("can't reach the API: {e}");
             tr!("无法连接接口，请检查接口地址和网络")
         }
     })
@@ -201,6 +201,21 @@ impl Http {
         })
         .map_err(transport)?;
         listed(&Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?)
+    }
+
+    /// Posts JSON `body` to `url`, a bot's or a Webhook (docs/design/push.md#群机器人和-webhook), within
+    /// `timeout`, once: a message is not to go twice. The status, and the answer, as long as an error's,
+    /// or why it was not read; or why the request was not made, for the user.
+    #[cfg(feature = "mail")]
+    pub(crate) fn post_json(&self, url: &str, body: &str, timeout: Duration) -> Result<(u16, Result<String, String>), String> {
+        let res = agent(timeout, self.public_only.load(Ordering::Relaxed))
+            .post(url)
+            .content_type("application/json")
+            .send(body)
+            .map_err(|e| transport(e).message)?;
+        let status = res.status().as_u16();
+        let text = res.into_body().with_config().limit(MAX_ERROR).lossy_utf8(true).read_to_string();
+        Ok((status, text.map_err(|e| transport(e).message)))
     }
 }
 

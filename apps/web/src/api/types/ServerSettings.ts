@@ -15,4 +15,9 @@ private_network: boolean,
 /**
  * Whether the server sends email reminders: its mailbox is set (docs/design/push.md#发信邮箱).
  */
-mail: boolean, };
+mail: boolean, 
+/**
+ * Whether the server sends reminders other ways than to the devices, as a server's program does and
+ * an app's own server doesn't (docs/design/push.md#提醒页的入口).
+ */
+channels: boolean, };

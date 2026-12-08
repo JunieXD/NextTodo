@@ -1879,6 +1879,7 @@ dependencies = [
  "tracing-subscriber",
  "ts-rs",
  "ureq",
+ "url",
  "uuid",
  "wasm-bindgen",
  "wasm-bindgen-futures",

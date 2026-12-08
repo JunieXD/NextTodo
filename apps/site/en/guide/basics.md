@@ -207,6 +207,18 @@ From then on, each reminder also sends an email when it's due, with the task's t
 
 To change the email, tap the "Email" row on that page. Emails pass through the server's sending mailbox and your email provider. If there's no "Email" row, the server has no sending mailbox yet: ask the admin to set one up as in [Send email reminders](./server#mail). Used on the device, there are no email reminders.
 
+### To Feishu, DingTalk, WeCom or a Webhook {#bots}
+
+Reminders can also go to a Feishu, DingTalk or WeCom group by its bot, or to a Webhook URL, such as a push service like Bark. They're there whenever you're connected to a server, with nothing for the admin to set up:
+
+1. Add a custom bot to the group and copy its Webhook URL: in Feishu under the group's "Settings → Bots"; in DingTalk under the group's "Settings → Robots", choosing "Additional signature" for security and copying the secret too; in WeCom under the group's "Group robots".
+2. Open "Settings → Reminders", tap "Feishu" (or "DingTalk", "WeCom", "Webhook") under "Email and push", turn it on, fill in the URL (and the secret), and tap "Save".
+3. Tap "Send test message" and see that it reached the group.
+
+The daily digest, folders and tags, hide content and quiet hours work as for email. The messages have the task's title, when, its folder, and a link opening the task.
+
+A Webhook gets some JSON by default: `{"title": …, "text": …, "time": …, "folder": …, "link": …}`. For another format, choose "Custom" under "Payload" and write your own, with `{{title}}`, `{{text}}`, `{{time}}`, `{{folder}}` and `{{link}}` in place of the values. For Bark, say, it's `{"title": "{{title}}", "body": "{{text}}", "url": "{{link}}"}`. The URL must start with `https://`; if the server's admin turned on "Allow private network addresses", it may also be `http://` or a local address.
+
 ## Start time
 
 Some things can only be done after a certain time: a coupon you can claim only on the 1st of each month, a renewal possible only in the month before it expires, tickets on sale only from 8 pm. Tap "Start" in the details, pick a date, set the hour on the "Time" row if needed, and tap "Save":

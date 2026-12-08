@@ -25,6 +25,9 @@ pub struct Reminder<'a> {
     /// Milliseconds since 1970-01-01.
     pub at: i64,
     pub body: String,
+    /// Of what the body says, when the task is due or starts, and its folder.
+    pub when: Option<String>,
+    pub place: Option<String>,
 }
 
 /// Every reminder there is, those past too, earliest first.
@@ -101,8 +104,8 @@ fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone) -> Vec<Reminde
                     (true, false) => tr!("{{when}}开始", when = when),
                 })
             });
-            let body = [when, place.clone(), times.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-            Some(Reminder { task: t, at, body })
+            let body = [when.clone(), place.clone(), times.clone()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            Some(Reminder { task: t, at, body, when, place: place.clone() })
         })
         .collect()
 }

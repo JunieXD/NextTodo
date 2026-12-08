@@ -13,6 +13,8 @@ pub mod db;
 pub mod drive;
 pub mod error;
 pub mod files;
+#[cfg(feature = "mail")]
+mod hooks;
 pub mod ical;
 #[cfg(feature = "lan")]
 pub mod lan;
@@ -272,7 +274,7 @@ pub fn app(state: AppState) -> Router {
         .route("/settings/mail/test", post(mail::test_mailbox))
         .route("/me/channels", get(channels::list))
         .route("/me/channels/{kind}", axum::routing::put(channels::set))
-        .route("/me/channels/{kind}/test", post(channels::test));
+        .route("/me/channels/{kind}/test", post(push::test));
     let api = api.fallback(|| async { ApiError::not_found(tr!("接口不存在")) });
     // Not the calendar's path, which is its secret (docs/design/ical.md).
     #[cfg(not(target_family = "wasm"))]

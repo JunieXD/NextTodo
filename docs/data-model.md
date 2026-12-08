@@ -205,7 +205,7 @@
 | 列 | 类型 | 说明 |
 |---|---|---|
 | user_id | TEXT → users | |
-| kind | TEXT | `email`，发到 `users.email` |
+| kind | TEXT | `email`，发到 `users.email`；`feishu`、`dingtalk`、`wecom`、`webhook`，发到 `target` |
 | enabled | INTEGER | 开没开，默认 0 |
 | remind | INTEGER | 到点提醒，默认 1 |
 | digest | TEXT，可空 | 每日汇总的发送时间 `HH:MM`；空为不发 |
@@ -213,6 +213,7 @@
 | filter | TEXT（JSON），可空 | 只发哪些文件夹和标签的：`{folders?, tags?}`；空为全部 |
 | hide | INTEGER | 隐藏内容，默认 0 |
 | quiet | TEXT（JSON），可空 | 免打扰时段 `{from, to}`；空为关 |
+| target | TEXT（JSON），可空 | 邮件以外的方式发到哪里：`{url, secret?, body?, origin}`，机器人或 Webhook 的地址、签名密钥、Webhook 自定义的请求体，和链接用的网页版地址（[群机器人和 Webhook](design/push.md#群机器人和-webhook)）；没填过为空 |
 
 主键 `(user_id, kind)`。
 

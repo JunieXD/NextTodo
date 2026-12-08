@@ -119,44 +119,44 @@ macro_rules! tools {
 }
 
 tools! {
-    Read "tree"(NoArgs) => read::tree, "文件夹树，每个文件夹里（含子文件夹）的待办数和可做数；共享的文件夹注明共享人和成员，他人共享给我的列在后面。";
-    Read "list"(ListArgs) => read::list, "列出一个文件夹的子文件夹和事项，事项按先后顺序；默认不含已完成的，最多 50 项。文件夹里有 AI 整理请求时开头注明；在共享的文件夹里时开头写共享人和成员。";
-    Read "next"(NextArgs) => read::next, "接下来：当前可做的事项（前置均已完成），按要赶的截止从早到晚排（自己的截止，或后续更早的截止，这时带 due_by），没有的排在后面，最多 50 项；共享的文件夹里只列交给我的和没指定负责人的。回答“现在该做什么”时使用。";
-    Read "agenda"(AgendaArgs) => read::agenda, "日程：今天（或 from 那天）起几天（默认 7 天，最多 140 天）每天截止的事项，重复事项以后的每一次也列在那天并注明；前面另列在这几天以前截止、已逾期的；done 时每天另列那天截止、已经完成或放弃的；也写出这几天的节日、节气和国家规定的放假、补班。共享的文件夹里只列交给我的和没指定负责人的。回答“这周有什么要做”“哪天有什么截止”“上周做完了哪些”“哪天放假”时使用。";
+    Read "tree"(NoArgs) => read::tree, "文件夹树，以及每个文件夹中（含子文件夹）的待办数和可做数；共享的文件夹注明共享人和成员，他人共享给我的列在最后。";
+    Read "list"(ListArgs) => read::list, "列出一个文件夹的子文件夹和事项，事项按先后顺序；默认不含已完成的，默认最多列出 50 项（limit 最多 500）。文件夹中有 AI 整理请求时在开头注明；位于共享的文件夹中时在开头写明共享人和成员。";
+    Read "next"(NextArgs) => read::next, "接下来：当前可做的事项（前置均已完成），按最紧的截止时间从早到晚排列（自己的截止时间，或后续更早的截止时间，此时带 due_by），没有截止时间的排在后面，默认最多列出 50 项（limit 最多 500）；共享的文件夹中仅列出交给我的和未指定负责人的。回答“现在该做什么”时使用。";
+    Read "agenda"(AgendaArgs) => read::agenda, "日程：从今天（或 from 指定的日期）起若干天（默认 7 天，最多 140 天）内每天截止的事项，重复事项之后的每一次也列在当天并注明；开头另列在这段时间之前截止、已逾期的事项；done 时每天另列当天截止、已完成或已放弃的事项；同时列出这几天的节日、节气和国家规定的放假、补班。共享的文件夹中他人的事项也列出，set_prefs 的 calendar_only_mine 中的文件夹除外（仅列出我的事项）。回答“这周有什么要做”“哪天有什么截止”“上周做完了哪些”“哪天放假”时使用。";
     Read "show"(ShowArgs) => read::show, "事项详情：状态、文件夹、负责人、截止时间和提醒、前置、后续、附件、来源和描述。";
     Read "search"(SearchArgs) => read::search, "按关键词搜索事项的标题和描述，不区分大小写，最多列出 50 项。";
-    Read "graph"(GraphArgs) => read::graph, "文件夹（含子文件夹）里的事项和依赖，按先后顺序列出，每项后面是它的前置；连到文件夹外的事项也列出。";
-    Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹里做的。撤销时要用批次号。";
-    Read "tags"(NoArgs) => read::tags, "用户的标签：看得到的事项上的和设了颜色、标记、倒数日的，用得多的在前，各有几项待办，颜色、是否在月历上标出和倒数日。加标签前先看有哪些，用已有的写法。";
-    Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认带的提醒、主题色、日历的时间轴和放假补班、保留最近完成的事项数、快速添加放进的文件夹。";
-    Read "devices"(NoArgs) => read::devices, "用户能远程锁定的设备（网页和桌面 App）：名称、ID、开没开隐私锁、锁着还是开着，正在锁定或解锁的也注明。";
-    Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待、正在整理和失败的，失败的带原因。整理好的已经变成事项，不在这里。";
-    Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近几天（默认 30 天）的次数和 token 合计，和每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，一次 50 条。用户问 AI 整理花了多少 token、哪个模型快时使用。";
-    Read "attachment"(AttachmentArgs) => read::attachment, "读一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，UTF-8 文本文件（1 MB 以内）返回内容，其他文件只给名称、类型和大小。";
-    Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读完网盘里别的设备的改动、写完这台设备的再回答，最多等 15 秒。用户说刚在别的设备上改过的，先用它再读。连服务器时不需要。";
-    Write "add"(AddArgs) => write::add, "添加一个事项；文件夹不存在时一起新建。一次加多个、带依赖的事项时用 apply。";
-    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；只改给出的字段，due、remind 给 null 表示清除，assign、unassign 在现有的负责人上加、减。用 done_at 改已结束事项的完成时间或重复事项最晚完成的那条记录的日期；其他记录只能用 HTTP API 修改。改描述中的一段用 replace、加内容用 append，不要读出整段再整段写回，以免盖掉用户同时做的修改。";
-    Write "done"(DoneArgs) => write::done, "把事项标为完成，结果里会列出因此变成可做的事项。重复的事项不会完成，而是把截止时间顺延到下一次，给了 at 就用它的日期，不给 at 时须给 today；用 at 补记实际完成的当地日期或时刻，未同时给 today 和 time 时按 UTC 换算；打卡的长期事项全部做完时用 end_repeat 结束重复并完成。";
-    Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不做了，和完成一样结束、不再挡着后续，结果里会列出因此变成可做的事项；重复的事项整个结束，只是这一次不做用 skip。with_after 连同还没结束的后续一起放弃。";
-    Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或放弃的事项。";
-    Write "skip"(TasksArgs) => write::skip, "跳过重复事项的这一次：截止时间顺延到下一次，但不算完成，要给 today。已是最后一次的不能跳过，不再做了用 done 的 end_repeat。";
-    Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺的层级一起建。";
-    Write "rename"(RenameArgs) => write::rename, "给文件夹或附件改名。";
-    Write "move"(MoveArgs) => write::move_to, "把事项或文件夹移到一个已有的文件夹，/ 是根目录。移进、移出共享的文件夹时去掉连到外面的依赖和无法查看新位置的负责人，并换成新主人的编号。";
-    Write "style"(StyleArgs) => write::style, "设文件夹的颜色和图标，只用在文件夹的图标上；给 null 改回默认，不给的不改。";
-    Write "set_prefs"(SetPrefsArgs) => write::set_prefs, "修改用户跟着账号的设置，只改给出的，每台设备都跟着变；用户明确要改设置时才用。不进改动记录，不能撤销。";
-    Write "tag"(TagArgs) => write::tag, "改标签的名字（改成已有的就是合并）、颜色、是否在月历上标出和倒数日，或删除标签；只给 name 时新建这个标签（已有的报错），还没有事项带着也列在我的标签里；改名和删除只改我能编辑的事项，可以撤销。给事项加、减标签用 add 的 tags 和 edit 的 tag、untag。";
-    Write "copy"(CopyArgs) => write::copy, "复制一个事项，或者复制文件夹，连同其中的子文件夹、事项、附件和它们之间的依赖。副本里的事项都是待办，开始、截止、提醒和重复不变；复制的事项带着附件，不连依赖。用来再记一件差不多的事，或者把一套流程当模板反复用。";
+    Read "graph"(GraphArgs) => read::graph, "文件夹（含子文件夹）中的事项和依赖，按先后顺序列出，每项后面是它的前置；连到文件夹外的事项也一并列出。";
+    Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹中所做的。撤销时须用批次号。";
+    Read "tags"(NoArgs) => read::tags, "用户的标签：可见事项上的标签，以及新建或设置了颜色、标记、倒数日的标签，常用的在前；列出各自的待办数、颜色、是否在月历上标出和倒数日。添加标签前先查看已有哪些，沿用已有的写法。";
+    Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认附带的提醒、主题色、日历的时间轴和放假补班、保留的最近完成事项数、快速添加放入的文件夹。";
+    Read "devices"(NoArgs) => read::devices, "用户可远程锁定的设备（网页和桌面 App）：名称、ID、是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
+    Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
+    Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理用了多少 token、哪个模型更快时使用。";
+    Read "attachment"(AttachmentArgs) => read::attachment, "读取一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，text/* 或 application/json 类型的 UTF-8 文本文件（1 MB 以内）返回内容，其他文件仅返回名称、类型和大小。";
+    Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读取网盘中其他设备的改动、写入这台设备的改动后再返回，最多等待 15 秒，届时仍未完成的返回“仍在同步”，之后读到的可能不是最新的。用户说刚在其他设备上修改过时，先调用它再读取。连接服务器时无需使用。";
+    Write "add"(AddArgs) => write::add, "添加一个事项；文件夹不存在时一并新建。一次添加多个或带依赖的事项时用 apply。";
+    Write "edit"(EditArgs) => write::edit, "修改事项的标题、描述、截止时间、提醒或负责人；仅修改提供的字段，due、remind 为 null 表示清除，assign、unassign 在现有的负责人基础上增减。用 done_at 修改已结束事项的完成时间，或重复事项最晚一条完成记录的日期；其他记录仅能用 HTTP API 修改。修改描述中的一段用 replace，追加内容用 append，不要读出整段再整段写回，以免覆盖用户同时所做的修改。";
+    Write "done"(DoneArgs) => write::done, "将事项标为完成，结果中会列出因此变为可做的事项。重复事项不会完成，而是将截止时间顺延到下一次（repeat_until 当天及之前的最后一次直接完成）：提供 at 时按它的日期，未提供 at 时须提供 today；用 at 补记实际完成的当地日期或时刻，未同时提供 today 和 time 时按 UTC 换算；打卡类的长期事项全部完成时用 end_repeat 结束重复并完成。";
+    Write "drop"(DropArgs) => write::drop_tasks, "放弃事项：不再做，与完成一样结束、不再阻挡后续，结果中会列出因此变为可做的事项；重复事项整体结束，仅本次不做时用 skip。with_after 连同尚未结束的后续一并放弃。";
+    Write "reopen"(TasksArgs) => write::reopen, "重新打开已完成或已放弃的事项。";
+    Write "skip"(TasksArgs) => write::skip, "跳过重复事项的本次：截止时间顺延到下一次，但不算完成，须提供 today。已是最后一次的不能跳过，不再做时用 done 的 end_repeat。";
+    Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺少的层级一并新建。";
+    Write "rename"(RenameArgs) => write::rename, "重命名文件夹或附件。";
+    Write "move"(MoveArgs) => write::move_to, "将事项或文件夹移到一个已有的文件夹，/ 即根目录。移入、移出共享的文件夹时，移除连到外部的依赖和无法查看新位置的负责人，并改用新主人的编号。";
+    Write "style"(StyleArgs) => write::style, "设置文件夹的颜色和图标；颜色也用于其中事项的勾选圆圈和日历中的事项块（用户关闭“事项用文件夹的颜色”时除外）。为 null 时恢复默认，未提供的不修改。";
+    Write "set_prefs"(SetPrefsArgs) => write::set_prefs, "修改用户跟着账号的设置，仅修改提供的项，每台设备随之改变；仅在用户明确要求修改设置时使用。不记入改动记录，不能撤销。";
+    Write "tag"(TagArgs) => write::tag, "修改标签的名称（改为已有的即合并）、颜色、是否在月历上标出和倒数日，或删除标签；仅提供 name 时新建该标签（已存在则报错），即使尚无事项带有该标签，也列在我的标签中；改名和删除仅修改我能编辑的事项，可撤销。给事项添加、移除标签用 add 的 tags 和 edit 的 tag、untag。";
+    Write "copy"(CopyArgs) => write::copy, "复制一个事项，或复制文件夹，连同其中的子文件夹、事项、附件和它们之间的依赖。副本中的事项均为待办，开始时间、截止时间、提醒和重复不变（due_after 的截止时间按副本的前置重新计算）；复制单个事项时附带附件，不带依赖。用于再记一件相似的事，或将一套流程当作模板反复使用。";
     Destructive "delete"(DeleteArgs) => write::delete, "删除事项或文件夹；文件夹连同其中的子文件夹和事项一并删除。可用 undo 撤销。";
-    Write "dep_add"(DepArgs) => write::dep_add, "加一条依赖：before 完成后才能做 after。只能连私人的事项之间，或同一个共享的文件夹里的事项之间；会成环时拒绝，并列出环上的事项。";
+    Write "dep_add"(DepArgs) => write::dep_add, "添加一条依赖：before 完成后才能做 after。只能连接私人的事项，或同一个共享的文件夹中的事项；会成环时拒绝，并列出环上的事项。";
     Write "dep_remove"(DepArgs) => write::dep_remove, "删除一条依赖。";
-    Write "attach"(AttachArgs) => write::attach, "给事项加一个附件，文件内容用 base64 给出，最多 20 MB，原样保存。";
+    Write "attach"(AttachArgs) => write::attach, "给事项添加一个附件，文件内容以 base64 提供，最多 20 MB，原样保存。";
     Destructive "detach"(DetachArgs) => write::detach, "删除附件。可用 undo 撤销。";
-    Write "share"(ShareArgs) => write::share, "把自己的文件夹共享给同一台服务器上的其他人，或添加成员、改成员的权限：默认能查看和修改里面的一切，view 时只能查看。";
-    Destructive "unshare"(UnshareArgs) => write::unshare, "共享人移除成员，不写用户就是停止共享；成员不写用户就是自己退出共享。";
-    Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，全部成功或全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览给用户看。";
-    Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），用户明确要求时才用。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。不进改动记录，不能撤销。";
-    Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。看得到全部改动、也有权做的批次才能撤销。";
+    Write "share"(ShareArgs) => write::share, "将自己的文件夹共享给同一台服务器上的其他人，或添加成员、修改成员的权限：默认可查看和修改其中的全部内容，view 时为只读，仅可查看。";
+    Destructive "unshare"(UnshareArgs) => write::unshare, "共享人移除成员，未提供用户时即停止共享；成员未提供用户时即自己退出共享。";
+    Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，要么全部成功，要么全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览，展示给用户。";
+    Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
+    Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
 }
 
 /// A tool's arguments and `today` and `time`, which every tool takes (docs/agent.md#引用); a write's
@@ -166,16 +166,16 @@ fn with_common(schema: Arc<JsonObject>, kind: Kind) -> Arc<JsonObject> {
     let properties = s.entry("properties").or_insert_with(|| json!({}));
     properties["today"] = json!({
         "type": "string",
-        "description": "用户当地今天的日期，如 2026-11-08：开始时间到了没有按它算，完成重复事项时用 at 的日期，未给 at 才必须给 today，下一次的截止日期据此计算。不带 today 时，开始时间按 UTC 判断",
+        "description": "用户当地今天的日期，如 2026-11-08：用于判断开始时间是否已到；完成重复事项时按 at 的日期，未提供 at 时必须提供 today，下一次的截止日期据此计算。未提供 today 时，开始时间按 UTC 判断",
     });
     properties["time"] = json!({
         "type": "string",
-        "description": "用户当地现在的时间，如 18:30，和 today 一起给：开始时间到了没有按它算。只给 today 时，那天开始的都算已经到了；at 和 done_at 的时刻换算需同时给 today 和 time，否则按 UTC",
+        "description": "用户当地当前的时间，如 18:30，与 today 一起提供：用于判断开始时间是否已到。仅提供 today 时，当天开始的均视为已到；at 和 done_at 的时刻换算须同时提供 today 和 time，否则按 UTC",
     });
     if kind != Kind::Read {
         properties["request_id"] = json!({
             "type": "string",
-            "description": "这次改动的 ID，UUIDv7，可以不给。返回“可能已经生效”时，用错误里给的 request_id 原样重发：生效过的只返回第一次的结果，不会再生效一次",
+            "description": "本次改动的 ID，UUIDv7，可不提供。返回“可能已生效”时，用错误中给出的 request_id 原样重发：已生效的仅返回第一次的结果，不会再次生效",
         });
     }
     Arc::new(s)

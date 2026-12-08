@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
+use mdns_sd::{DaemonStatus, IfKind, ServiceDaemon, ServiceInfo};
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use nexttodo_server::lan::{self, Lan};
-use mdns_sd::{DaemonStatus, IfKind, ServiceDaemon, ServiceInfo};
 use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};

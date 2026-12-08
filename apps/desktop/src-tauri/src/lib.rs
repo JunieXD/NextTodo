@@ -24,11 +24,11 @@ mod widget;
 use std::io::IsTerminal;
 
 use nexttodo_core::tr;
+#[cfg(target_os = "macos")]
+use tauri::ActivationPolicy;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
-#[cfg(target_os = "macos")]
-use tauri::ActivationPolicy;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 #[cfg(windows)]

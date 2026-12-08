@@ -31,6 +31,8 @@ pub mod push;
 pub mod qq;
 pub mod rt;
 pub mod settings;
+#[cfg(not(target_family = "wasm"))]
+pub mod snapshots;
 pub mod start;
 pub mod store;
 pub mod sync;
@@ -126,6 +128,8 @@ pub struct AppState {
     pub files: Arc<Files>,
     /// In the app, for its one user, with its data directory (docs/local.md).
     pub local: Option<PathBuf>,
+    /// Where the daily snapshots of the database go (docs/deploy.md#备份和恢复): none in the browser.
+    pub snapshots: Option<PathBuf>,
     /// Syncing through a drive, every change to the shared data goes through it (docs/local/drive.md).
     pub drive: Arc<drive::Syncing>,
     /// The code the first administrator is made with, where the server started with no account
@@ -161,6 +165,7 @@ impl AppState {
             upgrade: None,
             files: Arc::new(files),
             local: None,
+            snapshots: None,
             drive: Arc::default(),
             setup: None,
             pairing: Arc::default(),
@@ -268,6 +273,7 @@ pub fn app(state: AppState) -> Router {
     #[cfg(not(target_family = "wasm"))]
     let api = api
         .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
+        .route("/admin/snapshots", get(snapshots::get))
         .route("/sync", get(ws::sync))
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))

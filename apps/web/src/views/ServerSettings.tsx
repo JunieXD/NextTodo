@@ -13,20 +13,21 @@ import type { ServerSettings } from "../api/types/ServerSettings";
 import type { SetPassword } from "../api/types/SetPassword";
 import type { SetServerSettings } from "../api/types/SetServerSettings";
 import type { SmtpSettings } from "../api/types/SmtpSettings";
+import type { Snapshots } from "../api/types/Snapshots";
 import { fetchServerSettings, keepServerSettings, serverSettings } from "../attach";
 import { ago } from "../domain/dates";
 import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Action, Password, Seg, Switch } from "../ui/controls";
+import { Action, Info, Password, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { newer } from "../updates";
 import { Avatar } from "./share";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 
 export function ServerPage() {
   const { user } = useSession();
@@ -63,6 +64,34 @@ export function ServerPage() {
       </div>
       <h2 className="group-title">{tr("附件")}</h2>
       <AttachmentSettings />
+      <h2 className="group-title">{tr("备份")}</h2>
+      <Backups />
+    </>
+  );
+}
+
+/** The daily snapshots of the database, and where they and the attachments' files are on the server
+ * (docs/deploy.md#备份和恢复). */
+function Backups() {
+  const [snapshots, setSnapshots] = useState<Snapshots | null>(null);
+  const [error, failed] = useFailure();
+  useEffect(() => {
+    api<Snapshots>("GET", "/admin/snapshots").then(setSnapshots, failed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
+  }, []);
+  if (!snapshots) return error && <p className="form-error">{error}</p>;
+  const { dir, files, kept, last } = snapshots;
+  return (
+    <>
+      <div className="group">
+        <Info label={tr("数据库快照")} value={tr("每天一份，保留 {{count}} 份", { count: kept })} />
+        <Info label={tr("上次快照")} value={last === null ? tr("还没有") : ago(last, new Date())} />
+      </div>
+      <p className="group-note">
+        {tr("快照在 {{dir}}，附件在 {{files}}（服务器上的路径），和服务器在同一块盘上，盘损坏时会一起丢失，请定期复制到别处。", { dir, files })}
+        {BETWEEN}
+        <Help to="server#backup">{tr("恢复方法")}</Help>
+      </p>
     </>
   );
 }

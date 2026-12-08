@@ -197,31 +197,44 @@ pub(crate) fn copy(c: &Connection, path: &Path) -> anyhow::Result<()> {
 /// Other files in the directory are left alone.
 pub fn snapshot(db: &Path, dir: &Path, now_ms: i64, keep: usize) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    // The files named like snapshots, oldest first.
-    let files = |suffix: &str| -> std::io::Result<Vec<PathBuf>> {
-        let mut found = Vec::new();
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            let name = entry.file_name();
-            let secs = name.to_str().and_then(|n| n.strip_prefix("snapshot-")?.strip_suffix(suffix));
-            if secs.is_some_and(|s| s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit())) && entry.file_type()?.is_file() {
-                found.push(entry.path());
-            }
-        }
-        found.sort();
-        Ok(found)
-    };
     // Left over from a crash at another second: never complete.
-    for p in files(".db.partial")? {
+    for (_, p) in named(dir, ".db.partial")? {
         std::fs::remove_file(p)?;
     }
     let path = dir.join(format!("snapshot-{:010}.db", now_ms / 1000));
     copy(&Connection::open(db)?, &path)?;
-    let all = files(".db")?;
-    for p in &all[..all.len().saturating_sub(keep)] {
+    let all = named(dir, ".db")?;
+    for (_, p) in &all[..all.len().saturating_sub(keep)] {
         std::fs::remove_file(p)?;
     }
     Ok(path)
+}
+
+/// When the newest snapshot in `dir` was taken, in milliseconds: none before the first.
+pub fn last_snapshot(dir: &Path) -> std::io::Result<Option<i64>> {
+    match named(dir, ".db") {
+        Ok(all) => Ok(all.last().map(|(secs, _)| secs * 1000)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// The files in `dir` named like snapshots ending in `suffix`, with when each was taken in seconds,
+/// oldest first.
+fn named(dir: &Path, suffix: &str) -> std::io::Result<Vec<(i64, PathBuf)>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let secs = name.to_str().and_then(|n| n.strip_prefix("snapshot-")?.strip_suffix(suffix));
+        if let Some(secs) = secs.filter(|s| s.len() == 10 && s.bytes().all(|b| b.is_ascii_digit()))
+            && entry.file_type()?.is_file()
+        {
+            found.push((secs.parse().expect("ten digits"), entry.path()));
+        }
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// Whether the database `c` is NextTodo's and intact, of this version or an earlier one: its tables

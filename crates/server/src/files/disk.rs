@@ -49,6 +49,10 @@ impl Files {
         Files { dir, origin: RwLock::default() }
     }
 
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     /// Fetches the files not here from `origin` from now on, or, with none, no longer.
     pub fn set_origin(&self, origin: Option<Arc<dyn Origin>>) {
         *self.origin.write().unwrap_or_else(PoisonError::into_inner) = origin;

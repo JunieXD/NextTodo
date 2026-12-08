@@ -371,6 +371,18 @@ export function Password(props: Omit<InputHTMLAttributes<HTMLInputElement>, "typ
   );
 }
 
+/** A row that only tells, a value on its right. */
+export function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="row">
+      <div className="row-inner">
+        <span>{label}</span>
+        <span className="row-value">{value}</span>
+      </div>
+    </div>
+  );
+}
+
 export function Action({ label, value, onClick }: { label: string; value?: string; onClick(): void }) {
   return (
     <button className="row" onClick={onClick}>

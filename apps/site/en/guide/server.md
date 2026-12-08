@@ -422,10 +422,11 @@ docker compose pull && docker compose up -d
 
 If `NEXTTODO_IMAGE` in `.env` pins a version, change its version number to the new one first.
 
-## Backup
+## Backup {#backup}
 
 - Each day the server saves a database snapshot in `data/snapshots/`, keeping the latest 7.
 - Attachments' files aren't in the snapshots: they're in `data/files/`.
+- Admins see when the last snapshot was taken and both folders in "Settings → Server → Backup". Deployed with Docker, it shows the paths inside the container, `/data/…`: that's the `data/` folder beside `compose.yaml`.
 
 Copying these snapshots and `data/files/` elsewhere regularly makes a backup. How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese).
 

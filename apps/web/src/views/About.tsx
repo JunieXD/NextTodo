@@ -8,6 +8,7 @@ import { checkServer, useServerVersions } from "../server-update";
 import { useSession } from "../session";
 import { ago } from "../domain/dates";
 import { useCopy } from "../ui/clipboard";
+import { Info } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -53,7 +54,7 @@ export function About() {
             </div>
           </button>
         ) : (
-          <Row label={tr("网页版本")} value={version} />
+          <Info label={tr("网页版本")} value={version} />
         )}
         {asks && server && newer(version, server.server) && (
           <div className="row">
@@ -171,13 +172,3 @@ function LastCheck() {
   return text && <span className="folder-sub full">{text}</span>;
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="row">
-      <div className="row-inner">
-        <span>{label}</span>
-        <span className="row-value">{value}</span>
-      </div>
-    </div>
-  );
-}

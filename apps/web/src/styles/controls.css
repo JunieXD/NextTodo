@@ -17,7 +17,7 @@
 .field.part p { margin: 0; }
 .field .hint.full { line-height: 1.5; }
 /* Under a group, where its title is. */
-.group-note { margin: 8px 32px 0; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
+.group-note { margin: 8px 32px 0; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); overflow-wrap: break-word; }
 .modal .group-note { margin: 0 16px 14px; }
 .form-ok { margin: -4px 16px 12px; font-size: 13px; color: var(--primary); }
 .field.error input { border-color: var(--error); }

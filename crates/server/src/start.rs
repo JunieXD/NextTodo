@@ -28,7 +28,7 @@ use crate::{AppState, MUTATION_RETENTION_MS, attachments, db};
 use crate::{Clock, Db};
 
 /// How many daily snapshots of the database are kept.
-const SNAPSHOTS_KEPT: usize = 7;
+pub(crate) const SNAPSHOTS_KEPT: usize = 7;
 
 #[cfg(not(target_family = "wasm"))]
 /// Ready to serve, with nothing running yet.
@@ -36,7 +36,6 @@ pub struct Started {
     pub state: AppState,
     pub listener: TcpListener,
     db: PathBuf,
-    snapshots: PathBuf,
 }
 
 /// Opens the database at `db`, runs `prepare` on it, fails the jobs a stop cut short and listens on
@@ -53,10 +52,10 @@ pub async fn start<T: Send + 'static>(
     prepare: impl FnOnce(&mut Connection) -> Result<T, ApiError> + Send + 'static,
 ) -> anyhow::Result<(Started, T)> {
     let files = Files::new(db.parent().expect("a database in a directory").join(files::DIR));
-    let state = AppState { local, ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai) };
+    let state = AppState { local, snapshots: Some(snapshots), ..AppState::new(Db::open(db)?, Clock::system(), files).with_ai(ai) };
     let prepared = ready(&state, prepare).await?;
     let listener = TcpListener::bind(listen).await?;
-    Ok((Started { state, listener, db: db.to_owned(), snapshots }, prepared))
+    Ok((Started { state, listener, db: db.to_owned() }, prepared))
 }
 
 /// Runs `prepare` on the database of `state` and fails the jobs a stop cut short, so that requests can
@@ -80,7 +79,8 @@ pub async fn ready<T: Send + 'static>(
 impl Started {
     /// Starts the daily snapshots and the AI queue, and serves `router`.
     pub fn serve(self, router: Router) -> axum::serve::Serve<TcpListener, Router, Router> {
-        background(self.state, Some((self.db, self.snapshots)));
+        let snapshot = self.state.snapshots.clone().map(|dir| (self.db, dir));
+        background(self.state, snapshot);
         axum::serve(self.listener, router)
     }
 }

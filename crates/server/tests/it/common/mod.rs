@@ -56,6 +56,11 @@ impl TestApp {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_ai(ai))
     }
 
+    /// A server keeping its daily snapshots in `snapshots` among the attachments' files, deleted with them.
+    pub fn with_snapshots() -> Self {
+        Self::build(Db::open_in_memory().unwrap(), |s, files| AppState { snapshots: Some(files.join("snapshots")), ..s })
+    }
+
     /// A server that started with no account, as `serve` makes it.
     pub fn with_setup(code: &str) -> Self {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_setup(code.into()))

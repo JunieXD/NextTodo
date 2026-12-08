@@ -42,6 +42,27 @@ async fn snapshots_hold_the_data_and_only_the_newest_are_kept() {
 }
 
 #[tokio::test]
+async fn the_administrator_sees_where_the_snapshots_are_and_when_the_last_was_taken() {
+    let t = TestApp::with_snapshots();
+    let alice = t.admin().await;
+    let dir = t.state.snapshots.clone().unwrap();
+    let seen = async |who: &str| t.call("GET", "/admin/snapshots", Some(who), None).await;
+    let shown = json!({ "dir": dir.display().to_string(), "files": t.files.display().to_string(), "kept": 7, "last": null });
+    assert_eq!(seen(&alice).await.body, shown, "none taken yet");
+    // The newest snapshot's time; not a copy cut short, nor a file put there by hand.
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["snapshot-1761900000.db", "snapshot-1762000000.db", "snapshot-1762100000.db.partial", "before-0.1.600.db"] {
+        std::fs::write(dir.join(name), "").unwrap();
+    }
+    assert_eq!(seen(&alice).await.body["last"], 1_762_000_000_000_i64);
+    // The server's, not for anyone else to see, nor for an agent's token.
+    let bob = t.user(&alice, "bob").await;
+    assert_eq!(seen(&bob).await.status, StatusCode::FORBIDDEN);
+    let token = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "agent", "scope": "read" }))).await.body["secret"].clone();
+    assert_eq!(seen(token.as_str().unwrap()).await.status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
 async fn restoring_a_snapshot_has_devices_download_everything_again() {
     let dir = std::env::temp_dir().join(format!("nexttodo-restore-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir_all(&dir).unwrap();

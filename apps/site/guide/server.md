@@ -422,10 +422,11 @@ docker compose pull && docker compose up -d
 
 如果在 `.env` 里写了 `NEXTTODO_IMAGE` 固定版本，先把其中的版本号改成新的。
 
-## 备份
+## 备份 {#backup}
 
 - 服务器每天在 `data/snapshots/` 里保存一份数据库快照，保留最近 7 份。
 - 附件的文件不在快照里，在 `data/files/`。
+- 管理员在“设置 → 服务器 → 备份”里看得到上次快照的时间和这两个目录。用 Docker 部署的，那里写的是容器里的路径 `/data/…`，就是 `compose.yaml` 旁边的 `data/`。
 
 把这些快照和 `data/files/` 定期复制到别处，就是备份。从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)。
 

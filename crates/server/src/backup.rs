@@ -33,7 +33,7 @@ const COPY: &str = "backup.part";
 const MANIFEST: &str = "backup.json";
 
 pub(crate) fn not_ours() -> String {
-    tr!("这不是 NextTodo 的备份，或者文件已损坏")
+    tr!("这不是 NextTodo 的备份，或文件已损坏")
 }
 
 /// Writes a backup of the data in `dir` to `to`, replacing what is there in one step: a tar of the
@@ -121,7 +121,7 @@ pub(crate) fn append<W: Write>(tar: &mut tar::Builder<W>, name: &str, bytes: &[u
 pub fn prepare(dir: &Path, from: &Path) -> anyhow::Result<()> {
     if drive::setup::configured(dir) {
         // Its data is not the history the drive's goes on with (docs/local/drive.md#停止).
-        bail!(Said::new(tr!("借网盘同步开着时不能恢复备份，请先停止同步")));
+        bail!(Said::new(tr!("借网盘同步开启时无法恢复备份，请先停止同步")));
     }
     prepared(dir, |part| unpack(from, part).and_then(|files| convert(&part.join(DB_FILE), files)))
 }
@@ -235,8 +235,8 @@ pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<AttachmentId, 
     }
     match c.query_row("SELECT count(*) FROM users", [], |r| r.get::<_, i64>(0))? {
         1 => {}
-        0 => bail!(Said::new(tr!("备份里没有数据"))),
-        _ => bail!(Said::new(tr!("备份里有多个用户，不能在本机使用"))),
+        0 => bail!(Said::new(tr!("备份中无数据"))),
+        _ => bail!(Said::new(tr!("备份中有多个用户，无法在本机使用"))),
     }
     c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(c)?;

@@ -48,7 +48,7 @@ fn server() -> Option<Arc<Local>> {
 
 /// Runs `f` on the server started.
 fn running<T>(f: impl FnOnce(&Local) -> anyhow::Result<T>) -> anyhow::Result<T> {
-    f(server().said(|| tr!("本机模式没有在运行"))?.as_ref())
+    f(server().said(|| tr!("本机模式未运行"))?.as_ref())
 }
 
 /// Starts the server on the data directory `dir`, the first time: `{url, user, epoch}` as JSON, or

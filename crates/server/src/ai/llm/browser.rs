@@ -81,7 +81,7 @@ async fn send(e: Endpoint<'_>, path: &str, body: Option<&Value>, signal: &AbortS
     // Refused for the page by the provider and the network failing look the same.
     let res = JsFuture::from(scope.fetch_with_str_and_init(&e.url(path), &init))
         .await
-        .map_err(|_| Failure::new(tr!("无法连接 {{url}}：网络不通，或这个服务不允许网页直接调用", url = e.base_url)))?;
+        .map_err(|_| Failure::new(tr!("无法连接 {{url}}：网络不通，或该服务不允许网页直接调用", url = e.base_url)))?;
     let res: Response = res.unchecked_into();
     if res.type_() == ResponseType::Opaqueredirect {
         return Err(Failure::new(redirected()));

@@ -151,11 +151,11 @@ async fn a_qq_bound_by_the_code_its_user_sends_the_bot_gets_their_reminders() {
     let (to, said) = next(&mut qq.sent).await;
     assert_eq!(to, "o-alice");
     assert_eq!(said["msg_id"], "e1", "a reply");
-    assert_eq!(said["content"], "要绑定 NextTodo 账号，请发送“设置 → 提醒 → QQ”里的 6 位绑定码。");
+    assert_eq!(said["content"], "如需绑定 NextTodo 账号，请发送“设置 → 提醒 → QQ”中的 6 位绑定码。");
     let typed = format!(" {} {} ", &code[..3], &code[3..]);
     qq.events.send(json!({ "id": "e2", "content": typed, "author": { "user_openid": "o-alice" } })).unwrap();
     let (_, said) = next(&mut qq.sent).await;
-    assert_eq!((said["msg_id"].clone(), said["content"].clone()), (json!("e2"), json!("已绑定，NextTodo 的提醒会发到这里。")));
+    assert_eq!((said["msg_id"].clone(), said["content"].clone()), (json!("e2"), json!("已绑定，NextTodo 的提醒将发送到此处。")));
     assert!(t.call("GET", "/me", Some(&alice), None).await.body["qq"].is_i64());
     let qq_of = async |who: &str| t.call("GET", "/me/channels", Some(who), None).await.body.as_array().unwrap()[1].clone();
     assert_eq!(qq_of(&alice).await["enabled"], true);
@@ -182,7 +182,7 @@ async fn a_qq_bound_by_the_code_its_user_sends_the_bot_gets_their_reminders() {
     let link = format!("https://xn--o0uo23h.xn--fsqu00a.cn/?t={id}");
     assert_eq!((to, said), ("o-alice".to_owned(), json!({ "content": format!("交周报\n今天 20:30 截止\n{link}"), "msg_type": 0 })));
     assert_eq!(t.call("POST", "/me/channels/qq/test", Some(&alice), None).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(next(&mut qq.sent).await.1["content"], "NextTodo 测试消息\n提醒会这样发到这里。\nhttps://xn--o0uo23h.xn--fsqu00a.cn/");
+    assert_eq!(next(&mut qq.sent).await.1["content"], "NextTodo 测试消息\n提醒将以此形式发送到此处。\nhttps://xn--o0uo23h.xn--fsqu00a.cn/");
 
     // Another bot: the QQ bound to this one are not its, nor a code this one hears after.
     let before = t.state.qq.live().unwrap();

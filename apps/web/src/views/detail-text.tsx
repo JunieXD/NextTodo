@@ -62,8 +62,8 @@ function useKeepEdit(field: "title" | "description", what: string) {
     if (t[field] !== base && t[field] !== mine) {
       const by = source(store.getView().board, t.updated_by, t.updated_via);
       const theirs = await confirm({
-        title: tr("{{what}}在编辑期间已{{v1}}改过", { what, v1: by ? tr("被“{{by}}”", { by }) : tr("在别处") }),
-        body: tr("对方现在的版本如下。保留对方的版本，本次修改将丢弃。"),
+        title: tr("{{what}}在编辑期间已{{v1}}修改", { what, v1: by ? tr("被“{{by}}”", { by }) : tr("在别处") }),
+        body: tr("对方当前的版本如下。保留对方的版本，本次修改将丢弃。"),
         detail: t[field],
         ok: tr("保留对方的"),
         cancel: tr("用我的覆盖"),
@@ -159,7 +159,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
 function useShowPath() {
   const { snack } = useFeedback();
   return (written: string) =>
-    app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 里点开"));
+    app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 中打开"));
 }
 
 /** The description where the task can only be viewed: no editing, its checklist doesn't tick. */

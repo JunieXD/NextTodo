@@ -41,7 +41,7 @@ function StartAtLogin() {
       snack(forUser(to ? tr("开启开机自启") : tr("关闭开机自启"), e));
     }
   };
-  return <Switch label={tr("登录时启动")} sub={desktopOs === "macOS" ? tr("登录电脑后自动启动，只显示在菜单栏") : tr("登录电脑后自动启动，只显示在系统托盘")} on={on} onChange={toggle} />;
+  return <Switch label={tr("登录时启动")} sub={desktopOs === "macOS" ? tr("登录电脑后自动启动，仅显示在菜单栏") : tr("登录电脑后自动启动，仅显示在系统托盘")} on={on} onChange={toggle} />;
 }
 
 /** What a click on the menu bar or tray icon opens (docs/desktop.md#点击图标). */
@@ -158,11 +158,11 @@ function PanelShortcut() {
   const keys = saved?.keys.split("+");
   const sub = taking
     ? taking.bare
-      ? tr("要带上 {{v1}}", { v1: windows ? tr("Ctrl、Alt 或 Win") : tr("⌘、⌃ 或 ⌥") })
+      ? tr("须包含 {{v1}}", { v1: windows ? tr("Ctrl、Alt 或 Win") : tr("⌘、⌃ 或 ⌥") })
       : tr("按 Esc 取消")
     : saved?.taken
       ? tr("未生效，可能已被其他应用占用")
-      : tr("在任何应用里按下，弹出或收起小窗");
+      : tr("在任何应用中按下，弹出或收起小窗");
   return (
     <div className="row">
       <div className="row-inner">

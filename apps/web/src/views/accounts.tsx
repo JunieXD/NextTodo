@@ -89,7 +89,7 @@ export function AccountsSheet({ session, onAdd, onClose }: { session: Session | 
       label: tr("名称"),
       value: a.name ?? "",
       placeholder: own,
-      hint: tr("只在这台设备上显示，留空则显示“{{name}}”", { name: own }),
+      hint: tr("仅在这台设备上显示，留空则显示“{{name}}”", { name: own }),
       ok: tr("保存"),
       check: checkAccountName,
     });
@@ -97,7 +97,7 @@ export function AccountsSheet({ session, onAdd, onClose }: { session: Session | 
   };
   const signOut = async (a: Account & { local: false }) => {
     const title = tr("退出“{{name}}”？", { name: accountLines(a).name });
-    if (await confirm({ title, body: tr("这个账号在这台设备上的数据会删除，没发出的改动不再发出。"), ok: tr("退出"), danger: true })) run(tr("退出登录"), () => signOutOf(a, current, session));
+    if (await confirm({ title, body: tr("该账号在这台设备上的数据将删除，未发出的改动不再发出。"), ok: tr("退出"), danger: true })) run(tr("退出登录"), () => signOutOf(a, current, session));
   };
   return (
     <Modal title={tr("切换账号")} onClose={onClose}>

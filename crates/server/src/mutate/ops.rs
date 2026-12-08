@@ -23,7 +23,7 @@ impl Cx<'_> {
             return Err(done_at_error(tr!("完成时间不能早于 1970-01-01")));
         }
         if at > self.now {
-            return Err(done_at_error(tr!("完成时间不能晚于现在")));
+            return Err(done_at_error(tr!("完成时间不能晚于当前时间")));
         }
         Ok(())
     }
@@ -101,10 +101,10 @@ impl Cx<'_> {
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
                     if !done {
-                        return Err(done_at_error(tr!("新建事项时，只有标为完成才能指定完成时间")));
+                        return Err(done_at_error(tr!("新建事项时，仅标为完成的事项可指定完成时间")));
                     }
                     if due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-                        return Err(done_at_error(tr!("重复的事项要修改完成记录里的日期")));
+                        return Err(done_at_error(tr!("重复的事项须修改完成记录中的日期")));
                     }
                 }
                 let owner = self.owner_in(*folder_id)?;
@@ -226,10 +226,10 @@ impl Cx<'_> {
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
                     if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-                        return Err(done_at_error(tr!("重复的事项要修改完成记录里的日期")));
+                        return Err(done_at_error(tr!("重复的事项须修改完成记录中的日期")));
                     }
                     if *done == Some(false) || (*done != Some(true) && t.done_at.is_none()) {
-                        return Err(done_at_error(tr!("只有已结束或标为完成的事项才能指定完成时间")));
+                        return Err(done_at_error(tr!("仅已结束或标为完成的事项可指定完成时间")));
                     }
                 }
                 let mut record = None;
@@ -251,7 +251,7 @@ impl Cx<'_> {
                         Some((Some(r), d)) if *done => {
                             let today = today
                                 .as_ref()
-                                .ok_or_else(|| ApiError::invalid(tr!("完成重复的事项需要给出今天的日期"), Some("today".into())))?;
+                                .ok_or_else(|| ApiError::invalid(tr!("完成重复的事项须提供今天的日期"), Some("today".into())))?;
                             let again = store::next_again(self.c, t.id, &d.date)?;
                             record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again });
                             match r.next(&d.date, today) {
@@ -341,7 +341,7 @@ impl Cx<'_> {
                 let (a, a_owner) = self.task(*after)?;
                 let space = self.space(&b_owner, b.folder_id)?;
                 if space != self.space(&a_owner, a.folder_id)? {
-                    return Err(ApiError::invalid(tr!("只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间"), None));
+                    return Err(ApiError::invalid(tr!("只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间"), None));
                 }
                 if store::load_dependency(self.c, *before, *after)?.is_some() {
                     return Err(ApiError::conflict(tr!("该依赖已存在")));
@@ -358,7 +358,12 @@ impl Cx<'_> {
                 let holder = match (task_id, job_id) {
                     (Some(t), None) => Holder::Task(*t),
                     (None, Some(j)) => Holder::Job(*j),
-                    _ => return Err(ApiError::invalid(tr!("附件要属于一个事项或一条 AI 整理请求：task_id 和 job_id 给且只给一个"), None)),
+                    _ => {
+                        return Err(ApiError::invalid(
+                            tr!("附件须属于一个事项或一条 AI 整理请求：task_id 和 job_id 须且只能指定一个"),
+                            None,
+                        ));
+                    }
                 };
                 let side = self.holder_side(holder)?;
                 match store::load_file(self.c, *id)? {
@@ -367,7 +372,7 @@ impl Cx<'_> {
                             return Err(ApiError::conflict(tr!("附件 ID 已存在")));
                         }
                         if f.media_type != *media_type || f.size != *size {
-                            return Err(ApiError::invalid(tr!("附件的类型或大小和上传的文件不一致"), None));
+                            return Err(ApiError::invalid(tr!("附件的类型或大小与上传的文件不一致"), None));
                         }
                     }
                     _ => return Err(ApiError::file_missing()),
@@ -397,13 +402,13 @@ impl Cx<'_> {
                 }
                 let kind = kind.unwrap_or_default();
                 if day.is_some() && kind != JobKind::Organize {
-                    return Err(ApiError::invalid(tr!("只有整理成事项的请求可以指定日历日期"), Some("day".into())));
+                    return Err(ApiError::invalid(tr!("仅整理成事项的请求可指定日历日期"), Some("day".into())));
                 }
                 if time.is_some() && day.is_none() {
-                    return Err(ApiError::invalid(tr!("指定日历钟点时也要指定日期"), Some("time".into())));
+                    return Err(ApiError::invalid(tr!("指定日历钟点时也须指定日期"), Some("time".into())));
                 }
                 if *apply && kind != JobKind::Tidy {
-                    return Err(ApiError::invalid(tr!("只有整理文件夹的请求可以直接应用"), Some("apply".into())));
+                    return Err(ApiError::invalid(tr!("仅整理文件夹的请求可直接应用"), Some("apply".into())));
                 }
                 asks(kind, text)?;
                 if let Some(f) = folder_id {
@@ -431,7 +436,7 @@ impl Cx<'_> {
                 let before = self.job(*id)?;
                 match before.state {
                     JobState::Failed | JobState::Ready => {}
-                    JobState::Running => return Err(ApiError::conflict(tr!("正在整理，稍后再改"))),
+                    JobState::Running => return Err(ApiError::conflict(tr!("正在整理，请稍后再修改"))),
                     JobState::Waiting => return Err(ApiError::conflict(tr!("这条请求已在等待整理"))),
                 }
                 let mut j = AiJob {
@@ -466,10 +471,10 @@ impl Cx<'_> {
             Op::ShareAdd { folder_id, username, role } => {
                 let (f, owner) = self.folder(*folder_id)?;
                 if owner != self.user {
-                    return Err(ApiError::forbidden(tr!("只有共享人能添加成员")));
+                    return Err(ApiError::forbidden(tr!("仅共享人可添加成员")));
                 }
                 let person = store::person_named(self.c, username)?
-                    .ok_or_else(|| ApiError::not_found(tr!("没有用户“{{username}}”", username = username.trim())))?;
+                    .ok_or_else(|| ApiError::not_found(tr!("用户“{{username}}”不存在", username = username.trim())))?;
                 if person.id == owner {
                     return Err(ApiError::invalid(tr!("不能共享给自己"), Some("username".into())));
                 }
@@ -483,14 +488,14 @@ impl Cx<'_> {
             Op::ShareRemove { folder_id, user_id } => {
                 let (f, owner) = self.seen_folder(*folder_id)?;
                 if self.user != owner && self.user != user_id {
-                    return Err(ApiError::forbidden(tr!("只有共享人能移除成员")));
+                    return Err(ApiError::forbidden(tr!("仅共享人可移除成员")));
                 }
                 self.remove_member(&f, &owner, user_id)
             }
             Op::ShareRole { folder_id, user_id, role } => {
                 let (f, owner) = self.folder(*folder_id)?;
                 if owner != self.user {
-                    return Err(ApiError::forbidden(tr!("只有共享人能改成员的权限")));
+                    return Err(ApiError::forbidden(tr!("仅共享人可修改成员的权限")));
                 }
                 self.set_role(&f, &owner, user_id, *role)
             }
@@ -563,13 +568,13 @@ impl Cx<'_> {
                 Ok(store::link_device(self.c, *id, self.token)?)
             }
             Op::DeviceAlias { id, alias } => {
-                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表里")))?;
+                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
                 self.set_device(Some(before.clone()), Device { alias: alias.clone(), ..before })
             }
             Op::DeviceRequest { id, lock, by, at } => {
-                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表里")))?;
+                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
                 if *lock && !before.pin && !store::has_password(self.c, self.user)? {
-                    return Err(ApiError::invalid(tr!("这台设备没开隐私锁，账号又没有密码，锁上后就只能远程解开"), None));
+                    return Err(ApiError::invalid(tr!("这台设备未开启隐私锁，账号也未设密码，锁定后只能远程解锁"), None));
                 }
                 let request = LockRequest { lock: *lock, by: by.clone(), at: *at };
                 self.set_device(Some(before.clone()), Device { request: Some(request), ..before })

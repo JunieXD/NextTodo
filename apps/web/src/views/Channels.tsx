@@ -33,14 +33,14 @@ const TITLES: Record<ChannelKind, string> = { email: tr("邮件"), qq: "QQ", fei
 const PAGES: Record<ChannelKind, { on: string; sub: string; note: string }> = {
   email: {
     on: tr("邮件提醒"),
-    sub: tr("到点时同时发送邮件，供收不到通知的设备使用"),
+    sub: tr("提醒时同时发送邮件，供无法接收通知的设备使用"),
     note: tr("邮件经由服务器的发信邮箱和所用邮箱的服务商送达，含事项的标题、时间和文件夹。"),
   },
-  qq: { on: tr("QQ 提醒"), sub: tr("到点时由机器人发送 QQ 消息"), note: tr("事项的标题、时间和文件夹经由服务器的 QQ 机器人发送。") },
-  feishu: { on: tr("飞书提醒"), sub: tr("到点时由飞书群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该飞书群。") },
-  dingtalk: { on: tr("钉钉提醒"), sub: tr("到点时由钉钉群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该钉钉群。") },
-  wecom: { on: tr("企业微信提醒"), sub: tr("到点时由企业微信群机器人发送消息"), note: tr("事项的标题、时间和文件夹会发送到该企业微信群。") },
-  webhook: { on: tr("Webhook 提醒"), sub: tr("到点时向指定地址发送请求"), note: tr("事项的标题、时间和文件夹会发送到该地址。") },
+  qq: { on: tr("QQ 提醒"), sub: tr("提醒时由机器人发送 QQ 消息"), note: tr("事项的标题、时间和文件夹经由服务器的 QQ 机器人发送。") },
+  feishu: { on: tr("飞书提醒"), sub: tr("提醒时由飞书群机器人发送消息"), note: tr("事项的标题、时间和文件夹将发送到该飞书群。") },
+  dingtalk: { on: tr("钉钉提醒"), sub: tr("提醒时由钉钉群机器人发送消息"), note: tr("事项的标题、时间和文件夹将发送到该钉钉群。") },
+  wecom: { on: tr("企业微信提醒"), sub: tr("提醒时由企业微信群机器人发送消息"), note: tr("事项的标题、时间和文件夹将发送到该企业微信群。") },
+  webhook: { on: tr("Webhook 提醒"), sub: tr("提醒时向指定地址发送请求"), note: tr("事项的标题、时间和文件夹将发送到该地址。") },
 };
 
 /** Those sent to an address the user gives. */
@@ -116,7 +116,7 @@ export function ChannelRows() {
           return why && <Action key={kind} label={channelTitle(kind)} value={why} onClick={() => navigate(settingsUrl("server"))} />;
         })}
       </div>
-      <p className="group-note">{tr("到点时同时通过这些方式提醒，供收不到通知的设备使用。")}</p>
+      <p className="group-note">{tr("提醒时同时通过以下方式发送，供无法接收通知的设备使用。")}</p>
     </>
   );
 }
@@ -228,14 +228,14 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
         <>
           <h2 className="group-title">{tr("发送")}</h2>
           <div className="group settings">
-            <Switch label={tr("到点提醒")} on={ch.remind} onChange={(remind) => change({ remind })} />
+            <Switch label={tr("发送提醒")} on={ch.remind} onChange={(remind) => change({ remind })} />
             <Switch label={tr("每日汇总")} sub={tr("每天发送一份当天和逾期的事项")} on={ch.digest !== null} onChange={(on) => change({ digest: on ? "21:00" : null })} />
             {ch.digest !== null && <TimeRow label={tr("发送时间")} value={ch.digest} onChange={(digest) => change({ digest })} />}
           </div>
           <h2 className="group-title">{tr("范围")}</h2>
           <div className="group settings">
             <Action label={tr("文件夹和标签")} value={filterParts(board, filter).join(tr("、")) || tr("全部")} onClick={() => setOpen("filter")} />
-            <Switch label={tr("隐藏内容")} sub={tr("不含事项的标题和文件夹，只写有几项提醒")} on={ch.hide} onChange={(hide) => change({ hide })} />
+            <Switch label={tr("隐藏内容")} sub={tr("不含事项的标题和文件夹，仅显示提醒数量")} on={ch.hide} onChange={(hide) => change({ hide })} />
             <Action label={tr("免打扰")} value={ch.quiet ? `${ch.quiet.from}–${ch.quiet.to}` : tr("关")} onClick={() => setOpen("quiet")} />
           </div>
           <p className="group-note">{tr("免打扰时段内的提醒，在时段结束时合为一条发送。")}</p>
@@ -461,7 +461,7 @@ function BindQq({ bound, onClose, onBound }: { bound: number | null; onClose(): 
       }
     >
       {error && <p className="form-error">{error}</p>}
-      <p className="group-note">{tr("在 QQ 中打开机器人，向它发送下面的绑定码。绑定后此窗口自动关闭。")}</p>
+      <p className="group-note">{tr("在 QQ 中打开机器人，向其发送下方的绑定码。绑定后此窗口自动关闭。")}</p>
       {code && <Copyable label={tr("绑定码")} hint={tr("10 分钟内有效")} text={`${code.code.slice(0, 3)} ${code.code.slice(3)}`} />}
     </Modal>
   );
@@ -588,7 +588,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
           />
         </label>
       </form>
-      <p className="group-note">{tr("提醒邮件含事项的标题、时间和文件夹，会经过服务器的发信邮箱和所用邮箱的服务商。")}</p>
+      <p className="group-note">{tr("提醒邮件含事项的标题、时间和文件夹，将经过服务器的发信邮箱和所用邮箱的服务商。")}</p>
     </Modal>
   );
 }

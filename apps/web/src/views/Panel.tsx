@@ -110,7 +110,7 @@ export function Panel() {
     () =>
       whenRemoved(async () => {
         const saved = await store.saved();
-        if (!saved) snack(tr("移除失败：还有改动没有保存，请稍后重试"));
+        if (!saved) snack(tr("移除失败：仍有改动尚未保存，请稍后重试"));
         return saved;
       }),
     [store, snack],
@@ -244,7 +244,7 @@ function Pages({ path }: { path: string }) {
               </DropdownMenu.CheckboxItem>
               <DropdownMenu.Item className="menu-item danger-text" onSelect={remove}>
                 <Icon of={X} />
-                {tr("移除这个小组件")}
+                {tr("移除该小组件")}
               </DropdownMenu.Item>
             </>
           )}

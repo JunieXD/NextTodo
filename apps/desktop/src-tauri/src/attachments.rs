@@ -46,7 +46,7 @@ pub async fn open_attachment(app: AppHandle, request: Request<'_>) -> Result<(),
     tauri::async_runtime::spawn_blocking(move || open::that(path))
         .await
         .map_err(|e| for_user(&tr!("打开附件"), &e))?
-        .map_err(|_| tr!("没有能打开这种文件的应用"))
+        .map_err(|_| tr!("没有可打开此类文件的应用"))
 }
 
 fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {

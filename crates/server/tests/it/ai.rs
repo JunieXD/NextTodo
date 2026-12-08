@@ -403,7 +403,7 @@ async fn pictures_alone_are_organized_and_with_none_shown_the_job_fails_unasked(
     t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let job = id();
     with_picture(&job).await;
-    until(&t, &s, |s| job_state(s, &job) == Some(("failed".into(), json!("没有原文，模型又看不到图片")))).await;
+    until(&t, &s, |s| job_state(s, &job) == Some(("failed".into(), json!("无原文，且模型无法识别图片")))).await;
     assert_eq!(fake.asked().len(), 1);
 }
 
@@ -587,7 +587,7 @@ async fn a_failed_job_says_why_and_can_be_retried() {
 
     fake.answer(Ok(r#"{"tasks": [{"title": "接着做", "after": [99]}]}"#));
     t.mutate(&s, json!([{ "op": "ai_job.retry", "id": job }])).await;
-    until(&t, &s, failed("结果引用了不在这个文件夹里的事项 #99")).await;
+    until(&t, &s, failed("结果引用了不在该文件夹中的事项 #99")).await;
 
     // A plan the rules turn down fails whole.
     fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "甲", "after": ["b"]}, {"ref": "b", "title": "乙", "after": ["a"]}]}"#));
@@ -617,7 +617,7 @@ async fn what_a_job_asks_of_tasks_there_are_is_left_with_it_for_tidying() {
     t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let left = |job: &str| {
         let job = job.to_owned();
-        move |s: &Value| job_state(s, &job) == Some(("failed".into(), json!("这里只能新建事项，修改已有事项请用 AI 整理事项")))
+        move |s: &Value| job_state(s, &job) == Some(("failed".into(), json!("此处只能新建事项，修改已有事项请用 AI 整理事项")))
     };
     let job_of = |snap: &Value, job: &str| snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == job).unwrap().clone();
 
@@ -825,7 +825,7 @@ async fn deleting_a_job_being_organized_throws_its_result_away() {
     t.mutate(&s, json!([create(&first, "甲", None)])).await;
     until(&t, &s, |s| job_state(s, &first).is_some_and(|(state, _)| state == "running")).await;
     let retry = t.mutate(&s, json!([{ "op": "ai_job.retry", "id": first }])).await;
-    assert_eq!(retry.body["message"], "正在整理，稍后再改");
+    assert_eq!(retry.body["message"], "正在整理，请稍后再修改");
     let deleted = t.mutate(&s, json!([{ "op": "ai_job.delete", "id": first }])).await;
     assert_eq!(deleted.status, StatusCode::OK);
     // The next waits for the user's turn, which ends with the first.
@@ -1042,7 +1042,7 @@ async fn jobs_go_with_their_folder_and_are_each_users_own() {
 async fn agents_see_the_jobs_and_how_they_stand() {
     let t = TestApp::new();
     let s = t.admin().await;
-    assert_eq!(t.ok(&s, "jobs", json!({})).await["text"], "没有 AI 整理请求。");
+    assert_eq!(t.ok(&s, "jobs", json!({})).await["text"], "暂无 AI 整理请求。");
     t.ok(&s, "mkdir", json!({ "path": "/读书" })).await;
     let folder = t.snapshot(&s).await["folders"][0]["id"].as_str().unwrap().to_owned();
     let job = id();

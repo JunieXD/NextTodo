@@ -177,7 +177,7 @@ async fn main() -> anyhow::Result<()> {
             // Asked for once the user is found, not after typing it twice for a misspelt name.
             let user = auth::user_named(&state, username).await?;
             auth::reset_password(&state, user, read_password()?).await?;
-            println!("{}", tr!("已重设密码，这个账号已登录的设备要重新登录"));
+            println!("{}", tr!("已重设密码，该账号已登录的设备须重新登录"));
             Ok(())
         }
         Command::Users => {
@@ -196,7 +196,7 @@ async fn main() -> anyhow::Result<()> {
             print!(
                 "{}",
                 tr!(
-                    "将删除账号 {{username}}，连同事项、文件夹、附件和共享给别人的文件夹，不能撤销。确认请再输入一次用户名：",
+                    "将删除账号 {{username}}，连同事项、文件夹、附件和共享给别人的文件夹，无法撤销。确认请再次输入用户名：",
                     username = username
                 )
             );
@@ -206,7 +206,7 @@ async fn main() -> anyhow::Result<()> {
                 anyhow::bail!(tr!("未读到用户名：在终端里用 docker exec 运行时须加 -it"));
             }
             if again.trim() != username {
-                anyhow::bail!(tr!("用户名不一致，没有删除"));
+                anyhow::bail!(tr!("用户名不一致，未删除"));
             }
             let now = state.clock.now();
             state.db.call(move |c| accounts::delete(c, &user, now).map(drop)).await?;
@@ -222,7 +222,7 @@ fn lock(data: &Path, alone: bool) -> anyhow::Result<File> {
     let file = OpenOptions::new().create(true).truncate(false).write(true).open(data.join("lock"))?;
     match if alone { file.try_lock() } else { file.try_lock_shared() } {
         Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) if alone => anyhow::bail!(tr!("服务端还在运行，先停掉它")),
+        Err(TryLockError::WouldBlock) if alone => anyhow::bail!(tr!("服务端仍在运行，请先停止")),
         Err(TryLockError::WouldBlock) => anyhow::bail!(tr!("正在恢复数据库")),
         Err(TryLockError::Error(e)) => Err(e.into()),
     }
@@ -238,8 +238,8 @@ fn read_password() -> anyhow::Result<String> {
         return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
     }
     let password = rpassword::prompt_password(tr!("密码："))?;
-    if rpassword::prompt_password(tr!("再输一次："))? != password {
-        anyhow::bail!(tr!("两次输入的密码不一样"));
+    if rpassword::prompt_password(tr!("再输入一次："))? != password {
+        anyhow::bail!(tr!("两次输入的密码不一致"));
     }
     Ok(password)
 }

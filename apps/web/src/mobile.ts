@@ -121,7 +121,7 @@ interface NextTodoPlugin {
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
   /** Where the tasks with a deadline are written in the system calendar, if anywhere
-   * (docs/android.md#写进系统日历). */
+   * (docs/android.md#写入系统日历). */
   calendar(): Promise<{ target?: CalendarTarget }>;
   /** The device's calendars the app may write to, but its own; with the permission. */
   calendars(): Promise<{ calendars: DeviceCalendar[] }>;

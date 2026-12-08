@@ -424,7 +424,7 @@ async fn a_repeating_task_moves_on_when_done() {
     assert!(text(&done).contains("完成 #1 开例会") && text(&done).contains("解锁 #2 写周报"), "{}", text(&done));
     // Done, it repeats no more: what waits on it has started.
     let r = t.tool(&s, "edit", json!({ "task": 1, "repeat": "1w" })).await;
-    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("“开例会”已完成，不能设置重复，请先重新打开")));
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("“开例会”已完成，无法设置重复，请先重新打开")));
 
     for (args, field) in [
         (json!({ "title": "x", "repeat": "1d" }), "repeat"),

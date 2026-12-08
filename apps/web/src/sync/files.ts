@@ -381,4 +381,4 @@ export class Files {
 /** What to say of a file turned down: what a proxy in front of the server says of a large one is
  * not the server's words, and a server that has nowhere to upload to is from before attachments. */
 const refusal = (e: ApiError) =>
-  e.status === 413 ? tr("文件超过服务器允许的大小") : e.status === 404 ? tr("服务器的版本太旧，还不支持附件，请先升级服务器") : e.message;
+  e.status === 413 ? tr("文件超过服务器允许的大小") : e.status === 404 ? tr("服务器的版本过旧，尚不支持附件，请先升级服务器") : e.message;

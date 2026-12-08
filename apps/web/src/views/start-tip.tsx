@@ -30,7 +30,7 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
     <>
       {t && (
         <div className="tip-card">
-          <p>{tr("“{{title}}”完成后会留在这里，等待下一次。如不想提前看到，可设为截止前几天才显示。", { title: t.title })}</p>
+          <p>{tr("“{{title}}”完成后将保留在此处，等待下一次。如不想提前看到，可设为截止前几天再显示。", { title: t.title })}</p>
           <div className="tip-actions">
             <button className="text-btn" onClick={() => startTipSeen(board.me)}>
               {tr("知道了")}

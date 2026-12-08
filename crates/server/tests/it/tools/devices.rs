@@ -22,11 +22,11 @@ async fn an_agent_locks_and_unlocks_the_users_devices_which_no_one_else_sees() {
     let token = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "Claude", "scope": "write" }))).await.body["secret"].clone();
     let token = token.as_str().unwrap();
     let locked = t.ok(token, "lock", json!({ "device": "Chrome · macOS" })).await;
-    assert_eq!(text(&locked), "已请求锁定 Chrome · macOS，它联网时锁上");
+    assert_eq!(text(&locked), "已请求锁定 Chrome · macOS，该设备联网后将锁定");
     let request = t.snapshot(&alice).await["devices"][0]["request"].clone();
     assert_eq!((&request["lock"], &request["by"]), (&json!(true), &json!("Claude")));
     let listed = || async { text(&t.ok(&alice, "devices", json!({})).await).to_owned() };
-    assert_eq!(listed().await, format!("Chrome · macOS · 正在锁定，等它联网 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 正在锁定，等待该设备联网 · {device}"));
 
     // The device locks as asked, and says so.
     t.mutate(&alice, set(true, request["at"].as_i64())).await;
@@ -39,7 +39,7 @@ async fn an_agent_locks_and_unlocks_the_users_devices_which_no_one_else_sees() {
 
     assert_eq!(t.ok(&alice, "log", json!({})).await["data"], json!([]), "devices are not changes to undo");
     t.mutate(&alice, json!([{ "op": "device.remove", "id": device }])).await;
-    assert_eq!(text(&t.ok(&alice, "devices", json!({})).await), "没有能远程锁定的设备。");
+    assert_eq!(text(&t.ok(&alice, "devices", json!({})).await), "暂无可远程锁定的设备。");
 }
 
 #[tokio::test]

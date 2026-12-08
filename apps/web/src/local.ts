@@ -136,7 +136,7 @@ async function start(renew: boolean): Promise<Started> {
   try {
     return await shell.start(renew);
   } catch (e) {
-    if (e instanceof browser.Busy) throw new StartFailed(e.unanswered ? tr("另一个窗口没有回应，请关掉它后重试") : tr("NextTodo 已在另一个窗口打开"), "locked");
+    if (e instanceof browser.Busy) throw new StartFailed(e.unanswered ? tr("另一个窗口无响应，请关闭后重试") : tr("NextTodo 已在另一个窗口打开"), "locked");
     if (e instanceof browser.Unloaded) throw new StartFailed(tr("无法加载 NextTodo，请检查网络后重试"), "offline");
     if (!(e instanceof NativeError || (webLocal && e instanceof UserError))) throw e;
     throw new StartFailed(e.message, e instanceof NativeError && (e.code === "locked" || e.code === "blocked") ? e.code : null);
@@ -230,7 +230,7 @@ function sent(store: Store): Promise<boolean> {
 /** Asks where to save a backup and writes it there: where it went, or null when the user cancelled.
  * The changes made here are in it. */
 export async function backup(store: Store): Promise<string | null> {
-  if (!(await sent(store))) throw new UserError(tr("备份失败：还有改动尚未保存，请稍后重试"));
+  if (!(await sent(store))) throw new UserError(tr("备份失败：仍有改动尚未保存，请稍后重试"));
   return shell.backup(tr("NextTodo-备份-{{date}}.tar", { date: isoDate(new Date()) }));
 }
 
@@ -254,13 +254,13 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
     if (!(e instanceof ApiError && e.code === "has_data")) throw e;
   }
   const body = sentences([
-    tr("这个文件夹里已有先开启同步的设备传上去的数据，以它为准：开启后这台设备上的数据全部换成它，不合并。"),
-    tr("现在的数据会留在数据目录的旧数据文件夹里。"),
-    app === "desktop" ? tr("agent 用的令牌要重新生成。") : "",
-    tr("NextTodo 会重新启动。"),
+    tr("该文件夹中已有先开启同步的设备上传的数据，将以其为准：开启后这台设备上的数据将全部替换为该数据，不合并。"),
+    tr("当前的数据将保留在数据目录的旧数据文件夹中。"),
+    app === "desktop" ? tr("agent 使用的令牌须重新生成。") : "",
+    tr("NextTodo 将重新启动。"),
   ]);
   if (!(await confirm(body))) return false;
-  if (!(await sent(session.store))) throw new UserError(tr("开启失败：还有改动尚未保存，请稍后重试"));
+  if (!(await sent(session.store))) throw new UserError(tr("开启失败：仍有改动尚未保存，请稍后重试"));
   await api<void>("PUT", "/local/sync", { config, replace: true } satisfies DriveTurnOn, SETTING_MS);
   // The drive's data replaces this at the next start, as a restore's does.
   try {
@@ -292,13 +292,13 @@ export async function stopSyncing(confirm: (body: string) => Promise<boolean>): 
 export async function restore(confirm: (body: string) => Promise<boolean>, session?: Session) {
   // Asked first, as the user taps: a page's file picker opens only then (the app page's).
   if (!(await shell.prepareRestore())) return;
-  if (session && !(await sent(session.store))) throw new UserError(tr("恢复失败：还有改动尚未保存，请稍后重试"));
+  if (session && !(await sent(session.store))) throw new UserError(tr("恢复失败：仍有改动尚未保存，请稍后重试"));
   const lost = session ? session.store.getView().pending : await unsent();
   const body = sentences([
     lost ? tr("尚未发出的 {{count}} 项改动将丢弃，无法找回。", { count: lost }) : "",
     webLocal
-      ? tr("现在的数据将删除，无法找回；需要的话请先备份。")
-      : tr("现在的数据会留在数据目录的旧数据文件夹里；从现在到 NextTodo 重新启动之间，{{v1}}AI 整理写入的改动也只在那里。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
+      ? tr("当前的数据将删除，无法找回；如需保留，请先备份。")
+      : tr("当前的数据将保留在数据目录的旧数据文件夹中；在 NextTodo 重新启动之前，{{v1}}AI 整理写入的改动也仅保存在该文件夹中。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
   ]);
   if (!(await confirm(body))) return;
   // Should it fail, nothing has changed, and the session carries on.

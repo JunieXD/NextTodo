@@ -166,7 +166,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除提醒里的改动"
+            "value": "删除提醒中的改动"
           }
         }
       }
@@ -183,7 +183,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除提醒里其他账号的改动"
+            "value": "删除提醒中其他账号的改动"
           }
         }
       }
@@ -212,7 +212,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "今天还有 %lld 项未完成"
+            "value": "今天仍有 %lld 项未完成"
           }
         }
       }
@@ -399,7 +399,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "读取提醒里的改动"
+            "value": "读取提醒中的改动"
           }
         }
       }

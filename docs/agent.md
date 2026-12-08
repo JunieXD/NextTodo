@@ -31,7 +31,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 
 | 工具 | 命令行 | 参数 | 作用 |
 |---|---|---|---|
-| `tree` | `tree` | | 文件夹树，每个文件夹里（含子文件夹）的待办数和可做数；共享的文件夹注明成员（只能看的写明），别人共享给我的列在后面 |
+| `tree` | `tree` | | 文件夹树，每个文件夹里（含子文件夹）的待办数和可做数；共享的文件夹注明成员（只读的注明），别人共享给我的列在后面 |
 | `list` | `ls [文件夹] [--all] [--limit 条数]` | `folder?`、`all?`、`limit?` | 文件夹的子文件夹和事项，按[文件夹内顺序](design.md#排序)；默认不含已完成；文件夹里有 [AI 整理](ai.md)请求时开头注明；在共享的文件夹里时开头写共享人和成员 |
 | `next` | `next [--folder 路径…] [--tag 标签…] [--limit 条数]` | `folders?`、`tags?`、`limit?` | 接下来：[我的事项](design/sharing.md)里可做的，按[接下来的顺序](design.md#排序)；给了 `folders` 只列这些文件夹（含子文件夹）里的，有 `/` 时就是全部；[不在“接下来”中显示](design.md#接下来)的文件夹不列，`folders` 里有它或它里面的文件夹时照样列；给了 `tags` 只列带其中任一个标签的，同[筛选](design/tags.md#筛选) |
 | `agenda` | `agenda [--from 日期] [--days 天数] [--done] [--folder 路径…] [--tag 标签…]` | `from?`、`days?`、`done?`、`folders?`、`tags?` | 日程：从 `from`（默认今天，可以早于今天）起几天（默认 7，最多 140）每天截止的[我的事项](design/sharing.md)，和共享的文件夹里[日历里别人的事项](design/sharing.md)，[重复](design/repeat.md#重复)事项以后的每一次也算，同[日历](design.md#日历)；前面另列截止日期在今天和 `from` 以前、还没完成的（`from` 以后的列在各自那天）；`done` 时每天另列截止在那天、已经完成或放弃的事项，和重复事项截止在那天的那一次的完成记录，同 App 日历在格子里写标题时；也写出这几天的[节日、节气和放假、补班](design/repeat.md#节日和放假)，写在日期后面，如“2027-02-05（明天，除夕，放假）：”，没有事项的日子只有这一行；`folders` 同 `next` |
@@ -42,12 +42,12 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `tags` | `tags` | | 我的[标签](design/tags.md)：看得到的事项上的和在设置里建的、设了颜色、标记的，用得多的在前，各有几项待办，所在的[分组](design/tags.md#分组和顺序)、颜色、是否在月历上标出和倒数日 |
 | `prefs` | `prefs` | | [跟着账号的设置](ui/settings.md#跟着账号的设置)：新事项默认带的提醒、主题色、日历的时间轴视图和放假补班、保留最近完成的事项数、快速添加放进的文件夹、标签的颜色和标记、保存的筛选 |
 | `jobs` | `jobs` | | [AI 整理](ai.md)的请求：等待、整理中和失败的，失败的带原因，以及建议待用户确认的整理文件夹；整理完的请求已经变成事项，不在这里 |
-| `devices` | `devices` | | 能[远程锁定](design.md#远程锁定和解锁)的设备（网页和桌面 App）：名称、ID、开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等它联网”，2 分钟内的解锁请求写“正在解锁” |
+| `devices` | `devices` | | 能[远程锁定](design.md#远程锁定和解锁)的设备（网页和桌面 App）：名称、ID、开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等待该设备联网”，2 分钟内的解锁请求写“正在解锁” |
 | `ai_usage` | `usage [--days 天数] [--kind 种类] [--model 模型] [--before ID]` | `days?`、`kind?`、`model?`、`before?` | AI 整理调用模型的[用量](ai.md#用量)：近几天（默认 30，最多 90）的合计，和每次调用的种类、模型、token 数、用时和速度，新的在前，一次 50 条；`kind` 是 `organize`、`tidy` 或 `test`，`before` 只列这个 ID 之前的，用来往后翻 |
 | `attachment` | `download <附件 ID> [-o 路径]` | `id` | 读一个[附件](design/attachments.md)：PNG、JPEG、WebP、GIF 图片（5 MB 以内）在 MCP 里作为图片返回，agent 能直接看；UTF-8 的文本文件（`text/` 开头的和 JSON，1 MB 以内）返回内容；其他文件只给名称、类型和大小。命令行的 `download` 不经过这个工具，直接下载文件，存到 `-o` 给的文件或目录，不给时存到当前目录；存到目录时用附件的名称（按[桌面 App](desktop.md#附件)的规则改成能用的文件名）。已有同名文件时报错，不覆盖 |
 | `sync` | `sync` | | [本机模式](local.md#agent-接入)借网盘同步时[立即同步](local/drive.md#立即同步)：读完网盘里别的设备的改动、写完这台设备排着的再回答，之后读到的就是最新的；最多等 15 秒，没同步完的说明还在同步。同步受阻时报错并写明原因。连服务器、没在同步时直接回答 |
 | `add` | `add <标题> [--folder] [-d 描述] [--start] [--due \| --due-after] [--remind] [--repeat [--repeat-from] [--repeat-until]] [--assign 用户名…] [--tag 标签…] [--after 编号…] [--before 编号…]` | `title`、`folder?`、`description?`、`start?`、`due?`、`due_after?`、`remind?`、`repeat?`、`repeat_from?`、`repeat_until?`、`assign?`、`tags?`、`after?`、`before?` | 添加一个事项；文件夹不存在时一起新建 |
-| `edit` | `edit <事项> [--title] [-d 描述 \| --replace 原文 新文… \| --append 文本] [--start \| --no-start] [--due \| --due-after \| --no-due] [--remind \| --no-remind] [--repeat [--repeat-from] [--repeat-until] \| --no-repeat] [--this-time] [--assign 用户名…] [--unassign 用户名…] [--tag 标签…] [--untag 标签…] [--done-at 时间]` | `task`、`title?`、`description?`、`replace?`、`append?`、`start?`、`due?`、`due_after?`、`remind?`、`repeat?`、`repeat_from?`、`repeat_until?`、`this_time?`、`assign?`、`unassign?`、`tag?`、`untag?`、`done_at?` | 修改事项；`due`、`due_after`、`remind`、`repeat` 给 `null` 表示清除；按截止日期算的重复事项改 `due` 的日期时，`this_time` 为 true 是[只改这一次](design/repeat.md#重复)，下一次仍按原来的日子算，`show` 里写“只改这一次，原为 2026-12-15”，不给是以后都改；描述的改法见[同时修改](#同时修改)；负责人、标签在现有的上面加、减；`done_at` 改已结束的事项的完成时间，重复事项只改最晚完成的那条记录（只用日期，改其他记录用 [HTTP API](api.md#改动)），写法同 `done` 的 `at`；只给日期时，已结束的事项保留原来的钟点 |
+| `edit` | `edit <事项> [--title] [-d 描述 \| --replace 原文 新文… \| --append 文本] [--start \| --no-start] [--due \| --due-after \| --no-due] [--remind \| --no-remind] [--repeat [--repeat-from] [--repeat-until] \| --no-repeat] [--this-time] [--assign 用户名…] [--unassign 用户名…] [--tag 标签…] [--untag 标签…] [--done-at 时间]` | `task`、`title?`、`description?`、`replace?`、`append?`、`start?`、`due?`、`due_after?`、`remind?`、`repeat?`、`repeat_from?`、`repeat_until?`、`this_time?`、`assign?`、`unassign?`、`tag?`、`untag?`、`done_at?` | 修改事项；`due`、`due_after`、`remind`、`repeat` 给 `null` 表示清除；按截止日期算的重复事项改 `due` 的日期时，`this_time` 为 true 是[仅修改本次](design/repeat.md#重复)，下一次仍按原来的日子算，`show` 里写“仅修改本次，原为 2026-12-15”，不给是修改本次及以后；描述的改法见[同时修改](#同时修改)；负责人、标签在现有的上面加、减；`done_at` 改已结束的事项的完成时间，重复事项只改最晚完成的那条记录（只用日期，改其他记录用 [HTTP API](api.md#改动)），写法同 `done` 的 `at`；只给日期时，已结束的事项保留原来的钟点 |
 | `done` | `done <事项…> [--end-repeat] [--at 日期 [时间]]` | `tasks`、`today?`、`end_repeat?`、`at?` | 标为完成，输出因此变成可做的事项；重复的事项改为顺延，输出下一次的截止时间；做的是 `repeat_until` 前的最后一次的，直接完成。有重复事项且不给 `at` 时，必须给 `today`（用户当地的日期），命令行自动带上本机日期。`end_repeat` 让重复的事项结束重复、直接完成，用于打卡的长期事项全部做完时，见[总体设计](design/repeat.md#重复)。`at` 是完成于哪天（`2026-11-26`）或哪个时刻（`2026-11-26 14:00`），用于忘了勾、过后补记，日期不能早于 1970-01-01，也不能晚于现在；只给日期时钟点用现在的；重复的事项记为那天的完成，从完成那天算的从那天顺延，见[完成时间](design.md#完成时间) |
 | `skip` | `skip <事项…>` | `tasks`、`today` | 跳过重复事项的这一次：和完成一样顺延到下一次，但不算完成，见[总体设计](design/repeat.md#重复)。已是最后一次的报错，用 `done --end-repeat`；不重复的事项报错。命令行自动带上本机日期 |
 | `drop` | `drop <事项…> [--with-after]` | `tasks`、`with_after?` | [放弃](design.md#放弃)：不做了，和完成一样不再挡着后续，输出因此变成可做的事项；重复的事项整个结束，只是这次不做用 `skip`。`with_after` 连同还没结束的后续（后续的后续也算）一起放弃。已经结束的报错 |
@@ -65,7 +65,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `attach` | `attach <事项> <文件…> [--name 名称]` | `task`、`name`、`data`、`type?` | 给事项加一个附件：`data` 是文件内容的 base64，最多 20 MB；`type` 不给时按扩展名推断，推断不出是 `application/octet-stream`。命令行每个文件一个批次，`--name` 只能和一个文件一起给。原样保存，不压缩 |
 | `detach` | `detach <附件 ID…>` | `attachments` | 删除附件，可撤销 |
 | `apply` | `apply <文件或 -> [--dry-run]` | `plan`、`dry_run?` | 按[计划](#计划)批量新建文件夹、事项和依赖 |
-| `share` | `share <文件夹> <用户名…> [--view]` | `folder`、`users`、`view?` | 共享人把文件夹共享给这些人，或添加成员；已是成员的改成这次的[权限](design/sharing.md)：默认可编辑，`view` 时只能看 |
+| `share` | `share <文件夹> <用户名…> [--view]` | `folder`、`users`、`view?` | 共享人把文件夹共享给这些人，或添加成员；已是成员的改成这次的[权限](design/sharing.md)：默认可编辑，`view` 时只读 |
 | `unshare` | `unshare <文件夹> [用户名…]` | `folder`、`users?` | 共享人移除这些成员，不写就是停止共享；成员不写用户名就是自己退出 |
 | `lock` | `lock <设备> [--unlock]` | `device`、`unlock?` | [远程锁定或解锁](design.md#远程锁定和解锁)一台设备，`device` 是 `devices` 里写的名称（起了名的是起的名）或 ID，同名的几台用 ID。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。锁屏上写的请求方是令牌名，用本人登录的命令行（如本机模式）写“命令行”。不进改动记录，不能撤销 |
 | `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
@@ -174,10 +174,10 @@ $ nexttodo graph 工作
 | 工具 | 数据 |
 |---|---|
 | 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`done`、`dropped`，`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名），有标签时另有 `tags`；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时）有值时才有 |
-| `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner`、`members` 和其中只能看的 `viewers`（用户名），设了颜色或图标的另有 `color`、`icon` |
+| `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner`、`members` 和其中只读的 `viewers`（用户名），设了颜色或图标的另有 `color`、`icon` |
 | `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner`、`members` 和 `viewers` |
 | `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title}`（那一项的截止和编号、标题）；我的事项和[日历里别人的事项](design/sharing.md)里有还没到开始时间的，或者有后续没结束的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序、`due_by` 或日程里哪些能做可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
-| `agenda` | `{overdue: [事项], days: [{date, tasks: [事项], done?: [事项]}], marks}`：`overdue` 是截止日期在今天和 `from` 以前、还没完成的，按截止时间；`days` 只有有事项的日子，按日期；`done` 只在给了 `done` 时有，那天没有就不写，按截止时间，完成记录另有 `done_on`（那一次完成的日期）；每天里有具体时间的按时间排在前面；重复事项以后的一次另有 `later: true`，它的 `due` 仍是现在这一次的；不是我的事项的另有 `mine: false`，只能看的文件夹里的另有 `editable: false`；`marks` 是这几天里有节日、节气或放假、补班的日子，`{date, name?, festival?, term?, holiday?}`，按日期，`holiday` 是 `off`（放假）或 `work`（补班），按设置里的[节假日](design/repeat.md#其他地区)，不标时没有；`name` 是中国大陆以外的地区那天的假期名，如“独立日补假”，和节日同名的不另写 `festival`；不受 `folders` 限制 |
+| `agenda` | `{overdue: [事项], days: [{date, tasks: [事项], done?: [事项]}], marks}`：`overdue` 是截止日期在今天和 `from` 以前、还没完成的，按截止时间；`days` 只有有事项的日子，按日期；`done` 只在给了 `done` 时有，那天没有就不写，按截止时间，完成记录另有 `done_on`（那一次完成的日期）；每天里有具体时间的按时间排在前面；重复事项以后的一次另有 `later: true`，它的 `due` 仍是现在这一次的；不是我的事项的另有 `mine: false`，只读文件夹里的另有 `editable: false`；`marks` 是这几天里有节日、节气或放假、补班的日子，`{date, name?, festival?, term?, holiday?}`，按日期，`holiday` 是 `off`（放假）或 `work`（补班），按设置里的[节假日](design/repeat.md#其他地区)，不标时没有；`name` 是中国大陆以外的地区那天的假期名，如“独立日补假”，和节日同名的不另写 `festival`；不受 `folders` 限制 |
 | `show` | 事项加上 `created_at, updated_at`；`description`、`created_by`、`updated_by`（用户名，自己时没有）、`created_via`、`updated_via`（令牌名，没用令牌时没有）、`before: [事项]`、`after: [事项]` 有内容时才有 |
 | `search` | `{tasks: [事项], total}` |
 | `graph` | `{tasks: [事项], edges: [{before, after}]}`，边用编号，别人共享给我的文件夹里的事项写成 `"@alice#42"` |
@@ -209,7 +209,7 @@ $ nexttodo graph 工作
 | `attachment_renamed` | `attachment`；`name`：新名称 |
 | `attachment_moved` | `attachment`；`task`：移到的事项编号，移回 AI 整理请求的是 `null` |
 | `member_added`、`member_removed` | `folder`：路径；`user`：用户名 |
-| `member_role` | `folder`：路径；`user`：用户名；`role`：`edit`（可编辑）或 `view`（只能看） |
+| `member_role` | `folder`：路径；`user`：用户名；`role`：`edit`（可编辑）或 `view`（只读） |
 | `person_renamed` | `user`：用户名；`name`：新的显示名 |
 | `dep_added`、`dep_removed` | `before`、`after`：编号 |
 | `job_created`、`job_started`、`job_retried`、`job_ready`、`job_deleted` | `job`：请求 ID |

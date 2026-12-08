@@ -296,7 +296,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
     <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
       {by && (
         <p className="over-title">
-          {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只能看")}
+          {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只读")}
         </p>
       )}
       <div className="hero">

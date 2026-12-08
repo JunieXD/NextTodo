@@ -63,7 +63,7 @@ export function ServerPage() {
         <ServerSwitch
           setting="private_network"
           label={tr("允许连接内网地址")}
-          sub={tr("AI 整理和 Webhook 可连接服务器所在内网的地址，也可以用 http://。开启后，所有用户都能经由服务器访问该内网。")}
+          sub={tr("AI 整理和 Webhook 可连接服务器所在内网的地址，也可使用 http://。开启后，所有用户均可经由服务器访问该内网。")}
         />
       </div>
       <h2 className="group-title">{tr("附件")}</h2>
@@ -120,7 +120,7 @@ function Backups() {
       {error && <p className="form-error">{error}</p>}
       <div className="group">
         <Info label={tr("数据库快照")} value={tr("每天一份，保留 {{count}} 份", { count: kept })} />
-        <Info label={tr("上次快照")} value={last === null ? tr("还没有") : ago(last, new Date())} />
+        <Info label={tr("上次快照")} value={last === null ? tr("暂无") : ago(last, new Date())} />
         <Action
           label={tr("上传到网盘")}
           value={upload ? `${upload.drive.kind === "webdav" ? "WebDAV" : "S3"} · ${driveHost(upload.drive)}` : tr("未开启")}
@@ -135,7 +135,7 @@ function Backups() {
               value={String(upload.keep)}
               onChange={keep}
             />
-            <Info label={tr("上次上传")} value={upload.uploading ? tr("正在上传…") : upload.uploaded === null ? tr("还没有") : ago(upload.uploaded, new Date())} />
+            <Info label={tr("上次上传")} value={upload.uploading ? tr("正在上传…") : upload.uploaded === null ? tr("暂无") : ago(upload.uploaded, new Date())} />
             <button className="row" disabled={upload.uploading} onClick={now}>
               <div className="row-inner">
                 <span>{tr("立即上传")}</span>
@@ -146,7 +146,7 @@ function Backups() {
       </div>
       {upload?.failed && <p className="group-note error-text">{tr("上传失败：{{failed}}", { failed: upload.failed })}</p>}
       <p className="group-note">
-        {tr("快照在 {{dir}}，附件在 {{files}}（服务器上的路径），和服务器在同一块盘上，盘损坏时会一起丢失：请上传到网盘，或定期复制到别处。", { dir, files })}
+        {tr("快照位于 {{dir}}，附件位于 {{files}}（服务器上的路径），与服务器在同一块磁盘上，磁盘损坏时将一并丢失：请上传到网盘，或定期复制到其他位置。", { dir, files })}
         {BETWEEN}
         <Help to="server#backup">{tr("恢复方法")}</Help>
       </p>
@@ -189,7 +189,7 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
     });
   };
   const stop = async () => {
-    if (!(await confirm({ title: tr("停止上传到网盘？"), body: tr("网盘里已上传的快照和附件留着。"), ok: tr("停止上传"), danger: true }))) return;
+    if (!(await confirm({ title: tr("停止上传到网盘？"), body: tr("网盘中已上传的快照和附件将保留。"), ok: tr("停止上传"), danger: true }))) return;
     await run("stop", async () => {
       await api("DELETE", "/admin/snapshots/upload");
       onStopped();
@@ -224,7 +224,7 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
       }
     >
       <form id={form} onSubmit={save}>
-        <p className="empty">{tr("每天快照后，把快照和新增的附件上传到网盘。")}</p>
+        <p className="empty">{tr("每天快照后，将快照和新增的附件上传到网盘。")}</p>
         {drive.kinds}
         {drive.fields}
       </form>
@@ -277,11 +277,11 @@ function ServerVersion({ server }: { server: ServerVersions }) {
         tr("正在下载 {{version}}，{{v1}}%", { version: upgrading.version, v1: percent })
       )
     ) : upgrading?.state === "switching" || upgrading?.state === "restarting" ? (
-      tr("正在重启，换上 {{version}}…", { version: upgrading.version })
+      tr("正在重启，更新到 {{version}}…", { version: upgrading.version })
     ) : upgrading?.state === "upgraded" ? (
       tr("已升级到 {{version}}", { version: upgrading.version })
     ) : upgrading?.state === "lost" ? (
-      tr("服务器没有重新启动，请在服务器上查看（docker compose ps）")
+      tr("服务器未重新启动，请在服务器上查看（docker compose ps）")
     ) : upgrading?.state === "failed" ? (
       <>
         {tr("{{message}}，", { message: upgrading.message })}{howTo}
@@ -324,7 +324,7 @@ function Accounts() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
   }, []);
   const remove = async (a: Account) => {
-    const body = tr("{{display_name}} 的事项、文件夹、附件和共享给别人的文件夹都会删除，不能撤销。", { display_name: a.display_name });
+    const body = tr("{{display_name}} 的事项、文件夹、附件和共享给别人的文件夹均将删除，无法撤销。", { display_name: a.display_name });
     if (!(await confirm({ title: tr("删除“{{display_name}}”的账号？", { display_name: a.display_name }), body, ok: tr("删除"), danger: true }))) return;
     if (!(await api("DELETE", `/admin/users/${a.id}`).then(() => true, failed))) return;
     setAccounts((list) => list && list.filter((x) => x.id !== a.id));
@@ -415,7 +415,7 @@ function ResetPassword({ account, onClose }: { account: Account; onClose(): void
           />
         </label>
       </form>
-      <p className="group-note">{tr("{{display_name}} 已登录的设备都要用新密码重新登录。", { display_name: account.display_name })}</p>
+      <p className="group-note">{tr("{{display_name}} 已登录的设备均须使用新密码重新登录。", { display_name: account.display_name })}</p>
     </Modal>
   );
 }
@@ -441,7 +441,7 @@ function Invites() {
     // longer allow copying, on a page on plain HTTP.
     await copyText(inviteLink(made.code)).then(
       () => snack(tr("已复制邀请链接")),
-      () => snack(tr("邀请码已生成，点它右边的按钮复制链接")),
+      () => snack(tr("邀请码已生成，点按右侧的按钮复制链接")),
     );
   };
   const now = new Date();
@@ -721,7 +721,7 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
       </label>
       <label className="field">
         <span>
-          {tr("密码")} <span className="hint">{kept?.username && form.username.trim() === kept.username ? tr("已保存，不修改请留空") : tr("QQ、163 等邮箱填开启 SMTP 后获得的授权码")}</span>
+          {tr("密码")} <span className="hint">{kept?.username && form.username.trim() === kept.username ? tr("已保存，不修改请留空") : tr("QQ、163 等邮箱请填写开启 SMTP 后获得的授权码")}</span>
         </span>
         <Password autoComplete="off" value={form.password} onChange={(e) => set({ password: e.target.value })} />
       </label>

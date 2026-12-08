@@ -351,7 +351,7 @@ async fn a_way_sends_what_of_which_tasks_and_when_its_settings_say() {
     // The digest, once a day, of what the filter lets through.
     t.advance(3 * 60_000);
     send_due(&t.state).await;
-    assert_eq!(take(&t), [sent("今天还有 4 项未完成", "")]);
+    assert_eq!(take(&t), [sent("今天仍有 4 项未完成", "")]);
     t.advance(60_000);
     send_due(&t.state).await;
     assert_eq!(take(&t), []);
@@ -359,7 +359,7 @@ async fn a_way_sends_what_of_which_tasks_and_when_its_settings_say() {
     t.ok(&alice, "add", json!({ "title": "明晚", "tags": ["工作"], "due": "2025-11-02 20:40", "remind": 0 })).await;
     t.advance(24 * 3_600_000 - 60_000);
     send_due(&t.state).await;
-    assert_eq!(take(&t), [sent("今天还有 5 项未完成", "旧账、周报、开会、签合同、明晚")], "no reminder, the digest still");
+    assert_eq!(take(&t), [sent("今天仍有 5 项未完成", "旧账、周报、开会、签合同、明晚")], "no reminder, the digest still");
 }
 
 #[tokio::test]

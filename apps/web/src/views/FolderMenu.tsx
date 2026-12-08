@@ -59,7 +59,7 @@ function useCopyFolder() {
       title: tr("复制“{{name}}”", { name: f.name }),
       label: tr("名称"),
       value: copyName(f.name, taken),
-      hint: tr("连同子文件夹、事项、附件和先后关系一起复制，事项均恢复为待办"),
+      hint: tr("连同子文件夹、事项、附件和先后关系一并复制，事项均恢复为待办"),
       ok: tr("复制"),
       check: checkFolderName,
     });
@@ -126,9 +126,9 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
     const board = store.getView().board;
     const tasks = board.contents(folder).length > 0;
     // Nor a folder whose look it could change: the root has none, and only its owner restyles a shared one.
-    if (!tasks && !board.subfolders(folder).length && (folder === null || sharer(board, folder))) return snack(tr("这里没有事项"));
+    if (!tasks && !board.subfolders(folder).length && (folder === null || sharer(board, folder))) return snack(tr("此处暂无事项"));
     if (!(await aiReady(user.id))) {
-      snack(tr("先选好 AI 整理用的模型"));
+      snack(tr("请先选择 AI 整理使用的模型"));
       return navigate(settingsUrl("ai"));
     }
     setAsking({ folder, text: from?.text ?? "", from: from && { id: from.id, updated_at: from.updated_at } });
@@ -198,7 +198,7 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
     >
       <form id={form} onSubmit={submit}>
         {open > TIDY_SHOWN && (
-          <p className="group-note">{tr("未完成的事项有 {{open}} 项，AI 只看前 {{max}} 项：先看这个文件夹的，再依次看子文件夹的。", { open, max: TIDY_SHOWN })}</p>
+          <p className="group-note">{tr("未完成的事项有 {{open}} 项，AI 仅读取前 {{max}} 项：先读取该文件夹的，再依次读取子文件夹的。", { open, max: TIDY_SHOWN })}</p>
         )}
         <label className={`field${error ? " error" : ""}`}>
           {tr("要求")}
@@ -352,7 +352,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const batch = useBatch();
   if (!actions) return null;
   const { editing, rest, panel } = actions;
-  const choose = () => (board.contents(folder).length ? batch.start() : snack(tr("这里没有事项")));
+  const choose = () => (board.contents(folder).length ? batch.start() : snack(tr("此处暂无事项")));
   const items = [...(editing ? [editing.create, editing.note, { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
   return (
     <>

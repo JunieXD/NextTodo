@@ -206,7 +206,7 @@ test("tags put on and taken off are one part, without those there or gone alread
   const parts = Object.fromEntries(shown.map((g) => [g.heading, g.parts.map(({ text, now }) => ({ text, now }))]));
   expect(parts).toEqual({
     "#1 打给房东": [{ text: "+电话 −早上", now: "整理后已改为：#早上 #出门" }],
-    "#3 买菜": [{ text: "删除这个事项", now: "整理后改过这个事项" }],
+    "#3 买菜": [{ text: "删除该事项", now: "整理后该事项已被修改" }],
     新建事项: [{ text: "打给保险公司\n标签：#电话", now: undefined }],
   });
   expect(after.task(id(1))!.tags).toEqual(["出门", "电话"]);
@@ -360,7 +360,7 @@ test("a folder's colour and icon are taken or left each, and one changed since i
   );
   expect(shown.map((g) => [g.heading, g.parts.map((p) => [p.label, p.now])])).toEqual([
     ["文件夹“英语”", [["颜色", undefined], ["图标", undefined]]],
-    ["文件夹“编程”", [["颜色", "整理后改过颜色"]]],
+    ["文件夹“编程”", [["颜色", "整理后颜色已被修改"]]],
     ["文件夹“英语 / 英语”", [["图标", undefined]]],
   ]);
   expect([60, 61].map((n) => [after.folder(id(n))!.color, after.folder(id(n))!.icon])).toEqual([["blue", null], [null, "code"]]);

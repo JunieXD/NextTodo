@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { readBackup } from "./transfer";
 
-const NOT_OURS = "这不是 NextTodo 的备份，或者文件已损坏";
+const NOT_OURS = "这不是 NextTodo 的备份，或文件已损坏";
 const ID = "019a4b2c-0000-7000-8000-000000000001";
 type Bytes = Uint8Array<ArrayBuffer>;
 const bytes = (s: string): Bytes => new TextEncoder().encode(s);

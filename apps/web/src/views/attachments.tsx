@@ -692,7 +692,7 @@ function StagedFile({ f, unseen, toVision, onRemove }: { f: Staged; unseen?: str
           <Icon of={CircleAlert} size={14} />
         </span>
       )}
-      <Tip label={tr("去掉")}>
+      <Tip label={tr("移除")}>
         <button type="button" className="staged-remove" onMouseDown={(e) => e.preventDefault()} onClick={onRemove}>
           <Icon of={X} size={12} width={2.4} />
         </button>

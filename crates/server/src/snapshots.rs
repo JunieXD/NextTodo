@@ -128,9 +128,9 @@ pub(crate) async fn take(st: &AppState, daily: &Daily) {
 fn daily<'a>(st: &'a AppState, auth: &Auth) -> Result<&'a Daily, ApiError> {
     auth.require_device()?;
     if !auth.is_admin {
-        return Err(ApiError::forbidden(tr!("仅管理员可以管理服务器的备份")));
+        return Err(ApiError::forbidden(tr!("仅管理员可管理服务器的备份")));
     }
-    st.snapshots.as_ref().ok_or_else(|| ApiError::not_found(tr!("这台服务器没有每日快照")))
+    st.snapshots.as_ref().ok_or_else(|| ApiError::not_found(tr!("这台服务器暂无每日快照")))
 }
 
 /// As `daily`, on a server: local mode's data is on the device it is backed up with.
@@ -218,7 +218,7 @@ pub async fn delete_upload(State(st): State<AppState>, auth: Auth) -> Result<Sta
 }
 
 fn not_on() -> ApiError {
-    ApiError::not_found(tr!("没有开启上传到网盘"))
+    ApiError::not_found(tr!("未开启上传到网盘"))
 }
 
 /// Checks that `r` can be uploaded to: its folder there or made, holding nothing but what uploading
@@ -227,7 +227,7 @@ fn probe(r: &dyn Remote) -> Result<(), ApiError> {
     let failed = |f: Failed| ApiError::unavailable(f.message());
     r.mkdir("").map_err(failed)?;
     if r.list("").map_err(failed)?.iter().any(|name| !DIRS.contains(&name.as_str())) {
-        return Err(ApiError::invalid(tr!("这个文件夹里有其他文件，请换一个空文件夹或新的文件夹名"), Some("folder".into())));
+        return Err(ApiError::invalid(tr!("该文件夹中有其他文件，请更换为空文件夹或新的文件夹名"), Some("folder".into())));
     }
     Ok(())
 }

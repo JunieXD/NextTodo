@@ -121,7 +121,7 @@ pub(super) fn due_after(days: u16, time: Option<Time>, remind: Vec<Remind>) -> R
 }
 
 pub(super) fn repeating_after() -> ApiError {
-    ApiError::invalid(tr!("前置完成后几天内的截止不能重复：重复要从一个具体的截止日期往后推"), Some("repeat".into()))
+    ApiError::invalid(tr!("前置完成后几天内的截止不能重复：重复须从一个具体的截止日期往后推算"), Some("repeat".into()))
 }
 
 /// The repeat given, from the due date and on and on unless said, of a task due on `due`, a date and
@@ -129,8 +129,8 @@ pub(super) fn repeating_after() -> ApiError {
 pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> Result<Option<Repeat>, ApiError> {
     let RepeatGiven { rule, from, until, region } = given;
     let r = match (rule, from, &until) {
-        (None, Some(_), _) => return Err(ApiError::invalid(tr!("repeat_from 只能和 repeat 一起给"), Some("repeat_from".into()))),
-        (None, _, Some(_)) => return Err(ApiError::invalid(tr!("repeat_until 只能和 repeat 一起给"), Some("repeat_until".into()))),
+        (None, Some(_), _) => return Err(ApiError::invalid(tr!("repeat_from 只能与 repeat 一起指定"), Some("repeat_from".into()))),
+        (None, _, Some(_)) => return Err(ApiError::invalid(tr!("repeat_until 只能与 repeat 一起指定"), Some("repeat_until".into()))),
         (None, None, None) => return Ok(None),
         (Some(r), ..) => r,
     };

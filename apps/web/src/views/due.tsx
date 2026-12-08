@@ -175,9 +175,9 @@ export function DueEditor({
     if (onceNext === allNext) return r;
     const then = (next: string | null) => (next ? tr("下一次在{{v1}}", { v1: formatDue({ date: next }, now) }) : tr("这是最后一次"));
     const chosen = await choose({
-      title: tr("只改这一次吗？"),
-      body: tr("只改这一次，{{v1}}；以后都改，{{v2}}。", { v1: then(onceNext), v2: then(allNext) }),
-      options: [tr("只改这一次"), tr("以后都改")],
+      title: tr("仅修改本次？"),
+      body: tr("仅修改本次，{{v1}}；修改本次及以后，{{v2}}。", { v1: then(onceNext), v2: then(allNext) }),
+      options: [tr("仅修改本次"), tr("修改本次及以后")],
     });
     return chosen === null ? null : chosen === 0 ? once : r;
   };
@@ -256,7 +256,7 @@ export function DueEditor({
             </Controls>
           </div>
           <p className="group-note">
-            {tr("前置都完成的那天起算，0 是当天")}
+            {tr("从前置全部完成之日起算，0 表示当天")}
             {dueAfter && due && (
               <>
                 <br />
@@ -335,7 +335,7 @@ export function DueEditor({
         {monthly && (
           <Switch
             label={tr("按农历")}
-            sub={lunarDay ? tr("截止日期是农历{{v1}}", { v1: lunarText(lunarDay) }) : tr("截止日期不在农历的范围里")}
+            sub={lunarDay ? tr("截止日期是农历{{v1}}", { v1: lunarText(lunarDay) }) : tr("截止日期超出农历的范围")}
             on={lunar}
             onChange={(to) => {
               setLunar(to);
@@ -453,7 +453,7 @@ export function StartEditor({
         </>
       }
     >
-      <p className="group-note">{tr("开始之前不在“接下来”和小组件里显示")}</p>
+      <p className="group-note">{tr("开始之前不在“接下来”和小组件中显示")}</p>
       {bound && (
         <div className="due-mode">
           <Seg<"date" | "before">
@@ -758,7 +758,7 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
       <Popover.Trigger className="row pick">
         <div className="row-inner">
           {tr("重复到")}
-          <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : tr("一直重复")}</span>
+          <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : tr("永不结束")}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
@@ -766,7 +766,7 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
         <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionBoundary={safe} collisionPadding={8} onOpenAutoFocus={show}>
           <Calendar value={value ?? ""} min={min} onChange={onChange} onPicked={() => setOpen(false)} />
           <button className="menu-item" onClick={() => (onChange(null), setOpen(false))}>
-            {tr("一直重复")}
+            {tr("永不结束")}
           </button>
         </Popover.Content>
       </Popover.Portal>

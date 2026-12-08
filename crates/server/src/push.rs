@@ -156,7 +156,7 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<Chann
         return Ok(StatusCode::NO_CONTENT);
     }
     let user = auth.user_id.clone();
-    let note = Note::new(tr!("NextTodo 测试消息"), tr!("提醒会这样发到这里。"));
+    let note = Note::new(tr!("NextTodo 测试消息"), tr!("提醒将以此形式发送到此处。"));
     let sent = if kind == ChannelKind::Qq {
         let Some(to) = st.db.call(move |c| Ok(qq::bound(c, &user)?)).await? else {
             return Err(ApiError::invalid(tr!("须先绑定 QQ"), None));
@@ -291,7 +291,7 @@ fn digest_of(b: &Board, ch: &Channel, date: &Date) -> Option<Message> {
     let left: Vec<_> = reminders::digest(b, date).into_iter().filter(|t| ch.filter.passes(b, t)).collect();
     let titles = if ch.hide { String::new() } else { left.iter().map(|t| t.title.as_str()).collect::<Vec<_>>().join("、") };
     (!left.is_empty())
-        .then(|| Message { note: Note::new(tr!("今天还有 {{count}} 项未完成", count = left.len()), titles), of: Vec::new() })
+        .then(|| Message { note: Note::new(tr!("今天仍有 {{count}} 项未完成", count = left.len()), titles), of: Vec::new() })
 }
 
 /// An email's `body` with how to turn its reminders off under it.

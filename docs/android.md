@@ -105,7 +105,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 - 当场被服务端拒绝的（4xx，登录失效除外），小组件恢复原样并提示，通知和提醒卡片上的“完成”提示原因；补发时才被拒绝的，丢掉这个改动，发一条通知（渠道“未生效的改动”）写明是哪一项、什么原因，点开进 App。
 - 退出登录、换了账号、本机数据换了[代号](local.md#数据代号)时，删掉没发出的；登录失效时留着，同一用户再登录后由 App 接过去，和网页端的待发改动一样。
 
-## 写进系统日历
+## 写入系统日历
 
 在系统日历里和别的日程一起看到带截止时间的事项。本机模式和连接服务器都能用，默认关闭，在设置的“系统”里打开。
 
@@ -127,7 +127,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 
 - 页面上传、下载[附件](design/attachments.md)的文件用 WebView 自己的 `fetch`（`window.CapacitorWebFetch`），连服务器和本机模式都一样。CapacitorHttp 把请求体和回复整个经原生和网页之间的桥传递，官方文档说数据量大时会出问题；服务端的附件接口为此允许来源 `https://localhost` 跨域，见 [API](api.md#附件)。
 - 打开和保存文件：文件取自页面的 `files` 表（没有就先下载），所以下载过的离线也能打开，还没上传完的也能。页面把它分块（每块 512 KB，base64）交给插件的 `writeAttachment`，写进缓存目录的 `attachments/<附件 ID>/<名称>`：一次经桥传整个文件会出问题。先写在旁边，最后一块写完才换上，别的 App 读到的总是完整的文件；页面一次只交一个文件。附件 ID 按 UUID 解析，文件名由 Rust 的同一个函数给出，规则见[桌面 App](desktop.md#附件)。写完再调：
-  - `openAttachment`：经 FileProvider 用 `ACTION_VIEW` 交给别的 App，授予临时的读权限；没有能打开的 App 时报“没有能打开这种文件的应用”。
+  - `openAttachment`：经 FileProvider 用 `ACTION_VIEW` 交给别的 App，授予临时的读权限；没有能打开的 App 时报“没有可打开此类文件的应用”。
   - `saveAttachment`：用 `ACTION_CREATE_DOCUMENT` 让用户选位置，复制进去。
   - 这些文件在下次启动 App 时删掉。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
@@ -174,7 +174,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 
 - 网页端的逻辑（提醒时间计算、小组件列表）用 Vitest 测。
 - 原生部分由 Android Lint 检查，`check.sh` 运行，有错误就不通过，警告不拦；要 JDK 21，见[构建和签名](#构建和签名)。
-- 原生部分在模拟器上实际操作验证：登录、同步、离线修改、提醒到点弹出、小组件显示和勾选、写进系统日历（用 `adb shell content query --uri content://com.android.calendar/events` 看写进去的日程）。
+- 原生部分在模拟器上实际操作验证：登录、同步、离线修改、提醒到点弹出、小组件显示和勾选、写入系统日历（用 `adb shell content query --uri content://com.android.calendar/events` 看写进去的日程）。
 - 小组件的点击还要在澎湃 OS 真机上验证：桌面处理列表点击的方式和原生不同，模拟器上测不出来。真机上装测试版（调试版的包名临时加后缀，和正式版并存），用 `adb reverse` 连本机的开发服务器，不碰正式数据。
 - 提醒的横幅、通知上的按钮、提醒卡片和小组件打开快速添加时弹出键盘也要在澎湃 OS 真机上验证：系统另有省电策略、悬浮通知和悬浮窗的开关，模拟器上测不出来。测试版要和正式版一样设好[这些开关](#澎湃-os)；用 `adb` 设的电池优化白名单和自启动代替不了省电策略。
 - 澎湃 OS 上用 `adb install` 装测试版，每次都要在手机上点“继续安装”，手机锁着时直接取消。

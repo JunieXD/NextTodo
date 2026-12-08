@@ -67,11 +67,11 @@ fn public(ip: IpAddr) -> bool {
 }
 
 fn not_public() -> String {
-    tr!("接口地址不是公网地址，服务器不会访问；内网地址要服务器管理员放行")
+    tr!("接口地址不是公网地址，服务器不会访问；内网地址须由服务器管理员放行")
 }
 
 fn not_https() -> String {
-    tr!("服务器只访问 https:// 的接口地址；内网地址要服务器管理员放行")
+    tr!("服务器仅访问 https:// 的接口地址；内网地址须由服务器管理员放行")
 }
 
 /// Resolves names as usual and, told to, keeps only public addresses, whatever a name resolves to.

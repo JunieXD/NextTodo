@@ -210,7 +210,7 @@ export function QuickAdd({
   /** Whether the files staged can go; one the server turned down has to be taken out first. */
   const canSend = () => {
     const refused = staged.find((f) => f.error);
-    if (refused) snack(tr("“{{name}}”上传失败，去掉后再提交", { name: refused.name }));
+    if (refused) snack(tr("“{{name}}”上传失败，请移除后再提交", { name: refused.name }));
     return !refused;
   };
   // The device remembers the mode last used.
@@ -355,7 +355,7 @@ export function QuickAdd({
 
   const switchMode = async () => {
     if (!ai && !(await aiReady(user.id))) {
-      snack(tr("先选好 AI 整理用的模型"));
+      snack(tr("请先选择 AI 整理使用的模型"));
       return navigate(settingsUrl("ai"));
     }
     await setAiMode(!ai);
@@ -450,7 +450,7 @@ export function QuickAdd({
     const [left, tags] = takeTags(unfiled);
     const c = checkTitle(left || unfiled);
     if (!c.ok) {
-      snack([...title.trim()].length > 200 ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
+      snack([...title.trim()].length > 200 ? tr("{{error}}；长段文字可点按 ✦ 交给 AI 添加", { error: c.error }) : c.error);
       return false;
     }
     if (!canSend()) return false;

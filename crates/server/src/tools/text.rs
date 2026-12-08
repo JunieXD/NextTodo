@@ -132,7 +132,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let lines = vec![
         tr!("语言：{{language}}", language = language),
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
-        tr!("只有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
+        tr!("仅有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
         tr!(
             "主题：{{theme}}",
             theme = match p.theme.unwrap_or_default() {
@@ -159,7 +159,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             }
         ),
         tr!("不在“接下来”中显示的文件夹：{{folders}}", folders = none_or(hidden.clone(), tr!("、"))),
-        tr!("日历里只列我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
+        tr!("日历中仅列出我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
         tr!("保存的筛选：{{filters}}", filters = none_or(filters.iter().map(filter_text).collect(), tr!("；"))),
         tr!("标签的颜色和标记：{{styles}}", styles = none_or(styles.iter().map(style_text).collect(), tr!("、"))),
@@ -209,7 +209,7 @@ pub fn reminders(t: &Task) -> Vec<String> {
 }
 
 /// `2026-11-20 18:00`, with how it repeats: `2026-11-20，每周`, `2026-11-20，每天，到 2026-12-19`,
-/// `2026-12-18，每月（只改这一次，原为 2026-12-15）`; by the lunar calendar with the lunar date too,
+/// `2026-12-18，每月（仅修改本次，原为 2026-12-15）`; by the lunar calendar with the lunar date too,
 /// `2027-09-15（农历八月十五），每年农历八月十五`.
 pub fn due(d: &Due) -> String {
     let mut s = moment(&d.date, d.at.as_ref().map(|at| &at.time));
@@ -219,7 +219,7 @@ pub fn due(d: &Due) -> String {
         }
         s = tr!("{{due}}，{{repeat}}", due = s, repeat = repeat(r, d.usual()));
         if let Some(from) = &r.moved_from {
-            s = tr!("{{v1}}（{{v2}}）", v1 = s, v2 = tr!("只改这一次，原为 {{date}}", date = from.as_str()));
+            s = tr!("{{v1}}（{{v2}}）", v1 = s, v2 = tr!("仅修改本次，原为 {{date}}", date = from.as_str()));
         }
     }
     s

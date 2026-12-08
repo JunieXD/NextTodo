@@ -72,7 +72,7 @@ impl Storage {
         let scope: web_sys::WorkerGlobalScope = js_sys::global().unchecked_into();
         // None where the browser keeps nothing for pages: in a private window, say.
         if JsFuture::from(scope.navigator().storage().get_directory()).await.is_err() {
-            let why = tr!("这个浏览器不能在本机保存数据，请关闭无痕模式后重试");
+            let why = tr!("该浏览器无法在本机保存数据，请关闭无痕模式后重试");
             return Err(JsError::new(&tr!("{{what}}失败：{{why}}", what = tr!("启动本机模式"), why = why)));
         }
         let config = OpfsSAHPoolCfgBuilder::new().directory(DIR).initial_capacity(CAPACITY).build();

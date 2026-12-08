@@ -110,7 +110,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
           />
         ))}
       </div>
-      {!!sessions?.length && <p className="group-note">{tr("点设备可修改其名称。")}</p>}
+      {!!sessions?.length && <p className="group-note">{tr("点按设备可修改其名称。")}</p>}
       {!user.local && <Backups />}
       {native && (
         <div className="group" style={{ marginTop: 24 }}>
@@ -158,7 +158,7 @@ function Backups() {
     const current = goingAsNow();
     try {
       const backup = await readBackup(file);
-      const body = tr("备份中的文件夹和事项将加入这个账号的根目录，原有数据不变，导入后可撤销。");
+      const body = tr("备份中的文件夹和事项将加入该账号的根目录，原有数据不变，导入后可撤销。");
       if (!(await confirm({ title: tr("导入备份？"), body, ok: tr("导入") }))) return;
       setImporting(tr("正在上传"));
       uploaded = await uploadBackup(backup, (done, all) => setImporting(tr("已上传 {{done}}/{{all}}", { done, all })), current);
@@ -188,7 +188,7 @@ function Backups() {
         <Action label={tr("导出备份")} value={exporting ? tr("正在导出") : undefined} onClick={() => !exporting && void exportData()} />
         <Action label={tr("导入备份")} value={importing ?? undefined} onClick={() => importing === null && pick.current!.click()} />
       </div>
-      <p className="group-note">{tr("备份可在本机模式中恢复，或导入其他账号；本机模式的备份也可导入这里。")}</p>
+      <p className="group-note">{tr("备份可在本机模式中恢复，或导入其他账号；本机模式的备份也可导入此处。")}</p>
       <input
         ref={pick}
         type="file"

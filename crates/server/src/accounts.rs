@@ -123,7 +123,7 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
 /// Only the administrator, and from a device signed in: it is the server's, not the user's data.
 fn admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_device()?;
-    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可以管理账号"))) }
+    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可管理账号"))) }
 }
 
 pub async fn list(State(st): State<AppState>, auth: Auth) -> Result<Json<Vec<Account>>, ApiError> {
@@ -146,7 +146,7 @@ pub async fn set_password(
 ) -> Result<StatusCode, ApiError> {
     admin(&auth)?;
     if id == auth.user_id {
-        return Err(ApiError::invalid(tr!("自己的密码请在“账号”里修改"), None));
+        return Err(ApiError::invalid(tr!("自己的密码请在“账号”中修改"), None));
     }
     let user = id.clone();
     if !st.db.call(move |c| Ok(c.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1)", [user], |r| r.get(0))?)).await? {

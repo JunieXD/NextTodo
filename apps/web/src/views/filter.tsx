@@ -171,7 +171,7 @@ export function FilterPanel({ filter, set, saving = false, onClose }: { filter: 
               )}
             </div>
           ) : (
-            <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
+            <p className="empty">{tr("未找到名称包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
           )}
         </FilterSection>
       )}
@@ -235,7 +235,7 @@ function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
           ))}
         </div>
       ) : (
-        <p className="empty">{tr("没有保存的筛选。")}</p>
+        <p className="empty">{tr("暂无保存的筛选。")}</p>
       )}
     </Modal>
   );
@@ -250,7 +250,7 @@ function KeptFilter({ name, onBack, onClose }: { name: string; onBack(): void; o
   const put = (to: Filter[]) => setPrefs({ filters: to }) && onBack();
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!saved.some((f) => f.name === name)) return setError(tr("这个筛选已被删除"));
+    if (!saved.some((f) => f.name === name)) return setError(tr("该筛选已被删除"));
     const c = checkFilterName(text);
     if (!c.ok) return setError(c.error);
     if (c.value !== name && saved.some((f) => f.name === c.value)) return setError(tr("已有同名的筛选"));

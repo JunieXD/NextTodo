@@ -17,7 +17,7 @@ const SIDE = 2560;
  * something else was chosen since. Fails, saying so, where this device can't show it. */
 export async function keepPicture(file: Blob, wanted: () => boolean): Promise<void> {
   const image = await createImageBitmap(file).catch((e: unknown) => {
-    if (e instanceof DOMException) throw new UserError(tr("这台设备显示不了这张图片，请换一张"));
+    if (e instanceof DOMException) throw new UserError(tr("这台设备无法显示该图片，请更换一张"));
     throw e;
   });
   const scale = Math.min(1, SIDE / Math.max(image.width, image.height));

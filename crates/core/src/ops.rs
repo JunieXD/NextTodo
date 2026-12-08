@@ -49,7 +49,7 @@ impl TryFrom<MutationFields> for Mutation {
         match f.ops.len() {
             0 => Err(tr!("改动至少包含一个操作")),
             n if n > MAX_OPS => Err(tr!("每个改动最多 {{MAX_OPS}} 个操作", MAX_OPS = MAX_OPS)),
-            _ if f.time.is_some() && f.today.is_none() => Err(tr!("给了 time 也要给 today")),
+            _ if f.time.is_some() && f.today.is_none() => Err(tr!("指定 time 时也须指定 today")),
             _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time }),
         }
     }

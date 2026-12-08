@@ -93,7 +93,7 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
             list.querySelectorAll<HTMLElement>(".chain-item")[MOST].focus();
           }}
         >
-          {tr("还有 {{count}} 项", { count: after.length - shown.length })}
+          {tr("另有 {{count}} 项", { count: after.length - shown.length })}
         </button>
       )}
     </div>

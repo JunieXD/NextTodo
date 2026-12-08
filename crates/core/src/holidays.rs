@@ -61,7 +61,7 @@ impl TryFrom<String> for Region {
     fn try_from(code: String) -> Result<Self, Self::Error> {
         match code.as_bytes().try_into() {
             Ok(bytes) if code == Region::CHINA.code() || REGIONS.contains_key(&code) => Ok(Region(bytes)),
-            _ => Err(tr!("没有这个地区的节假日")),
+            _ => Err(tr!("暂无该地区的节假日")),
         }
     }
 }

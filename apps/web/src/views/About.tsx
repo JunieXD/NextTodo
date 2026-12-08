@@ -73,7 +73,7 @@ export function About() {
               <span className="folder-main">
                 <span>{pending.kind === "restart" ? tr("新版本已准备好") : tr("有新版本")}</span>
                 <span className="folder-sub">
-                  {tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 里更新") }[pending.kind] })}
+                  {tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 中更新") }[pending.kind] })}
                 </span>
               </span>
               {pending.kind === "apk" && (

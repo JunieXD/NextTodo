@@ -47,7 +47,7 @@ pub struct NextArgs {
 pub struct AgendaArgs {
     #[schemars(with = "Option<String>", description = "从哪天起，YYYY-MM-DD，默认今天；可以早于今天，看过去几天的")]
     pub from: Option<Date>,
-    #[schemars(description = "列几天，默认 7，最多 140", range(min = 1, max = 140))]
+    #[schemars(description = "列出天数，默认 7，最多 140", range(min = 1, max = 140))]
     pub days: Option<u32>,
     #[serde(default)]
     #[schemars(description = "每天另列截止在那天、已经完成或放弃的事项，和重复事项那一次的完成记录；默认 false")]
@@ -144,7 +144,7 @@ pub struct LogArgs {
     pub limit: Option<u32>,
     #[schemars(description = "批次号：只列在它之前的，用来往前翻")]
     pub before: Option<i64>,
-    #[schemars(description = "只列删除了事项、文件夹或附件的批次")]
+    #[schemars(description = "仅列出删除了事项、文件夹或附件的批次")]
     #[serde(default)]
     pub deleted: bool,
     #[schemars(description = "批次号：只看这一个批次，每类变化列出全部事项；给了它其他参数不起作用")]
@@ -306,7 +306,7 @@ impl TryFrom<String> for DoneWhen {
 
     fn try_from(value: String) -> Result<Self, String> {
         let (date, time) = value.split_once(' ').map_or((value.as_str(), None), |(d, t)| (d, Some(t)));
-        let invalid = |_| tr!("完成时间请写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM");
+        let invalid = |_| tr!("完成时间请写作 YYYY-MM-DD 或 YYYY-MM-DD HH:MM");
         let date = Date::try_from(date.to_owned()).map_err(invalid)?;
         check_completion_date(&date)?;
         Ok(Self { date, time: time.map(|t| Time::try_from(t.to_owned()).map_err(invalid)).transpose()? })
@@ -334,7 +334,7 @@ impl DoneWhen {
                     - offset
             }
         };
-        if at > now { Err(tr!("完成时间不能晚于现在")) } else { Ok(at) }
+        if at > now { Err(tr!("完成时间不能晚于当前时间")) } else { Ok(at) }
     }
 }
 
@@ -507,7 +507,7 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<Vec<String>>",
-        description = "日历和 agenda 里只列我的事项的共享的文件夹路径：其余共享的文件夹里交给别人的、只能看的文件夹里的也列出；整组换掉原来的，[] 或 null 是都列出；不给就不改"
+        description = "日历和 agenda 里只列我的事项的共享的文件夹路径：其余共享的文件夹里交给别人的、只读文件夹里的也列出；整组换掉原来的，[] 或 null 是都列出；不给就不改"
     )]
     pub calendar_only_mine: Option<Option<Vec<String>>>,
     #[serde(default, deserialize_with = "nullable")]
@@ -751,7 +751,7 @@ impl WhenText {
     /// The date it stands for `now`: a lunar day's next, today's only if its time hasn't passed; of a task
     /// repeating `monthly`, the first of its days from the month said on, and from its start.
     pub fn date(&self, now: &Now, monthly: Option<Monthly>) -> Result<Date, String> {
-        let past = || tr!("农历日期只能到 2100 年");
+        let past = || tr!("农历日期最晚到 2100 年");
         let (month, day) = match &self.day {
             DayText::Date(d) => return Ok(d.clone()),
             DayText::Lunar(month, day) => (*month, *day),
@@ -858,7 +858,7 @@ impl TryFrom<String> for DueAfterText {
         let count = |unit: char| days.strip_suffix(unit).and_then(|n| n.parse::<u16>().ok());
         let days = count('d')
             .or_else(|| count('w').and_then(|w| w.checked_mul(7)))
-            .ok_or_else(|| tr!("前置完成后多久以内写成 30d、2w 或 3d 18:00"))?;
+            .ok_or_else(|| tr!("前置完成后多久内，写作 30d、2w 或 3d 18:00"))?;
         Ok(DueAfterText { days, time: time.map(|t| t.to_owned().try_into()).transpose()? })
     }
 }
@@ -914,11 +914,11 @@ impl TryFrom<RemindInput> for RemindText {
                 RemindItem::Text(s) => {
                     for one in s.split([',', '，']).map(str::trim) {
                         if one.is_empty() && s.contains([',', '，']) {
-                            return Err(tr!("提醒“{{s}}”里逗号之间不能留空", s = s));
+                            return Err(tr!("提醒“{{s}}”中逗号之间不能留空", s = s));
                         }
                         let wrong = || {
                             tr!(
-                                "提醒“{{one}}”格式错误，应为提前的分钟数如 60，提前多久如 \"30m\"、\"2h\"、\"1d\"、\"1w\"，截止那天的几点如 \"09:00\"，提前几天的几点如 \"1d 20:00\"；按开始时间的前面加 start，如 \"start 30m\"；某个时刻的写日期和几点，如 \"2026-12-15 10:00\"",
+                                "提醒“{{one}}”格式错误，应为提前的分钟数如 60，提前时长如 \"30m\"、\"2h\"、\"1d\"、\"1w\"，截止当天的时间如 \"09:00\"，提前几天的时间如 \"1d 20:00\"；按开始时间的在前面加 start，如 \"start 30m\"；指定时刻的写日期和时间，如 \"2026-12-15 10:00\"",
                                 one = one
                             )
                         };
@@ -934,7 +934,7 @@ impl TryFrom<RemindInput> for RemindText {
                         } else {
                             let at = WhenText::try_from(one.to_owned()).map_err(|_| wrong())?;
                             if at.time.is_none() {
-                                return Err(tr!("提醒“{{one}}”要写几点，如 \"{{one}} 09:00\"", one = one));
+                                return Err(tr!("提醒“{{one}}”须指定时间，如 \"{{one}} 09:00\"", one = one));
                             }
                             all.at.push(at);
                         }
@@ -1031,7 +1031,7 @@ impl TryFrom<String> for RepeatText {
     fn try_from(s: String) -> Result<Self, String> {
         let wrong = || {
             tr!(
-                "重复“{{s}}”格式错误，应为间隔数加单位，如 1d、2w、3m、1y；按周的可以在冒号后写周几，如 1w:1,3,5；按月的可以写几号，如 1m:1,15；按农历的在单位前加 l，可以写几号，如 1ly、1lm:1,15；每个法定工作日写 workdays",
+                "重复“{{s}}”格式错误，应为间隔数加单位，如 1d、2w、3m、1y；按周的可在冒号后写星期，如 1w:1,3,5；按月的可写日期，如 1m:1,15；按农历的在单位前加 l，可写日期，如 1ly、1lm:1,15；每个法定工作日写 workdays",
                 s = s
             )
         };

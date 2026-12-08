@@ -16,7 +16,7 @@ impl SecretKey {
     /// From 32 bytes in base64, as `openssl rand -base64 32` gives them.
     pub fn from_base64(s: &str) -> anyhow::Result<SecretKey> {
         let bytes = STANDARD.decode(s.trim()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 不是 base64")))?;
-        let key = Key::try_from(bytes.as_slice()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 要是 32 字节")))?;
+        let key = Key::try_from(bytes.as_slice()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 须为 32 字节")))?;
         Ok(SecretKey(XChaCha20Poly1305::new(&key)))
     }
 

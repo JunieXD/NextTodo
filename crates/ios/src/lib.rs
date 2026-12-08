@@ -47,7 +47,7 @@ fn reply(what: &str, f: impl FnOnce() -> anyhow::Result<Value>) -> *mut c_char {
 /// The server, once started, and where to run its work.
 fn running() -> anyhow::Result<(Handle, Arc<Local>)> {
     let server = SERVER.lock().expect("server lock");
-    let (runtime, local) = server.as_ref().said(|| tr!("本机模式没有在运行"))?;
+    let (runtime, local) = server.as_ref().said(|| tr!("本机模式未运行"))?;
     Ok((runtime.handle().clone(), local.clone()))
 }
 

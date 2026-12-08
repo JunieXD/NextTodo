@@ -159,7 +159,7 @@ impl TryFrom<AttachmentFields> for Attachment {
         let holder = match (f.task_id, f.job_id) {
             (Some(t), None) => Holder::Task(t),
             (None, Some(j)) => Holder::Job(j),
-            _ => return Err(tr!("附件要属于一个事项或一条 AI 整理请求")),
+            _ => return Err(tr!("附件须属于一个事项或一条 AI 整理请求")),
         };
         Ok(Attachment { id: f.id, holder, name: f.name, media_type: f.media_type, size: f.size, created_at: f.created_at })
     }

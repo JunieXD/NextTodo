@@ -124,7 +124,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           <div className="d-status">
             <span className={`pill ${status}`}>{STATUS[status]}</span>
             {/* What it waits for. */}
-            {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("还有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
+            {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
             {t.number > 0 && <span className="tabular-nums">{board.label(t)}</span>}
           </div>
@@ -240,7 +240,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             icon={Repeat}
             label={tr("重复")}
             value={repeatText(t.due.repeat, usual(t.due), now)}
-            note={t.due.repeat.moved_from && tr("只改这一次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}
+            note={t.due.repeat.moved_from && tr("仅修改本次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}
             onClick={viewing ? undefined : () => setPanel("due")}
           />
         ) : (
@@ -386,14 +386,14 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         <DoneAtEditor at={t.done_at} dropped={t.dropped} now={now} onClose={() => setPanel(null)} onSave={(done_at) => {
           if (done_at === t.done_at) return;
           const r = commit(completionTimeOps(board, t, done_at));
-          if (r) snack({ text: t.dropped ? tr("已改放弃时间") : tr("已改完成时间"), action: tr("撤销"), onAction: () => undo(r.id) });
+          if (r) snack({ text: t.dropped ? tr("已修改放弃时间") : tr("已修改完成时间"), action: tr("撤销"), onAction: () => undo(r.id) });
         }} />
       )}
       {panel === "completions" && t.completions && (
         <Completions records={board.completions(t.id)} count={t.completions.count} now={now} onClose={() => setPanel(null)} onSave={(c, done) => {
           if (c.done === done) return;
           const r = commit(completionDateOps(board, t, c, done));
-          if (r) snack({ text: tr("已改完成日期"), action: tr("撤销"), onAction: () => undo(r.id) });
+          if (r) snack({ text: tr("已修改完成日期"), action: tr("撤销"), onAction: () => undo(r.id) });
         }} />
       )}
     </div>
@@ -414,7 +414,7 @@ function DoneAtEditor({ at, dropped, now, onSave, onClose }: { at: number; dropp
   return (
     <Modal title={dropped ? tr("放弃时间") : tr("完成时间")} onClose={onClose} footer={
       <>
-        {error && <p className="form-error" role="alert">{tr("时间不能晚于现在")}</p>}
+        {error && <p className="form-error" role="alert">{tr("时间不能晚于当前时间")}</p>}
         <button className="filled-btn" onClick={save}>{tr("保存")}</button>
       </>
     }>
@@ -464,7 +464,7 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
           </button>
         ))}
       </div>
-      {unrecorded > 0 && <p className="group-note">{tr("更早的 {{count}} 次没有记录", { count: unrecorded })}</p>}
+      {unrecorded > 0 && <p className="group-note">{tr("更早的 {{count}} 次无记录", { count: unrecorded })}</p>}
     </Modal>
   );
 }

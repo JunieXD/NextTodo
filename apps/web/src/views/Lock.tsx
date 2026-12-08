@@ -253,7 +253,7 @@ function NewPin({ onDone, children }: { onDone(pin: string): Promise<void>; chil
     if (first === null) return setFirst(pin);
     if (pin !== first) {
       setFirst(null);
-      return setError(tr("两次输入的不一样，请重新输入"));
+      return setError(tr("两次输入不一致，请重新输入"));
     }
     setBusy(true);
     onDone(pin)
@@ -263,7 +263,7 @@ function NewPin({ onDone, children }: { onDone(pin: string): Promise<void>; chil
   return (
     <form onSubmit={submit}>
       <label className={`field${error ? " error" : ""}`}>
-        {first === null ? tr("输入 4 到 6 位数字") : tr("再输一遍")}
+        {first === null ? tr("输入 4 到 6 位数字") : tr("再输入一次")}
         <input
           // A new field for the second time, which password managers take for a new one.
           key={first === null ? "first" : "again"}
@@ -300,10 +300,10 @@ function NewCode({ code, onSaved }: { code: string; onSaved(): Promise<void> }) 
   return (
     <>
       <Copyable label={tr("恢复码")} text={code} />
-      <p className="group-note">{tr("忘记 PIN 时用它解锁。仅显示这一次，请存入密码管理器或另行记录")}</p>
+      <p className="group-note">{tr("忘记 PIN 时用于解锁。仅显示这一次，请保存到密码管理器或另行记录")}</p>
       <div className="actions">
         <button className="filled-btn" disabled={busy} onClick={saved}>
-          {tr("我已存好")}
+          {tr("我已保存")}
         </button>
       </div>
     </>
@@ -340,7 +340,7 @@ export function LockPage() {
   if (phoneApp) {
     return (
       <>
-        <p className="group-note">{tr("手机用系统的锁屏。这里可以锁定或解锁其他设备")}</p>
+        <p className="group-note">{tr("手机使用系统锁屏。此处可锁定或解锁其他设备")}</p>
         <OtherDevices />
       </>
     );
@@ -355,12 +355,12 @@ export function LockPage() {
         <>
           <div className="group">
             <IdleRow lock={lock} />
-            {app === "desktop" && <Switch label={tr("启动时锁定")} sub={tr("每次打开 App 都先锁着，不论闲置了多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
+            {app === "desktop" && <Switch label={tr("启动时锁定")} sub={tr("每次打开 App 时均锁定，不论闲置多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
             <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
-            <Entry onClick={() => setOpen("code")}>{tr("换一个恢复码")}</Entry>
+            <Entry onClick={() => setOpen("code")}>{tr("更换恢复码")}</Entry>
           </div>
           {lock.idle === null && (
-            <p className="group-note">{app === "desktop" && lock.start ? tr("只在立即锁定、远程锁定和 App 启动时锁定") : tr("只在立即锁定和远程锁定时锁定")}</p>
+            <p className="group-note">{app === "desktop" && lock.start ? tr("仅在立即锁定、远程锁定和 App 启动时锁定") : tr("仅在立即锁定和远程锁定时锁定")}</p>
           )}
           <div className="group">
             <button className="row" onClick={lockNow}>
@@ -398,7 +398,7 @@ function OtherDevices() {
       setNow(at);
       for (const d of devicesOf(session.store) ?? []) {
         const r = d.request;
-        if (r && !r.lock && at - r.at >= UNLOCK_WITHIN_MS && asked.current.delete(r.at)) snack(tr("没能解锁：那台设备不在线"));
+        if (r && !r.lock && at - r.at >= UNLOCK_WITHIN_MS && asked.current.delete(r.at)) snack(tr("解锁失败：该设备不在线"));
       }
     }, out - Date.now());
     return () => clearTimeout(timer);
@@ -408,7 +408,7 @@ function OtherDevices() {
     if (commit([op]) && !op.lock) asked.current.add(op.at);
   };
   const remove = async (d: Device) => {
-    if (await confirm({ title: tr("移除“{{device}}”？", { device: shownName(d) }), body: tr("它还登录着的话，联网后会重新出现。"), ok: tr("移除"), danger: true })) {
+    if (await confirm({ title: tr("移除“{{device}}”？", { device: shownName(d) }), body: tr("如该设备仍处于登录状态，联网后将重新出现。"), ok: tr("移除"), danger: true })) {
       commit([{ op: "device.remove", id: d.id }]);
     }
   };
@@ -544,10 +544,10 @@ function ChangeCode({ lock, onClose }: { lock: PrivacyLock; onClose(): void }) {
   const [code] = useState(newCode);
   const [verified, setVerified] = useState<PrivacyLock | null>(null);
   return (
-    <Modal title={tr("换一个恢复码")} onClose={onClose}>
+    <Modal title={tr("更换恢复码")} onClose={onClose}>
       {verified && isCurrent(verified) ? (
         <>
-          <p className="group-note">{tr("点“我已存好”后，旧的恢复码随即失效")}</p>
+          <p className="group-note">{tr("点按“我已保存”后，旧的恢复码随即失效")}</p>
           <NewCode code={code} onSaved={() => setCode(verified, code).then(onClose)} />
         </>
       ) : (

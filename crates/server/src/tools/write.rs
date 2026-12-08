@@ -167,7 +167,7 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
     lines.extend(said);
     // Settings, which are not undone: as they are now.
     if let [Effect::Prefs(Updated { after, .. })] = effects {
-        lines.push(tr!("设置改好了，现在是："));
+        lines.push(tr!("设置已修改，当前为："));
         lines.extend(text::prefs(after, b).0);
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
     }
@@ -175,14 +175,14 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
         && let Some(r) = &after.request
     {
         lines.push(if r.lock {
-            tr!("已请求锁定 {{device}}，它联网时锁上", device = after.name.as_str())
+            tr!("已请求锁定 {{device}}，该设备联网后将锁定", device = after.name.as_str())
         } else {
-            tr!("已请求解锁 {{device}}，它 2 分钟内联网才会解开，过了作废", device = after.name.as_str())
+            tr!("已请求解锁 {{device}}，该设备须在 2 分钟内联网才会解锁，超时作废", device = after.name.as_str())
         });
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
     }
     if effects.is_empty() {
-        lines.push(tr!("没有变化"));
+        lines.push(tr!("无变化"));
     }
     let mut unlocked: Vec<&Task> = Vec::new();
     for e in effects {
@@ -298,7 +298,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
     for PlannedTask { fields, id, .. } in &tasks {
         let Some(name) = &fields.name else { continue };
         if task_ref(name).is_some() {
-            return Err(ApiError::invalid(tr!("ref“{{name}}”会被识别为事项编号，请改用非数字的名称", name = name), None));
+            return Err(ApiError::invalid(tr!("ref“{{name}}”将被识别为事项编号，请改用非数字的名称", name = name), None));
         }
         if refs.insert(name.clone(), *id).is_some() {
             return Err(ApiError::invalid(tr!("计划中有多个事项的 ref 均为“{{name}}”", name = name), None));
@@ -418,7 +418,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
     if let Some(at) = &a.done_at {
         let invalid = |message| ApiError::invalid(message, Some("done_at".into()));
         if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-            let r = store::latest_completion(w.c, t.id)?.ok_or_else(|| ApiError::not_found(tr!("该事项没有完成记录")))?;
+            let r = store::latest_completion(w.c, t.id)?.ok_or_else(|| ApiError::not_found(tr!("该事项无完成记录")))?;
             completion = Some(Op::CompletionUpdate { task_id: t.id, due: r.due, again: r.again, done: at.date.clone() });
         } else if t.done_at.is_some() {
             done_at = Some(at.at(w.board.now(), w.now, t.done_at).map_err(invalid)?);
@@ -496,7 +496,7 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
         return Err(ApiError::invalid(tr!("未指定要修改的内容"), None));
     }
     if a.description.is_some() && revising {
-        return Err(ApiError::invalid(tr!("description 是整段替换，不能和 replace、append 同时给"), Some("description".into())));
+        return Err(ApiError::invalid(tr!("description 是整段替换，不能与 replace、append 同时指定"), Some("description".into())));
     }
     let description = if revising { Some(revise(t.description.as_str(), a.replace, a.append)?) } else { a.description };
     let start = a.start.map(|s| s.map(|s| when(s, b.now(), None, "start")).transpose()).transpose()?;
@@ -516,7 +516,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
     let due_at = a.due.map(|d| d.map(|d| when(d, b.now(), monthly, "due")).transpose()).transpose()?;
     let by_due = current.and_then(|c| c.repeat.as_ref()).is_some_and(|r| r.from == RepeatFrom::Due);
     if a.this_time && !(matches!(due_at, Some(Some(_))) && by_due && !changes_repeat) {
-        return Err(ApiError::invalid(tr!("this_time 只用于给按截止日期算的重复事项改截止日期，不能同时改重复"), Some("this_time".into())));
+        return Err(ApiError::invalid(
+            tr!("this_time 仅用于修改按截止日期重复的事项的截止日期，不能同时修改重复"),
+            Some("this_time".into()),
+        ));
     }
     let current_reminders = t.reminders();
     // `Some(empty)` clears them, all three kinds; of the due date's, the next lines.
@@ -628,10 +631,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
                 (Some(&new) != current).then_some(Some(new))
             }
             None if remind.as_ref().is_some_and(|r| !r.is_empty()) => {
-                return Err(ApiError::invalid(tr!("该事项没有截止时间，无法设置提醒"), Some("remind".into())));
+                return Err(ApiError::invalid(tr!("该事项未设截止时间，无法设置提醒"), Some("remind".into())));
             }
             None if matches!(new_repeat, Some(Some(_))) => {
-                return Err(ApiError::invalid(tr!("该事项没有截止时间，无法设置重复"), Some("repeat".into())));
+                return Err(ApiError::invalid(tr!("该事项未设截止时间，无法设置重复"), Some("repeat".into())));
             }
             // Without a due date there is no reminder or repeat, so clearing them changes nothing.
             None => None,
@@ -663,12 +666,12 @@ fn revise(current: &str, replace: Vec<Replace>, append: Option<String>) -> Resul
             return Err(ApiError::invalid(tr!("replace 的 old 不能为空"), Some("replace".into())));
         };
         let Some(at) = revised.find(&old) else {
-            return Err(ApiError::conflict(tr!("描述里没有“{{text}}”，可能已被改过，请先 show 再改", text = text::excerpt(&old, 30))));
+            return Err(ApiError::conflict(tr!("描述中没有“{{text}}”，可能已被修改，请先 show 再修改", text = text::excerpt(&old, 30))));
         };
         // Also where it overlaps itself, as "aa" twice in "aaa".
         if revised[at + first.len_utf8()..].contains(&old) {
             return Err(ApiError::invalid(
-                tr!("描述里不止一处“{{text}}”，请多带一些上下文，使它只出现一次", text = text::excerpt(&old, 30)),
+                tr!("描述中不止一处“{{text}}”，请多带一些上下文，使其仅出现一次", text = text::excerpt(&old, 30)),
                 Some("replace".into()),
             ));
         }
@@ -754,9 +757,9 @@ pub fn drop_tasks(w: &WriteCx, a: DropArgs) -> Result<Write, ApiError> {
         let t = find_task(b, r)?;
         if t.done_at.is_some() {
             return Err(ApiError::conflict(if t.dropped {
-                tr!("事项 {{task}} 已经放弃了", task = r)
+                tr!("事项 {{task}} 已放弃", task = r)
             } else {
-                tr!("事项 {{task}} 已经完成了", task = r)
+                tr!("事项 {{task}} 已完成", task = r)
             }));
         }
         let after = if a.with_after { b.open_after(t) } else { Vec::new() };
@@ -774,7 +777,7 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
     if a.tasks.is_empty() {
         return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
     }
-    let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("跳过重复的事项需要给出今天的日期"), Some("today".into())))?;
+    let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("跳过重复的事项须提供今天的日期"), Some("today".into())))?;
     let mut seen = HashSet::new();
     let mut ops = Vec::new();
     for r in &a.tasks {
@@ -787,7 +790,7 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
         };
         // Skipped early, one counted from the day done is counted from its due date: never back.
         let Some(next) = repeat.next(&due.date, today.max(&due.date)) else {
-            return Err(ApiError::conflict(tr!("事项 {{r}} 已是最后一次，不能跳过；不再做了就用 done 的 end_repeat 结束重复", r = r)));
+            return Err(ApiError::conflict(tr!("事项 {{r}} 已是最后一次，不能跳过；如不再执行，请用 done 的 end_repeat 结束重复", r = r)));
         };
         ops.push(Op::TaskUpdate {
             id: t.id,
@@ -849,7 +852,7 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
             }
         }
         (None, Some(id)) => Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None },
-        _ => return Err(ApiError::invalid(tr!("folder 和 attachment 给且只给一个"), None)),
+        _ => return Err(ApiError::invalid(tr!("folder 和 attachment 须且只能指定一个"), None)),
     };
     Ok(vec![op].into())
 }
@@ -926,7 +929,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
 
 pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
     if a.color.is_none() && a.icon.is_none() {
-        return Err(ApiError::invalid(tr!("color 和 icon 至少给一个"), None));
+        return Err(ApiError::invalid(tr!("color 和 icon 至少指定一个"), None));
     }
     let id = folder_id(w.board, &a.folder, || tr!("根目录不能设颜色和图标"))?;
     Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon }].into())
@@ -936,14 +939,14 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
 /// its name, makes it, for it to be there before any task has it (docs/design/tags.md#标签是什么).
 pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
     let place = match (a.group, a.before) {
-        (Some(_), Some(_)) => return Err(ApiError::invalid(tr!("group 和 before 不能一起给"), Some("before".into()))),
+        (Some(_), Some(_)) => return Err(ApiError::invalid(tr!("group 和 before 不能同时指定"), Some("before".into()))),
         (Some(group), None) => Some(TagPlace::Last(group)),
         (None, Some(other)) => Some(TagPlace::Before(other)),
         (None, None) => None,
     };
     if a.delete {
         if a.color.is_some() || a.mark.is_some() || a.countdown.is_some() || a.rename.is_some() || place.is_some() {
-            return Err(ApiError::invalid(tr!("delete 不能和其他参数一起给"), Some("delete".into())));
+            return Err(ApiError::invalid(tr!("delete 不能与其他参数一起指定"), Some("delete".into())));
         }
         return Ok(vec![Op::TagDelete { name: a.name }].into());
     }
@@ -952,7 +955,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
     if let Some(TagPlace::Before(other)) = &place
         && !known(other)
     {
-        return Err(ApiError::not_found(tr!("没有标签 #{{name}}", name = other.as_str())));
+        return Err(ApiError::not_found(tr!("标签 #{{name}} 不存在", name = other.as_str())));
     }
     let made = a.color.is_none() && a.mark.is_none() && a.countdown.is_none() && a.rename.is_none() && place.is_none();
     if made && known(&a.name) {
@@ -1029,7 +1032,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.ai_pictures.is_some(),
     ];
     if !some.contains(&true) {
-        return Err(invalid(tr!("至少给一项设置")));
+        return Err(invalid(tr!("至少指定一项设置")));
     }
     let reminders = if a.remind_timed.is_none() && a.remind_dated.is_none() {
         None
@@ -1046,7 +1049,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
                     Remind::On(_) => Err(()),
                 })
                 .collect::<Result<_, _>>()
-                .map_err(|_| invalid(tr!("有具体时间的事项默认只能提前多久提醒，如 \"30m\"、0")))?,
+                .map_err(|_| invalid(tr!("有具体时间的事项默认只能按提前时长提醒，如 \"30m\"、0")))?,
             Some((_, false)) => return Err(invalid(tr!("默认提醒不能按开始时间或在某个时刻"))),
         };
         let dated = match given(a.remind_dated.clone()) {
@@ -1058,7 +1061,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
                     Remind::Before(_) => Err(()),
                 })
                 .collect::<Result<_, _>>()
-                .map_err(|_| invalid(tr!("只有日期的事项默认提醒要写几点，如 \"09:00\"、\"1d 20:00\"，或整天的如 \"1d\"")))?,
+                .map_err(|_| invalid(tr!("仅有日期的事项默认提醒须指定时间，如 \"09:00\"、\"1d 20:00\"，或整天的如 \"1d\"")))?,
             Some((_, false)) => return Err(invalid(tr!("默认提醒不能按开始时间或在某个时刻"))),
         };
         let none = timed.is_empty() && dated.is_empty();
@@ -1137,11 +1140,11 @@ pub(crate) fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
     match (a.task, a.folder) {
         (Some(_), None) if a.name.is_some() => {
-            Err(ApiError::invalid(tr!("name 只用于复制文件夹，副本的标题用 edit 改"), Some("name".into())))
+            Err(ApiError::invalid(tr!("name 仅用于复制文件夹，副本的标题请用 edit 修改"), Some("name".into())))
         }
         (Some(task), None) => copy_task(w, &task, a.to.as_deref()),
         (None, Some(folder)) => copy_folder(w, &folder, a.to.as_deref(), a.name),
-        _ => Err(ApiError::invalid(tr!("task 和 folder 给且只给一个"), None)),
+        _ => Err(ApiError::invalid(tr!("task 和 folder 须且只能指定一个"), None)),
     }
 }
 
@@ -1347,7 +1350,7 @@ pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {
     let share = b
         .share(Some(folder_id))
         .filter(|s| s.folder_id == folder_id)
-        .ok_or_else(|| ApiError::invalid(tr!("{{folder}} 没有共享", folder = b.path(Some(folder_id))), None))?;
+        .ok_or_else(|| ApiError::invalid(tr!("{{folder}} 未共享", folder = b.path(Some(folder_id))), None))?;
     let users = match (a.users.is_empty(), share.owner == w.user) {
         (true, true) => share.members.clone(),
         (true, false) => vec![w.user.to_owned()],
@@ -1364,10 +1367,10 @@ pub fn lock(w: &WriteCx, a: LockArgs) -> Result<Write, ApiError> {
         devices.iter().filter(|d| d.id.to_string() == a.device || d.alias.as_ref().unwrap_or(&d.name).as_str() == a.device).collect();
     let id = match named.as_slice() {
         [d] => d.id,
-        [] => return Err(ApiError::not_found(tr!("没有设备叫“{{device}}”，见 devices", device = a.device))),
+        [] => return Err(ApiError::not_found(tr!("没有名为“{{device}}”的设备，见 devices", device = a.device))),
         _ => {
             return Err(ApiError::invalid(
-                tr!("有几台设备都叫“{{device}}”，请用 ID，见 devices", device = a.device),
+                tr!("有多台设备均名为“{{device}}”，请使用 ID，见 devices", device = a.device),
                 Some("device".into()),
             ));
         }

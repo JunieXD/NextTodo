@@ -5,7 +5,7 @@
     "shares": [["装修", "alice", ["bob"]]],
     "tasks": [["量尺寸", "装修"], ["日记", null]],
     "ops": [{ "op": "dep.add", "before": "日记", "after": "量尺寸" }],
-    "error": { "code": "invalid", "message": "只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间" }
+    "error": { "code": "invalid", "message": "只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间" }
   },
   {
     "name": "两个共享的文件夹里的事项不能相连",
@@ -13,7 +13,7 @@
     "shares": [["装修", "alice", ["bob"]], ["旅行", "alice", ["bob"]]],
     "tasks": [["量尺寸", "装修"], ["订票", "旅行"]],
     "ops": [{ "op": "dep.add", "before": "量尺寸", "after": "订票" }],
-    "error": { "code": "invalid", "message": "只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间" }
+    "error": { "code": "invalid", "message": "只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间" }
   },
   {
     "name": "成员可以连共享的文件夹里的事项",
@@ -49,7 +49,7 @@
     "folders": [["私人", null]],
     "tasks": [["日记", "私人"]],
     "ops": [{ "op": "task.update", "id": "日记", "assign": ["alice"] }],
-    "error": { "code": "invalid", "message": "只有共享的文件夹里的事项能设负责人" }
+    "error": { "code": "invalid", "message": "仅共享文件夹中的事项可设负责人" }
   },
   {
     "name": "负责人须是共享人或可编辑的成员",
@@ -57,72 +57,72 @@
     "shares": [["装修", "alice", ["bob"]]],
     "tasks": [["量尺寸", "装修"]],
     "ops": [{ "op": "task.update", "id": "量尺寸", "assign": ["carol"] }],
-    "error": { "code": "invalid", "message": "负责人须是这个文件夹的共享人或可编辑的成员" }
+    "error": { "code": "invalid", "message": "负责人须是该文件夹的共享人或可编辑的成员" }
   },
   {
-    "name": "只能看的成员不能当负责人",
+    "name": "只读成员不能当负责人",
     "me": "alice",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob", "carol"], ["carol"]]],
     "tasks": [["量尺寸", "装修"]],
     "ops": [{ "op": "task.update", "id": "量尺寸", "assign": ["carol"] }],
-    "error": { "code": "invalid", "message": "负责人须是这个文件夹的共享人或可编辑的成员" }
+    "error": { "code": "invalid", "message": "负责人须是该文件夹的共享人或可编辑的成员" }
   },
   {
-    "name": "只能看的成员改不了共享的文件夹里的事项",
+    "name": "只读成员改不了共享的文件夹里的事项",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "tasks": [["量尺寸", "装修"]],
     "ops": [{ "op": "task.update", "id": "量尺寸", "title": "量门窗" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
-    "name": "只能看的成员不能在共享的文件夹里添加事项",
+    "name": "只读成员不能在共享的文件夹里添加事项",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "ops": [{ "op": "task.create", "id": "买灯", "title": "买灯", "folder_id": "装修" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
-    "name": "只能看的成员不能把自己的事项移进共享的文件夹",
+    "name": "只读成员不能把自己的事项移进共享的文件夹",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "tasks": [["日记", null]],
     "ops": [{ "op": "task.update", "id": "日记", "folder_id": "装修" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
-    "name": "只能看的成员不能去掉共享的文件夹里的依赖",
+    "name": "只读成员不能去掉共享的文件夹里的依赖",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
     "deps": [["量尺寸", "买瓷砖"]],
     "ops": [{ "op": "dep.remove", "before": "量尺寸", "after": "买瓷砖" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
-    "name": "只能看的成员不能给共享的文件夹里的附件改名",
+    "name": "只读成员不能给共享的文件夹里的附件改名",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
     "attachments": [["图", "量尺寸"]],
     "ops": [{ "op": "attachment.update", "id": "图", "name": "户型图" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
-    "name": "只能看的成员不能删除共享的文件夹里的附件",
+    "name": "只读成员不能删除共享的文件夹里的附件",
     "me": "bob",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"], ["bob"]]],
     "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
     "attachments": [["图", "量尺寸"]],
     "ops": [{ "op": "attachment.delete", "id": "图" }],
-    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
   },
   {
     "name": "可编辑的成员照常能改",
@@ -188,18 +188,18 @@
     "expect": { "folders": { "装修": null, "水电": null }, "tasks": { "布线": "水电", "量尺寸": "装修" }, "deps": [], "assignees": {} }
   },
   {
-    "name": "共享的文件夹不能放进另一个共享的文件夹",
+    "name": "共享的文件夹不能移入另一个共享的文件夹",
     "folders": [["装修", null], ["旅行", null]],
     "shares": [["装修", "alice", ["bob"]], ["旅行", "alice", ["carol"]]],
     "ops": [{ "op": "folder.update", "id": "旅行", "parent_id": "装修" }],
-    "error": { "code": "invalid", "message": "共享的文件夹不能放进另一个共享的文件夹" }
+    "error": { "code": "invalid", "message": "共享的文件夹不能移入另一个共享的文件夹" }
   },
   {
     "name": "装着共享的文件夹的文件夹也不能放进共享的文件夹",
     "folders": [["装修", null], ["生活", null], ["旅行", "生活"]],
     "shares": [["装修", "alice", ["bob"]], ["旅行", "alice", ["carol"]]],
     "ops": [{ "op": "folder.update", "id": "生活", "parent_id": "装修" }],
-    "error": { "code": "invalid", "message": "共享的文件夹不能放进另一个共享的文件夹" }
+    "error": { "code": "invalid", "message": "共享的文件夹不能移入另一个共享的文件夹" }
   },
   {
     "name": "成员不能给共享的文件夹改名",
@@ -207,7 +207,7 @@
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "ops": [{ "op": "folder.update", "id": "装修", "name": "新家" }],
-    "error": { "code": "forbidden", "message": "只有共享人能改名、移动或删除共享的文件夹" }
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
   },
   {
     "name": "成员不能删除共享的文件夹",
@@ -215,7 +215,7 @@
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "ops": [{ "op": "folder.delete", "id": "装修" }],
-    "error": { "code": "forbidden", "message": "只有共享人能改名、移动或删除共享的文件夹" }
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
   },
   {
     "name": "同一层级不能有同名的文件夹",
@@ -316,7 +316,7 @@
     "name": "正在整理的请求不能重试",
     "jobs": [["请求", null, "running"]],
     "ops": [{ "op": "ai_job.retry", "id": "请求" }],
-    "error": { "code": "conflict", "message": "正在整理，稍后再改" }
+    "error": { "code": "conflict", "message": "正在整理，请稍后再修改" }
   },
   {
     "name": "失败的请求重试后等待整理",
@@ -376,7 +376,7 @@
   {
     "name": "截止日期和前置完成后几天内只能给一个",
     "ops": [{ "op": "task.create", "id": "付款", "title": "付款", "due": { "date": "2026-11-20" }, "due_after": { "days": 3 } }],
-    "error": { "code": "invalid", "message": "due 和 due_after 只能给一个：截止日期，或者前置完成后几天内" }
+    "error": { "code": "invalid", "message": "due 和 due_after 只能指定一个：截止日期，或前置完成后几天内" }
   },
   {
     "name": "清除前置完成后几天内，只有日期的截止不受影响",
@@ -462,32 +462,32 @@
   {
     "name": "cannot create an open task with a completion time",
     "ops": [{"op": "task.create", "id": "a", "title": "a", "done_at": 4}],
-    "error": {"code": "invalid", "message": "新建事项时，只有标为完成才能指定完成时间", "field": "done_at"}
+    "error": {"code": "invalid", "message": "新建事项时，仅标为完成的事项可指定完成时间", "field": "done_at"}
   },
   {
     "name": "create cannot set a future completion time",
     "ops": [{"op": "task.create", "id": "a", "title": "a", "done": true, "done_at": 8000000000000}],
-    "error": {"code": "invalid", "message": "完成时间不能晚于现在", "field": "done_at"}
+    "error": {"code": "invalid", "message": "完成时间不能晚于当前时间", "field": "done_at"}
   },
   {
     "name": "update cannot set a future completion time",
     "ops": [{"op": "task.create", "id": "a", "title": "a"}, {"op": "task.update", "id": "a", "done": true, "done_at": 8000000000000}],
-    "error": {"code": "invalid", "message": "完成时间不能晚于现在", "field": "done_at"}
+    "error": {"code": "invalid", "message": "完成时间不能晚于当前时间", "field": "done_at"}
   },
   {
     "name": "an open task cannot have an edit of its completion time",
     "ops": [{"op": "task.create", "id": "a", "title": "a"}, {"op": "task.update", "id": "a", "done_at": 4}],
-    "error": {"code": "invalid", "message": "只有已结束或标为完成的事项才能指定完成时间", "field": "done_at"}
+    "error": {"code": "invalid", "message": "仅已结束或标为完成的事项可指定完成时间", "field": "done_at"}
   },
   {
     "name": "a reopened task cannot have an edit of its completion time",
     "ops": [{"op": "task.create", "id": "a", "title": "a", "done": true}, {"op": "task.update", "id": "a", "done": false, "done_at": 4}],
-    "error": {"code": "invalid", "message": "只有已结束或标为完成的事项才能指定完成时间", "field": "done_at"}
+    "error": {"code": "invalid", "message": "仅已结束或标为完成的事项可指定完成时间", "field": "done_at"}
   },
   {
     "name": "a repeating task cannot be completed using a timestamp",
     "ops": [{"op": "task.create", "id": "a", "title": "a", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "due"}}}, {"op": "task.update", "id": "a", "done": true, "done_at": 4}],
-    "error": {"code": "invalid", "message": "重复的事项要修改完成记录里的日期", "field": "done_at"}
+    "error": {"code": "invalid", "message": "重复的事项须修改完成记录中的日期", "field": "done_at"}
   },
   {
     "name": "cannot edit a completion record that does not exist",
@@ -547,7 +547,7 @@
     "prior": [{"id": "started", "ops": [{"op": "task.create", "id": "group", "title": "组会", "start": "2026-11-19", "due": {"date": "2026-11-20", "repeat": {"every": 2, "unit": "day", "from": "done", "until": "2026-11-25"}}}, {"op": "task.update", "id": "group", "done": true, "today": "2026-11-20"}, {"op": "task.update", "id": "group", "done": true, "today": "2026-11-22"}], "today": "2026-11-27"}, {"id": "change date", "ops": [{"op": "completion.update", "task_id": "group", "due": "2026-11-20", "again": 0, "done": "2026-11-19"}], "today": "2026-11-27"}, {"id": "changed again", "ops": [{"op": "completion.update", "task_id": "group", "due": "2026-11-20", "again": 0, "done": "2026-11-18"}], "today": "2026-11-27"}],
     "today": "2026-11-27",
     "ops": [{"op": "undo", "mutation": "change date"}],
-    "error": {"code": "conflict", "message": "该完成记录后来又修改过，请先撤销后来的改动"}
+    "error": {"code": "conflict", "message": "该完成记录此后又被修改，请先撤销之后的改动"}
   },
   {
     "name": "after the due date was rolled back the latest record is the one with the latest completion day",
@@ -627,7 +627,7 @@
     "prior": [{"id": "started", "ops": [{"op": "task.create", "id": "group", "title": "组会", "start": "2026-11-19", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "done"}}}, {"op": "task.update", "id": "group", "done": true, "today": "2026-11-24"}, {"op": "task.update", "id": "group", "done": true, "today": "2026-11-24"}], "today": "2026-11-27"}, {"id": "shifted", "ops": [{"op": "completion.update", "task_id": "group", "due": "2026-11-25", "again": 0, "done": "2026-11-22"}], "today": "2026-11-27"}, {"id": "later", "ops": [{"op": "task.update", "id": "group", "done": true, "today": "2026-11-25"}], "today": "2026-11-27"}],
     "today": "2026-11-27",
     "ops": [{"op": "undo", "mutation": "shifted"}],
-    "error": {"code": "conflict", "message": "“组会”在这之后又完成或撤销过，请先撤销后来的那次"}
+    "error": {"code": "conflict", "message": "“组会”此后又完成或撤销过，请先撤销之后的那次"}
   },
   {
     "name": "撤销后来的完成后，可以撤销没有改摘要的日期修正",
@@ -666,12 +666,12 @@
   {"name": "撤销删标签，它的样式回到原来的位置", "tasks": [["买菜", null, [], ["生日"]]], "prior": [{"id": "设", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "甲", "color": "red"}, {"name": "生日", "group": "日子"}, {"name": "纪念日", "group": "日子"}]}]}, {"id": "删", "ops": [{"op": "tag.delete", "name": "生日"}]}], "ops": [{"op": "undo", "mutation": "删"}], "expect": {"tags": {"买菜": ["生日"]}, "prefs": {"tag_styles": [{"name": "甲", "color": "red"}, {"name": "生日", "group": "日子"}, {"name": "纪念日", "group": "日子"}], "filters": []}}},
   {"name": "改名合并到新建时没设颜色的标签，颜色和标记跟过去，留在原来的位置；合并到有颜色的用它的", "tasks": [["买菜", null, [], ["早上", "出门"]]], "prior": [{"id": "设", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "早上", "color": "red", "mark": true}, {"name": "晨间"}, {"name": "出门", "color": "blue"}, {"name": "外出", "color": "green"}]}]}], "ops": [{"op": "tag.rename", "from": "早上", "to": "晨间"}, {"op": "tag.rename", "from": "出门", "to": "外出"}], "expect": {"tags": {"买菜": ["晨间", "外出"]}, "prefs": {"tag_styles": [{"name": "晨间", "color": "red", "mark": true}, {"name": "外出", "color": "green"}], "filters": []}}},
   {"name": "改名时标签的分组和颜色留在原来的位置；合并到有分组的用它的", "tasks": [["买菜", null, [], ["早上", "出门"]]], "prior": [{"id": "设", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "甲", "color": "red"}, {"name": "早上", "group": "场景", "color": "blue"}, {"name": "出门", "mark": true}, {"name": "外出", "group": "场景"}]}]}], "ops": [{"op": "tag.rename", "from": "早上", "to": "晨间"}, {"op": "tag.rename", "from": "出门", "to": "外出"}], "expect": {"tags": {"买菜": ["晨间", "外出"]}, "prefs": {"tag_styles": [{"name": "甲", "color": "red"}, {"name": "晨间", "group": "场景", "color": "blue"}, {"name": "外出", "group": "场景"}], "filters": []}}},
-  {"name": "撤销删标签时颜色加回来超过上限，撤销不了", "tasks": [["买菜", null, [], ["标签0"]]], "prior": [{"id": "设颜色", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "标签0", "color": "red"}, {"name": "标签1", "color": "red"}, {"name": "标签2", "color": "red"}, {"name": "标签3", "color": "red"}, {"name": "标签4", "color": "red"}, {"name": "标签5", "color": "red"}, {"name": "标签6", "color": "red"}, {"name": "标签7", "color": "red"}, {"name": "标签8", "color": "red"}, {"name": "标签9", "color": "red"}, {"name": "标签10", "color": "red"}, {"name": "标签11", "color": "red"}, {"name": "标签12", "color": "red"}, {"name": "标签13", "color": "red"}, {"name": "标签14", "color": "red"}, {"name": "标签15", "color": "red"}, {"name": "标签16", "color": "red"}, {"name": "标签17", "color": "red"}, {"name": "标签18", "color": "red"}, {"name": "标签19", "color": "red"}, {"name": "标签20", "color": "red"}, {"name": "标签21", "color": "red"}, {"name": "标签22", "color": "red"}, {"name": "标签23", "color": "red"}, {"name": "标签24", "color": "red"}, {"name": "标签25", "color": "red"}, {"name": "标签26", "color": "red"}, {"name": "标签27", "color": "red"}, {"name": "标签28", "color": "red"}, {"name": "标签29", "color": "red"}, {"name": "标签30", "color": "red"}, {"name": "标签31", "color": "red"}, {"name": "标签32", "color": "red"}, {"name": "标签33", "color": "red"}, {"name": "标签34", "color": "red"}, {"name": "标签35", "color": "red"}, {"name": "标签36", "color": "red"}, {"name": "标签37", "color": "red"}, {"name": "标签38", "color": "red"}, {"name": "标签39", "color": "red"}, {"name": "标签40", "color": "red"}, {"name": "标签41", "color": "red"}, {"name": "标签42", "color": "red"}, {"name": "标签43", "color": "red"}, {"name": "标签44", "color": "red"}, {"name": "标签45", "color": "red"}, {"name": "标签46", "color": "red"}, {"name": "标签47", "color": "red"}, {"name": "标签48", "color": "red"}, {"name": "标签49", "color": "red"}, {"name": "标签50", "color": "red"}, {"name": "标签51", "color": "red"}, {"name": "标签52", "color": "red"}, {"name": "标签53", "color": "red"}, {"name": "标签54", "color": "red"}, {"name": "标签55", "color": "red"}, {"name": "标签56", "color": "red"}, {"name": "标签57", "color": "red"}, {"name": "标签58", "color": "red"}, {"name": "标签59", "color": "red"}, {"name": "标签60", "color": "red"}, {"name": "标签61", "color": "red"}, {"name": "标签62", "color": "red"}, {"name": "标签63", "color": "red"}, {"name": "标签64", "color": "red"}, {"name": "标签65", "color": "red"}, {"name": "标签66", "color": "red"}, {"name": "标签67", "color": "red"}, {"name": "标签68", "color": "red"}, {"name": "标签69", "color": "red"}, {"name": "标签70", "color": "red"}, {"name": "标签71", "color": "red"}, {"name": "标签72", "color": "red"}, {"name": "标签73", "color": "red"}, {"name": "标签74", "color": "red"}, {"name": "标签75", "color": "red"}, {"name": "标签76", "color": "red"}, {"name": "标签77", "color": "red"}, {"name": "标签78", "color": "red"}, {"name": "标签79", "color": "red"}, {"name": "标签80", "color": "red"}, {"name": "标签81", "color": "red"}, {"name": "标签82", "color": "red"}, {"name": "标签83", "color": "red"}, {"name": "标签84", "color": "red"}, {"name": "标签85", "color": "red"}, {"name": "标签86", "color": "red"}, {"name": "标签87", "color": "red"}, {"name": "标签88", "color": "red"}, {"name": "标签89", "color": "red"}, {"name": "标签90", "color": "red"}, {"name": "标签91", "color": "red"}, {"name": "标签92", "color": "red"}, {"name": "标签93", "color": "red"}, {"name": "标签94", "color": "red"}, {"name": "标签95", "color": "red"}, {"name": "标签96", "color": "red"}, {"name": "标签97", "color": "red"}, {"name": "标签98", "color": "red"}, {"name": "标签99", "color": "red"}, {"name": "标签100", "color": "red"}, {"name": "标签101", "color": "red"}, {"name": "标签102", "color": "red"}, {"name": "标签103", "color": "red"}, {"name": "标签104", "color": "red"}, {"name": "标签105", "color": "red"}, {"name": "标签106", "color": "red"}, {"name": "标签107", "color": "red"}, {"name": "标签108", "color": "red"}, {"name": "标签109", "color": "red"}, {"name": "标签110", "color": "red"}, {"name": "标签111", "color": "red"}, {"name": "标签112", "color": "red"}, {"name": "标签113", "color": "red"}, {"name": "标签114", "color": "red"}, {"name": "标签115", "color": "red"}, {"name": "标签116", "color": "red"}, {"name": "标签117", "color": "red"}, {"name": "标签118", "color": "red"}, {"name": "标签119", "color": "red"}, {"name": "标签120", "color": "red"}, {"name": "标签121", "color": "red"}, {"name": "标签122", "color": "red"}, {"name": "标签123", "color": "red"}, {"name": "标签124", "color": "red"}, {"name": "标签125", "color": "red"}, {"name": "标签126", "color": "red"}, {"name": "标签127", "color": "red"}, {"name": "标签128", "color": "red"}, {"name": "标签129", "color": "red"}, {"name": "标签130", "color": "red"}, {"name": "标签131", "color": "red"}, {"name": "标签132", "color": "red"}, {"name": "标签133", "color": "red"}, {"name": "标签134", "color": "red"}, {"name": "标签135", "color": "red"}, {"name": "标签136", "color": "red"}, {"name": "标签137", "color": "red"}, {"name": "标签138", "color": "red"}, {"name": "标签139", "color": "red"}, {"name": "标签140", "color": "red"}, {"name": "标签141", "color": "red"}, {"name": "标签142", "color": "red"}, {"name": "标签143", "color": "red"}, {"name": "标签144", "color": "red"}, {"name": "标签145", "color": "red"}, {"name": "标签146", "color": "red"}, {"name": "标签147", "color": "red"}, {"name": "标签148", "color": "red"}, {"name": "标签149", "color": "red"}, {"name": "标签150", "color": "red"}, {"name": "标签151", "color": "red"}, {"name": "标签152", "color": "red"}, {"name": "标签153", "color": "red"}, {"name": "标签154", "color": "red"}, {"name": "标签155", "color": "red"}, {"name": "标签156", "color": "red"}, {"name": "标签157", "color": "red"}, {"name": "标签158", "color": "red"}, {"name": "标签159", "color": "red"}, {"name": "标签160", "color": "red"}, {"name": "标签161", "color": "red"}, {"name": "标签162", "color": "red"}, {"name": "标签163", "color": "red"}, {"name": "标签164", "color": "red"}, {"name": "标签165", "color": "red"}, {"name": "标签166", "color": "red"}, {"name": "标签167", "color": "red"}, {"name": "标签168", "color": "red"}, {"name": "标签169", "color": "red"}, {"name": "标签170", "color": "red"}, {"name": "标签171", "color": "red"}, {"name": "标签172", "color": "red"}, {"name": "标签173", "color": "red"}, {"name": "标签174", "color": "red"}, {"name": "标签175", "color": "red"}, {"name": "标签176", "color": "red"}, {"name": "标签177", "color": "red"}, {"name": "标签178", "color": "red"}, {"name": "标签179", "color": "red"}, {"name": "标签180", "color": "red"}, {"name": "标签181", "color": "red"}, {"name": "标签182", "color": "red"}, {"name": "标签183", "color": "red"}, {"name": "标签184", "color": "red"}, {"name": "标签185", "color": "red"}, {"name": "标签186", "color": "red"}, {"name": "标签187", "color": "red"}, {"name": "标签188", "color": "red"}, {"name": "标签189", "color": "red"}, {"name": "标签190", "color": "red"}, {"name": "标签191", "color": "red"}, {"name": "标签192", "color": "red"}, {"name": "标签193", "color": "red"}, {"name": "标签194", "color": "red"}, {"name": "标签195", "color": "red"}, {"name": "标签196", "color": "red"}, {"name": "标签197", "color": "red"}, {"name": "标签198", "color": "red"}, {"name": "标签199", "color": "red"}]}]}, {"id": "删", "ops": [{"op": "tag.delete", "name": "标签0"}]}, {"id": "又设", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "标签1", "color": "red"}, {"name": "标签2", "color": "red"}, {"name": "标签3", "color": "red"}, {"name": "标签4", "color": "red"}, {"name": "标签5", "color": "red"}, {"name": "标签6", "color": "red"}, {"name": "标签7", "color": "red"}, {"name": "标签8", "color": "red"}, {"name": "标签9", "color": "red"}, {"name": "标签10", "color": "red"}, {"name": "标签11", "color": "red"}, {"name": "标签12", "color": "red"}, {"name": "标签13", "color": "red"}, {"name": "标签14", "color": "red"}, {"name": "标签15", "color": "red"}, {"name": "标签16", "color": "red"}, {"name": "标签17", "color": "red"}, {"name": "标签18", "color": "red"}, {"name": "标签19", "color": "red"}, {"name": "标签20", "color": "red"}, {"name": "标签21", "color": "red"}, {"name": "标签22", "color": "red"}, {"name": "标签23", "color": "red"}, {"name": "标签24", "color": "red"}, {"name": "标签25", "color": "red"}, {"name": "标签26", "color": "red"}, {"name": "标签27", "color": "red"}, {"name": "标签28", "color": "red"}, {"name": "标签29", "color": "red"}, {"name": "标签30", "color": "red"}, {"name": "标签31", "color": "red"}, {"name": "标签32", "color": "red"}, {"name": "标签33", "color": "red"}, {"name": "标签34", "color": "red"}, {"name": "标签35", "color": "red"}, {"name": "标签36", "color": "red"}, {"name": "标签37", "color": "red"}, {"name": "标签38", "color": "red"}, {"name": "标签39", "color": "red"}, {"name": "标签40", "color": "red"}, {"name": "标签41", "color": "red"}, {"name": "标签42", "color": "red"}, {"name": "标签43", "color": "red"}, {"name": "标签44", "color": "red"}, {"name": "标签45", "color": "red"}, {"name": "标签46", "color": "red"}, {"name": "标签47", "color": "red"}, {"name": "标签48", "color": "red"}, {"name": "标签49", "color": "red"}, {"name": "标签50", "color": "red"}, {"name": "标签51", "color": "red"}, {"name": "标签52", "color": "red"}, {"name": "标签53", "color": "red"}, {"name": "标签54", "color": "red"}, {"name": "标签55", "color": "red"}, {"name": "标签56", "color": "red"}, {"name": "标签57", "color": "red"}, {"name": "标签58", "color": "red"}, {"name": "标签59", "color": "red"}, {"name": "标签60", "color": "red"}, {"name": "标签61", "color": "red"}, {"name": "标签62", "color": "red"}, {"name": "标签63", "color": "red"}, {"name": "标签64", "color": "red"}, {"name": "标签65", "color": "red"}, {"name": "标签66", "color": "red"}, {"name": "标签67", "color": "red"}, {"name": "标签68", "color": "red"}, {"name": "标签69", "color": "red"}, {"name": "标签70", "color": "red"}, {"name": "标签71", "color": "red"}, {"name": "标签72", "color": "red"}, {"name": "标签73", "color": "red"}, {"name": "标签74", "color": "red"}, {"name": "标签75", "color": "red"}, {"name": "标签76", "color": "red"}, {"name": "标签77", "color": "red"}, {"name": "标签78", "color": "red"}, {"name": "标签79", "color": "red"}, {"name": "标签80", "color": "red"}, {"name": "标签81", "color": "red"}, {"name": "标签82", "color": "red"}, {"name": "标签83", "color": "red"}, {"name": "标签84", "color": "red"}, {"name": "标签85", "color": "red"}, {"name": "标签86", "color": "red"}, {"name": "标签87", "color": "red"}, {"name": "标签88", "color": "red"}, {"name": "标签89", "color": "red"}, {"name": "标签90", "color": "red"}, {"name": "标签91", "color": "red"}, {"name": "标签92", "color": "red"}, {"name": "标签93", "color": "red"}, {"name": "标签94", "color": "red"}, {"name": "标签95", "color": "red"}, {"name": "标签96", "color": "red"}, {"name": "标签97", "color": "red"}, {"name": "标签98", "color": "red"}, {"name": "标签99", "color": "red"}, {"name": "标签100", "color": "red"}, {"name": "标签101", "color": "red"}, {"name": "标签102", "color": "red"}, {"name": "标签103", "color": "red"}, {"name": "标签104", "color": "red"}, {"name": "标签105", "color": "red"}, {"name": "标签106", "color": "red"}, {"name": "标签107", "color": "red"}, {"name": "标签108", "color": "red"}, {"name": "标签109", "color": "red"}, {"name": "标签110", "color": "red"}, {"name": "标签111", "color": "red"}, {"name": "标签112", "color": "red"}, {"name": "标签113", "color": "red"}, {"name": "标签114", "color": "red"}, {"name": "标签115", "color": "red"}, {"name": "标签116", "color": "red"}, {"name": "标签117", "color": "red"}, {"name": "标签118", "color": "red"}, {"name": "标签119", "color": "red"}, {"name": "标签120", "color": "red"}, {"name": "标签121", "color": "red"}, {"name": "标签122", "color": "red"}, {"name": "标签123", "color": "red"}, {"name": "标签124", "color": "red"}, {"name": "标签125", "color": "red"}, {"name": "标签126", "color": "red"}, {"name": "标签127", "color": "red"}, {"name": "标签128", "color": "red"}, {"name": "标签129", "color": "red"}, {"name": "标签130", "color": "red"}, {"name": "标签131", "color": "red"}, {"name": "标签132", "color": "red"}, {"name": "标签133", "color": "red"}, {"name": "标签134", "color": "red"}, {"name": "标签135", "color": "red"}, {"name": "标签136", "color": "red"}, {"name": "标签137", "color": "red"}, {"name": "标签138", "color": "red"}, {"name": "标签139", "color": "red"}, {"name": "标签140", "color": "red"}, {"name": "标签141", "color": "red"}, {"name": "标签142", "color": "red"}, {"name": "标签143", "color": "red"}, {"name": "标签144", "color": "red"}, {"name": "标签145", "color": "red"}, {"name": "标签146", "color": "red"}, {"name": "标签147", "color": "red"}, {"name": "标签148", "color": "red"}, {"name": "标签149", "color": "red"}, {"name": "标签150", "color": "red"}, {"name": "标签151", "color": "red"}, {"name": "标签152", "color": "red"}, {"name": "标签153", "color": "red"}, {"name": "标签154", "color": "red"}, {"name": "标签155", "color": "red"}, {"name": "标签156", "color": "red"}, {"name": "标签157", "color": "red"}, {"name": "标签158", "color": "red"}, {"name": "标签159", "color": "red"}, {"name": "标签160", "color": "red"}, {"name": "标签161", "color": "red"}, {"name": "标签162", "color": "red"}, {"name": "标签163", "color": "red"}, {"name": "标签164", "color": "red"}, {"name": "标签165", "color": "red"}, {"name": "标签166", "color": "red"}, {"name": "标签167", "color": "red"}, {"name": "标签168", "color": "red"}, {"name": "标签169", "color": "red"}, {"name": "标签170", "color": "red"}, {"name": "标签171", "color": "red"}, {"name": "标签172", "color": "red"}, {"name": "标签173", "color": "red"}, {"name": "标签174", "color": "red"}, {"name": "标签175", "color": "red"}, {"name": "标签176", "color": "red"}, {"name": "标签177", "color": "red"}, {"name": "标签178", "color": "red"}, {"name": "标签179", "color": "red"}, {"name": "标签180", "color": "red"}, {"name": "标签181", "color": "red"}, {"name": "标签182", "color": "red"}, {"name": "标签183", "color": "red"}, {"name": "标签184", "color": "red"}, {"name": "标签185", "color": "red"}, {"name": "标签186", "color": "red"}, {"name": "标签187", "color": "red"}, {"name": "标签188", "color": "red"}, {"name": "标签189", "color": "red"}, {"name": "标签190", "color": "red"}, {"name": "标签191", "color": "red"}, {"name": "标签192", "color": "red"}, {"name": "标签193", "color": "red"}, {"name": "标签194", "color": "red"}, {"name": "标签195", "color": "red"}, {"name": "标签196", "color": "red"}, {"name": "标签197", "color": "red"}, {"name": "标签198", "color": "red"}, {"name": "标签199", "color": "red"}, {"name": "新标签", "color": "blue"}]}]}], "ops": [{"op": "undo", "mutation": "删"}], "error": {"code": "conflict", "message": "设置里的标签最多 200 个"}},
+  {"name": "撤销删标签时颜色加回来超过上限，撤销不了", "tasks": [["买菜", null, [], ["标签0"]]], "prior": [{"id": "设颜色", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "标签0", "color": "red"}, {"name": "标签1", "color": "red"}, {"name": "标签2", "color": "red"}, {"name": "标签3", "color": "red"}, {"name": "标签4", "color": "red"}, {"name": "标签5", "color": "red"}, {"name": "标签6", "color": "red"}, {"name": "标签7", "color": "red"}, {"name": "标签8", "color": "red"}, {"name": "标签9", "color": "red"}, {"name": "标签10", "color": "red"}, {"name": "标签11", "color": "red"}, {"name": "标签12", "color": "red"}, {"name": "标签13", "color": "red"}, {"name": "标签14", "color": "red"}, {"name": "标签15", "color": "red"}, {"name": "标签16", "color": "red"}, {"name": "标签17", "color": "red"}, {"name": "标签18", "color": "red"}, {"name": "标签19", "color": "red"}, {"name": "标签20", "color": "red"}, {"name": "标签21", "color": "red"}, {"name": "标签22", "color": "red"}, {"name": "标签23", "color": "red"}, {"name": "标签24", "color": "red"}, {"name": "标签25", "color": "red"}, {"name": "标签26", "color": "red"}, {"name": "标签27", "color": "red"}, {"name": "标签28", "color": "red"}, {"name": "标签29", "color": "red"}, {"name": "标签30", "color": "red"}, {"name": "标签31", "color": "red"}, {"name": "标签32", "color": "red"}, {"name": "标签33", "color": "red"}, {"name": "标签34", "color": "red"}, {"name": "标签35", "color": "red"}, {"name": "标签36", "color": "red"}, {"name": "标签37", "color": "red"}, {"name": "标签38", "color": "red"}, {"name": "标签39", "color": "red"}, {"name": "标签40", "color": "red"}, {"name": "标签41", "color": "red"}, {"name": "标签42", "color": "red"}, {"name": "标签43", "color": "red"}, {"name": "标签44", "color": "red"}, {"name": "标签45", "color": "red"}, {"name": "标签46", "color": "red"}, {"name": "标签47", "color": "red"}, {"name": "标签48", "color": "red"}, {"name": "标签49", "color": "red"}, {"name": "标签50", "color": "red"}, {"name": "标签51", "color": "red"}, {"name": "标签52", "color": "red"}, {"name": "标签53", "color": "red"}, {"name": "标签54", "color": "red"}, {"name": "标签55", "color": "red"}, {"name": "标签56", "color": "red"}, {"name": "标签57", "color": "red"}, {"name": "标签58", "color": "red"}, {"name": "标签59", "color": "red"}, {"name": "标签60", "color": "red"}, {"name": "标签61", "color": "red"}, {"name": "标签62", "color": "red"}, {"name": "标签63", "color": "red"}, {"name": "标签64", "color": "red"}, {"name": "标签65", "color": "red"}, {"name": "标签66", "color": "red"}, {"name": "标签67", "color": "red"}, {"name": "标签68", "color": "red"}, {"name": "标签69", "color": "red"}, {"name": "标签70", "color": "red"}, {"name": "标签71", "color": "red"}, {"name": "标签72", "color": "red"}, {"name": "标签73", "color": "red"}, {"name": "标签74", "color": "red"}, {"name": "标签75", "color": "red"}, {"name": "标签76", "color": "red"}, {"name": "标签77", "color": "red"}, {"name": "标签78", "color": "red"}, {"name": "标签79", "color": "red"}, {"name": "标签80", "color": "red"}, {"name": "标签81", "color": "red"}, {"name": "标签82", "color": "red"}, {"name": "标签83", "color": "red"}, {"name": "标签84", "color": "red"}, {"name": "标签85", "color": "red"}, {"name": "标签86", "color": "red"}, {"name": "标签87", "color": "red"}, {"name": "标签88", "color": "red"}, {"name": "标签89", "color": "red"}, {"name": "标签90", "color": "red"}, {"name": "标签91", "color": "red"}, {"name": "标签92", "color": "red"}, {"name": "标签93", "color": "red"}, {"name": "标签94", "color": "red"}, {"name": "标签95", "color": "red"}, {"name": "标签96", "color": "red"}, {"name": "标签97", "color": "red"}, {"name": "标签98", "color": "red"}, {"name": "标签99", "color": "red"}, {"name": "标签100", "color": "red"}, {"name": "标签101", "color": "red"}, {"name": "标签102", "color": "red"}, {"name": "标签103", "color": "red"}, {"name": "标签104", "color": "red"}, {"name": "标签105", "color": "red"}, {"name": "标签106", "color": "red"}, {"name": "标签107", "color": "red"}, {"name": "标签108", "color": "red"}, {"name": "标签109", "color": "red"}, {"name": "标签110", "color": "red"}, {"name": "标签111", "color": "red"}, {"name": "标签112", "color": "red"}, {"name": "标签113", "color": "red"}, {"name": "标签114", "color": "red"}, {"name": "标签115", "color": "red"}, {"name": "标签116", "color": "red"}, {"name": "标签117", "color": "red"}, {"name": "标签118", "color": "red"}, {"name": "标签119", "color": "red"}, {"name": "标签120", "color": "red"}, {"name": "标签121", "color": "red"}, {"name": "标签122", "color": "red"}, {"name": "标签123", "color": "red"}, {"name": "标签124", "color": "red"}, {"name": "标签125", "color": "red"}, {"name": "标签126", "color": "red"}, {"name": "标签127", "color": "red"}, {"name": "标签128", "color": "red"}, {"name": "标签129", "color": "red"}, {"name": "标签130", "color": "red"}, {"name": "标签131", "color": "red"}, {"name": "标签132", "color": "red"}, {"name": "标签133", "color": "red"}, {"name": "标签134", "color": "red"}, {"name": "标签135", "color": "red"}, {"name": "标签136", "color": "red"}, {"name": "标签137", "color": "red"}, {"name": "标签138", "color": "red"}, {"name": "标签139", "color": "red"}, {"name": "标签140", "color": "red"}, {"name": "标签141", "color": "red"}, {"name": "标签142", "color": "red"}, {"name": "标签143", "color": "red"}, {"name": "标签144", "color": "red"}, {"name": "标签145", "color": "red"}, {"name": "标签146", "color": "red"}, {"name": "标签147", "color": "red"}, {"name": "标签148", "color": "red"}, {"name": "标签149", "color": "red"}, {"name": "标签150", "color": "red"}, {"name": "标签151", "color": "red"}, {"name": "标签152", "color": "red"}, {"name": "标签153", "color": "red"}, {"name": "标签154", "color": "red"}, {"name": "标签155", "color": "red"}, {"name": "标签156", "color": "red"}, {"name": "标签157", "color": "red"}, {"name": "标签158", "color": "red"}, {"name": "标签159", "color": "red"}, {"name": "标签160", "color": "red"}, {"name": "标签161", "color": "red"}, {"name": "标签162", "color": "red"}, {"name": "标签163", "color": "red"}, {"name": "标签164", "color": "red"}, {"name": "标签165", "color": "red"}, {"name": "标签166", "color": "red"}, {"name": "标签167", "color": "red"}, {"name": "标签168", "color": "red"}, {"name": "标签169", "color": "red"}, {"name": "标签170", "color": "red"}, {"name": "标签171", "color": "red"}, {"name": "标签172", "color": "red"}, {"name": "标签173", "color": "red"}, {"name": "标签174", "color": "red"}, {"name": "标签175", "color": "red"}, {"name": "标签176", "color": "red"}, {"name": "标签177", "color": "red"}, {"name": "标签178", "color": "red"}, {"name": "标签179", "color": "red"}, {"name": "标签180", "color": "red"}, {"name": "标签181", "color": "red"}, {"name": "标签182", "color": "red"}, {"name": "标签183", "color": "red"}, {"name": "标签184", "color": "red"}, {"name": "标签185", "color": "red"}, {"name": "标签186", "color": "red"}, {"name": "标签187", "color": "red"}, {"name": "标签188", "color": "red"}, {"name": "标签189", "color": "red"}, {"name": "标签190", "color": "red"}, {"name": "标签191", "color": "red"}, {"name": "标签192", "color": "red"}, {"name": "标签193", "color": "red"}, {"name": "标签194", "color": "red"}, {"name": "标签195", "color": "red"}, {"name": "标签196", "color": "red"}, {"name": "标签197", "color": "red"}, {"name": "标签198", "color": "red"}, {"name": "标签199", "color": "red"}]}]}, {"id": "删", "ops": [{"op": "tag.delete", "name": "标签0"}]}, {"id": "又设", "ops": [{"op": "prefs.set", "tag_styles": [{"name": "标签1", "color": "red"}, {"name": "标签2", "color": "red"}, {"name": "标签3", "color": "red"}, {"name": "标签4", "color": "red"}, {"name": "标签5", "color": "red"}, {"name": "标签6", "color": "red"}, {"name": "标签7", "color": "red"}, {"name": "标签8", "color": "red"}, {"name": "标签9", "color": "red"}, {"name": "标签10", "color": "red"}, {"name": "标签11", "color": "red"}, {"name": "标签12", "color": "red"}, {"name": "标签13", "color": "red"}, {"name": "标签14", "color": "red"}, {"name": "标签15", "color": "red"}, {"name": "标签16", "color": "red"}, {"name": "标签17", "color": "red"}, {"name": "标签18", "color": "red"}, {"name": "标签19", "color": "red"}, {"name": "标签20", "color": "red"}, {"name": "标签21", "color": "red"}, {"name": "标签22", "color": "red"}, {"name": "标签23", "color": "red"}, {"name": "标签24", "color": "red"}, {"name": "标签25", "color": "red"}, {"name": "标签26", "color": "red"}, {"name": "标签27", "color": "red"}, {"name": "标签28", "color": "red"}, {"name": "标签29", "color": "red"}, {"name": "标签30", "color": "red"}, {"name": "标签31", "color": "red"}, {"name": "标签32", "color": "red"}, {"name": "标签33", "color": "red"}, {"name": "标签34", "color": "red"}, {"name": "标签35", "color": "red"}, {"name": "标签36", "color": "red"}, {"name": "标签37", "color": "red"}, {"name": "标签38", "color": "red"}, {"name": "标签39", "color": "red"}, {"name": "标签40", "color": "red"}, {"name": "标签41", "color": "red"}, {"name": "标签42", "color": "red"}, {"name": "标签43", "color": "red"}, {"name": "标签44", "color": "red"}, {"name": "标签45", "color": "red"}, {"name": "标签46", "color": "red"}, {"name": "标签47", "color": "red"}, {"name": "标签48", "color": "red"}, {"name": "标签49", "color": "red"}, {"name": "标签50", "color": "red"}, {"name": "标签51", "color": "red"}, {"name": "标签52", "color": "red"}, {"name": "标签53", "color": "red"}, {"name": "标签54", "color": "red"}, {"name": "标签55", "color": "red"}, {"name": "标签56", "color": "red"}, {"name": "标签57", "color": "red"}, {"name": "标签58", "color": "red"}, {"name": "标签59", "color": "red"}, {"name": "标签60", "color": "red"}, {"name": "标签61", "color": "red"}, {"name": "标签62", "color": "red"}, {"name": "标签63", "color": "red"}, {"name": "标签64", "color": "red"}, {"name": "标签65", "color": "red"}, {"name": "标签66", "color": "red"}, {"name": "标签67", "color": "red"}, {"name": "标签68", "color": "red"}, {"name": "标签69", "color": "red"}, {"name": "标签70", "color": "red"}, {"name": "标签71", "color": "red"}, {"name": "标签72", "color": "red"}, {"name": "标签73", "color": "red"}, {"name": "标签74", "color": "red"}, {"name": "标签75", "color": "red"}, {"name": "标签76", "color": "red"}, {"name": "标签77", "color": "red"}, {"name": "标签78", "color": "red"}, {"name": "标签79", "color": "red"}, {"name": "标签80", "color": "red"}, {"name": "标签81", "color": "red"}, {"name": "标签82", "color": "red"}, {"name": "标签83", "color": "red"}, {"name": "标签84", "color": "red"}, {"name": "标签85", "color": "red"}, {"name": "标签86", "color": "red"}, {"name": "标签87", "color": "red"}, {"name": "标签88", "color": "red"}, {"name": "标签89", "color": "red"}, {"name": "标签90", "color": "red"}, {"name": "标签91", "color": "red"}, {"name": "标签92", "color": "red"}, {"name": "标签93", "color": "red"}, {"name": "标签94", "color": "red"}, {"name": "标签95", "color": "red"}, {"name": "标签96", "color": "red"}, {"name": "标签97", "color": "red"}, {"name": "标签98", "color": "red"}, {"name": "标签99", "color": "red"}, {"name": "标签100", "color": "red"}, {"name": "标签101", "color": "red"}, {"name": "标签102", "color": "red"}, {"name": "标签103", "color": "red"}, {"name": "标签104", "color": "red"}, {"name": "标签105", "color": "red"}, {"name": "标签106", "color": "red"}, {"name": "标签107", "color": "red"}, {"name": "标签108", "color": "red"}, {"name": "标签109", "color": "red"}, {"name": "标签110", "color": "red"}, {"name": "标签111", "color": "red"}, {"name": "标签112", "color": "red"}, {"name": "标签113", "color": "red"}, {"name": "标签114", "color": "red"}, {"name": "标签115", "color": "red"}, {"name": "标签116", "color": "red"}, {"name": "标签117", "color": "red"}, {"name": "标签118", "color": "red"}, {"name": "标签119", "color": "red"}, {"name": "标签120", "color": "red"}, {"name": "标签121", "color": "red"}, {"name": "标签122", "color": "red"}, {"name": "标签123", "color": "red"}, {"name": "标签124", "color": "red"}, {"name": "标签125", "color": "red"}, {"name": "标签126", "color": "red"}, {"name": "标签127", "color": "red"}, {"name": "标签128", "color": "red"}, {"name": "标签129", "color": "red"}, {"name": "标签130", "color": "red"}, {"name": "标签131", "color": "red"}, {"name": "标签132", "color": "red"}, {"name": "标签133", "color": "red"}, {"name": "标签134", "color": "red"}, {"name": "标签135", "color": "red"}, {"name": "标签136", "color": "red"}, {"name": "标签137", "color": "red"}, {"name": "标签138", "color": "red"}, {"name": "标签139", "color": "red"}, {"name": "标签140", "color": "red"}, {"name": "标签141", "color": "red"}, {"name": "标签142", "color": "red"}, {"name": "标签143", "color": "red"}, {"name": "标签144", "color": "red"}, {"name": "标签145", "color": "red"}, {"name": "标签146", "color": "red"}, {"name": "标签147", "color": "red"}, {"name": "标签148", "color": "red"}, {"name": "标签149", "color": "red"}, {"name": "标签150", "color": "red"}, {"name": "标签151", "color": "red"}, {"name": "标签152", "color": "red"}, {"name": "标签153", "color": "red"}, {"name": "标签154", "color": "red"}, {"name": "标签155", "color": "red"}, {"name": "标签156", "color": "red"}, {"name": "标签157", "color": "red"}, {"name": "标签158", "color": "red"}, {"name": "标签159", "color": "red"}, {"name": "标签160", "color": "red"}, {"name": "标签161", "color": "red"}, {"name": "标签162", "color": "red"}, {"name": "标签163", "color": "red"}, {"name": "标签164", "color": "red"}, {"name": "标签165", "color": "red"}, {"name": "标签166", "color": "red"}, {"name": "标签167", "color": "red"}, {"name": "标签168", "color": "red"}, {"name": "标签169", "color": "red"}, {"name": "标签170", "color": "red"}, {"name": "标签171", "color": "red"}, {"name": "标签172", "color": "red"}, {"name": "标签173", "color": "red"}, {"name": "标签174", "color": "red"}, {"name": "标签175", "color": "red"}, {"name": "标签176", "color": "red"}, {"name": "标签177", "color": "red"}, {"name": "标签178", "color": "red"}, {"name": "标签179", "color": "red"}, {"name": "标签180", "color": "red"}, {"name": "标签181", "color": "red"}, {"name": "标签182", "color": "red"}, {"name": "标签183", "color": "red"}, {"name": "标签184", "color": "red"}, {"name": "标签185", "color": "red"}, {"name": "标签186", "color": "red"}, {"name": "标签187", "color": "red"}, {"name": "标签188", "color": "red"}, {"name": "标签189", "color": "red"}, {"name": "标签190", "color": "red"}, {"name": "标签191", "color": "red"}, {"name": "标签192", "color": "red"}, {"name": "标签193", "color": "red"}, {"name": "标签194", "color": "red"}, {"name": "标签195", "color": "red"}, {"name": "标签196", "color": "red"}, {"name": "标签197", "color": "red"}, {"name": "标签198", "color": "red"}, {"name": "标签199", "color": "red"}, {"name": "新标签", "color": "blue"}]}]}], "ops": [{"op": "undo", "mutation": "删"}], "error": {"code": "conflict", "message": "设置中的标签最多 200 个"}},
   {"name": "撤销加标签只拿掉那次加的，之后加的留着", "tasks": [["读书", null, [], ["早上"]]], "prior": [{"id": "加", "ops": [{"op": "task.update", "id": "读书", "tag": ["运动"]}]}, {"id": "又加", "ops": [{"op": "task.update", "id": "读书", "tag": ["周末"]}]}], "ops": [{"op": "undo", "mutation": "加"}], "expect": {"tags": {"读书": ["早上", "周末"]}}},
   {"name": "开了隐私锁的设备上了列表，锁上以后跟着改", "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": false}, {"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": true}], "expect": {"devices": {"笔记本": {"locked": true, "request": null}}}},
   {"name": "远程锁定一台设备，它锁上时回应了请求，请求就去掉", "prior": [{"id": "上列表", "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": false}]}, {"id": "锁它", "ops": [{"op": "device.request", "id": "笔记本", "lock": true, "by": "iPhone", "at": 1764900000000}]}], "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": true, "answered": 1764900000000}], "expect": {"devices": {"笔记本": {"locked": true, "request": null}}}},
   {"name": "回应的是更早的请求，后来的请求留着", "prior": [{"id": "上列表", "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": false}]}, {"id": "锁它", "ops": [{"op": "device.request", "id": "笔记本", "lock": true, "by": "iPhone", "at": 1764900000000}]}], "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": false, "answered": 1}], "expect": {"devices": {"笔记本": {"locked": false, "request": {"lock": true, "by": "iPhone"}}}}},
-  {"name": "不在列表里的设备不能锁定或解锁", "ops": [{"op": "device.request", "id": "笔记本", "lock": true, "by": "iPhone", "at": 1764900000000}], "error": {"code": "not_found", "message": "这台设备已不在列表里"}},
+  {"name": "不在列表里的设备不能锁定或解锁", "ops": [{"op": "device.request", "id": "笔记本", "lock": true, "by": "iPhone", "at": 1764900000000}], "error": {"code": "not_found", "message": "这台设备已不在列表中"}},
   {"name": "从列表移除设备，已经不在的什么也不做", "prior": [{"id": "上列表", "ops": [{"op": "device.set", "id": "笔记本", "name": "Chrome · macOS", "desktop": false, "locked": false}]}, {"id": "移除", "ops": [{"op": "device.remove", "id": "笔记本"}]}], "ops": [{"op": "device.remove", "id": "笔记本"}], "no_effects": true, "expect": {"devices": {}}},
   {"name": "没给位置的新事项排在最前，一起新建的按新建的顺序", "tasks": [["旧一", null], ["旧二", null]], "ops": [{"op": "task.create", "id": "新一", "title": "新一"}, {"op": "task.create", "id": "新二", "title": "新二"}], "expect": {"order": ["新一", "新二", "旧一", "旧二"]}},
   {"name": "新事项设为排在最后时，没给位置的排在最后", "tasks": [["旧一", null], ["旧二", null]], "ops": [{"op": "prefs.set", "new_tasks": "bottom"}, {"op": "task.create", "id": "新一", "title": "新一"}, {"op": "task.create", "id": "新二", "title": "新二"}], "expect": {"order": ["旧一", "旧二", "新一", "新二"]}},

@@ -50,7 +50,7 @@ export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose():
     // Keeps the list `to` makes of the latest, or says why not: changed since, on another device say,
     // the one opened may have moved or gone.
     const put = (to: (list: TidyPrompt[]) => TidyPrompt[]) => {
-      if (opened && !sameList(opened.list, prompts)) return tr("快捷指令刚被改过，请返回重新选择");
+      if (opened && !sameList(opened.list, prompts)) return tr("快捷指令已被修改，请返回重新选择");
       const list = to(prompts);
       if (list.length > MAX_TIDY_PROMPTS) return tr("快捷指令最多 {{MAX_TIDY_PROMPTS}} 条", { MAX_TIDY_PROMPTS });
       if (setPrefs({ tidy_prompts: list })) setEditing(null);

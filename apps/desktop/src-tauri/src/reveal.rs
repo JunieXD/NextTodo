@@ -23,7 +23,7 @@ pub async fn reveal(app: AppHandle, written: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let failed = |e: io::Error| for_user(&tr!("在文件管理器中显示"), &e);
         if !path.is_absolute() || !path.try_exists().map_err(failed)? {
-            return Err(tr!("这台电脑上没有 {{path}}", path = written));
+            return Err(tr!("这台电脑上不存在 {{path}}", path = written));
         }
         show(&path).map_err(failed)
     })

@@ -100,7 +100,7 @@ async fn a_bot_or_webhook_is_on_once_its_address_is_one() {
     let test = async || t.call("POST", "/me/channels/webhook/test", Some(&alice), None).await;
     assert_eq!(test().await.status, StatusCode::NO_CONTENT);
     let link = "https://todo.example.com/";
-    let tried = json!({ "title": "NextTodo 测试消息", "text": "提醒会这样发到这里。", "time": "", "folder": "", "link": link });
+    let tried = json!({ "title": "NextTodo 测试消息", "text": "提醒将以此形式发送到此处。", "time": "", "folder": "", "link": link });
     assert_eq!(bodies.try_iter().collect::<Vec<_>>(), [tried]);
     let r = test().await;
     assert_eq!((r.status, r.body["message"].clone()), (StatusCode::BAD_GATEWAY, json!("无法发送测试消息：HTTP 500")));

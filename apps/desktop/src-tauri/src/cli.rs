@@ -86,7 +86,7 @@ mod platform {
         let carried = carried("nexttodo")?;
         // Opened from the disk image or Downloads, the app runs from a random path that goes away.
         if carried.to_string_lossy().contains("/AppTranslocation/") {
-            return Err(tr!("请先把 NextTodo 移到“应用程序”文件夹，再安装命令行"));
+            return Err(tr!("请先将 NextTodo 移到“应用程序”文件夹，再安装命令行"));
         }
         let run = |command: &mut Command| command.arg(&carried).output().map_err(|e| for_user(&tr!("安装命令行"), &e));
         if run(Command::new("/bin/sh").args(["-c", SCRIPT, "sh"]))?.status.success() {
@@ -94,7 +94,7 @@ mod platform {
         }
         // Only an administrator may write there on most Macs: the system asks for the password.
         let ask = r#"do shell script "/bin/sh -c " & quoted form of item 2 of argv & " sh " & quoted form of item 3 of argv with prompt item 1 of argv with administrator privileges"#;
-        let prompt = tr!("NextTodo 要安装命令行 nexttodo。");
+        let prompt = tr!("NextTodo 需要安装命令行 nexttodo。");
         let output = run(Command::new("/usr/bin/osascript").args(["-e", "on run argv", "-e", ask, "-e", "end run", &prompt, SCRIPT]))?;
         match output.status.success() {
             true => Ok(()),

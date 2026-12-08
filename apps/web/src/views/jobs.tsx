@@ -35,7 +35,7 @@ function heading(j: AiJob, board: Board): string {
   const line = firstLine(j);
   if (line) return line;
   const files = filesOf(j, board);
-  if (!files.length) return tr("没有原文");
+  if (!files.length) return tr("无原文");
   if (files.length === 1) return files[0].name;
   return files.every((a) => isPicture(a.type)) ? tr("{{count}} 张图片", { count: files.length }) : tr("{{count}} 个附件", { count: files.length });
 }

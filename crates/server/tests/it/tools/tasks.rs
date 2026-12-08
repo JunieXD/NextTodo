@@ -34,7 +34,7 @@ async fn editing_a_task() {
     let s = t.admin().await;
     t.ok(&s, "add", json!({ "title": "交电费", "due": "2026-11-20" })).await;
     let cleared = t.ok(&s, "edit", json!({ "task": 1, "remind": null })).await;
-    assert!(text(&cleared).starts_with("没有变化"), "there was no reminder to clear: {}", text(&cleared));
+    assert!(text(&cleared).starts_with("无变化"), "there was no reminder to clear: {}", text(&cleared));
     assert_eq!(t.tool(&s, "edit", json!({ "task": 1, "remind": 10 })).await.status, StatusCode::BAD_REQUEST, "no time to remind before");
     t.ok(&s, "edit", json!({ "task": 1, "due": "2026-11-20 18:00", "remind": 30 })).await;
     t.ok(&s, "edit", json!({ "task": 1, "due": "2026-11-21 09:00" })).await;
@@ -413,7 +413,7 @@ async fn a_repeating_task_moved_this_time_only_goes_on_from_the_day_it_was_due()
     t.ok(&s, "add", json!({ "title": "例会", "due": "2026-12-14 09:30", "repeat": "1w", "start": "2026-12-13" })).await;
     t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-16 09:30", "this_time": true })).await;
     let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
-    assert!(text(&shown).contains("2026-12-16 09:30，每周（只改这一次，原为 2026-12-14）"), "{}", text(&shown));
+    assert!(text(&shown).contains("2026-12-16 09:30，每周（仅修改本次，原为 2026-12-14）"), "{}", text(&shown));
     // Moved again, it keeps the day it was first due; its time only, or its repeat given as it is, it
     // stays moved.
     t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-17 09:30", "this_time": true })).await;

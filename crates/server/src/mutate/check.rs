@@ -21,7 +21,7 @@ pub(crate) fn at_times(given: &[RemindAt]) -> Vec<RemindAt> {
 }
 
 pub(crate) fn both_due() -> ApiError {
-    ApiError::invalid(tr!("due 和 due_after 只能给一个：截止日期，或者前置完成后几天内"), Some("due_after".into()))
+    ApiError::invalid(tr!("due 和 due_after 只能指定一个：截止日期，或前置完成后几天内"), Some("due_after".into()))
 }
 
 pub(crate) fn check_completion_date(date: &Date) -> Result<(), String> {
@@ -42,9 +42,9 @@ pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
     if t.done_at.is_some() && t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
         let title = t.title.as_str();
         let message = if t.dropped {
-            tr!("“{{title}}”已放弃，不能设置重复，请先重新打开", title = title)
+            tr!("“{{title}}”已放弃，无法设置重复，请先重新打开", title = title)
         } else {
-            tr!("“{{title}}”已完成，不能设置重复，请先重新打开", title = title)
+            tr!("“{{title}}”已完成，无法设置重复，请先重新打开", title = title)
         };
         return Err(ApiError::invalid(message, Some("due".into())));
     }
@@ -111,10 +111,10 @@ pub(super) fn check_assignees(space: &Space, users: &[String]) -> Result<(), Api
         return Ok(());
     }
     if !space.shared() {
-        return Err(ApiError::invalid(tr!("只有共享的文件夹里的事项能设负责人"), Some("assignees".into())));
+        return Err(ApiError::invalid(tr!("仅共享文件夹中的事项可设负责人"), Some("assignees".into())));
     }
     if !users.iter().all(|u| space.edits(u)) {
-        return Err(ApiError::invalid(tr!("负责人须是这个文件夹的共享人或可编辑的成员"), Some("assignees".into())));
+        return Err(ApiError::invalid(tr!("负责人须是该文件夹的共享人或可编辑的成员"), Some("assignees".into())));
     }
     Ok(())
 }

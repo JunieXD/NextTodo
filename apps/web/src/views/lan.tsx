@@ -100,7 +100,7 @@ export function LanGroup() {
           </p>
           {/* A phone paired with both switches between them (docs/design/accounts.md), each with its own data. */}
           <p className="group-note">
-            {tr("家里和公司的电脑要用同一份数据时，在两台电脑上都开启“借网盘同步”。")}
+            {tr("家里和公司的电脑需使用同一份数据时，在两台电脑上均开启“借网盘同步”。")}
             {BETWEEN}
             <Help to="local#drive">{tr("了解借网盘同步")}</Help>
           </p>

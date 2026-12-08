@@ -217,7 +217,7 @@ impl TryFrom<String> for Accent {
             .iter()
             .find(|p| p.as_str() == s)
             .map(|&p| Self::Preset(p))
-            .ok_or_else(|| tr!("主题色要是预设的一种，或者 # 加六位十六进制数"))
+            .ok_or_else(|| tr!("主题色须为预设之一，或 # 加六位十六进制数"))
     }
 }
 
@@ -479,7 +479,7 @@ impl TryFrom<Vec<TagStyle>> for TagStyles {
 
     fn try_from(v: Vec<TagStyle>) -> Result<Self, String> {
         if v.len() > MAX_TAG_STYLES {
-            Err(tr!("设置里的标签最多 {{MAX_TAG_STYLES}} 个", MAX_TAG_STYLES = MAX_TAG_STYLES))
+            Err(tr!("设置中的标签最多 {{MAX_TAG_STYLES}} 个", MAX_TAG_STYLES = MAX_TAG_STYLES))
         } else if v.iter().enumerate().any(|(i, s)| v[..i].iter().any(|t| t.name == s.name)) {
             Err(tr!("同一个标签只能设一次"))
         } else {
@@ -533,7 +533,7 @@ impl TryFrom<Vec<Filter>> for Filters {
         } else if v.iter().enumerate().any(|(i, f)| v[..i].iter().any(|g| g.name == f.name)) {
             Err(tr!("已有同名的筛选"))
         } else if v.iter().any(|f| f.folders.is_empty() && f.tags.is_empty()) {
-            Err(tr!("筛选要选文件夹或标签"))
+            Err(tr!("筛选须选择文件夹或标签"))
         } else {
             Ok(Self(v))
         }

@@ -244,9 +244,9 @@ pub fn kept(c: &Connection) -> rusqlite::Result<Option<Smtp>> {
 fn admin(st: &AppState, auth: &Auth) -> Result<Arc<Mail>, ApiError> {
     auth.require_device()?;
     if !auth.is_admin {
-        return Err(ApiError::forbidden(tr!("仅管理员可以改服务器的设置")));
+        return Err(ApiError::forbidden(tr!("仅管理员可修改服务器的设置")));
     }
-    st.mail.clone().ok_or_else(|| ApiError::not_found(tr!("这台服务器不能发邮件")))
+    st.mail.clone().ok_or_else(|| ApiError::not_found(tr!("这台服务器无法发送邮件")))
 }
 
 /// The mailbox reminders go out from, without its password; none until it is set.
@@ -313,7 +313,7 @@ pub async fn test_mailbox(State(st): State<AppState>, auth: Auth, Json(smtp): Js
     let user = auth.user_id.clone();
     let own: Option<String> = st.db.call(move |c| Ok(c.query_row("SELECT email FROM users WHERE id = ?1", [user], |r| r.get(0))?)).await?;
     let to = own.and_then(|a| a.parse().ok()).unwrap_or_else(|| sender.from.email.clone());
-    let body = tr!("这是一封测试邮件。收到它，说明 NextTodo 能从这个邮箱发出邮件提醒。");
+    let body = tr!("这是一封测试邮件。收到此邮件，说明 NextTodo 可从该邮箱发送邮件提醒。");
     send(&sender, to.clone(), &tr!("NextTodo 测试邮件"), body)
         .await
         .map_err(|why| ApiError::upstream(tr!("发送失败：{{why}}", why = why.told)))?;
@@ -406,7 +406,7 @@ pub async fn test_reminder(st: &AppState, user: &str) -> Result<(), ApiError> {
     let address: Option<String> =
         st.db.call(move |c| Ok(c.query_row("SELECT email FROM users WHERE id = ?1", [id], |r| r.get(0))?)).await?;
     let Some(address) = address else { return Err(ApiError::invalid(tr!("须先验证邮箱"), None)) };
-    let body = tr!("提醒到点时，邮件会这样发到这个邮箱。\n\n可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。");
+    let body = tr!("提醒时，邮件将以此形式发送到该邮箱。\n\n可在 NextTodo 的“设置 → 提醒 → 邮件”中关闭。");
     if let Err(why) = mail.send(address.parse().expect("an address verified"), &tr!("NextTodo 测试邮件"), body).await {
         tracing::warn!(user, why, "test email not sent");
         return Err(ApiError::upstream(tr!("无法发送测试邮件，请联系管理员检查发信邮箱")));

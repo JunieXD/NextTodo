@@ -61,9 +61,9 @@ impl S3 {
         folder: &str,
     ) -> Result<S3, String> {
         let (scheme, host) =
-            endpoint.trim_end_matches('/').split_once("://").ok_or_else(|| tr!("接口地址要以 https:// 或 http:// 开头"))?;
+            endpoint.trim_end_matches('/').split_once("://").ok_or_else(|| tr!("接口地址须以 https:// 或 http:// 开头"))?;
         if host.is_empty() || host.contains('/') {
-            return Err(tr!("接口地址只写到域名或端口为止"));
+            return Err(tr!("接口地址仅写到域名或端口为止"));
         }
         let name = host.split_once(':').map_or(host, |(name, _port)| name);
         let qiniu = qiniu_up(name).map(|up| Qiniu { up: format!("{scheme}://{up}"), bucket: bucket.to_owned() });
@@ -164,7 +164,7 @@ impl Remote for S3 {
             (409, false) => Err(Failed::Unknown(tr!("网盘正在写入同一个文件"))),
             // Also when its encryption key can't be used.
             (409, true) if String::from_utf8_lossy(&http::body(res)?).contains("<Code>FileAlreadyExists</Code>") => Ok(Created::Exists),
-            (501, _) => Err(Failed::Unsent(tr!("这个网盘不支持只在不存在时写入"))),
+            (501, _) => Err(Failed::Unsent(tr!("该网盘不支持仅在不存在时写入"))),
             (status, _) => Err(refused(status)),
         }
     }

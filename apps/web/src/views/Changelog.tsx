@@ -57,7 +57,7 @@ export function WhatsNew({ outside }: { outside: boolean }) {
       <Changes releases={listed} tagged={releases.length > 1} />
       {listed.length < releases.length && (
         <button className="text-btn earlier" onClick={() => setEarlier(true)}>
-          {tr("还有 {{count}} 个更早的版本", { count: releases.length - MOST })}
+          {tr("另有 {{count}} 个更早的版本", { count: releases.length - MOST })}
         </button>
       )}
     </Modal>

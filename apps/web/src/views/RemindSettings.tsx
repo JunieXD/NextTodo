@@ -89,7 +89,7 @@ export function RemindSettings() {
           custom={before}
         />
         <Pick
-          label={tr("只有日期的事项")}
+          label={tr("仅有日期的事项")}
           presets={DAY_REMINDERS}
           value={defaults.dated}
           time={undefined}
@@ -100,8 +100,8 @@ export function RemindSettings() {
       {app && (
         <>
           <div className="group settings">
-            <Switch label={tr("显示描述")} sub={tr("通知里显示事项描述的第一行")} on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
-            <Switch label={tr("隐藏通知内容")} sub={tr("通知里不显示事项的标题和文件夹")} on={hidden} onChange={setHideReminders} />
+            <Switch label={tr("显示描述")} sub={tr("通知中显示事项描述的第一行")} on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
+            <Switch label={tr("隐藏通知内容")} sub={tr("通知中不显示事项的标题和文件夹")} on={hidden} onChange={setHideReminders} />
           </div>
           <div className="group settings">
             <Switch
@@ -121,7 +121,7 @@ export function RemindSettings() {
               onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
             />
           </div>
-          {again !== null && <p className="group-note">{tr("最多再提醒 5 次。点开通知、完成或稍后提醒后不再提醒。")}</p>}
+          {again !== null && <p className="group-note">{tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}</p>}
         </>
       )}
       <ChannelRows />

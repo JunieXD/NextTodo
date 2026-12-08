@@ -39,7 +39,7 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
         }
         ureq::Error::Tls(_) | ureq::Error::Rustls(_) => Failed::Unsent(tr!("网盘的 HTTPS 证书无效，请检查地址")),
         ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => Failed::Unsent(tr!("网盘的地址无效")),
-        _ => Failed::Unknown(tr!("网盘没有回应")),
+        _ => Failed::Unknown(tr!("网盘无响应")),
     }
 }
 
@@ -69,7 +69,7 @@ pub(crate) fn body(res: Response<ureq::Body>) -> Result<Vec<u8>, Failed> {
 /// What a reference in XML text stands for: `&amp;` and the like, or a character by number. The text
 /// around it comes apart from it, and is put together with it.
 pub(crate) fn referred(r: &BytesRef) -> Result<String, Failed> {
-    let unreadable = || Failed::Unknown(tr!("网盘的回复无法读取：XML 里有不认得的引用"));
+    let unreadable = || Failed::Unknown(tr!("网盘的回复无法读取：XML 中有无法识别的引用"));
     if let Some(c) = r.resolve_char_ref().map_err(|_| unreadable())? {
         return Ok(c.to_string());
     }

@@ -547,7 +547,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                 }
             }
             for u in after.iter().filter(|u| before.contains(u) && viewed.contains(u) != viewing.contains(u)) {
-                let (role, words) = if viewing.contains(u) { ("view", tr!("只能看")) } else { ("edit", tr!("可编辑")) };
+                let (role, words) = if viewing.contains(u) { ("view", tr!("只读")) } else { ("edit", tr!("可编辑")) };
                 found.push((
                     Kind::MemberRole,
                     tr!("{{person}} 改为{{role}}（{{path}}）", person = n.person(u), role = words, path = path),
@@ -759,7 +759,7 @@ pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
         }
     }
     let Some(main) = things.iter().flat_map(|t| t.said.iter().map(|(kind, _)| *kind)).min() else {
-        return LogHead { kind: String::new(), verb: String::new(), title: tr!("没有变化"), detail: String::new(), task: None };
+        return LogHead { kind: String::new(), verb: String::new(), title: tr!("无变化"), detail: String::new(), task: None };
     };
     let of_main: Vec<&Thing> = things.iter().filter(|t| t.said.iter().any(|(kind, _)| *kind == main)).collect();
     let (title, detail) = match of_main.as_slice() {

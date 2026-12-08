@@ -46,7 +46,7 @@ function useBackup(store: Store) {
 
 /** Why the data here may be lost. */
 const whyLost = (where: place.Place) =>
-  where.way === "inApp" ? tr("在 App 内打开的网页，数据会随清理缓存删除。") : where.way === "ios" ? tr("Safari 中的网站 7 天未打开，数据会被删除。") : tr("浏览器空间不足时，可能删除这些数据。");
+  where.way === "inApp" ? tr("在 App 内打开的网页，数据将随清理缓存删除。") : where.way === "ios" ? tr("Safari 中的网站 7 天未打开，数据将被删除。") : tr("浏览器空间不足时，可能删除这些数据。");
 
 /** What to do, `recommended` where it is offered beside using the page as it is. */
 const addTitle = (where: place.Place, recommended = false) =>
@@ -56,23 +56,23 @@ const addTitle = (where: place.Place, recommended = false) =>
 function stepsOf({ way, system }: place.Place): string {
   switch (way) {
     case "inApp":
-      return system === "ios" ? tr("点右上角的 ⋯，选择“在 Safari 中打开”。") : tr("点右上角的 ⋯，选择“在浏览器打开”。");
+      return system === "ios" ? tr("点按右上角的 ⋯，选择“在 Safari 中打开”。") : tr("点按右上角的 ⋯，选择“在浏览器打开”。");
     case "ios":
-      return tr("点“共享”（找不到时先点地址栏旁的 ⋯），选择“添加到主屏幕”，再点“添加”；有“作为 Web App 打开”的，保持开启。此后从主屏幕打开。");
+      return tr("点按“共享”（如未找到，先点按地址栏旁的 ⋯），选择“添加到主屏幕”，再点按“添加”；如有“作为 Web App 打开”，保持开启。此后从主屏幕打开。");
     case "iosOther":
-      return tr("点“共享”，选择“添加到主屏幕”，此后从主屏幕打开。找不到的，请用 Safari 打开。");
+      return tr("点按“共享”，选择“添加到主屏幕”，此后从主屏幕打开。如未找到，请用 Safari 打开。");
     case "huawei":
-      return tr("点底部的 ≡，选择“添加至桌面”。");
+      return tr("点按底部的 ≡，选择“添加至桌面”。");
     case "harmony":
       return tr("在浏览器菜单中选择“添加到桌面”。");
     case "edge":
-      return tr("点底部的 ⋯，选择“添加到手机”。");
+      return tr("点按底部的 ⋯，选择“添加到手机”。");
     case "samsung":
-      return tr("点底部的 ≡，选择“添加页面至”，再选择“主屏幕”。");
+      return tr("点按底部的 ≡，选择“添加页面至”，再选择“主屏幕”。");
     case "firefox":
-      return tr("点 ⋮，选择“安装”或“添加到主屏幕”。");
+      return tr("点按 ⋮，选择“安装”或“添加到主屏幕”。");
     case "android":
-      return tr("在浏览器菜单中选择“添加到桌面”或“添加到主屏幕”。找不到的，请用 Edge 打开，各应用商店均可下载。");
+      return tr("在浏览器菜单中选择“添加到桌面”或“添加到主屏幕”。如未找到，请用 Edge 打开，各应用商店均可下载。");
     case "menu":
     case "install":
     case "installed":
@@ -96,7 +96,7 @@ function Steps({ where, store }: { where: place.Place; store?: Store }) {
     <>
       {/* Without it adding says nothing, and no icon shows up. */}
       {system === "android" && way !== "inApp" && (
-        <p>{tr("先在手机设置中为这个浏览器开启“桌面快捷方式”权限（有的手机叫“创建桌面快捷方式”）。未开启时添加不会有任何提示，桌面上也不会出现图标。")}</p>
+        <p>{tr("请先在手机设置中为该浏览器开启“桌面快捷方式”权限（部分手机称为“创建桌面快捷方式”）。未开启时添加不会有任何提示，桌面上也不会出现图标。")}</p>
       )}
       {way === "install" ? (
         <button className="filled-btn" onClick={install}>
@@ -125,7 +125,7 @@ function BackUpFirst({ store }: { store: Store }) {
   const { made, backup } = useBackup(store);
   return (
     <p className="note">
-      {tr("已有的事项，请先在这里备份，再到新的浏览器中恢复。")}
+      {tr("已有的事项，请先在此处备份，再到新的浏览器中恢复。")}
       <button className="text-btn" disabled={made === null} onClick={backup}>
         {made === null ? tr("正在准备") : tr("备份")}
       </button>
@@ -168,8 +168,8 @@ export function WebIntro({ onStart }: { onStart(): void }) {
     <div className="login">
       <div className="login-card">
         <Brand />
-        <p className="login-setup">{tr("数据只保存在这个浏览器里，清除浏览器数据会一并删除。")}</p>
-        {where.iosHome && <p className="login-setup">{tr("在 Safari 中用过的，数据不在这里：先在 Safari 中备份，再在这里恢复。")}</p>}
+        <p className="login-setup">{tr("数据仅保存在该浏览器中，清除浏览器数据时将一并删除。")}</p>
+        {where.iosHome && <p className="login-setup">{tr("在 Safari 中使用过的，数据不在此处：请先在 Safari 中备份，再在此处恢复。")}</p>}
         {!where.reliable && <p className="login-setup warn-text">{whyLost(where)}</p>}
         {adding && (
           <div className="add-home">
@@ -187,14 +187,14 @@ export function WebIntro({ onStart }: { onStart(): void }) {
           {/* Out of the app's browser first: this only as a way to try it. */}
           {where.way === "inApp" && (
             <button className="text-btn" disabled={busy} onClick={start}>
-              {tr("在这里直接使用（仅供体验，数据可能丢失）")}
+              {tr("在此处直接使用（仅供体验，数据可能丢失）")}
             </button>
           )}
           <button className="text-btn" disabled={busy} onClick={() => void restore()}>
             {tr("从备份恢复")}
           </button>
           <p>
-            {tr("电脑上装有 NextTodo 的，可连接电脑使用，数据保存在电脑上。")}
+            {tr("电脑上已安装 NextTodo 的，可连接电脑使用，数据保存在电脑上。")}
             {BETWEEN}
             <Help to="local#lan">{tr("如何连接")}</Help>
           </p>
@@ -209,8 +209,8 @@ function Explain({ onClose }: { onClose(): void }) {
   const { store } = useSession();
   const where = usePlace();
   return (
-    <Modal title={where.reliable ? tr("数据存放可靠") : tr("数据可能丢失")} onClose={onClose}>
-      <p className="empty">{where.reliable ? tr("浏览器不会自动删除这里的数据，但清除浏览器数据时仍会一并删除，请定期备份。") : whyLost(where)}</p>
+    <Modal title={where.reliable ? tr("数据存储可靠") : tr("数据可能丢失")} onClose={onClose}>
+      <p className="empty">{where.reliable ? tr("浏览器不会自动删除此处的数据，但清除浏览器数据时仍将一并删除，请定期备份。") : whyLost(where)}</p>
       {!where.reliable && (
         <div className="add-home flat">
           <h2>{addTitle(where, true)}</h2>
@@ -350,12 +350,12 @@ export function WebLocalMode() {
   return (
     <>
       <p className="empty">
-        {tr("数据只保存在这个浏览器里，清除浏览器数据会一并删除。请定期备份，换设备时用备份恢复。")}
+        {tr("数据仅保存在该浏览器中，清除浏览器数据时将一并删除。请定期备份，更换设备时使用备份恢复。")}
         {BETWEEN}
         <Help to="local">{tr("说明")}</Help>
       </p>
       <div className="group">
-        <Action label={tr("存放")} value={where.reliable ? tr("可靠") : tr("可能丢失")} onClick={() => setExplaining(true)} />
+        <Action label={tr("存储")} value={where.reliable ? tr("可靠") : tr("可能丢失")} onClick={() => setExplaining(true)} />
         {(where.addable || where.way === "install") && <Action label={addTitle(where)} value={where.way === "installed" ? tr("已添加") : undefined} onClick={() => setAdding(true)} />}
         <Action label={tr("备份")} value={made === null ? tr("正在准备") : lastly} onClick={() => made !== null && backup()} />
         <Action label={tr("恢复")} onClick={() => void restore()} />

@@ -60,7 +60,7 @@ pub async fn put_settings(
 ) -> Result<Json<ServerSettings>, ApiError> {
     auth.require_device()?;
     if !auth.is_admin && st.local.is_none() {
-        return Err(ApiError::forbidden(tr!("仅管理员可以改服务器的设置")));
+        return Err(ApiError::forbidden(tr!("仅管理员可修改服务器的设置")));
     }
     let (mail, public_only) = (st.mails(), st.public_only.clone());
     st.db

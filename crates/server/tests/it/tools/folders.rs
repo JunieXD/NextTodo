@@ -153,7 +153,7 @@ async fn a_folder_copies_with_all_in_it_open_again() {
     let r = t.tool(&s, "undo", json!({ "batch": swap.body["seq"] })).await;
     assert_eq!(
         (r.status, r.body["message"].as_str()),
-        (StatusCode::CONFLICT, Some("文件夹“原文件夹”无法恢复：之后又往取代它的文件夹里放了东西，请先移走"))
+        (StatusCode::CONFLICT, Some("文件夹“原文件夹”无法恢复：取代它的文件夹中已加入内容，请先移出"))
     );
     assert!(text(&t.ok(&s, "tree", json!({})).await).contains("替换文件夹"));
 

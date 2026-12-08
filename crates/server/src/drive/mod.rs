@@ -561,10 +561,10 @@ impl Trouble {
             Trouble::Stopped => tr!("同步已停止"),
             Trouble::Drive(f) => f.message().to_owned(),
             Trouble::Here(e) => tr!("本机的数据出错：{{error}}", error = e),
-            Trouble::NewerVersion => tr!("网盘里有更新版本的 NextTodo 写的数据，请先更新 App"),
-            Trouble::Unreadable(why) => tr!("网盘里的数据无法读取：{{why}}", why = why),
-            Trouble::Replaced => tr!("网盘里的文件夹换过了，请重新开启同步"),
-            Trouble::Taken => tr!("其他设备刚刚开启了同步，请重新开启：会用网盘里的数据替换这台设备上的全部数据"),
+            Trouble::NewerVersion => tr!("网盘中有更新版本的 NextTodo 写入的数据，请先更新 App"),
+            Trouble::Unreadable(why) => tr!("网盘中的数据无法读取：{{why}}", why = why),
+            Trouble::Replaced => tr!("网盘中的文件夹已更换，请重新开启同步"),
+            Trouble::Taken => tr!("其他设备刚刚开启了同步，请重新开启：将用网盘中的数据替换这台设备上的全部数据"),
         }
     }
 }

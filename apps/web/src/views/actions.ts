@@ -23,8 +23,8 @@ import { lost } from "./share";
 import { tr } from "../i18n";
 import { playDone } from "../ui/sounds";
 
-/** “解锁了“写周报””, “解锁了 3 项”, or nothing. */
-const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁了“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁了 {{count}} 项", { count: unlocked.length }) : "");
+/** “解锁“写周报””, “解锁 3 项”, or nothing. */
+const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁 {{count}} 项", { count: unlocked.length, context: "snack" }) : "");
 
 export function useTaskActions(): RowActions & {
   link(before: TaskId, after: TaskId): void;
@@ -51,7 +51,7 @@ export function useTaskActions(): RowActions & {
     const completing = t.done_at === null;
     if (completing && board().status(t) === "waiting") {
       const on = board().waitingOn(t);
-      const waits = [on > 0 && tr("还有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && (t.start_time ? tr("要到{{when}} 才开始", { when: formatDue({ date: t.start!, time: t.start_time }, new Date()) }) : tr("要到{{when}}才开始", { when: formatDue({ date: t.start! }, new Date()) })),
+      const waits = [on > 0 && tr("尚有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && (t.start_time ? tr("{{when}} 开始", { when: formatDue({ date: t.start!, time: t.start_time }, new Date()) }) : tr("{{when}}开始", { when: formatDue({ date: t.start! }, new Date()) })),
       ];
       const ok = await confirm({
         title: on > 0 ? tr("前置尚未完成") : tr("未到开始时间"),
@@ -142,8 +142,8 @@ export function useTaskActions(): RowActions & {
       if (after.length) {
         const chosen = await choose({
           title: tr("放弃“{{title}}”？", { title: t.title }),
-          body: tr("它还有 {{count}} 项后续没结束。", { count: after.length }),
-          options: [tr("只放弃这一项"), tr("连同 {{count}} 项后续一起放弃", { count: after.length })],
+          body: tr("该事项尚有 {{count}} 项后续未结束。", { count: after.length }),
+          options: [tr("仅放弃此项"), tr("连同 {{count}} 项后续一并放弃", { count: after.length })],
         });
         if (chosen === null) return;
         along = chosen === 1;
@@ -197,7 +197,7 @@ export function useTaskActions(): RowActions & {
       if (!r) return;
       const d = day(date);
       const when = [tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) }), at].filter(Boolean).join(" ");
-      snack({ text: tr("已改到 {{when}}", { when }), action: tr("撤销"), onAction: () => undo(r.id) });
+      snack({ text: tr("已移到 {{when}}", { when }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     skip(task) {

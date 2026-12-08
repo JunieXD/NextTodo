@@ -60,7 +60,7 @@ fn call(name: &str, change: Option<&str>, mut args: Value, out: &Out) -> anyhow:
 fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<()> {
     let url = url.or_else(|| read_config().ok().flatten().map(|c| c.url)).context(tr!("请用 --url 指定服务器地址"))?;
     if url == LOCAL {
-        bail!(tr!("本机模式不用登录：在 App 的设置里生成令牌，设置 NEXTTODO_URL=local 和 NEXTTODO_TOKEN"));
+        bail!(tr!("本机模式无需登录：在 App 的设置中生成令牌，设置 NEXTTODO_URL=local 和 NEXTTODO_TOKEN"));
     }
     let server = Server::new(&url);
     print!("{}", tr!("用户名："));
@@ -79,12 +79,12 @@ fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<(
         None,
         &json!({ "username": username.trim(), "password": password, "device": tr!("nexttodo 命令行") }),
     )?;
-    let session = session["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中没有会话")))?.to_owned();
+    let session = session["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中缺少会话")))?.to_owned();
     let scope = if read_only { "read" } else { "write" };
     let made = server.post("/api/v1/tokens", Some(&session), &json!({ "name": name, "scope": scope }));
     // The session only existed to make the token.
     server.post("/api/v1/auth/logout", Some(&session), &json!({}))?;
-    let token = made?["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中没有令牌")))?.to_owned();
+    let token = made?["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中缺少令牌")))?.to_owned();
     let path = write_config(&Config { url: server.url.clone(), token })?;
     println!("{}", printable(&tr!("已登录，令牌“{{name}}”保存在 {{path}}", name = name, path = path.display())));
     println!("{}", tr!("让 agent 学会使用 NextTodo：nexttodo skill install"));
@@ -99,7 +99,7 @@ fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
         let found: Vec<PathBuf> =
             [".claude", ".codex"].iter().map(|agent| home.join(agent)).filter(|a| a.is_dir()).map(|a| a.join("skills")).collect();
         if found.is_empty() {
-            bail!(tr!("没有找到 ~/.claude 或 ~/.codex，请用 --dir 指定 agent 的 skill 目录"));
+            bail!(tr!("未找到 ~/.claude 或 ~/.codex，请用 --dir 指定 agent 的 skill 目录"));
         }
         found
     } else {
@@ -115,7 +115,7 @@ fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
         std::fs::create_dir_all(&target).with_context(|| tr!("无法创建 {{path}}", path = target.display()))?;
         let file = target.join("SKILL.md");
         std::fs::write(&file, SKILL).with_context(|| tr!("无法写入 {{path}}", path = file.display()))?;
-        println!("{}", printable(&tr!("已装到 {{path}}", path = file.display())));
+        println!("{}", printable(&tr!("已安装到 {{path}}", path = file.display())));
     }
     Ok(())
 }
@@ -247,7 +247,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             Some(json!({ "name": name, "folders": folders, "tags": tags }))
                         })
                         .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!(tr!("保存的筛选要写成 名字=条件，如 \"工作早上=/工作,#早上\"")))
+                        .ok_or_else(|| anyhow!(tr!("保存的筛选须写作 名称=条件，如 \"工作早上=/工作,#早上\"")))
                 })
                 .transpose()?;
             let tidy_prompts = tidy_prompts
@@ -255,7 +255,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     ps.iter()
                         .map(|p| p.split_once('=').map(|(name, text)| json!({ "name": name, "text": text })))
                         .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!(tr!("快捷指令要写成 名字=内容")))
+                        .ok_or_else(|| anyhow!(tr!("快捷指令须写作 名称=内容")))
                 })
                 .transpose()?;
             let mut args = json!({});

@@ -270,7 +270,7 @@ pub async fn calendar_user(state: &AppState, secret: String) -> Result<String, A
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?
-                .ok_or_else(|| ApiError::unauthenticated(tr!("订阅链接不对或已停用")))?;
+                .ok_or_else(|| ApiError::unauthenticated(tr!("订阅链接错误或已停用")))?;
             used(c, &id, last_used, now)?;
             Ok((user, language_of(set.as_deref().and_then(i18n::language), None, system.as_deref().and_then(i18n::language))))
         })
@@ -357,7 +357,7 @@ pub async fn user_named(state: &AppState, username: String) -> Result<String, Ap
         .call(move |c| {
             c.query_row("SELECT id FROM users WHERE username = ?1", [&username], |r| r.get::<_, String>(0))
                 .optional()?
-                .ok_or_else(|| ApiError::not_found(tr!("没有用户“{{username}}”", username = username)))
+                .ok_or_else(|| ApiError::not_found(tr!("用户“{{username}}”不存在", username = username)))
         })
         .await
 }
@@ -471,7 +471,7 @@ pub async fn pair(State(st): State<AppState>, headers: HeaderMap, Json(req): Jso
     }
     let now = st.clock.now();
     if !st.pairing.redeem(&req.code, now) {
-        return Err(ApiError::invalid(tr!("配对码不对或已过期，请在电脑上重新添加设备"), Some("code".into())));
+        return Err(ApiError::invalid(tr!("配对码错误或已过期，请在电脑上重新添加设备"), Some("code".into())));
     }
     let device = req.device.0;
     let session = st
@@ -524,13 +524,13 @@ pub struct Setup {
 /// signed in.
 pub async fn setup(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Setup>) -> Result<Response, ApiError> {
     let Setup { code, username, password, display_name, device } = req;
-    let taken = || ApiError::conflict(tr!("服务器已经有账号，请登录"));
+    let taken = || ApiError::conflict(tr!("服务器已有账号，请登录"));
     // Checked before the costly hashing, and again in the transaction that makes it.
     if !st.db.call(|c| Ok(no_account(c)?)).await? {
         return Err(taken());
     }
     if st.setup.as_deref() != Some(code.trim().to_uppercase().as_str()) {
-        return Err(ApiError::invalid(tr!("设置码不对，请看服务端日志里最新的一个"), Some("code".into())));
+        return Err(ApiError::invalid(tr!("设置码错误，请查看服务端日志中最新的一个"), Some("code".into())));
     }
     let hash = hashing(move || hash_password(&password.0)).await;
     let now = st.clock.now();
@@ -696,7 +696,7 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
             let changed = tx
                 .execute("UPDATE users SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3", params![hash, auth.user_id, stored])?;
             if changed == 0 {
-                return Err(ApiError::conflict(tr!("密码刚在其他设备上修改，请使用新密码重试")));
+                return Err(ApiError::conflict(tr!("密码已在其他设备上修改，请使用新密码重试")));
             }
             tx.execute(
                 "DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND id <> ?3",
@@ -849,7 +849,7 @@ pub async fn rename_session(
                 Some(TokenKind::Session) => {
                     Ok((store::rename_session(c, &session, renamed.as_ref())?, store::session_devices(c, &session)?))
                 }
-                Some(_) => Err(ApiError::invalid(tr!("只能给已登录的设备改名"), None)),
+                Some(_) => Err(ApiError::invalid(tr!("只能为已登录的设备改名"), None)),
             }
         })
         .await?;

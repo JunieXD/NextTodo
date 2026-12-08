@@ -140,7 +140,7 @@ test("undoing a new folder leaves what was put in it since, and the folders it i
     { op: "folder.create", id: id(15), name: "替换文件夹" },
   ]);
   run(d, 417, [{ op: "task.update", id: id(16), folder_id: id(15) }]);
-  expect(() => apply(d, [{ op: "undo", mutation: id(416) }], cx)).toThrow(new Rejected("conflict", "文件夹“原文件夹”无法恢复：之后又往取代它的文件夹里放了东西，请先移走"));
+  expect(() => apply(d, [{ op: "undo", mutation: id(416) }], cx)).toThrow(new Rejected("conflict", "文件夹“原文件夹”无法恢复：取代它的文件夹中已加入内容，请先移出"));
   expect([d.folders.get(id(15))?.name, d.tasks.get(id(16))?.folder_id]).toEqual(["替换文件夹", id(15)]);
 });
 
@@ -200,7 +200,7 @@ test("undo puts back only the fields the change touched", () => {
   run(d, 108, [{ op: "undo", mutation: id(106) }]);
   const t = d.tasks.get(id(1))!;
   expect([t.title, t.done_at]).toEqual(["终稿", null]);
-  expect(() => apply(d, [{ op: "undo", mutation: id(999) }], cx)).toThrow("要撤销的改动不存在或已过期");
+  expect(() => apply(d, [{ op: "undo", mutation: id(999) }], cx)).toThrow("待撤销的改动不存在或已过期");
 });
 
 test("folders cannot move into themselves", () => {
@@ -281,7 +281,7 @@ test("a repeating task moves on rather than being done, and is never done while 
   const d = empty();
   const weekly = { every: 1, unit: "week", from: "due" } as const;
   run(d, 120, [{ op: "task.create", id: id(1), title: "开例会", due: { date: "2026-11-09", time: "10:00", repeat: weekly } }]);
-  expect(() => apply(d, [{ op: "task.update", id: id(1), done: true }], cx)).toThrow("完成重复的事项需要给出今天的日期");
+  expect(() => apply(d, [{ op: "task.update", id: id(1), done: true }], cx)).toThrow("完成重复的事项须提供今天的日期");
   run(d, 121, [{ op: "task.update", id: id(1), done: true, today: "2026-11-11" }]);
   expect(d.tasks.get(id(1))).toMatchObject({ done_at: null, due: { date: "2026-11-16", time: "10:00", repeat: weekly }, completions: { count: 1, last: "2026-11-11" } });
   // Undone after the reminder changed, it moves back and the reminder stays as changed; it was never done.
@@ -301,7 +301,7 @@ test("a repeating task moves on rather than being done, and is never done while 
   expect(d.tasks.get(id(1))).toMatchObject({ due: { date: "2026-11-16" }, completions: { count: 1, last: "2026-11-11" } });
   expect(d.tasks.get(id(1))!.done_at).not.toBeNull();
   const doneRepeating: Op = { op: "task.create", id: id(2), title: "交房租", done: true, due: { date: "2026-11-30", repeat: weekly } };
-  expect(() => apply(d, [doneRepeating], cx)).toThrow("“交房租”已完成，不能设置重复，请先重新打开");
+  expect(() => apply(d, [doneRepeating], cx)).toThrow("“交房租”已完成，无法设置重复，请先重新打开");
 });
 
 test("undoing a time moved only this time and done brings back the day it was moved from, but not over a repeat changed since", () => {
@@ -546,7 +546,7 @@ test("AI jobs: only a failed one is retried, they go with their folder, and one 
 
   // As the server has it by now: organizing, then failed.
   d.jobs.set(id(2), job("running"));
-  expect(() => apply(d, [{ op: "ai_job.retry", id: id(2), text: "改" }], cx)).toThrow("正在整理，稍后再改");
+  expect(() => apply(d, [{ op: "ai_job.retry", id: id(2), text: "改" }], cx)).toThrow("正在整理，请稍后再修改");
   d.jobs.set(id(2), job("failed"));
   run(d, 111, [{ op: "ai_job.retry", id: id(2), text: "读完第四章", folder_id: null }]);
   expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", error: null, text: "读完第四章", folder_id: null, day: "2026-11-30", time: "13:00" });
@@ -564,7 +564,7 @@ test("AI jobs: undoing what organizing added brings one it left for tidying back
   run(d, 150, [{ op: "ai_job.create", id: id(2), text: "周报已经交了，另外把发票寄给财务", local_time: "2026-11-04 16:30 星期三" }]);
   const asked = { ...d.jobs.get(id(2))!, state: "running" as const };
   // Left before now, so that bringing it back stamps it anew.
-  const left = { ...asked, text: "周报已经交了", state: "failed" as const, error: "这里只能新建事项，修改已有事项请用 AI 整理事项", to_tidy: true, updated_at: 500 };
+  const left = { ...asked, text: "周报已经交了", state: "failed" as const, error: "此处只能新建事项，修改已有事项请用 AI 整理事项", to_tidy: true, updated_at: 500 };
   // As the server did it: the task added, and the job left, in one change.
   const added = run(d, 151, [{ op: "task.create", id: id(3), title: "寄发票" }]);
   d.jobs.set(id(2), left);
@@ -643,11 +643,11 @@ function sharing(): Data {
 test("sharing: tasks link only within one place, and only those a shared folder is shared with are assigned", () => {
   const d = sharing();
   run(d, 201, [{ op: "dep.add", before: id(3), after: id(4) }]);
-  const apart = "只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间";
+  const apart = "只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间";
   expect(() => apply(d, [{ op: "dep.add", before: id(3), after: id(5) }], cx)).toThrow(apart);
   expect(() => apply(d, [{ op: "dep.add", before: id(7), after: id(4) }], cx)).toThrow(apart);
-  expect(() => apply(d, [{ op: "task.update", id: id(5), assign: [ME] }], cx)).toThrow("只有共享的文件夹里的事项能设负责人");
-  expect(() => apply(d, [{ op: "task.update", id: id(3), assign: [CAROL] }], cx)).toThrow("负责人须是这个文件夹的共享人或可编辑的成员");
+  expect(() => apply(d, [{ op: "task.update", id: id(5), assign: [ME] }], cx)).toThrow("仅共享文件夹中的事项可设负责人");
+  expect(() => apply(d, [{ op: "task.update", id: id(3), assign: [CAROL] }], cx)).toThrow("负责人须是该文件夹的共享人或可编辑的成员");
   run(d, 202, [{ op: "task.update", id: id(3), assign: [BOB, ME] }]);
   expect(d.tasks.get(id(3))!.assignees).toEqual([BOB, ME]);
 });
@@ -687,12 +687,12 @@ test("sharing: undoing a move links nothing again that has been moved to another
 
 test("sharing: a shared folder is its owner's to change, goes into no other, and people are added online", () => {
   const d = sharing();
-  const owners = "只有共享人能改名、移动或删除共享的文件夹";
+  const owners = "仅共享人可改名、移动或删除共享的文件夹";
   expect(() => apply(d, [{ op: "folder.update", id: id(6), name: "旧家" }], cx)).toThrow(owners);
   expect(() => apply(d, [{ op: "folder.delete", id: id(6) }], cx)).toThrow(owners);
-  expect(() => apply(d, [{ op: "folder.update", id: id(1), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能放进另一个共享的文件夹");
+  expect(() => apply(d, [{ op: "folder.update", id: id(1), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能移入另一个共享的文件夹");
   run(d, 220, [{ op: "folder.update", id: id(1), parent_id: id(2) }]);
-  expect(() => apply(d, [{ op: "folder.update", id: id(2), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能放进另一个共享的文件夹");
+  expect(() => apply(d, [{ op: "folder.update", id: id(2), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能移入另一个共享的文件夹");
   expect(() => apply(d, [{ op: "share.add", folder_id: id(1), username: "carol" }], cx)).toThrow("添加、移除成员和改权限需要联网");
 });
 
@@ -718,7 +718,7 @@ test("sharing: once the user can only view a shared folder, nothing in it change
     { op: "attachment.delete", id: id(9) },
     ...[240, 241, 242, 244, 245, 246, 248].map((m): Op => ({ op: "undo", mutation: id(m) })),
   ];
-  for (const op of changes) expect(() => apply(d, [op], cx), op.op).toThrow("只能查看这个共享的文件夹，不能修改");
+  for (const op of changes) expect(() => apply(d, [op], cx), op.op).toThrow("只能查看该共享文件夹，不能修改");
   expect(d).toEqual(before);
 });
 
@@ -738,6 +738,6 @@ test("no more tag styles are kept than the server takes, as it says before it is
   const d = empty();
   const styles = Array.from({ length: 200 }, (_, i) => ({ name: `t${i}` }));
   run(d, 100, [{ op: "prefs.set", tag_styles: styles }]);
-  expect(() => apply(d, [{ op: "prefs.set", tag_styles: [...styles, { name: "多一个" }] }], cx)).toThrow(new Rejected("invalid", "设置里的标签最多 200 个"));
+  expect(() => apply(d, [{ op: "prefs.set", tag_styles: [...styles, { name: "多一个" }] }], cx)).toThrow(new Rejected("invalid", "设置中的标签最多 200 个"));
   expect(d.prefs?.tag_styles).toHaveLength(200);
 });

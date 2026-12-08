@@ -444,7 +444,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     // With no text, the pictures are what there is to organize; a model not shown one
                     // has nothing (docs/ai.md#附件).
                     if j.text.as_str().trim().is_empty() && pictures.is_empty() {
-                        return Ok(Some(Err(tr!("没有原文，模型又看不到图片"))));
+                        return Ok(Some(Err(tr!("无原文，且模型无法识别图片"))));
                     }
                     Ok((prompt, Shown::Organize(shown), pictures))
                 }
@@ -471,7 +471,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                 }
                 Err(e) => {
                     tracing::error!(job = %job, error = %e, "reading a picture for the model");
-                    Err(tr!("读取附件里的图片失败"))
+                    Err(tr!("读取附件中的图片失败"))
                 }
             };
             match asked {
@@ -551,7 +551,7 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
 
 /// What job `job`'s text asks of tasks there are, left to it: organizing only adds tasks.
 fn to_tidy() -> String {
-    tr!("这里只能新建事项，修改已有事项请用 AI 整理事项")
+    tr!("此处只能新建事项，修改已有事项请用 AI 整理事项")
 }
 
 /// The tasks job `job`'s model answered added, the job's attachments put under them, and the job
@@ -591,7 +591,7 @@ fn added(
         return Ok(Some((ops, done)));
     }
     let text =
-        JobText::try_from(answer.edits.join("\n")).map_err(|e| ApiError::invalid(tr!("模型摘出的要修改的部分：{{e}}", e = e), None))?;
+        JobText::try_from(answer.edits.join("\n")).map_err(|e| ApiError::invalid(tr!("模型摘出的待修改部分：{{e}}", e = e), None))?;
     let left = AiJob { text, state: JobState::Failed, error: Some(to_tidy()), to_tidy: true, updated_at: now, ..j.clone() };
     let done = mutate::run_then(c, actor, &ops, (j, left), now, &local)?;
     Ok(Some((ops, done)))

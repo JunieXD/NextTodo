@@ -71,7 +71,7 @@ fn local_unreachable() -> String {
 pub fn connect() -> anyhow::Result<(Server, String)> {
     let (url, token) = (std::env::var("NEXTTODO_URL").ok(), std::env::var("NEXTTODO_TOKEN").ok());
     if url.as_deref() == Some(LOCAL) {
-        let token = token.context(tr!("本机模式要设置 NEXTTODO_TOKEN：在 App 的设置里生成令牌"))?;
+        let token = token.context(tr!("本机模式须设置 NEXTTODO_TOKEN：在 App 的设置中生成令牌"))?;
         return Ok((Server::local()?, token));
     }
     let config = if url.is_some() && token.is_some() { None } else { read_config()? };
@@ -89,7 +89,7 @@ fn local_dir() -> anyhow::Result<PathBuf> {
     if cfg!(target_os = "macos") {
         Ok(std::env::home_dir().context(tr!("无法找到用户主目录"))?.join("Library/Application Support").join(APP).join("local"))
     } else if cfg!(windows) {
-        Ok(PathBuf::from(std::env::var_os("APPDATA").context(tr!("没有 APPDATA 环境变量"))?).join(APP).join("local"))
+        Ok(PathBuf::from(std::env::var_os("APPDATA").context(tr!("缺少 APPDATA 环境变量"))?).join(APP).join("local"))
     } else {
         // Where Tauri puts the app's data on Linux: $XDG_DATA_HOME when absolute, else ~/.local/share.
         let data = match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
@@ -171,7 +171,7 @@ impl Server {
     /// What to say when a request could not be sent, or its reply not read.
     pub fn unreachable(&self, e: ureq::Error) -> anyhow::Error {
         if self.mismatch(&e) {
-            anyhow!(tr!("本机 NextTodo 的证书不匹配，App 可能刚重启过"))
+            anyhow!(tr!("本机 NextTodo 的证书不匹配，App 可能刚刚重启"))
         } else {
             anyhow::Error::new(e).context(if self.local { local_unreachable() } else { tr!("无法连接服务器") })
         }
@@ -250,7 +250,7 @@ impl Server {
         // (docs/agent.md#重试).
         let lost = |e: anyhow::Error| match change {
             Some(id) => {
-                anyhow!(tr!("{{error}}；改动可能已经生效，重发时加上 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
+                anyhow!(tr!("{{error}}；改动可能已生效，重发时加上 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
             }
             None => e,
         };

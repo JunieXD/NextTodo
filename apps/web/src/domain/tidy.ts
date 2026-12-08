@@ -130,7 +130,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const part = (field: "color" | "icon", label: string, to: string | null | undefined, act: Act): Part[] => {
       const is = f[field] ?? null;
       if (to === undefined || to === is) return [];
-      const changed = is !== s.was[field] && { now: tr("整理后改过{{label}}", { label }), current: is ?? "" };
+      const changed = is !== s.was[field] && { now: tr("整理后{{label}}已被修改", { label }), current: is ?? "" };
       return [{ key: field, label, text: { field, was: s.was[field], to }, act, ...changed }];
     };
     const parts = [...part("color", tr("颜色"), s.color, { restyle: f.id, color: s.color }), ...part("icon", tr("图标"), s.icon, { restyle: f.id, icon: s.icon })];
@@ -186,7 +186,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       !sameList(t.remind_at, s.was.remind_at) ||
       !sameList(t.tags, s.was.tags);
     const current = JSON.stringify([t.folder_id, t.done_at, t.dropped, t.completions, t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at, t.tags]);
-    const part: Part = { key: "delete", label: tr("删除"), text: tr("删除这个事项"), act: { remove: id }, ...(changed && { now: tr("整理后改过这个事项"), current }) };
+    const part: Part = { key: "delete", label: tr("删除"), text: tr("删除该事项"), act: { remove: id }, ...(changed && { now: tr("整理后该事项已被修改"), current }) };
     return { key: id, heading: heading!, place, reason: s.reason, parts: [part] };
   }
   if (!t) return null;
@@ -296,7 +296,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   }
   for (const b of s.unlink ?? []) {
     if (!before.some((x) => x.id === b)) continue;
-    parts.push({ key: `unlink ${b}`, label: tr("去掉前置"), text: name(b), act: { unlink: [b, id] } });
+    parts.push({ key: `unlink ${b}`, label: tr("移除前置"), text: name(b), act: { unlink: [b, id] } });
   }
   return parts.length ? { key: id, heading: heading!, place, reason: s.reason, parts } : null;
 }

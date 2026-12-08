@@ -36,7 +36,7 @@ export function Lists() {
           <div className="row-inner">
             <span className="folder-main">
               <span>{tr("保留最近完成的")}</span>
-              <span className="folder-sub full">{tr("在文件夹里划掉后留在原处，更早的收进“已完成”")}</span>
+              <span className="folder-sub full">{tr("在文件夹中完成后保留在原处，更早的移入“已完成”")}</span>
             </span>
             <Stepper label={tr("保留最近完成的事项数")} value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
           </div>
@@ -101,7 +101,7 @@ function Swipes() {
         <SwipeRow side="left" name={tr("左滑")} />
         <SwipeRow side="right" name={tr("右滑")} />
       </div>
-      <p className="group-note">{tr("在列表里左右滑过事项时做什么，默认都不用，免得误触。")}</p>
+      <p className="group-note">{tr("在列表中左右滑动事项时执行的操作，默认均不启用，以免误触。")}</p>
     </>
   );
 }
@@ -117,7 +117,7 @@ function SwipeRow({ side, name }: { side: "left" | "right"; name: string }) {
             small
             label={tr("{{name}}事项", { name })}
             items={[
-              ["none", tr("不用")],
+              ["none", tr("无")],
               ["done", tr("完成")],
               ["delete", tr("删除")],
             ]}
@@ -212,8 +212,8 @@ function AddTo() {
         {fixed === undefined
           ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹。")
           : gone
-            ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选一个。")
-            : tr("“接下来”和日历的快速添加栏总是使用该文件夹，在栏中临时选择的只用一次。")}
+            ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选其他文件夹。")
+            : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
     </>

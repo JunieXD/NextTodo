@@ -136,7 +136,7 @@ impl Cx<'_> {
             )
             .optional()?;
         let Some((seq, all, own, ops)) = row else {
-            return Err(ApiError::not_found(tr!("要撤销的改动不存在或已过期")));
+            return Err(ApiError::not_found(tr!("待撤销的改动不存在或已过期")));
         };
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
         // deleting a tag changed in them is, and so is that undone again.
@@ -150,7 +150,7 @@ impl Cx<'_> {
             Change::Created(s) | Change::Deleted(s) | Change::Updated { before: s, .. } => s.owner.clone(),
         };
         if all.iter().any(|e| matches!(e, Effect::Share(c) if owner(c) != self.user)) {
-            return Err(ApiError::forbidden(tr!("只有共享人能添加、移除成员或改权限")));
+            return Err(ApiError::forbidden(tr!("仅共享人可添加、移除成员或修改权限")));
         }
         let of_job = |a: &Attachment| matches!(a.holder, Holder::Job(_));
         let jobs: BTreeSet<AttachmentId> = all
@@ -174,7 +174,7 @@ impl Cx<'_> {
                 .collect()
         };
         if shared(&all) != shared(&seen) {
-            return Err(ApiError::forbidden(tr!("这个批次里有无权查看的改动，无法撤销")));
+            return Err(ApiError::forbidden(tr!("该批次中有无权查看的改动，无法撤销")));
         }
         // For the tasks carried back with a folder, the numbers they had: while undoing this only.
         for e in &seen {
@@ -221,7 +221,7 @@ impl Cx<'_> {
                     // Its ID taken again by one it made, which still holds what was put in it since.
                     if made.contains(&f.id) {
                         return Err(ApiError::conflict(tr!(
-                            "文件夹“{{name}}”无法恢复：之后又往取代它的文件夹里放了东西，请先移走",
+                            "文件夹“{{name}}”无法恢复：取代它的文件夹中已加入内容，请先移出",
                             name = f.name.as_str()
                         )));
                     }
@@ -264,7 +264,7 @@ impl Cx<'_> {
                                 || !still_last(&b.completions, &a.completions, self.completions_since(seq, b.id, &seen[i + 1..])?))
                         {
                             return Err(ApiError::conflict(tr!(
-                                "“{{title}}”在这之后又完成或撤销过，请先撤销后来的那次",
+                                "“{{title}}”此后又完成或撤销过，请先撤销之后的那次",
                                 title = cur.title.as_str()
                             )));
                         }
@@ -314,7 +314,7 @@ impl Cx<'_> {
                 }
                 Effect::Dependency(Link::Removed(d)) => {
                     let (Some((b, b_owner)), Some((a, a_owner))) = (self.visible_task(d.before)?, self.visible_task(d.after)?) else {
-                        return Err(ApiError::not_found(tr!("要恢复的依赖所关联的事项已删除")));
+                        return Err(ApiError::not_found(tr!("待恢复的依赖所关联的事项已删除")));
                     };
                     let space = self.space(&b_owner, b.folder_id)?;
                     // Moved apart since, they can't be linked again.
@@ -333,7 +333,7 @@ impl Cx<'_> {
                     {
                         let space = self.space(&owner, t.folder_id)?;
                         if replaced.is_some() && cur != r {
-                            return Err(ApiError::conflict(tr!("该完成记录后来又修改过，请先撤销后来的改动")));
+                            return Err(ApiError::conflict(tr!("该完成记录此后又被修改，请先撤销之后的改动")));
                         }
                         self.delete_completion(cur, &space)?;
                         if let Some(old) = replaced {

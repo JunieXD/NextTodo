@@ -147,7 +147,7 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
     if let Some(made) = made {
         return Ok(Json(made));
     }
-    let size = upload.ok_or_else(|| ApiError::invalid(tr!("备份的数据库没有上传"), Some("database".into())))?.size;
+    let size = upload.ok_or_else(|| ApiError::invalid(tr!("备份的数据库未上传"), Some("database".into())))?.size;
     let stored = st.files.clone();
     let import = crate::spawn_blocking(move || {
         // Read on a copy: a file stays as it was uploaded.
@@ -191,7 +191,7 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
     }
     let users: Vec<String> = c.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let [user] = users.as_slice() else {
-        return Err(ApiError::invalid(if users.is_empty() { tr!("备份里没有数据") } else { tr!("备份里有多个用户，不能导入") }, None));
+        return Err(ApiError::invalid(if users.is_empty() { tr!("备份中无数据") } else { tr!("备份中有多个用户，无法导入") }, None));
     };
     c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(&mut c).map_err(failed)?;

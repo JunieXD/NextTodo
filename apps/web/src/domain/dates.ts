@@ -123,12 +123,12 @@ export function dueKind(due: Due, now: Date): DueKind {
  * already says. */
 export function dueIn(due: Due, now: Date): string | null {
   const ms = deadline(due).getTime() - now.getTime();
-  const said = (amount: string) => (ms > 0 ? tr("还有 {{amount}}", { amount }) : tr("逾期 {{amount}}", { amount }));
+  const said = (amount: string) => (ms > 0 ? tr("剩余 {{amount}}", { amount }) : tr("逾期 {{amount}}", { amount }));
   const days = Math.abs(daysFrom(now, due.date));
   // On its date, a day may have 25 hours, the clocks going back.
   if (due.time && (Math.abs(ms) < 864e5 || days === 0)) {
     const minutes = Math.floor(Math.abs(ms) / 60_000);
-    if (minutes < 1) return ms > 0 ? tr("还有不到 1 分钟") : tr("逾期不到 1 分钟");
+    if (minutes < 1) return ms > 0 ? tr("剩余不足 1 分钟") : tr("逾期不足 1 分钟");
     return said(minutes < 60 ? minutesText(minutes) : hoursText(Math.floor(minutes / 60)));
   }
   return days === 0 ? null : said(daysText(days));
@@ -163,7 +163,7 @@ export function formatDue(due: Due, now: Date): string {
 export function dueLabel(due: Due, now: Date, countdown: boolean): string {
   const days = daysFrom(now, due.date);
   if (!countdown || Math.abs(days) <= 1) return formatDue(due, now);
-  return days > 0 ? tr("还有 {{amount}}", { amount: daysText(days) }) : tr("逾期 {{amount}}", { amount: daysText(-days) });
+  return days > 0 ? tr("剩余 {{amount}}", { amount: daysText(days) }) : tr("逾期 {{amount}}", { amount: daysText(-days) });
 }
 
 /** `20:00 开始`, `明天开始`, `周五 09:30 开始`, `11月14日开始`: when a task starts, written as due dates

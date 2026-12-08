@@ -198,7 +198,7 @@ impl Config {
             return Err(tr!("模型名称不能为空，不含空格，最多 100 个字符"));
         }
         if p.format.is_some_and(|f| f != self.format) {
-            return Err(tr!("预设的服务商不能改接口格式"));
+            return Err(tr!("预设的服务商不能修改接口格式"));
         }
         Ok(p)
     }
@@ -228,7 +228,7 @@ impl Endpoint<'_> {
 
 fn check_url(base_url: &str) -> Result<(), String> {
     if !(base_url.starts_with("https://") || base_url.starts_with("http://")) || !word(base_url, 300) {
-        return Err(tr!("接口地址要以 http:// 或 https:// 开头，不含空格"));
+        return Err(tr!("接口地址须以 http:// 或 https:// 开头，不含空格"));
     }
     Ok(())
 }
@@ -439,7 +439,7 @@ fn meaning(status: u16) -> Option<String> {
         300..=399 => redirected(),
         401 => tr!("API 密钥无效"),
         402 => tr!("账户余额不足"),
-        403 => tr!("API 密钥没有权限"),
+        403 => tr!("API 密钥无权限"),
         404 => tr!("接口地址或模型名称有误"),
         429 => tr!("请求过于频繁或额度已用完，请稍后重试"),
         500..=599 => tr!("服务商暂时不可用，请稍后重试"),
@@ -474,7 +474,7 @@ fn incomplete(response: &Value) -> Failure {
     Failure::new(match response["incomplete_details"]["reason"].as_str() {
         Some("content_filter") => tr!("回复被服务商的内容审核拦下"),
         Some("max_output_tokens") => tr!("模型的回复过长"),
-        _ => tr!("模型没有写完回复"),
+        _ => tr!("模型的回复不完整"),
     })
 }
 

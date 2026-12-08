@@ -81,7 +81,7 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::Prefs(Updated { after, .. }) => store::set_prefs(c, user, after)?,
         Effect::Device(Change::Created(d) | Change::Updated { after: d, .. }) => store::put_device(c, user, d)?,
         Effect::Device(Change::Deleted(d)) => store::delete_device(c, d.id)?,
-        Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘里的改动不能包含共享"), None)),
+        Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())
 }

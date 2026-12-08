@@ -199,7 +199,7 @@ export function Login({
       <form className="login-card" onSubmit={submit}>
         <Brand />
         {mode === "setup" ? (
-          <p className="login-setup">{tr("服务器还没有账号，先创建管理员。")}</p>
+          <p className="login-setup">{tr("服务器尚无账号，请先创建管理员。")}</p>
         ) : paired ? (
           <p className="login-setup">{tr("这是一台电脑上的 NextTodo，用它显示的配对码连接。")}</p>
         ) : (
@@ -225,7 +225,7 @@ export function Login({
             tr("设置码"),
             { autoComplete: "off", autoCapitalize: "characters", spellCheck: false },
             <>
-              {tr("在服务端的日志里，")}<Help to="server#account">{tr("如何查看")}</Help>
+              {tr("在服务端的日志中，")}<Help to="server#account">{tr("如何查看")}</Help>
             </>,
           )}
         {mode === "pair" && field("code", tr("配对码"), { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, tr("在电脑的“设置 → 本机模式 → 添加设备”中"))}
@@ -277,7 +277,7 @@ const REACH_MS = 4000;
  * doesn't say which; a proxy whose NextTodo is down says 502–504. */
 function apiError(e: ApiError): { message: string; field?: string } {
   if (native && e.code === FOREIGN && (e.status < 502 || e.status > 504))
-    return { message: tr("该地址没有正常回应登录（HTTP {{status}}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”", { status: e.status }), field: "server" };
+    return { message: tr("该地址未正常响应登录（HTTP {{status}}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”", { status: e.status }), field: "server" };
   return { message: e.message, field: e.field };
 }
 
@@ -333,7 +333,7 @@ export function StartFailedPage({
   const restore = () => local.restore((body) => confirm({ title: tr("用备份替换这台设备上的全部数据？"), body, ok: tr("恢复"), danger: true }));
   const again = (className: string) => (
     <button className={className} disabled={busy} onClick={act(tr("启动本机模式"), onRetry)}>
-      {taking ? tr("在这里使用") : tr("重试")}
+      {taking ? tr("在此处使用") : tr("重试")}
     </button>
   );
   return (

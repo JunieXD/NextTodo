@@ -145,7 +145,7 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
           })}
         </div>
       )}
-      {!typed && !all.length && <p className="empty">{tr("还没有标签，在上方输入名字新建。")}</p>}
+      {!typed && !all.length && <p className="empty">{tr("暂无标签，可在上方输入名称新建。")}</p>}
     </Modal>
   );
 }

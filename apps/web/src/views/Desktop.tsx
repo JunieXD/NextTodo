@@ -158,7 +158,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       </div>
     );
     const by = f && sharer(board, f.id);
-    const viewing = !board.editable(id) && tr(" · 只能看");
+    const viewing = !board.editable(id) && tr(" · 只读");
     const crumbs = by ? (
       tr("{{v1}} 共享{{v2}}", { v1: board.name(by), v2: viewing || "" })
     ) : (

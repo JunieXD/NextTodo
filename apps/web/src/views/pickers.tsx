@@ -266,7 +266,7 @@ export function TaskPicker({
           ))}
           {here.map((t) => row(t, false))}
         </div>
-        {subs.length + here.length === 0 && <p className="empty">{tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("这里没有可选的事项。") })}</p>}
+        {subs.length + here.length === 0 && <p className="empty">{tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("此处暂无可选的事项。") })}</p>}
       </div>
     );
   }

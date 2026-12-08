@@ -71,9 +71,9 @@ export function NextBody({ now }: { now: Date }) {
       {!groups.size && !jobs.length && !narrows(filter) && <p className="empty">{tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>}
       {!groups.size && narrows(filter) && (
         <div className="empty">
-          <p>{filter.tags.length ? tr("现在没有符合筛选的能做的事") : tr("这些文件夹里现在没有能做的事")}</p>
+          <p>{filter.tags.length ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项")}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [] })}>
-            {tr("看全部")}
+            {tr("查看全部")}
           </button>
         </div>
       )}

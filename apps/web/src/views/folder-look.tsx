@@ -196,7 +196,7 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
     onClose();
     if (color === f.color && icon === f.icon) return;
     const r = commit([{ op: "folder.update", id: f.id, ...(color !== f.color && { color }), ...(icon !== f.icon && { icon }) }]);
-    if (r) snack({ text: tr("已改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
+    if (r) snack({ text: tr("已修改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
   const iconChoice = (value: FolderIcon | null, label: string, face: LucideIcon) => (
     <button key={String(value)} type="button" className="look-icon" aria-label={label} aria-pressed={value === icon} title={label} onClick={() => setIcon(value)}>

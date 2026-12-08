@@ -282,7 +282,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
         <div className="graph-wrap" ref={wrap}>
           {connect && (
             <div className="connect-banner" role="status">
-              {from ? tr("请点选后续事项，它将排在“{{title}}”之后", { title: from.title }) : tr("请先点选前置事项")}
+              {from ? tr("请点选后续事项，该事项将排在“{{title}}”之后", { title: from.title }) : tr("请先点选前置事项")}
             </div>
           )}
           <svg className="graph-defs" aria-hidden>

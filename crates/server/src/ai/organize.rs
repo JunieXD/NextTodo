@@ -411,7 +411,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
     let Answer { tasks, edits } = from_value(v).map_err(invalid)?;
     let edits: Vec<String> = edits.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).map(str::to_owned).collect();
     if tasks.is_empty() && edits.is_empty() {
-        return Err(tr!("模型没有整理出事项"));
+        return Err(tr!("模型未整理出事项"));
     }
     let shown_attachments: HashMap<_, _> = shown.attachments.iter().enumerate().map(|(i, &id)| ((i + 1).to_string(), id)).collect();
     let mut parsed = Vec::new();
@@ -431,12 +431,12 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
                 PlanRef::Number(n) => Some(*n),
                 PlanRef::Name(s) => match task_ref(s) {
                     Some((None, n)) => Some(n),
-                    Some((Some(_), _)) => return Err(tr!("结果引用了不在这个文件夹里的事项 {{s}}", s = s)),
+                    Some((Some(_), _)) => return Err(tr!("结果引用了不在该文件夹中的事项 {{s}}", s = s)),
                     None => None,
                 },
             };
             if let Some(n) = n.filter(|n| !shown.tasks.contains_key(n)) {
-                return Err(tr!("结果引用了不在这个文件夹里的事项 #{{n}}", n = n));
+                return Err(tr!("结果引用了不在该文件夹中的事项 #{{n}}", n = n));
             }
         }
         parsed.push(OrganizedTask { fields: t, done, attachments });
@@ -513,8 +513,8 @@ mod tests {
         let ok = r##"{"tasks": [{"ref": "a", "title": "写初稿"}, {"title": "改稿", "after": ["a", 12, "#12"]}]}"##;
         assert_eq!(parse(ok, &shown).unwrap().tasks.len(), 2);
         assert_eq!(parse("好的", &shown).err().unwrap(), "模型返回的不是合法的 JSON");
-        assert_eq!(parse(r#"{"tasks": []}"#, &shown).err().unwrap(), "模型没有整理出事项");
-        assert_eq!(parse(r#"{"tasks": [], "edits": [" "]}"#, &shown).err().unwrap(), "模型没有整理出事项");
+        assert_eq!(parse(r#"{"tasks": []}"#, &shown).err().unwrap(), "模型未整理出事项");
+        assert_eq!(parse(r#"{"tasks": [], "edits": [" "]}"#, &shown).err().unwrap(), "模型未整理出事项");
         let left = parse(r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, &shown).unwrap();
         assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
         assert!(parse(r#"{"tasks": [{"title": " "}]}"#, &shown).err().unwrap().starts_with("模型返回的结果不符合格式：标题不能为空"));
@@ -523,7 +523,7 @@ mod tests {
         assert!(empty.due.is_none() && empty.description.is_none() && empty.name.is_none());
         assert!(parse(r#"{"tasks": [{"title": "a", "note": "b"}]}"#, &shown).is_err());
         assert_eq!(parse(r#"{"tasks": [{"title": "a", "folder": "/x"}]}"#, &shown).err().unwrap(), "模型返回的结果指定了文件夹");
-        assert_eq!(parse(r#"{"tasks": [{"title": "a", "before": [7]}]}"#, &shown).err().unwrap(), "结果引用了不在这个文件夹里的事项 #7");
+        assert_eq!(parse(r#"{"tasks": [{"title": "a", "before": [7]}]}"#, &shown).err().unwrap(), "结果引用了不在该文件夹中的事项 #7");
     }
 
     #[test]

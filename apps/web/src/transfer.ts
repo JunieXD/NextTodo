@@ -8,7 +8,7 @@ import type { Imported } from "./api/types/Imported";
 import { MAX_FILE_SIZE } from "./attach";
 import { UserError, tr } from "./i18n";
 
-const NOT_OURS = tr("这不是 NextTodo 的备份，或者文件已损坏");
+const NOT_OURS = tr("这不是 NextTodo 的备份，或文件已损坏");
 
 /** How backups are written that this version reads: `BACKUP_FORMAT` in crates/core/src/model/mod.rs. */
 const BACKUP_FORMAT = 1;
@@ -72,7 +72,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
 }
 
 function sized(b: Backup): Backup {
-  if (b.database.size > MAX_FILE_SIZE) throw new UserError(tr("备份里的数据库超过 20 MB，暂时导入不了"));
+  if (b.database.size > MAX_FILE_SIZE) throw new UserError(tr("备份中的数据库超过 20 MB，暂时无法导入"));
   return b;
 }
 

@@ -112,15 +112,15 @@ impl TryFrom<RepeatFields> for Repeat {
 
     fn try_from(f: RepeatFields) -> Result<Self, Self::Error> {
         if f.moved_from.is_some() && f.from == RepeatFrom::Done {
-            return Err(tr!("从完成那天算的重复不用只改这一次"));
+            return Err(tr!("按完成日期重复的事项不支持仅修改本次"));
         }
         if f.region.is_some() && !f.legal {
-            return Err(tr!("只有每个法定工作日要选地区"));
+            return Err(tr!("仅“每个法定工作日”可指定地区"));
         }
         if f.legal {
             let workdays = f.days.map(Weekdays::try_from).transpose()? == Some(Weekdays::WORKDAYS);
             if f.unit != RepeatUnit::Week || f.every.get() != 1 || f.lunar || !workdays {
-                return Err(tr!("每个法定工作日只能整组用，不能自选周几、每隔几周或按农历"));
+                return Err(tr!("“每个法定工作日”只能整体使用，不能自选星期、每隔几周或按农历"));
             }
             return Ok(Repeat {
                 every: f.every,
@@ -131,13 +131,13 @@ impl TryFrom<RepeatFields> for Repeat {
             });
         }
         let period = match (f.unit, f.days, f.lunar) {
-            (RepeatUnit::Day, Some(_), _) => return Err(tr!("按天重复不能选周几或几号")),
-            (RepeatUnit::Day | RepeatUnit::Week, _, true) => return Err(tr!("只有按月重复能按农历")),
+            (RepeatUnit::Day, Some(_), _) => return Err(tr!("按天重复不能选择星期或日期")),
+            (RepeatUnit::Day | RepeatUnit::Week, _, true) => return Err(tr!("仅按月重复可按农历")),
             (RepeatUnit::Day, None, false) => Period::Day,
             (RepeatUnit::Week, days, false) => Period::Week(days.map(Weekdays::try_from).transpose()?),
             (RepeatUnit::Month, days, false) => Period::Month(days.map(Monthdays::try_from).transpose()?),
             (RepeatUnit::Month, Some(days), true) => Period::LunarMonth(Monthdays::lunar(days)?),
-            (RepeatUnit::Month, None, true) => return Err(tr!("按农历重复要选几号（初一到三十）")),
+            (RepeatUnit::Month, None, true) => return Err(tr!("按农历重复须选择日期（初一到三十）")),
         };
         Ok(Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from })
     }

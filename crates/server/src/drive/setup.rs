@@ -57,7 +57,7 @@ pub(crate) struct Pointer {
 
 impl Pointer {
     pub(super) fn read(bytes: &[u8]) -> Result<Pointer, Trouble> {
-        let not_ours = |_| Trouble::Unreadable(tr!("网盘的文件夹里有不是 NextTodo 写的 nexttodo.json"));
+        let not_ours = |_| Trouble::Unreadable(tr!("网盘的文件夹中有非 NextTodo 写入的 nexttodo.json"));
         if serde_json::from_slice::<Format>(bytes).map_err(not_ours)?.format > FORMAT {
             return Err(Trouble::NewerVersion);
         }
@@ -107,7 +107,7 @@ impl Config {
     /// Pages can't reach the drives (docs/local/web.md#不做).
     #[cfg(target_family = "wasm")]
     pub(crate) fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
-        Err(ApiError::invalid(tr!("网页端不能借网盘同步"), None))
+        Err(ApiError::invalid(tr!("网页端无法借网盘同步"), None))
     }
 
     #[cfg(not(target_family = "wasm"))]
@@ -117,12 +117,12 @@ impl Config {
             Config::Webdav { folder, .. } | Config::S3 { folder, .. } => folder,
         };
         if folder.split('/').all(str::is_empty) || folder.split('/').any(|p| p == "." || p == "..") {
-            return Err(invalid(tr!("请填写网盘里的文件夹"), "folder"));
+            return Err(invalid(tr!("请填写网盘中的文件夹"), "folder"));
         }
         Ok(match self {
             Config::Webdav { url, user, password, folder } => {
                 if !(url.starts_with("https://") || url.starts_with("http://")) {
-                    return Err(invalid(tr!("地址要以 https:// 或 http:// 开头"), "url"));
+                    return Err(invalid(tr!("地址须以 https:// 或 http:// 开头"), "url"));
                 }
                 Arc::new(WebDav::new(url.trim(), user.trim(), password, folder.trim()))
             }
@@ -234,7 +234,7 @@ pub async fn put(State(st): State<AppState>, auth: Auth, Json(on): Json<TurnOn>)
 pub(super) async fn turn_on(st: &AppState, dir: &Path, config: Config, remote: Arc<dyn Remote>, replace: bool) -> Result<(), ApiError> {
     let _setting = st.drive.setting.lock().await;
     if st.drive.current().await.is_some() {
-        return Err(ApiError::conflict(tr!("借网盘同步已经开着，请先停止")));
+        return Err(ApiError::conflict(tr!("借网盘同步已开启，请先停止")));
     }
     let probed = remote.clone();
     let pointer = crate::spawn_blocking(move || probe(probed.as_ref())).await.expect("probing panicked")?;
@@ -269,11 +269,11 @@ pub async fn patch(State(st): State<AppState>, auth: Auth, Json(Change { config 
 pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Arc<dyn Remote>) -> Result<(), ApiError> {
     let _setting = st.drive.setting.lock().await;
     let Some(drive) = st.drive.current().await else {
-        return Err(ApiError::conflict(tr!("借网盘同步没有开着")));
+        return Err(ApiError::conflict(tr!("借网盘同步未开启")));
     };
     // Its generation is in `sync_state` once it is made.
     if drive.status().enabling {
-        return Err(ApiError::conflict(tr!("正在开启同步，开启后再修改")));
+        return Err(ApiError::conflict(tr!("正在开启同步，请开启后再修改")));
     }
     let ours: String = st.db.call(|c| Ok(c.query_row("SELECT generation FROM sync_state", [], |r| r.get(0))?)).await?;
     let probed = remote.clone();
@@ -288,11 +288,11 @@ pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Ar
     .await
     .expect("probing panicked")?;
     if !same {
-        return Err(ApiError::invalid(tr!("这个文件夹里不是正在同步的数据，请检查地址和文件夹"), Some("folder".into())));
+        return Err(ApiError::invalid(tr!("该文件夹中不是正在同步的数据，请检查地址和文件夹"), Some("folder".into())));
     }
     // Stopped by itself meanwhile, its folder taken by another device's data say.
     if !st.drive.current().await.is_some_and(|d| Arc::ptr_eq(&d, &drive)) {
-        return Err(ApiError::conflict(tr!("借网盘同步已经停止")));
+        return Err(ApiError::conflict(tr!("借网盘同步已停止")));
     }
     config.save(dir)?;
     drive.reach(remote);
@@ -412,12 +412,12 @@ pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
     // What is left is cleared with `tmp/`.
     let _ = r.delete(&path);
     if written != (Created::Written, Created::Exists) {
-        return Err(ApiError::invalid(tr!("这个网盘不能用来同步：同时写入时会互相覆盖"), None));
+        return Err(ApiError::invalid(tr!("该网盘无法用于同步：同时写入时会互相覆盖"), None));
     }
     let Some(bytes) = r.get(POINTER).map_err(failed)? else {
         // What NextTodo leaves in a folder of its own: `tmp/`, and generations made halfway.
         if r.list("").map_err(failed)?.iter().any(|name| name != "tmp" && !worker::generation(name)) {
-            return Err(ApiError::invalid(tr!("这个文件夹里有其他文件，请换一个空文件夹或新的文件夹名"), Some("folder".into())));
+            return Err(ApiError::invalid(tr!("该文件夹中有其他文件，请更换为空文件夹或新的文件夹名"), Some("folder".into())));
         }
         return Ok(None);
     };
@@ -431,7 +431,7 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
     let generation = pointer.id;
     let g = generation.clone();
     let (number, snapshot, commits) = crate::spawn_blocking(move || -> Result<_, ApiError> {
-        let incomplete = || ApiError::invalid(tr!("网盘里的数据不完整：没有快照"), None);
+        let incomplete = || ApiError::invalid(tr!("网盘中的数据不完整：缺少快照"), None);
         let listed = remote.list(&format!("{g}/snapshots")).map_err(failed)?;
         let number = *snapshots(&listed).last().ok_or_else(incomplete)?;
         let snapshot = remote.get(&format!("{g}/snapshots/{number}.db.gz")).map_err(failed)?.ok_or_else(incomplete)?;

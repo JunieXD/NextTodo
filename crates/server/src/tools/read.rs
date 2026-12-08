@@ -35,7 +35,7 @@ const LIMIT: u32 = 50;
 fn limit(limit: Option<u32>) -> Result<usize, ApiError> {
     match limit.unwrap_or(LIMIT) {
         n @ 1..=500 => Ok(n as usize),
-        _ => Err(ApiError::invalid(tr!("limit 要在 1 到 500 之间"), Some("limit".into()))),
+        _ => Err(ApiError::invalid(tr!("limit 须在 1 到 500 之间"), Some("limit".into()))),
     }
 }
 
@@ -63,7 +63,7 @@ fn shared(b: &Board, share: &Share) -> (String, Value) {
     let (members, viewers) = (usernames(b, &share.members), usernames(b, &share.viewers));
     let listed: Vec<String> = members
         .iter()
-        .map(|m| if viewers.contains(m) { tr!("{{v1}}（{{v2}}）", v1 = m, v2 = tr!("只能看")) } else { m.to_string() })
+        .map(|m| if viewers.contains(m) { tr!("{{v1}}（{{v2}}）", v1 = m, v2 = tr!("只读")) } else { m.to_string() })
         .collect();
     let said = tr!("共享人 {{owner}}，成员 {{members}}", owner = owner, members = listed.join(&tr!("、")));
     (said, json!({ "owner": owner, "members": members, "viewers": viewers }))
@@ -174,8 +174,8 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     tasks.truncate(limit);
     let text = if tasks.is_empty() {
         match (a.folders.is_some(), a.tags.is_empty()) {
-            (true, true) => tr!("这些文件夹里暂无可做的事项。"),
-            (true, false) => tr!("这些文件夹里暂无带这些标签的可做事项。"),
+            (true, true) => tr!("这些文件夹中暂无可做的事项。"),
+            (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
             (false, false) => tr!("暂无带这些标签的可做事项。"),
             (false, true) => tr!("暂无可做的事项。"),
         }
@@ -248,7 +248,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let days = match a.days.unwrap_or(AGENDA_DAYS) {
         // The “月历” widget's four months, each of six weeks (docs/android/widgets.md#月历).
         n @ 1..=140 => n,
-        _ => return Err(ApiError::invalid(tr!("days 要在 1 到 140 之间"), Some("days".into()))),
+        _ => return Err(ApiError::invalid(tr!("days 须在 1 到 140 之间"), Some("days".into()))),
     };
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
@@ -270,7 +270,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     // A later time is not one to do yet: what holds up the time now says nothing of it.
     let line = |t: &Task, later: bool| {
         let line = task_line(&b, t, t.folder_id.is_some(), !later, None);
-        if later { format!("  {line} · {}", tr!("以后的一次")) } else { format!("  {line}") }
+        if later { format!("  {line} · {}", tr!("之后的一次")) } else { format!("  {line}") }
     };
     let done_line = |d: &DoneOn| {
         let line = task_line(&b, d.task, d.task.folder_id.is_some(), d.record.is_none(), None);
@@ -301,10 +301,12 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let mut lines = Vec::new();
     if agenda.overdue.is_empty() && agenda.days.is_empty() && ended.is_empty() {
         lines.push(match (a.folders.is_some(), from == *today) {
-            (false, true) => tr!("今天起 {{count}} 天没有截止的事项，也没有逾期的。", count = days),
-            (false, false) => tr!("{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。", count = days, from = from.as_str()),
-            (true, true) => tr!("这些文件夹里今天起 {{count}} 天没有截止的事项，也没有逾期的。", count = days),
-            (true, false) => tr!("这些文件夹里{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。", count = days, from = from.as_str()),
+            (false, true) => tr!("今天起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days),
+            (false, false) => tr!("{{from}} 起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days, from = from.as_str()),
+            (true, true) => tr!("这些文件夹中今天起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days),
+            (true, false) => {
+                tr!("这些文件夹中{{from}} 起 {{count}} 天内无截止的事项，也无逾期的事项。", count = days, from = from.as_str())
+            }
         });
     }
     if !agenda.overdue.is_empty() {
@@ -526,7 +528,7 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
         lines.push(content.clone());
         data["text"] = content.into();
     } else {
-        lines.push(tr!("这个文件不能在这里查看，命令行可以用 download 下载"));
+        lines.push(tr!("该文件无法在此处查看，命令行可用 download 下载"));
     }
     Ok(Output { text: lines.join("\n"), data })
 }
@@ -626,7 +628,7 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
 pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let snap = store::snapshot(c, cx.user)?;
     if snap.ai_jobs.is_empty() {
-        return Ok(Output { text: tr!("没有 AI 整理请求。"), data: json!([]) });
+        return Ok(Output { text: tr!("暂无 AI 整理请求。"), data: json!([]) });
     }
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
@@ -653,11 +655,11 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let devices = store::devices(c, cx.user)?;
     if devices.is_empty() {
-        return Ok(Output { text: tr!("没有能远程锁定的设备。"), data: json!([]) });
+        return Ok(Output { text: tr!("暂无可远程锁定的设备。"), data: json!([]) });
     }
     let lines = devices.iter().map(|d| {
         let state = match &d.request {
-            Some(r) if r.lock => tr!("正在锁定，等它联网"),
+            Some(r) if r.lock => tr!("正在锁定，等待该设备联网"),
             Some(r) if cx.now - r.at < UNLOCK_WITHIN_MS => tr!("正在解锁"),
             _ if d.locked => tr!("已锁定"),
             _ if !d.pin => tr!("未设隐私锁"),
@@ -682,7 +684,7 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
         }
     };
     let mut lines = vec![if t.calls == 0 {
-        sum(tr!("没有调用。"))
+        sum(tr!("暂无调用。"))
     } else {
         let (input, output) = (text::count(t.input_tokens), text::count(t.output_tokens));
         sum(if t.failed > 0 {
@@ -720,7 +722,7 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
         lines.push(line);
     }
     if let (true, Some(last)) = (u.more, u.calls.last()) {
-        lines.push(tr!("还有更早的：before 用 {{id}}。", id = last.id));
+        lines.push(tr!("另有更早的：before 用 {{id}}。", id = last.id));
     }
     Ok(Output { text: lines.join("\n"), data: serde_json::to_value(&u).expect("usage serializes") })
 }
@@ -756,7 +758,7 @@ pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         lines.push(line);
         data.push(v);
     }
-    let text = if lines.is_empty() { tr!("还没有标签。") } else { lines.join("\n") };
+    let text = if lines.is_empty() { tr!("暂无标签。") } else { lines.join("\n") };
     Ok(Output { text, data: json!({ "tags": data }) })
 }
 
@@ -773,7 +775,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         None => (a.limit.unwrap_or(10), a.before.unwrap_or(i64::MAX), a.deleted, 3),
     };
     if !(1..=100).contains(&limit) {
-        return Err(ApiError::invalid(tr!("条数要在 1 到 100 之间"), Some("limit".into())));
+        return Err(ApiError::invalid(tr!("条数须在 1 到 100 之间"), Some("limit".into())));
     }
     let mut stmt = c.prepare(
         "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
@@ -849,7 +851,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
         let mut head = log::head(&r.effects, &mut names.clone());
         let changes = log::changes(&r.effects, &mut names, items).0;
-        let mut summary = if changes.is_empty() { tr!("没有变化") } else { changes.join(&tr!("；")) };
+        let mut summary = if changes.is_empty() { tr!("无变化") } else { changes.join(&tr!("；")) };
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {
             [Op::Undo { mutation }] => {
@@ -880,7 +882,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             Some(detail) => {
                 lines.extend(undoes.map(|s| format!("  {}", tr!("撤销批次 {{batch}}", batch = s))));
                 if detail.is_empty() {
-                    lines.push(format!("  {}", tr!("没有变化")));
+                    lines.push(format!("  {}", tr!("无变化")));
                 }
                 lines.extend(detail.iter().flat_map(|item| item.lines()).map(|l| format!("  {l}")));
             }

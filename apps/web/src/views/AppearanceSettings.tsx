@@ -158,7 +158,7 @@ export function Appearance() {
       <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
-        <Switch label={tr("倒数日")} sub={tr("截止写成还有几天，如“还有 20 天”")} on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
+        <Switch label={tr("倒数日")} sub={tr("截止时间显示为剩余天数，如“剩余 20 天”")} on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
       </div>
       {phoneApp && <AppIcons />}
       {app === "desktop" && <Zooms />}
@@ -172,7 +172,7 @@ export function Appearance() {
             </span>
           </div>
         </div>
-        <Switch label={tr("农历")} sub={tr("在日历中写出农历日子和节气")} on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
+        <Switch label={tr("农历")} sub={tr("在日历中显示农历日期和节气")} on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
         <Select<Region | "none">
           look="row"
           label={tr("节假日")}
@@ -241,7 +241,7 @@ function GlassLook() {
         {look.backdrop === "picture" && (
           <button className="row pick" onClick={() => file.current?.click()}>
             <div className="row-inner">
-              <span className="row-name">{tr("换一张图片")}</span>
+              <span className="row-name">{tr("更换图片")}</span>
             </div>
           </button>
         )}
@@ -260,7 +260,7 @@ function GlassLook() {
         {range(tr("卡片不透明度"), look.opacity, (opacity) => setGlass({ opacity }))}
         {!wide && <Switch label={tr("悬浮底部栏")} on={look.floating} onChange={(floating) => setGlass({ floating })} />}
       </div>
-      <p className="group-note">{tr("渐变由主题色生成，也可选一张图片，电脑上还可以透出桌面。图片只存在这台设备上。")}</p>
+      <p className="group-note">{tr("渐变由主题色生成，也可选择一张图片，电脑上还可透出桌面。图片仅保存在这台设备上。")}</p>
     </>
   );
 }
@@ -315,7 +315,7 @@ function AppIcons() {
       <div className="group settings">
         <Switch
           label={tr("跟随主题色")}
-          sub={tr("更换主题色时，图标换成相同的颜色")}
+          sub={tr("更换主题色时，图标随之更换为相同的颜色")}
           on={follows !== null}
           onChange={(on) => {
             const base = baseOf(icon ?? "emerald-dark");
@@ -323,7 +323,7 @@ function AppIcons() {
           }}
         />
       </div>
-      {app === "android" && <p className="group-note">{tr("离开 NextTodo 后更换图标，部分桌面会将它移到别处")}</p>}
+      {app === "android" && <p className="group-note">{tr("离开 NextTodo 后更换图标，部分桌面可能将其移到其他位置")}</p>}
     </>
   );
 }

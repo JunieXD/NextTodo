@@ -64,8 +64,8 @@ export function TagSettings() {
         const c = checkTag(s);
         if (!c.ok) return c;
         const styles = stylesNow();
-        if (tagsOf(store.getView().board.snapshot.tasks, styles).some((u) => u.name === c.value)) return { ok: false, error: tr("已有这个标签") };
-        if (styles.length >= MAX_TAG_STYLES) return { ok: false, error: tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }) };
+        if (tagsOf(store.getView().board.snapshot.tasks, styles).some((u) => u.name === c.value)) return { ok: false, error: tr("该标签已存在") };
+        if (styles.length >= MAX_TAG_STYLES) return { ok: false, error: tr("设置中的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }) };
         return c;
       },
     });
@@ -106,7 +106,7 @@ export function TagSettings() {
   if (!tags.length)
     return (
       <>
-        <p className="empty">{tr("还没有标签。添加事项时在标题里写“#早上”，或在详情里加上。")}</p>
+        <p className="empty">{tr("暂无标签。添加事项时在标题中输入“#早上”，或在详情中添加。")}</p>
         {adds}
       </>
     );
@@ -123,7 +123,7 @@ export function TagSettings() {
         found.length > 0 ? (
           <div className="group tag-rows">{found.map(row)}</div>
         ) : (
-          <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
+          <p className="empty">{tr("未找到名称包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
         )
       ) : (
         groups.map(([group, list]) => {
@@ -172,7 +172,7 @@ export function TagSettings() {
         })
       )}
       {adds}
-      {!typed && <p className="group-note">{tr("长按拖动标签，可调整顺序；拖到别的分组的标题上就移进那一组。同一天有几个标记时，月历上写排在前面的标签。")}</p>}
+      {!typed && <p className="group-note">{tr("长按拖动标签可调整顺序，拖到其他分组的标题上即移入该组。同一天有多个标记时，月历上显示排在前面的标签。")}</p>}
       {open !== null && <TagSheet name={open} onRename={setOpen} onClose={() => setOpen(null)} />}
       {grouping && <NewGroup tags={groups.flatMap(([, list]) => list)} taken={groupNames} onClose={() => setGrouping(false)} />}
     </>
@@ -247,7 +247,7 @@ function NewGroup({ tags, taken, onClose }: { tags: TagUse[]; taken: ReadonlySet
     e.preventDefault();
     const c = checkTagGroup(text);
     if (!c.ok) return setError(c.error);
-    if (taken.has(c.value)) return setError(tr("已有这个分组"));
+    if (taken.has(c.value)) return setError(tr("该分组已存在"));
     const styles = prefsOf(store.getView().board).tag_styles ?? [];
     if (setPrefs({ tag_styles: arranged(styles, c.value, tags.filter((u) => picked.has(u.name)).map((u) => u.name)) })) onClose();
   };
@@ -278,7 +278,7 @@ function NewGroup({ tags, taken, onClose }: { tags: TagUse[]; taken: ReadonlySet
           )}
         </label>
       </form>
-      <h2 className="look-title">{tr("放进哪些标签")}</h2>
+      <h2 className="look-title">{tr("包含的标签")}</h2>
       <div className="group tag-rows">
         {tags.map((u) => (
           <button key={u.name} className="row" role="checkbox" aria-checked={picked.has(u.name)} onClick={() => pick(u.name)}>
@@ -319,7 +319,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
     if (to === NEW_GROUP) {
       const check = (s: string) => {
         const c = checkTagGroup(s);
-        return c.ok && stylesNow().some((t) => t.group === c.value) ? { ok: false as const, error: tr("已有这个分组") } : c;
+        return c.ok && stylesNow().some((t) => t.group === c.value) ? { ok: false as const, error: tr("该分组已存在") } : c;
       };
       group = await prompt({ title: tr("新建分组"), label: tr("分组名"), ok: tr("新建"), check });
       if (group === null) return;
@@ -352,7 +352,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
     const widgetsBack = retagWidgets(board, name, to, (e) => snack(forUser(tr("设置小组件的筛选"), e)));
     onRename(to);
     snack({
-      text: tr("已改名为“#{{to}}”", { to }),
+      text: tr("已重命名为“#{{to}}”", { to }),
       action: tr("撤销"),
       onAction: () => {
         if (!undo(r.id)) return;
@@ -363,8 +363,8 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
   };
   const remove = async () => {
     // One made in the settings may be on no task yet.
-    const title = board.snapshot.tasks.some((t) => t.tags?.includes(name)) ? tr("从所有事项上去掉“#{{name}}”？", { name }) : tr("删除“#{{name}}”？", { name });
-    if (!(await confirm({ title, body: kept ? tr("只能看的文件夹里的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;
+    const title = board.snapshot.tasks.some((t) => t.tags?.includes(name)) ? tr("从所有事项中移除“#{{name}}”？", { name }) : tr("删除“#{{name}}”？", { name });
+    if (!(await confirm({ title, body: kept ? tr("只读文件夹中的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;
     const r = commit([{ op: "tag.delete", name }]);
     if (!r) return;
     onClose();
@@ -391,7 +391,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
           onChange={(to) => void regroup(to)}
         />
       </div>
-      {kept > 0 && <p className="group-note tag-kept">{tr("只能看的文件夹里的 {{count}} 项不改", { count: kept })}</p>}
+      {kept > 0 && <p className="group-note tag-kept">{tr("只读文件夹中的 {{count}} 项不修改", { count: kept })}</p>}
       <h2 className="look-title">{tr("颜色")}</h2>
       <div className="color-choices">
         <Swatch label={tr("默认")} chosen={!hex && !tuning} onChoose={() => choose(null)} />
@@ -414,7 +414,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
         </div>
       )}
       <div className="group tag-mark">
-        <Switch label={tr("在月历上标出")} sub={tr("带它的事项截止的那天，日期下面写上标签名")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
+        <Switch label={tr("在月历上标出")} sub={tr("带该标签的事项截止当天，日期下方显示标签名")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
         <Switch label={tr("倒数日")} sub={tr("截止显示剩余天数")} on={!!style?.countdown} onChange={(on) => restyle(undefined, undefined, on)} />
       </div>
       <div className="group tag-delete">

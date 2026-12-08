@@ -70,9 +70,9 @@ export function useDriveFields(
     <>
       {kind === "webdav" ? (
         <>
-          {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云不用改"))}
+          {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云无需修改"))}
           {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }))}
-          {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云要用应用密码"), true)}
+          {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云须使用应用密码"), true)}
         </>
       ) : (
         <>
@@ -97,7 +97,7 @@ export function useDriveFields(
           </div>
         </>
       )}
-      {field("folder", tr("文件夹", { context: "single" }), at, setAt, shown ? undefined : tr("不存在就新建"))}
+      {field("folder", tr("文件夹", { context: "single" }), at, setAt, shown ? undefined : tr("不存在时新建"))}
     </>
   );
   const config: DriveConfig = kind === "webdav" ? { kind, ...dav, folder: at } : { kind, ...s3, folder: at };

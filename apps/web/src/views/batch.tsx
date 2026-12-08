@@ -165,7 +165,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const waiting = todo.filter((t) => board().status(t) === "waiting").length;
     // Done the last time, a repeating task is done for good instead.
     const moving = todo.filter((t) => t.due?.repeat && !lastTime(t.due, isoDate(new Date()))).length;
-    const notes = [waiting && tr("其中 {{count}} 项还在等待", { count: waiting }), moving && tr("重复的 {{count}} 项将顺延到下一次", { count: moving })].filter(Boolean);
+    const notes = [waiting && tr("其中 {{count}} 项仍在等待", { count: waiting }), moving && tr("重复的 {{count}} 项将顺延到下一次", { count: moving })].filter(Boolean);
     const body = notes.length ? tr("{{v1}}。", { v1: notes.join(tr("，")) }) : tr("可撤销。");
     // The times seen: one done elsewhere while the dialog is open is not done again, nor the next.
     const seen = new Map(todo.map((t) => [t.id, occurrence(t)]));
@@ -196,7 +196,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     // As one completed alone: each stays a moment before folding away, and what they unlocked flashes.
     took.filter((t) => board().task(t.id)?.done_at !== null).forEach((t) => marking.completed(t.id, [], by.get(t.id)));
     marking.flash(unlocked);
-    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁了 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
+    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
   };
 
   const reopen = async () => {
@@ -214,15 +214,15 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
 
   const chain = async () => {
     const lacking = links(chosen).length;
-    if (!lacking) return snack(tr("它们已经按这个顺序连着了"));
+    if (!lacking) return snack(tr("已按此顺序串联"));
     if (!fits(lacking)) return;
-    if (!(await confirm({ title: tr("将 {{count}} 项按顺序串起来？", { count: chosen.length }), body: tr("从上到下，每一项都要等上一项完成。"), ok: tr("串起来") }))) return;
+    if (!(await confirm({ title: tr("将 {{count}} 项按顺序串联？", { count: chosen.length }), body: tr("从上到下，每一项须等上一项完成。"), ok: tr("串联") }))) return;
     const going = still(chosen);
     const ops = links(going);
     if (!ops.length) return end();
     if (!fits(ops.length)) return;
     const r = commit(ops);
-    if (r) done(r, tr("已将 {{count}} 项串起来", { count: going.length }));
+    if (r) done(r, tr("已将 {{count}} 项串联", { count: going.length }));
   };
 
   const move = (folder: FolderId | null) => {
@@ -259,13 +259,13 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const r = going.length > 0 && commit(going.map((t): Op => ({ op: "task.update", id: t.id, ...(on ? { tag: [name] } : { untag: [name] }) })));
     if (!r) return false;
     setTagged(true);
-    snack({ text: on ? tr("已给 {{count}} 项加上“#{{name}}”", { count: going.length, name }) : tr("已从 {{count}} 项去掉“#{{name}}”", { count: going.length, name }), action: tr("撤销"), onAction: () => undo(r.id) });
+    snack({ text: on ? tr("已为 {{count}} 项添加“#{{name}}”", { count: going.length, name }) : tr("已从 {{count}} 项移除“#{{name}}”", { count: going.length, name }), action: tr("撤销"), onAction: () => undo(r.id) });
     return true;
   };
 
   const remove = async () => {
     if (!fits(chosen.length)) return;
-    const body = tr("连着{{v1}}的依赖一并删除，可撤销。", { v1: them(chosen.length) });
+    const body = tr("与{{v1}}相连的依赖一并删除，可撤销。", { v1: them(chosen.length) });
     if (!(await confirm({ title: tr("删除 {{count}} 项？", { count: chosen.length }), body, ok: tr("删除"), danger: true }))) return;
     const going = still(chosen);
     if (!going.length) return end();
@@ -281,7 +281,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   return {
     actions: [
       allDone ? reopening : { icon: CheckIcon, label: tr("完成"), run: complete },
-      { icon: Link, label: tr("串起来"), least: 2, run: chain },
+      { icon: Link, label: tr("串联"), least: 2, run: chain },
       { icon: FolderInput, label: tr("移动到"), run: () => setMoving(true) },
       { icon: TagIcon, label: tr("标签"), run: () => setTagging(true) },
       ...(shared ? [{ icon: Users, label: tr("负责人"), run: () => setAssigning(true) }] : []),

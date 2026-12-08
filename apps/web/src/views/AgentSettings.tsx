@@ -54,14 +54,14 @@ function CommandLine() {
   }, [snack]);
   const install = async () => {
     const replace = status?.state === "taken";
-    const body = tr("{{v1}}/nexttodo 现在{{v2}}，将换成 NextTodo 带的命令行。", { v1: desktopOs === "Linux" ? "~/.local/bin" : "/usr/local/bin", v2: status?.state === "taken" ? status.by : "" });
+    const body = tr("{{v1}}/nexttodo 当前{{v2}}，将替换为 NextTodo 自带的命令行。", { v1: desktopOs === "Linux" ? "~/.local/bin" : "/usr/local/bin", v2: status?.state === "taken" ? status.by : "" });
     if (replace && !(await confirm({ title: tr("替换已有的 nexttodo？"), body, ok: tr("替换"), danger: true }))) return;
     await cli.install(replace).then(
-      () => (setStatus({ state: "installed" }), snack({ Windows: tr("已安装命令行，新打开的终端可以使用"), Linux: tr("已安装命令行，终端里找不到时重新登录一次"), macOS: tr("已安装命令行") }[desktopOs])),
+      () => (setStatus({ state: "installed" }), snack({ Windows: tr("已安装命令行，新打开的终端即可使用"), Linux: tr("已安装命令行，如终端中未找到，请重新登录一次"), macOS: tr("已安装命令行") }[desktopOs])),
       (e) => snack(forUser(tr("安装命令行"), e)),
     );
   };
-  const sub = { installed: tr("已安装，在终端里运行 nexttodo"), missing: tr("未安装"), taken: tr("已有另一个 nexttodo") };
+  const sub = { installed: tr("已安装，在终端中运行 nexttodo"), missing: tr("未安装"), taken: tr("已有另一个 nexttodo") };
   return (
     <>
       <h2 className="group-title">
@@ -166,8 +166,8 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
     >
       <p className="empty">
         {inLocal
-          ? tr("“{{name}}”的令牌只显示这一次。下面的写法已填好令牌，须先安装命令行，复制即可。", { name })
-          : tr("“{{name}}”的令牌只显示这一次。下面的写法已填好服务器地址和令牌，复制即可。", { name })}
+          ? tr("“{{name}}”的令牌仅显示这一次。下方内容已填好令牌，须先安装命令行，复制即可。", { name })
+          : tr("“{{name}}”的令牌仅显示这一次。下方内容已填好服务器地址和令牌，复制即可。", { name })}
         {BETWEEN}
         {app === "desktop" ? tr("命令行在本页下方的“命令行”一组安装。") : <Help to="agent#cli">{tr("如何安装命令行")}</Help>}
       </p>
@@ -183,7 +183,7 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
       ) : (
         <Copyable label="Codex" hint="~/.codex/config.toml" text={`[mcp_servers.nexttodo]\nurl = "${url}/mcp"\nbearer_token_env_var = "NEXTTODO_TOKEN"`} />
       )}
-      <Copyable label={tr("把 skill 装给 agent")} text="nexttodo skill install" />
+      <Copyable label={tr("为 agent 安装 skill")} text="nexttodo skill install" />
     </Modal>
   );
 }
@@ -196,7 +196,7 @@ function EnvVars({ url, secret }: { url: string; secret: string }) {
   return (
     <Copyable
       label={url === "local" ? tr("命令行用的环境变量") : tr("命令行和 Codex 用的环境变量")}
-      hint={unix ? tr("写进 ~/.zshrc 等 shell 配置") : tr("运行后重新打开终端")}
+      hint={unix ? tr("写入 ~/.zshrc 等 shell 配置") : tr("运行后重新打开终端")}
       text={unix ? `export NEXTTODO_URL=${url}\nexport NEXTTODO_TOKEN=${secret}` : `setx NEXTTODO_URL "${url}"\nsetx NEXTTODO_TOKEN "${secret}"`}
     >
       <Seg<"unix" | "windows">

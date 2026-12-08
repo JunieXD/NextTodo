@@ -25,7 +25,7 @@ async fn next_lists_only_the_folders_asked_for() {
     let none = t.ok(&s, "next", json!({ "folders": ["/学习"], "limit": 1 })).await;
     assert_eq!(none["data"]["total"], 1);
     t.ok(&s, "done", json!({ "tasks": [3] })).await;
-    assert_eq!(text(&t.ok(&s, "next", json!({ "folders": ["/学习"] })).await), "这些文件夹里暂无可做的事项。");
+    assert_eq!(text(&t.ok(&s, "next", json!({ "folders": ["/学习"] })).await), "这些文件夹中暂无可做的事项。");
     assert_eq!(t.tool(&s, "next", json!({ "folders": ["/生活"] })).await.status, StatusCode::NOT_FOUND);
 }
 
@@ -63,7 +63,7 @@ async fn agenda_lists_what_is_due_each_day_and_what_is_overdue() {
     assert_eq!(
         text(&agenda),
         "已逾期：\n  #1 [可做] 交报告 · /工作 · 截止 2026-11-18\n2026-11-20（今天）：\n  #2 [可做] 开例会 · /工作 · 截止 2026-11-20 10:00，每周\n\
-         2026-11-21（明天）：\n  #3 [可做] 买菜 · 截止 2026-11-21\n2026-11-22（小雪）\n2026-11-27：\n  #2 开例会 · /工作 · 截止 2026-11-20 10:00，每周 · 以后的一次"
+         2026-11-21（明天）：\n  #3 [可做] 买菜 · 截止 2026-11-21\n2026-11-22（小雪）\n2026-11-27：\n  #2 开例会 · /工作 · 截止 2026-11-20 10:00，每周 · 之后的一次"
     );
     let data = &agenda["data"];
     assert_eq!(numbers(&data["overdue"]), [1]);
@@ -78,7 +78,7 @@ async fn agenda_lists_what_is_due_each_day_and_what_is_overdue() {
     assert_eq!((numbers(&work["data"]["overdue"]), numbers(&work["data"]["days"][0]["tasks"])), (vec![1], vec![2]), "a week, in /工作");
     assert_eq!(work["data"]["days"].as_array().unwrap().len(), 1);
     let none = t.ok(&s, "agenda", json!({ "today": "2026-11-01", "days": 1 })).await;
-    assert_eq!(text(&none), "今天起 1 天没有截止的事项，也没有逾期的。");
+    assert_eq!(text(&none), "今天起 1 天内无截止的事项，也无逾期的事项。");
     assert_eq!(none["data"], json!({ "overdue": [], "days": [], "marks": [] }));
     // The most it takes: the “月历” widget fetches up to 140.
     t.ok(&s, "agenda", json!({ "days": 140 })).await;
@@ -120,7 +120,7 @@ async fn agenda_from_a_past_day_lists_what_was_due_then_and_with_done_what_has_e
     let due = t.ok(&s, "agenda", json!({ "today": "2026-11-18", "from": "2026-11-16", "days": 1 })).await;
     assert_eq!((numbers(&due["data"]["overdue"]), &due["data"]["days"]), (vec![2], &json!([])));
     let none = t.ok(&s, "agenda", json!({ "today": "2026-11-18", "from": "2026-11-01", "days": 1 })).await;
-    assert_eq!(text(&none), "2026-11-01 起 1 天没有截止的事项，也没有逾期的。");
+    assert_eq!(text(&none), "2026-11-01 起 1 天内无截止的事项，也无逾期的事项。");
 }
 
 #[tokio::test]
@@ -128,7 +128,7 @@ async fn agenda_says_the_festivals_and_the_days_off() {
     let t = TestApp::new();
     let s = t.admin().await;
     let none = t.ok(&s, "agenda", json!({ "today": "2027-02-06", "days": 1 })).await;
-    assert_eq!(text(&none), "今天起 1 天没有截止的事项，也没有逾期的。\n2027-02-06（今天，春节，放假）");
+    assert_eq!(text(&none), "今天起 1 天内无截止的事项，也无逾期的事项。\n2027-02-06（今天，春节，放假）");
     t.ok(&s, "add", json!({ "title": "贴春联", "due": "2027-02-05" })).await;
     let agenda = t.ok(&s, "agenda", json!({ "today": "2027-02-04", "days": 4 })).await;
     assert_eq!(
@@ -150,7 +150,7 @@ async fn agenda_says_the_festivals_and_the_days_off() {
     let work = t.ok(&s, "agenda", json!({ "today": "2027-02-04", "days": 2, "folders": ["/工作"] })).await;
     assert_eq!(
         text(&work),
-        "这些文件夹里今天起 2 天没有截止的事项，也没有逾期的。\n2027-02-04（今天，立春）\n2027-02-05（明天，除夕，放假）"
+        "这些文件夹中今天起 2 天内无截止的事项，也无逾期的事项。\n2027-02-04（今天，立春）\n2027-02-05（明天，除夕，放假）"
     );
     assert_eq!((&work["data"]["days"], work["data"]["marks"].as_array().unwrap().len()), (&json!([]), 2), "whatever the folders");
 

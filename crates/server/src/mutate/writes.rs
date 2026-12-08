@@ -37,7 +37,7 @@ impl Cx<'_> {
     pub(super) fn space(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
         let space = self.place(owner, folder)?;
         if space.viewers.iter().any(|v| v == self.user) {
-            return Err(ApiError::forbidden(tr!("只能查看这个共享的文件夹，不能修改")));
+            return Err(ApiError::forbidden(tr!("只能查看该共享文件夹，不能修改")));
         }
         Ok(space)
     }
@@ -173,7 +173,7 @@ impl Cx<'_> {
         let from = self.space(owner, Some(before.id))?;
         let shared = from.root == Some(before.id);
         if shared && owner != self.user {
-            return Err(ApiError::forbidden(tr!("只有共享人能改名、移动或删除共享的文件夹")));
+            return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
         }
         let (new_owner, to) = if after.parent_id == before.parent_id {
             (owner.to_owned(), from.clone())
@@ -186,7 +186,7 @@ impl Cx<'_> {
             }
             let there = self.space(&new_owner, after.parent_id)?;
             if there.shared() && !store::shared_within(self.c, before.id)?.is_empty() {
-                return Err(ApiError::invalid(tr!("共享的文件夹不能放进另一个共享的文件夹"), None));
+                return Err(ApiError::invalid(tr!("共享的文件夹不能移入另一个共享的文件夹"), None));
             }
             (new_owner, if shared { from.clone() } else { there })
         };
@@ -286,7 +286,7 @@ impl Cx<'_> {
         let space = self.space(owner, Some(id))?;
         if space.root == Some(id) {
             if owner != self.user {
-                return Err(ApiError::forbidden(tr!("只有共享人能改名、移动或删除共享的文件夹")));
+                return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
             }
             for t in store::subtree_tasks(self.c, id)?.into_iter().filter(|t| !t.assignees.is_empty()) {
                 let after = Task { assignees: Vec::new(), ..t.clone() };
@@ -522,10 +522,10 @@ impl Cx<'_> {
     pub(super) fn add_member(&mut self, f: &Folder, owner: &str, person: Person) -> Result<(), ApiError> {
         let space = self.space(owner, Some(f.id))?;
         if space.root.is_some_and(|r| r != f.id) {
-            return Err(ApiError::invalid(tr!("共享的文件夹里的文件夹不能再共享"), None));
+            return Err(ApiError::invalid(tr!("共享的文件夹中的文件夹不能再共享"), None));
         }
         if !space.shared() && !store::shared_within(self.c, f.id)?.is_empty() {
-            return Err(ApiError::invalid(tr!("“{{name}}”里已有共享的文件夹，不能再共享", name = f.name.as_str()), None));
+            return Err(ApiError::invalid(tr!("“{{name}}”中已有共享的文件夹，不能再共享", name = f.name.as_str()), None));
         }
         if space.members.contains(&person.id) {
             return Err(ApiError::conflict(tr!("{{name}} 已是成员", name = person.display_name)));
@@ -556,7 +556,7 @@ impl Cx<'_> {
         // Not `space`: one who can only view it can leave it.
         let space = self.place(owner, Some(f.id))?;
         if space.root != Some(f.id) || !space.members.iter().any(|m| m == user) {
-            return Err(ApiError::not_found(tr!("不是这个文件夹的成员")));
+            return Err(ApiError::not_found(tr!("不是该文件夹的成员")));
         }
         Ok(space)
     }

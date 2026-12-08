@@ -219,7 +219,7 @@ export class Session {
     else if (app === "desktop" && !desktop.inPanel) {
       this.unwatch = desktop.watch(this.store, this.settled(), failed, (label) => {
         forgetWidgetFilter(label);
-        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接过桌面小组件没发出的改动"), e)));
+        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));
       });
       desktop.desktopWidget
         .list()
@@ -668,7 +668,7 @@ export function useSetPrefs() {
   // Whether they were changed.
   return (fields: Omit<Extract<Op, { op: "prefs.set" }>, "op">): boolean => {
     if (!session.store.getView().board.snapshot.prefs) {
-      snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改这项设置"));
+      snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改此设置"));
       return false;
     }
     try {

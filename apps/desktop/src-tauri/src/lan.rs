@@ -131,10 +131,10 @@ pub async fn apply(app: &AppHandle, running: &mut Running) -> bool {
                     running.lan.announced = Some(announced);
                     None
                 }
-                Err(e) => Some(for_user(&tr!("在局域网里登记这台电脑"), &e)),
+                Err(e) => Some(for_user(&tr!("在局域网中登记这台电脑"), &e)),
             }
         }
-        Err(_) if taken => Some(tr!("端口 {{port}} 已被占用，请换一个", port = settings.port)),
+        Err(_) if taken => Some(tr!("端口 {{port}} 已被占用，请更换", port = settings.port)),
         Err(e) => Some(for_user(&tr!("打开端口"), &e)),
     };
     taken

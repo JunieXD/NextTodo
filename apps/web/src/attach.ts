@@ -116,7 +116,7 @@ export interface Planned {
   shrink: boolean;
 }
 
-export const tooLarge = (name: string) => tr("“{{name}}”超过 20 MB，不能添加", { name });
+export const tooLarge = (name: string) => tr("“{{name}}”超过 20 MB，无法添加", { name });
 
 /** How large a file may be added: `max` bytes, but for a photo of type `shrunk`, which is made smaller
  * first and may come under it then. */
@@ -131,7 +131,7 @@ export function plan(files: File[], taken: string[], refuse: (text: string) => v
     const type = mediaType(file.type);
     const name = nameFor(file.name, type, [...taken, ...planned.map((p) => p.name)]);
     const shrink = type === shrunk;
-    if (!file.size) refuse(tr("“{{name}}”是空文件，不能添加", { name }));
+    if (!file.size) refuse(tr("“{{name}}”是空文件，无法添加", { name }));
     else if (file.size > max && !shrink) refuse(tooLarge(name));
     else planned.push({ id: uuidv7(), name, type, file, shrink });
   }

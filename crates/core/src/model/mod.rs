@@ -58,7 +58,7 @@ impl TryFrom<String> for FolderColor {
         }
         ColorPreset::ALL.iter().find(|p| p.as_str() == s).map(|&p| Self::Preset(p)).ok_or_else(|| {
             let names: Vec<_> = ColorPreset::ALL.iter().map(|p| p.as_str()).collect();
-            tr!("颜色要是 {{names}} 之一，或者 # 加六位十六进制数，如 #3478f6", names = names.join(&tr!("、")))
+            tr!("颜色须为 {{names}} 之一，或 # 加六位十六进制数，如 #3478f6", names = names.join(&tr!("、")))
         })
     }
 }

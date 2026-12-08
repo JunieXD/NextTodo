@@ -218,8 +218,8 @@ function AndroidWidgets() {
       <h2 className="group-title">{tr("标题栏")}</h2>
       <div className="group settings">
         <Switch label={tr("标题")} sub={tr("点按打开 App")} on={look.title} onChange={(title) => change({ title })} />
-        <Switch label={tr("刷新按钮")} sub={tr("关闭后仍会定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
-        <Switch label={tr("添加按钮")} sub={tr("“日程”没有添加按钮")} on={look.add} onChange={(add) => change({ add })} />
+        <Switch label={tr("刷新按钮")} sub={tr("关闭后仍将定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
+        <Switch label={tr("添加按钮")} sub={tr("“日程”无添加按钮")} on={look.add} onChange={(add) => change({ add })} />
       </div>
       <TextSize value={look.size} onChange={(size) => change({ size })} />
       <Rows folders={look.folders} items={FOLDERS} due={look.due} change={change} />
@@ -295,7 +295,7 @@ function PlacedWidgets() {
           })
         ) : (
           <div className="row">
-            <div className="row-inner muted">{tr("桌面上还没有 NextTodo 小组件")}</div>
+            <div className="row-inner muted">{tr("桌面上暂无 NextTodo 小组件")}</div>
           </div>
         )}
       </div>
@@ -375,7 +375,7 @@ function Rows<F extends WidgetFolders>({
       <div style={{ margin: "0 16px" }}>
         <Seg<F> label={tr("文件夹")} items={items} value={folders} onChange={(f) => change({ folders: f })} />
       </div>
-      <p className="group-note">{auto ? tr("事项下面一行写所在的文件夹。自动：小组件够高时才写；“接下来”“一周”里，颜色已经分得出文件夹时也不写。") : tr("事项下面一行写所在的文件夹。")}</p>
+      <p className="group-note">{auto ? tr("事项下方显示所在的文件夹。自动：小组件高度足够时显示；在“接下来”“一周”中，颜色已能区分文件夹时不显示。") : tr("事项下方显示所在的文件夹。")}</p>
       <h2 className="group-title">{tr("截止时间")}</h2>
       <div style={{ margin: "0 16px" }}>
         <Seg<WidgetDue>
@@ -383,13 +383,13 @@ function Rows<F extends WidgetFolders>({
           items={[
             ["follow", tr("跟随“倒数日”")],
             ["date", tr("日期")],
-            ["countdown", tr("还有几天")],
+            ["countdown", tr("剩余天数")],
           ]}
           value={due}
           onChange={(d) => change({ due: d })}
         />
       </div>
-      <p className="group-note">{tr("跟随时和 App 一样，按“外观”里的“倒数日”写。")}</p>
+      <p className="group-note">{tr("跟随时与 App 一致，按“外观”中的“倒数日”显示。")}</p>
     </>
   );
 }

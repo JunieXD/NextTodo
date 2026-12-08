@@ -472,7 +472,7 @@ export function RailList({
       const { to, follows } = moves(board, tasks, from);
       // The one it follows may be done already, kept in the list.
       if (target < to[0].at) snack(tr("{{v1}}，只能排在其后", { v1: follows!.done_at === null ? tr("“{{title}}”需等待“{{title2}}”完成", { title: t.title, title2: follows!.title }) : tr("“{{title}}”在“{{title2}}”之后", { title: t.title, title2: follows!.title }) }));
-      else if (target > to.at(-1)!.at) snack(tr("“{{title}}”跟在“{{title2}}”后面，只能在这一串里移动", { title: t.title, title2: follows!.title }));
+      else if (target > to.at(-1)!.at) snack(tr("“{{title}}”排在“{{title2}}”之后，只能在同一串中移动", { title: t.title, title2: follows!.title }));
       else {
         const place = nearest(to, target);
         if (place.rows().some((r, i) => r !== i)) commit(place.keys().map((k): Op => ({ op: "task.update", ...k })));
@@ -486,8 +486,8 @@ export function RailList({
       {!layout && (
         <button className="row rail-note" onClick={() => setView("graph")}>
           <div className="row-inner">
-            {tr("依赖较多，列表里不画连线")}
-            <span className="text-primary">{tr("看关系图")}</span>
+            {tr("依赖较多，列表中不显示连线")}
+            <span className="text-primary">{tr("查看关系图")}</span>
           </div>
         </button>
       )}

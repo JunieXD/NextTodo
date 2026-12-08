@@ -30,7 +30,7 @@ export function CalendarLinks({ base = serverUrl() || location.origin }: { base?
       {error && <p className="form-error">{error}</p>}
       <h2 className="group-title">
         <span>{tr("日历订阅")}</span>
-        <span>{tr("在其他日历 App 里查看截止日期")}</span>
+        <span>{tr("在其他日历 App 中查看截止日期")}</span>
       </h2>
       <div className="group">
         {tokens?.map((t) => (
@@ -105,7 +105,7 @@ function LinkCreated({ name, url, onDone }: { name: string; url: string; onDone(
         <>
           {apple && (
             <a className="text-btn" href={url.replace(/^https?:/, "webcal:")} target={app === "desktop" ? "_blank" : undefined} rel="noreferrer">
-              {tr("在日历 App 里订阅")}
+              {tr("在日历 App 中订阅")}
             </a>
           )}
           <button className="filled-btn" onClick={onDone}>
@@ -114,7 +114,7 @@ function LinkCreated({ name, url, onDone }: { name: string; url: string; onDone(
         </>
       }
     >
-      <p className="empty">{tr("“{{name}}”的链接只显示这一次。拿到链接的人都能看到这些事项，请勿分享。", { name })}</p>
+      <p className="empty">{tr("“{{name}}”的链接仅显示这一次。获得链接的人均可查看这些事项，请勿分享。", { name })}</p>
       <Copyable label={tr("链接")} text={url} />
       <p className="group-note">{tr("Google 日历：网页版“其他日历”中选“通过网址添加”。Outlook：“添加日历”中选“从 Internet 订阅”。")}</p>
     </Modal>

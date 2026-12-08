@@ -643,7 +643,7 @@ pub fn hand_over(data: &Path, own: Version, serving: bool) -> anyhow::Result<()>
     let versions = data.join(VERSIONS);
     match downloaded(&versions)?.into_iter().max() {
         Some(newest) if newest > own => {
-            Err(run(data, newest).context(tr!("删掉 {{path}} 后重启，可以回到镜像里的版本", path = versions.display())))
+            Err(run(data, newest).context(tr!("删除 {{path}} 后重启，可恢复为镜像中的版本", path = versions.display())))
         }
         _ if serving => Ok(tidy(&versions, None)?),
         _ => Ok(()),
@@ -744,7 +744,7 @@ fn run(data: &Path, version: Version) -> anyhow::Error {
 /// Only the administrator, and from a device signed in: it is the server's, not the user's data.
 fn admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_device()?;
-    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可以升级服务器"))) }
+    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可升级服务器"))) }
 }
 
 pub async fn status(State(st): State<AppState>, auth: Auth) -> Result<Json<Status>, ApiError> {
@@ -762,7 +762,7 @@ pub async fn start(State(st): State<AppState>, auth: Auth, Json(to): Json<To>) -
     admin(&auth)?;
     let Some(upgrade) = &st.upgrade else { return Ok(Json(Status::Unsupported)) };
     if to.version <= upgrade.own {
-        return Err(ApiError::invalid(tr!("服务器已经是 {{version}} 了", version = upgrade.own), Some("version".into())));
+        return Err(ApiError::invalid(tr!("服务器已是 {{version}}", version = upgrade.own), Some("version".into())));
     }
     Ok(Json(upgrade.begin(to.version)))
 }

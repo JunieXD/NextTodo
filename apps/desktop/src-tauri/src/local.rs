@@ -131,7 +131,7 @@ async fn ask(dialog: FileDialogBuilder<tauri::Wry>, save: bool) -> Result<Option
 pub async fn backup_local(app: AppHandle, server: State<'_, Server>, name: String) -> Result<Option<String>, String> {
     let Some(to) = ask(dialog(&app, &["tar"]).set_file_name(name), true).await? else { return Ok(None) };
     let running = server.0.lock().await;
-    let local = running.local.as_ref().ok_or_else(|| tr!("本机模式没有在运行"))?;
+    let local = running.local.as_ref().ok_or_else(|| tr!("本机模式未运行"))?;
     local.backup(to.clone()).await.map_err(|e| for_user(&tr!("备份"), e.as_ref()))?;
     Ok(Some(to.display().to_string()))
 }

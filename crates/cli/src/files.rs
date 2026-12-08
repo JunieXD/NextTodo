@@ -19,10 +19,10 @@ use std::time::Duration;
 /// change did, as one array: those made before one failed too.
 pub fn attach(task: &str, files: &[PathBuf], name: Option<String>, out: &Out) -> anyhow::Result<()> {
     if name.is_some() && files.len() > 1 {
-        bail!(tr!("--name 只能和一个文件一起给"));
+        bail!(tr!("--name 只能与单个文件一起指定"));
     }
     if out.request_id.is_some() && files.len() > 1 {
-        bail!(tr!("--request-id 只能和一个文件一起给：每个文件是一次改动"));
+        bail!(tr!("--request-id 只能与单个文件一起指定：每个文件是一次改动"));
     }
     let (mut server, token) = connect()?;
     // 20 MB as base64 over a slow line.
@@ -53,7 +53,7 @@ fn attach_one(server: &Server, token: &str, task: &str, file: &Path, name: Optio
     }
     let name = match name {
         Some(n) => n.to_owned(),
-        None => file.file_name().context(tr!("文件路径没有文件名"))?.to_string_lossy().into_owned(),
+        None => file.file_name().context(tr!("文件路径缺少文件名"))?.to_string_lossy().into_owned(),
     };
     let mut args = json!({ "task": task, "name": name, "data": BASE64.encode(&bytes) });
     here(&mut args);
@@ -101,7 +101,7 @@ fn named(res: &ureq::http::Response<ureq::Body>) -> Option<Result<FileName, Stri
 
 /// What to say where local mode has no export or import.
 fn local_backup() -> String {
-    tr!("本机模式用 App 设置里的“备份”和“恢复”")
+    tr!("本机模式请使用 App 设置中的“备份”和“恢复”")
 }
 
 /// Saves the account's own data as a backup to `file`, or here under the name the server gives it
@@ -128,7 +128,7 @@ pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     let partial = PathBuf::from(partial);
     let mut out = match std::fs::OpenOptions::new().write(true).create_new(true).open(&partial) {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            bail!(tr!("{{path}} 已存在：可能另一个导出正在写它，或是上次中断时留下的，确认后删掉再试", path = partial.display()))
+            bail!(tr!("{{path}} 已存在：可能另一个导出正在写入，或是上次中断时遗留的，确认后删除再重试", path = partial.display()))
         }
         opened => opened.with_context(|| tr!("无法写入 {{path}}", path = partial.display()))?,
     };
@@ -155,11 +155,11 @@ pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
 }
 
 fn not_a_backup() -> String {
-    tr!("这不是 NextTodo 的备份，或者文件已损坏")
+    tr!("这不是 NextTodo 的备份，或文件已损坏")
 }
 
 fn database_too_large() -> String {
-    tr!("备份里的数据库超过 20 MB，暂时导入不了")
+    tr!("备份中的数据库超过 20 MB，暂时无法导入")
 }
 
 /// Checks the backup in `file` whole, as a restore checks it, before anything of it is sent
@@ -260,7 +260,7 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     let body = json!({ "id": change, "database": database.with_context(not_a_backup)?, "files": files });
     let (status, text) = server.send("/api/v1/import", Some(&token), None, &body).map_err(|e| {
         anyhow!(tr!(
-            "{{error}}；导入可能已经完成，重发时加上 --request-id {{id}}，不会重复导入",
+            "{{error}}；导入可能已完成，重发时加上 --request-id {{id}}，不会重复导入",
             error = format!("{:#}", server.unreachable(e)),
             id = change
         ))

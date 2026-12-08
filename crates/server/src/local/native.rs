@@ -111,7 +111,7 @@ impl Local {
         let (dir, files) = (self.dir.clone(), self.state.files.clone());
         crate::spawn_blocking(move || {
             if to.parent().said(|| tr!("备份文件的路径无效"))?.canonicalize()?.starts_with(dir.canonicalize()?) {
-                anyhow::bail!(Said::new(tr!("备份不能放在 NextTodo 的数据目录里")));
+                anyhow::bail!(Said::new(tr!("备份不能放在 NextTodo 的数据目录中")));
             }
             backup::write(&dir, &files, &to)
         })

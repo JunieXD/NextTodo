@@ -204,7 +204,7 @@ pub fn tell_started_hidden(app: &AppHandle) {
     }
     let notice = Reminder {
         title: nexttodo_core::tr!("NextTodo 已在后台运行"),
-        body: nexttodo_core::tr!("图标在右下角，收在“^”里时可以拖到任务栏上"),
+        body: nexttodo_core::tr!("图标位于右下角，收在“^”中时可拖到任务栏上"),
         at: now_ms(),
         task: None,
     };

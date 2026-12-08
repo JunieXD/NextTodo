@@ -152,7 +152,7 @@ function CustomReminder({
         <>
           {by === "at" && past === `${date} ${time}` && (
             <p className="form-error" role="alert">
-              {tr("这个时间已经过了")}
+              {tr("该时间已过")}
             </p>
           )}
           <button className="text-btn" onClick={onClose}>
@@ -166,14 +166,14 @@ function CustomReminder({
     >
       {kinds.length > 0 && (
         <div className="due-mode">
-          <Seg<Added["by"]> label={tr("按什么时间")} items={[...kinds.map((k): [Added["by"], string] => [k.by, NAMES[k.by]]), ["at", NAMES.at]]} value={by} onChange={setBy} />
+          <Seg<Added["by"]> label={tr("参照时间")} items={[...kinds.map((k): [Added["by"], string] => [k.by, NAMES[k.by]]), ["at", NAMES.at]]} value={by} onChange={setBy} />
         </div>
       )}
       {by === "at" ? (
         <>
           <Calendar value={date} min={isoDate(now)} onChange={setDate} />
           <div className="group settings">
-            <TimeRow label={tr("几点")} value={time} onChange={setTime} />
+            <TimeRow label={tr("时间")} value={time} onChange={setTime} />
           </div>
         </>
       ) : (
@@ -224,7 +224,7 @@ export function useRemindOn(): [ReactNode, RemindOn] {
       <Controls name={tr("提前几天")}>
         <Stepper label={tr("提前几天")} min={0} value={onDay[0]} max={MAX_REMIND_DAYS} onChange={(n) => setOnDay([n, onDay[1]])} />
       </Controls>
-      <TimeRow label={tr("几点")} value={onDay[1]} onChange={(t) => setOnDay([onDay[0], t])} />
+      <TimeRow label={tr("时间")} value={onDay[1]} onChange={(t) => setOnDay([onDay[0], t])} />
     </>
   );
   return [rows, { days: onDay[0], time: onDay[1] }];

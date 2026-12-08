@@ -165,11 +165,11 @@ export function AiPage() {
   const move = (to: Place) =>
     run(async () => {
       if (to === place) return;
-      if (to === "synced" && !providers.sync) return setError(tr("服务器没有设置 NEXTTODO_SECRET_KEY，配置只能保存在本机"));
-      if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥会不加密地写进网盘，能读这个网盘文件夹的人都看得到。"), ok: tr("同步") }))) return;
+      if (to === "synced" && !providers.sync) return setError(tr("服务器未设置 NEXTTODO_SECRET_KEY，配置只能保存在本机"));
+      if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥将以明文写入网盘，可读取该网盘文件夹的人均可看到。"), ok: tr("同步") }))) return;
       if (!now) return setChosen(to);
       if (to === "synced") {
-        if (entries.some((e) => !e.api_key)) return setError(tr("先填写每套配置的 API 密钥"));
+        if (entries.some((e) => !e.api_key)) return setError(tr("请先填写每套配置的 API 密钥"));
         const saved = await api<AiSettings>("PUT", "/ai/settings", { configs: entries.map(toInput), active: now.active } satisfies AiSettingsInput);
         setKept(saved);
         keepServerAiModel(user.id, serverInUse(saved)?.model ?? null);
@@ -178,9 +178,9 @@ export function AiPage() {
         return snack(synced);
       }
       const body = toDrive
-        ? tr("网盘上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。")
-        : tr("服务器上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。");
-      if (!(await confirm({ title: tr("换成仅本机？"), body, ok: tr("换成仅本机") }))) return;
+        ? tr("网盘上保存的 API 密钥无法取回，切换为仅本机后须在这台设备上重新填写每套配置的密钥。")
+        : tr("服务器上保存的 API 密钥无法取回，切换为仅本机后须在这台设备上重新填写每套配置的密钥。");
+      if (!(await confirm({ title: tr("切换为仅本机？"), body, ok: tr("切换为仅本机") }))) return;
       await api("DELETE", "/ai/settings");
       const moved: LocalSettings = { configs: entries.map(toLocal), active: now.active };
       keepAiSettings(user.id, moved);
@@ -192,7 +192,7 @@ export function AiPage() {
   return (
     <>
       <p className="empty">
-        {tr("在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。")}
+        {tr("在添加框点按 ✦ 切换到 AI 添加，由模型将一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明将发送给该服务商。")}
         {BETWEEN}
         <Help to="ai#key">{tr("如何获取 API 密钥")}</Help>
       </p>
@@ -211,7 +211,7 @@ export function AiPage() {
                   <span>{nameOf(e)}</span>
                   <span className="folder-sub">
                     {e.model}
-                    {keyless(e, place) && tr(" · 需要填写 API 密钥")}
+                    {keyless(e, place) && tr(" · 需填写 API 密钥")}
                   </span>
                 </span>
                 {e.id === now?.active && <Icon of={Check} size={20} />}
@@ -238,7 +238,7 @@ export function AiPage() {
           <span>
             {tr("保存位置")}{" "}
             <span className="hint">
-              {place === "local" ? (toDrive ? tr("只在这台设备上整理") : tr("这台设备联网时才会整理")) : toDrive ? tr("密钥不加密，开着的任一台设备都会整理") : tr("提交后设备可离线，由服务器整理")}
+              {place === "local" ? (toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")) : toDrive ? tr("密钥不加密，任一台已打开的设备均可整理") : tr("提交后设备可离线，由服务器整理")}
             </span>
           </span>
           <Seg<Place>
@@ -271,7 +271,7 @@ export function AiPage() {
           }
           onDelete={async (e) => {
             const list = entries.filter((x) => x.id !== e.id);
-            const last = list.length === 0 ? tr("删除后没有可用的配置，等待中的请求要配置后才会整理。") : "";
+            const last = list.length === 0 ? tr("删除后将无可用的配置，等待中的请求须配置后才会整理。") : "";
             if (!(await confirm({ title: tr("删除“{{v1}}”？", { v1: nameOf(e) }), body: last, ok: tr("删除"), danger: true }))) return false;
             // In use, the first of those left takes its place.
             await written(() => keep(list, !now || now.active === e.id ? (list[0]?.id ?? e.id) : now.active));
@@ -401,7 +401,7 @@ function ConfigEditor({
       const asked: AiModelsInput = { base_url: form.base_url, api_key: typed.api_key || undefined, id: form.id };
       const { models } = await api<AiModels>("POST", "/ai/models", asked, 30_000);
       setModels(models);
-      if (!models.length) setError(tr("接口没有列出模型，请手动填写"));
+      if (!models.length) setError(tr("接口未列出模型，请手动填写"));
     });
   const save = () =>
     run("save", async () => {
@@ -410,7 +410,7 @@ function ConfigEditor({
       if (checked && !checked.ok) return setError(checked.error);
       if (place === "local") {
         // The server checks these when they are handed over, which may be much later.
-        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError(tr("接口地址要以 http:// 或 https:// 开头，不含空格"));
+        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError(tr("接口地址须以 http:// 或 https:// 开头，不含空格"));
         if (!form.model) return setError(tr("请填写模型"));
         if (!typed.api_key) return setError(tr("请填写 API 密钥"));
       }
@@ -422,7 +422,7 @@ function ConfigEditor({
       if (await onDelete(form)) onClose();
     });
   const keyHint =
-    place === "synced" && entry ? (entry.key_end ? tr("已保存，末 4 位 {{key_end}}；不修改请留空", { key_end: entry.key_end }) : tr("无法解密已保存的密钥，请重新填写")) : tr("只发给所选的服务商");
+    place === "synced" && entry ? (entry.key_end ? tr("已保存，末 4 位 {{key_end}}；不修改请留空", { key_end: entry.key_end }) : tr("无法解密已保存的密钥，请重新填写")) : tr("仅发送给所选的服务商");
   return (
     <Modal
       title={entry ? tr("编辑配置") : tr("添加配置")}
@@ -514,7 +514,7 @@ function ConfigEditor({
       {result && (
         <p className={result.ok ? "form-ok" : "form-error"}>
           {result.message}
-          {result.vision !== null && (result.vision ? tr("，模型可以识别图片，已打开识别图片") : tr("，模型无法识别图片，已关闭识别图片"))}
+          {result.vision !== null && (result.vision ? tr("，模型可识别图片，已打开识别图片") : tr("，模型无法识别图片，已关闭识别图片"))}
         </p>
       )}
       {error && <p className="form-error">{error}</p>}

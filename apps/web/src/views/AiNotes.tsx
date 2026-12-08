@@ -87,7 +87,7 @@ function NoteEditor({ folder, notes, onSaved, onClose }: { folder: FolderId | nu
       <p className="note-place">{place(board, folder)}</p>
       {inherited.length > 0 && (
         <div className="note-above">
-          {tr("也会用到")}
+          {tr("同时适用")}
           {inherited.map(({ f, t }) => (
             <p key={f ?? "root"}>
               <b>{place(board, f)}</b>

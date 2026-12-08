@@ -487,10 +487,10 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
         if let Some(numbers) = s.order {
             if s.number.is_some() || s.name.is_some() {
-                return Err(tr!("调整顺序的建议不能同时写 number 或 ref"));
+                return Err(tr!("调整顺序的建议不能同时包含 number 或 ref"));
             }
             if order.replace((numbers, s.reason)).is_some() {
-                return Err(tr!("结果里调整顺序的建议不止一条"));
+                return Err(tr!("结果中调整顺序的建议不止一条"));
             }
             continue;
         }
@@ -514,7 +514,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
     }
     // Taking all of it is one change, which deletes the job too.
     if op_count(&out) + 1 > MAX_OPS {
-        return Err(tr!("建议的修改太多，一次应用不了，请缩小范围后重试"));
+        return Err(tr!("建议的修改过多，无法一次应用，请缩小范围后重试"));
     }
     Ok(out)
 }
@@ -539,7 +539,7 @@ fn merged(all: Vec<Suggested>, board: &Board) -> Result<Vec<Suggested>, String> 
     for mut s in all {
         // Before it is merged into another, which would hide what does not go with a folder's look.
         if s.styles() && (s.order.is_some() || s.number.is_some() || s.name.is_some() || s.of_task()) {
-            return Err(tr!("修改文件夹颜色和图标的建议只能写 folder、color、icon、clear 和 reason"));
+            return Err(tr!("修改文件夹颜色和图标的建议只能包含 folder、color、icon、clear 和 reason"));
         }
         // A setting one suggestion both sets and clears is cleared.
         s.unset(&s.clear.clone());
@@ -566,10 +566,10 @@ fn refs(suggestions: &[Suggested], ids: &[Option<TaskId>]) -> Result<HashMap<Str
     for (s, id) in suggestions.iter().zip(ids) {
         let (Some(id), Some(name)) = (id, &s.name) else { continue };
         if task_ref(name).is_some() {
-            return Err(tr!("新事项的 ref“{{name}}”会被当成事项编号", name = name));
+            return Err(tr!("新事项的 ref“{{name}}”将被当作事项编号", name = name));
         }
         if refs.insert(name.clone(), *id).is_some() {
-            return Err(tr!("结果里有多个新事项的 ref 都是“{{name}}”", name = name));
+            return Err(tr!("结果中有多个新事项的 ref 均为“{{name}}”", name = name));
         }
     }
     Ok(refs)
@@ -634,7 +634,7 @@ struct Reading<'a> {
 impl Reading<'_> {
     /// Shown task number `n`, and how it was shown.
     fn task(&self, n: i64) -> Result<(&Task, Seen), String> {
-        let seen = *self.shown.tasks.get(&n).ok_or_else(|| tr!("结果引用了不在这个文件夹里的事项 #{{number}}", number = n))?;
+        let seen = *self.shown.tasks.get(&n).ok_or_else(|| tr!("结果引用了不在该文件夹中的事项 #{{number}}", number = n))?;
         Ok((self.board.task_by_number(self.owner, n).expect("shown tasks are in the snapshot"), seen))
     }
 
@@ -643,8 +643,8 @@ impl Reading<'_> {
             PlanRef::Number(n) => Ok(self.task(*n)?.0.id),
             PlanRef::Name(s) => match task_ref(s) {
                 Some((None, n)) => Ok(self.task(n)?.0.id),
-                Some((Some(_), _)) => Err(tr!("“{{s}}”不是这个文件夹里的事项", s = s)),
-                None => self.refs.get(s).copied().ok_or_else(|| tr!("结果里没有 ref 为“{{name}}”的新事项", name = s)),
+                Some((Some(_), _)) => Err(tr!("“{{s}}”不是该文件夹中的事项", s = s)),
+                None => self.refs.get(s).copied().ok_or_else(|| tr!("结果中没有 ref 为“{{name}}”的新事项", name = s)),
             },
         }
     }
@@ -654,7 +654,7 @@ impl Reading<'_> {
         let title = s.title.ok_or_else(|| tr!("新事项缺少标题"))?;
         if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() || !s.drop_tags.is_empty() {
             return Err(tr!(
-                "新事项“{{title}}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、tags、requires、required_by 和 done",
+                "新事项“{{title}}”只能包含 title、description、start、due、remind、repeat、repeat_from、repeat_until、tags、requires、required_by 和 done",
                 title = title.as_str()
             ));
         }
@@ -695,10 +695,10 @@ impl Reading<'_> {
     /// What suggestion `s` for task number `n` does: deletes it, or changes it.
     fn change(&self, s: Suggested, n: i64) -> Result<Suggestion, String> {
         if s.name.is_some() {
-            return Err(tr!("修改事项 #{{n}} 的建议不能写 ref", n = n));
+            return Err(tr!("修改事项 #{{n}} 的建议不能包含 ref", n = n));
         }
         if !s.before.is_empty() {
-            return Err(tr!("修改事项 #{{n}} 的建议不能写 required_by，后续要写在后续事项自己的 requires 里", n = n));
+            return Err(tr!("修改事项 #{{n}} 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中", n = n));
         }
         let (t, state) = self.task(n)?;
         let was = Was {
@@ -816,7 +816,7 @@ impl Reading<'_> {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
             Some((_, Some(f))) if self.board.in_subtree(f, self.shown.folder) => Some(f),
-            Some((p, _)) => return Err(tr!("建议把 #{{n}} 移到 {{p}}，但它不是这个文件夹，也不在这个文件夹里", n = n, p = p)),
+            Some((p, _)) => return Err(tr!("建议将 #{{n}} 移到 {{p}}，但它不是该文件夹，也不在该文件夹中", n = n, p = p)),
         };
         let after: Vec<TaskId> =
             distinct(s.after.iter().map(|r| self.resolve(r)))?.into_iter().filter(|&b| !self.edges.contains(&(b, t.id))).collect();
@@ -854,7 +854,7 @@ impl Reading<'_> {
             was,
         };
         if state == Seen::Done && edit.done != Some(CompletionMark::State(false)) && changes(&edit) {
-            return Err(tr!("事项 #{{n}} 已完成，要先重新打开才能修改", n = n));
+            return Err(tr!("事项 #{{n}} 已完成，须先重新打开才能修改", n = n));
         }
         Ok(Suggestion::Edit(Box::new(edit)))
     }
@@ -888,7 +888,7 @@ impl Reading<'_> {
                 continue;
             }
             if find_path(&edges, a, b).is_some() {
-                return Err(tr!("建议把 {{before}} 设为 {{after}} 的前置，但这样依赖会成环", before = name(b), after = name(a)));
+                return Err(tr!("建议将 {{before}} 设为 {{after}} 的前置，但这样依赖将成环", before = name(b), after = name(a)));
             }
             edges.push((b, a));
         }
@@ -905,13 +905,13 @@ impl Reading<'_> {
             }
             if t.folder_id != self.shown.folder {
                 return Err(tr!(
-                    "调整顺序只能排这个文件夹自己的事项，#{{number}} 在 {{folder}}",
+                    "调整顺序只能排列该文件夹自身的事项，#{{number}} 在 {{folder}}",
                     number = n,
                     folder = self.board.path(t.folder_id)
                 ));
             }
             if ids.contains(&t.id) {
-                return Err(tr!("调整顺序里事项 #{{n}} 出现了不止一次", n = n));
+                return Err(tr!("调整顺序中事项 #{{n}} 出现了不止一次", n = n));
             }
             if !deleted.contains(&t.id) {
                 ids.push(t.id);
@@ -930,7 +930,7 @@ fn restyle(board: &Board, shown: &Shown, s: Suggested) -> Result<Option<Restyle>
     let f = match board.find_folder(path) {
         Some(None) => return Ok(None),
         Some(Some(id)) if board.in_subtree(Some(id), shown.folder) => board.folder(id).expect("found by path"),
-        _ => return Err(tr!("建议修改 {{path}} 的颜色和图标，但它不是这个文件夹或其中的子文件夹", path = path)),
+        _ => return Err(tr!("建议修改 {{path}} 的颜色和图标，但它不是该文件夹或其中的子文件夹", path = path)),
     };
     if !stylable(board, shown.folder, f) {
         return Ok(None);
@@ -1297,7 +1297,7 @@ mod tests {
     fn refuses_what_could_not_be_applied() {
         let (_, shown) = prompt(&job(), snap(), "me", vec![]);
         let err = |s: &str| parse(&format!(r#"{{"suggestions": [{s}]}}"#), &shown).err().unwrap();
-        assert_eq!(err(r#"{"number": 6, "title": "x", "reason": ""}"#), "结果引用了不在这个文件夹里的事项 #6");
+        assert_eq!(err(r#"{"number": 6, "title": "x", "reason": ""}"#), "结果引用了不在该文件夹中的事项 #6");
         let mut dated = snap();
         dated.tasks[0] = task(1, "官网", json!({ "start": "2026-11-10" }));
         let (_, on_a_day) = prompt(&job(), dated, "me", vec![]);
@@ -1305,7 +1305,7 @@ mod tests {
             parse(r#"{"suggestions": [{"number": 1, "remind": "start 30m", "reason": ""}]}"#, &on_a_day).err().unwrap(),
             "事项 #1：提前多久的提醒需要具体的开始时间（remind）"
         );
-        assert_eq!(err(r#"{"number": 1, "requires": [2], "reason": ""}"#), "建议把 #2 设为 #1 的前置，但这样依赖会成环");
+        assert_eq!(err(r#"{"number": 1, "requires": [2], "reason": ""}"#), "建议将 #2 设为 #1 的前置，但这样依赖将成环");
         // Turned round, there is no cycle.
         assert_eq!(
             parse(
@@ -1316,18 +1316,15 @@ mod tests {
             .len(),
             2
         );
-        assert_eq!(
-            err(r#"{"number": 1, "folder": "/别处", "reason": ""}"#),
-            "建议把 #1 移到 /别处，但它不是这个文件夹，也不在这个文件夹里"
-        );
-        assert_eq!(err(r#"{"number": 5, "due": "2026-11-20", "reason": ""}"#), "事项 #5 已完成，要先重新打开才能修改");
+        assert_eq!(err(r#"{"number": 1, "folder": "/别处", "reason": ""}"#), "建议将 #1 移到 /别处，但它不是该文件夹，也不在该文件夹中");
+        assert_eq!(err(r#"{"number": 5, "due": "2026-11-20", "reason": ""}"#), "事项 #5 已完成，须先重新打开才能修改");
         // A task deleted takes its dependencies with it: none are suggested for it.
         let deleting = parse(
             r#"{"suggestions": [{"number": 2, "delete": true, "reason": ""}, {"number": 3, "requires": [2], "reason": ""}]}"#,
             &shown,
         );
         assert!(matches!(deleting.unwrap().as_slice(), [Suggestion::Delete(d)] if d.delete == tid(2)));
-        assert_eq!(err(r#"{"number": 3, "remind": 10, "reason": ""}"#), "事项 #3：该事项没有截止时间，无法设置提醒（remind）");
+        assert_eq!(err(r#"{"number": 3, "remind": 10, "reason": ""}"#), "事项 #3：该事项未设截止时间，无法设置提醒（remind）");
         // Due after the last day it would repeat on, a suggestion can't be taken.
         assert_eq!(
             err(r#"{"number": 4, "repeat": "1w", "repeat_until": "2026-11-01", "reason": ""}"#),
@@ -1337,10 +1334,10 @@ mod tests {
             err(r#"{"title": "新的", "due": "2026-12-20", "repeat": "1d", "repeat_until": "2026-12-19", "reason": ""}"#),
             "新事项“新的”：重复到不能早于截止日期（due）"
         );
-        assert_eq!(err(r#"{"title": "新的", "requires": ["b"], "reason": ""}"#), "结果里没有 ref 为“b”的新事项");
+        assert_eq!(err(r#"{"title": "新的", "requires": ["b"], "reason": ""}"#), "结果中没有 ref 为“b”的新事项");
         assert_eq!(
             err(r#"{"number": 1, "required_by": [2], "reason": ""}"#),
-            "修改事项 #1 的建议不能写 required_by，后续要写在后续事项自己的 requires 里"
+            "修改事项 #1 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中"
         );
         assert_eq!(err(r#"{"order": [1, 5], "reason": ""}"#), "调整顺序只能排未完成的事项，#5 已完成");
         assert!(err(r#"{"number": 1, "title": "a", "note": "x"}"#).starts_with("模型返回的结果不符合格式"));
@@ -1375,9 +1372,9 @@ mod tests {
         let err = |s: &str| styles(s).err().unwrap();
         assert_eq!(
             err(r#"{"folder": "/别处", "color": "red", "reason": ""}"#),
-            "建议修改 /别处 的颜色和图标，但它不是这个文件夹或其中的子文件夹"
+            "建议修改 /别处 的颜色和图标，但它不是该文件夹或其中的子文件夹"
         );
-        let mixed = "修改文件夹颜色和图标的建议只能写 folder、color、icon、clear 和 reason";
+        let mixed = "修改文件夹颜色和图标的建议只能包含 folder、color、icon、clear 和 reason";
         assert_eq!(err(r#"{"number": 1, "folder": "/官网", "color": "red", "reason": ""}"#), mixed);
         assert_eq!(err(r#"{"order": [2, 1], "color": "red", "reason": ""}"#), mixed);
         // Not hidden by merging into a suggestion for the same folder.
@@ -1474,7 +1471,7 @@ mod tests {
         assert_eq!((e.folder, e.was.folder_id), (Some(None), Some(FolderId(id(101).parse().unwrap()))));
         assert_eq!(
             parse(r#"{"suggestions": [{"order": [7, 6], "reason": ""}]}"#, &shown).unwrap_err(),
-            "调整顺序只能排这个文件夹自己的事项，#7 在 /官网/文档"
+            "调整顺序只能排列该文件夹自身的事项，#7 在 /官网/文档"
         );
         // Tidying a folder, up out of one inside it.
         let (_, shown) = prompt(&job(), s, "me", vec![]);
@@ -1525,7 +1522,7 @@ mod tests {
         let all: Vec<Value> = (2..=50).map(|n| json!({ "number": n, "requires": (1..n).collect::<Vec<_>>(), "reason": "" })).collect();
         assert_eq!(
             parse(&json!({ "suggestions": all }).to_string(), &shown).err().unwrap(),
-            "建议的修改太多，一次应用不了，请缩小范围后重试"
+            "建议的修改过多，无法一次应用，请缩小范围后重试"
         );
     }
 }

@@ -212,7 +212,7 @@ export function TimeGrid({
           <div className="group">
             {inCell.map((b) =>
               b.later ? (
-                <Occurrence key={keyOf(b)} task={b.task} meta={tr("{{time}} · 以后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
+                <Occurrence key={keyOf(b)} task={b.task} meta={tr("{{time}} · 之后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
               ) : b.record ? (
                 <Occurrence key={keyOf(b)} done task={b.task} meta={tr("{{time}} · 完成一次 · {{v1}}", { time: b.time, v1: lateness(b.record) })} onOpen={() => fromPanel.open(b.task)} />
               ) : (

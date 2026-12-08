@@ -168,15 +168,15 @@ function Updates() {
     };
   }, [local]);
   useEffect(() => {
-    if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可以安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), news: true });
+    if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可供安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), news: true });
     if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), news: true });
-    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，在 SideStore 里更新", { version: pending.version }), news: true });
+    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，请在 SideStore 中更新", { version: pending.version }), news: true });
   }, [pending, snack]);
   // In a browser: it loads once downloaded, which would otherwise come out of the blue; nor is the user
   // left waiting for that when the download fails.
   useEffect(() => {
     if (download === "downloading") snack({ text: tr("正在下载新版本，完成后自动刷新"), news: true });
-    if (download === "failed") snack({ text: tr("新版本没有下载完，稍后自动重试"), news: true });
+    if (download === "failed") snack({ text: tr("新版本未下载完成，稍后自动重试"), news: true });
   }, [download, snack]);
   return null;
 }
@@ -248,8 +248,8 @@ function describe(entry: LogEntry, through: string, board: Board): string {
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
-    if (created.length === 1 && t) return tr("AI 整理完成，添加了“{{title}}”，{{v1}}", { title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
-    return tr("AI 整理完成，添加了 {{count}} 项{{v1}}", { count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
+    if (created.length === 1 && t) return tr("AI 整理完成，已添加“{{title}}”，{{v1}}", { title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
+    return tr("AI 整理完成，已添加 {{count}} 项{{v1}}", { count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
   }
   if (created.length && created.length === tasks.length) {
     const folders = new Set(created.map((t) => t.folder_id));

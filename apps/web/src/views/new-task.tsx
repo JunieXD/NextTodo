@@ -55,7 +55,7 @@ export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setti
             <Icon of={icon} size={14} />
             <span>{text}</span>
           </button>
-          <button type="button" className="set-chip-x" aria-label={tr("去掉")} onClick={() => onClear(c)}>
+          <button type="button" className="set-chip-x" aria-label={tr("移除")} onClick={() => onClear(c)}>
             <Icon of={X} size={14} />
           </button>
         </span>

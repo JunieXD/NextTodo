@@ -374,7 +374,7 @@ export function AgendaBody({ now }: { now: Date }) {
     else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false }]);
   }
   const shown = [...groups].filter(([, due]) => due.length > 0).sort(([a], [b]) => a.localeCompare(b));
-  if (!late.length && !shown.length) return <p className="empty">{tr("这 7 天没有截止的事项")}</p>;
+  if (!late.length && !shown.length) return <p className="empty">{tr("这 7 天内无截止的事项")}</p>;
   const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
   return (
     <>
@@ -395,7 +395,7 @@ export function AgendaBody({ now }: { now: Date }) {
             <h2 className="group-title">{heading}</h2>
             <div className="group">
               {due.map(({ task, later }) =>
-                later ? <Occurrence key={`later ${task.id}`} task={task} meta={tr("以后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+                later ? <Occurrence key={`later ${task.id}`} task={task} meta={tr("之后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
               )}
             </div>
           </section>
@@ -465,7 +465,7 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
         {formatToday(day(date))}
         <DayNotes date={date} shown={shown} />
       </h2>
-      {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">{tr("这天没有事项")}</p>}
+      {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
         <>
           <h3 className="group-title overdue">{tr("已逾期")}</h3>
@@ -482,7 +482,7 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
           <div className="group">
             {due.map(({ task, later }) =>
               later ? (
-                <Occurrence key={`later ${task.id}`} task={task} meta={tr("以后的一次")} onOpen={() => actions.open(task)} />
+                <Occurrence key={`later ${task.id}`} task={task} meta={tr("之后的一次")} onOpen={() => actions.open(task)} />
               ) : (
                 <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),

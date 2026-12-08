@@ -103,10 +103,10 @@ const where = (d: DriveConfigView) => `${driveHost(d)}/${d.folder}`;
 
 /** How syncing goes, in a line: on the settings' card, and over the dialog's buttons. */
 export function syncLine(sync: DriveSync, now: Date): string {
-  if (!sync.drive || !sync.status) return sync.stopped ? tr("同步已停止：{{stopped}}", { stopped: sync.stopped }) : tr("数据只存在这台设备上，不同步");
+  if (!sync.drive || !sync.status) return sync.stopped ? tr("同步已停止：{{stopped}}", { stopped: sync.stopped }) : tr("数据仅保存在这台设备上，不同步");
   const { enabling, problem, synced_at } = sync.status;
   if (problem) return tr("同步受阻：{{problem}}", { problem });
-  if (enabling) return tr("正在把数据传上网盘 {{v1}}", { v1: where(sync.drive) });
+  if (enabling) return tr("正在上传数据到网盘 {{v1}}", { v1: where(sync.drive) });
   return tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: synced_at === null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(synced_at, now) }) });
 }
 
@@ -176,7 +176,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
         snack(tr("已保存，照常同步"));
         return onDone();
       }
-      const replace = (body: string) => confirm({ title: tr("用网盘里的数据替换这台设备上的全部数据？"), body, ok: tr("替换"), danger: true });
+      const replace = (body: string) => confirm({ title: tr("用网盘中的数据替换这台设备上的全部数据？"), body, ok: tr("替换"), danger: true });
       if (await local.syncThrough(drive.config, replace, session)) {
         snack(tr("已开启借网盘同步"));
         onDone();
@@ -212,10 +212,10 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
       <form id={form} onSubmit={submit}>
         <p className="empty">
           {shown ? (
-            tr("网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。要换一个网盘，先停止同步，再在新网盘上开启。")
+            tr("网盘的密码、密钥或地址变更时在此处修改，同步照常进行。密码和 Secret Access Key 须重新填写。如需更换网盘，请先停止同步，再在新网盘上开启。")
           ) : (
             <>
-              {tr("几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。")}
+              {tr("多台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。请先在数据最全的设备上开启，其他设备开启时将替换为网盘中的数据。")}
               {BETWEEN}
               <Help to="local#drive">{tr("如何设置")}</Help>
             </>

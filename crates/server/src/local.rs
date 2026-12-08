@@ -32,7 +32,7 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            StartError::Locked => f.write_str(&tr!("NextTodo 的另一个进程还在运行")),
+            StartError::Locked => f.write_str(&tr!("NextTodo 的另一个进程仍在运行")),
             StartError::Failed(e) => write!(f, "{e:#}"),
         }
     }
@@ -130,7 +130,7 @@ pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiErro
             tx.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2", params![id, TokenKind::Session])?;
             id.clone()
         }
-        _ => return Err(ApiError::conflict(tr!("数据库里有多个用户，不能在本机使用"))),
+        _ => return Err(ApiError::conflict(tr!("数据库中有多个用户，无法在本机使用"))),
     };
     // No password verifies against an empty hash: no one signs in, and nothing needs a password.
     tx.execute(

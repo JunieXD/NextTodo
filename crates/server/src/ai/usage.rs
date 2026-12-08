@@ -148,11 +148,11 @@ pub struct UsageView {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UsageArgs {
-    #[schemars(description = "列近几天的，默认 30，最多 90", range(min = 1, max = 90))]
+    #[schemars(description = "列出最近天数，默认 30，最多 90", range(min = 1, max = 90))]
     pub days: Option<u32>,
-    #[schemars(description = "只列这种调用：organize 是 AI 添加，tidy 是 AI 整理事项，test 是测试配置")]
+    #[schemars(description = "仅列出该类调用：organize 是 AI 添加，tidy 是 AI 整理事项，test 是测试配置")]
     pub kind: Option<Kind>,
-    #[schemars(description = "只列这个模型的调用")]
+    #[schemars(description = "仅列出该模型的调用")]
     pub model: Option<String>,
     #[schemars(description = "上一页最后一条的 id：只列它之前的，用来往后翻")]
     pub before: Option<i64>,
@@ -169,7 +169,7 @@ impl UsageArgs {
 pub fn usage(c: &Connection, user: &str, now: i64, a: &UsageArgs) -> Result<UsageView, ApiError> {
     let days = i64::from(a.days());
     if !(1..=KEPT_DAYS).contains(&days) {
-        return Err(ApiError::invalid(tr!("天数要在 1 到 {{KEPT_DAYS}} 之间", KEPT_DAYS = KEPT_DAYS), Some("days".into())));
+        return Err(ApiError::invalid(tr!("天数须在 1 到 {{KEPT_DAYS}} 之间", KEPT_DAYS = KEPT_DAYS), Some("days".into())));
     }
     let since = now - days * DAY_MS;
     let which = "user_id = ?1 AND at >= ?2 AND (?3 IS NULL OR kind = ?3) AND (?4 IS NULL OR model = ?4)";

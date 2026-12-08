@@ -294,7 +294,7 @@ pub fn restore(db: &Path, from: &Path, now_ms: i64) -> anyhow::Result<Option<Pat
     let source =
         Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY).said(|| tr!("无法打开 {{path}}", path = from.display()))?;
     if !ours(&source)? {
-        bail!(Said::new(tr!("这不是 NextTodo 的数据库，或者文件已损坏")));
+        bail!(Said::new(tr!("这不是 NextTodo 的数据库，或文件已损坏")));
     }
     let part = db.with_extension("db.restore");
     // Left by a restore cut short: VACUUM INTO won't write over it.
@@ -367,7 +367,7 @@ fn replaced_seq(db: &Path) -> anyhow::Result<i64> {
             tracing::warn!(error = %e, "database replaced damaged, numbered on from the time");
             Ok(0)
         }
-        Err(e) => Err(e).said(|| tr!("无法读取现在的数据库")),
+        Err(e) => Err(e).said(|| tr!("无法读取当前的数据库")),
     }
 }
 

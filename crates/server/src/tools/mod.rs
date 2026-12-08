@@ -194,7 +194,7 @@ fn take_local(args: &mut Value) -> Result<Option<Now>, ApiError> {
     match given {
         Local { today: Some(today), time } => Ok(Some(Now { today, time })),
         Local { today: None, time: None } => Ok(None),
-        Local { today: None, time: Some(_) } => Err(ApiError::invalid(tr!("给了 time 也要给 today"), Some("today".into()))),
+        Local { today: None, time: Some(_) } => Err(ApiError::invalid(tr!("指定 time 时也须指定 today"), Some("today".into()))),
     }
 }
 
@@ -230,8 +230,7 @@ fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
 
 /// Someone in the user's shared folders by username.
 fn person<'a>(b: &Board<'a>, username: &str) -> Result<&'a Person, ApiError> {
-    b.person_named(username.trim())
-        .ok_or_else(|| ApiError::not_found(tr!("没有共享文件夹的成员“{{username}}”", username = username.trim())))
+    b.person_named(username.trim()).ok_or_else(|| ApiError::not_found(tr!("共享文件夹中无成员“{{username}}”", username = username.trim())))
 }
 
 /// Runs a tool. `id`, the `Idempotency-Key` sent with it, makes a write idempotent, as `request_id` in
@@ -286,7 +285,7 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
         if st.drive.stopped().is_some() {
             return Err(stopped());
         }
-        return Ok(Output { text: tr!("没有借网盘同步，读到的就是最新的。"), data: json!({ "syncing": false }) });
+        return Ok(Output { text: tr!("未开启借网盘同步，读取的已是最新数据。"), data: json!({ "syncing": false }) });
     };
     let done = match drive.sync(drive::WAIT).await {
         Synced::Done => true,

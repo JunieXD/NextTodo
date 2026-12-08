@@ -35,7 +35,7 @@ pub fn start(app: &AppHandle) {
 #[tauri::command]
 pub fn set_language(app: AppHandle, language: Language) -> Result<(), String> {
     i18n::speak(language);
-    crate::worded(&app).map_err(|e| for_user(&tr!("换托盘的语言"), e.as_ref()))?;
+    crate::worded(&app).map_err(|e| for_user(&tr!("切换托盘的语言"), e.as_ref()))?;
     if kept(&app)? == Some(language) {
         return Ok(());
     }

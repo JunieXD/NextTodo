@@ -60,7 +60,7 @@ impl ApiError {
 
     /// A sign-in to a server with no account yet: the first administrator is to be made.
     pub fn setup_needed() -> Self {
-        Self::new(StatusCode::CONFLICT, "setup_needed", tr!("服务器还没有账号，请先创建管理员"))
+        Self::new(StatusCode::CONFLICT, "setup_needed", tr!("服务器尚无账号，请先创建管理员"))
     }
 
     /// Signing in to a desktop in local mode is with a code from it (docs/local/lan.md#配对).
@@ -79,9 +79,9 @@ impl ApiError {
     pub fn not_uploaded(names: &[&str]) -> Self {
         let shown = names.iter().take(5).copied().collect::<Vec<_>>().join(&tr!("、"));
         let message = if names.len() > 5 {
-            tr!("这些附件的文件没有上传成功：{{names}} 等 {{count}} 个", count = names.len(), names = shown)
+            tr!("以下附件的文件未上传成功：{{names}} 等 {{count}} 个", count = names.len(), names = shown)
         } else {
-            tr!("这些附件的文件没有上传成功：{{names}}", names = shown)
+            tr!("以下附件的文件未上传成功：{{names}}", names = shown)
         };
         Self::invalid(message, Some("files".into()))
     }
@@ -122,13 +122,13 @@ impl ApiError {
     /// The drive's folder has data: syncing with it replaces this device's, which is asked first
     /// (docs/local/drive.md#开启).
     pub fn drive_has_data() -> Self {
-        Self::new(StatusCode::CONFLICT, "has_data", tr!("网盘的这个文件夹里已有数据：开启会用它替换这台设备上的全部数据"))
+        Self::new(StatusCode::CONFLICT, "has_data", tr!("网盘的该文件夹中已有数据：开启后将用其替换这台设备上的全部数据"))
     }
 
     /// Files of attachments in use are in the drive only, and can't be downloaded now: stopping
     /// syncing anyway leaves them unreadable here, which is asked first (docs/local/drive.md#停止).
     pub fn files_not_here() -> Self {
-        Self::new(StatusCode::CONFLICT, "files_not_here", tr!("部分附件的文件尚未从网盘下载，现在停止同步将无法打开这些附件"))
+        Self::new(StatusCode::CONFLICT, "files_not_here", tr!("部分附件的文件尚未从网盘下载，此时停止同步将无法打开这些附件"))
     }
 
     /// What was asked could not be done for now, and nothing came of it: a drive was out of reach, the
@@ -142,8 +142,8 @@ impl ApiError {
     /// without one, it is a note for AI organizing, the same however often it is saved.
     pub fn outcome_unknown(id: Option<MutationId>) -> Self {
         let message = match id {
-            Some(_) => tr!("网盘没有回应，这次改动可能已经生效：用同一个改动 ID 重发，生效过的不会再生效一次"),
-            None => tr!("网盘没有回应，可能已经保存：再保存一次也一样"),
+            Some(_) => tr!("网盘无响应，本次改动可能已生效：用同一个改动 ID 重发，已生效的不会再次生效"),
+            None => tr!("网盘无响应，可能已保存：再次保存不受影响"),
         };
         let mut e = Self::new(StatusCode::SERVICE_UNAVAILABLE, "outcome_unknown", message);
         e.details = id.map(|id| serde_json::json!({ "mutation_id": id }));
@@ -224,7 +224,7 @@ fn meaning(e: &(dyn std::error::Error + 'static)) -> Option<String> {
     use std::io::ErrorKind;
     if let Some(e) = e.downcast_ref::<std::io::Error>() {
         return match e.kind() {
-            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Some(tr!("没有权限访问这个位置")),
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Some(tr!("无权限访问该位置")),
             ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Some(tr!("存储空间不足")),
             ErrorKind::NotFound => Some(tr!("文件不存在")),
             _ => None,
@@ -232,7 +232,7 @@ fn meaning(e: &(dyn std::error::Error + 'static)) -> Option<String> {
     }
     match e.downcast_ref::<rusqlite::Error>()?.sqlite_error_code()? {
         rusqlite::ErrorCode::DiskFull => Some(tr!("存储空间不足")),
-        rusqlite::ErrorCode::ReadOnly | rusqlite::ErrorCode::PermissionDenied => Some(tr!("没有权限访问这个位置")),
+        rusqlite::ErrorCode::ReadOnly | rusqlite::ErrorCode::PermissionDenied => Some(tr!("无权限访问该位置")),
         _ => None,
     }
 }
@@ -349,10 +349,10 @@ mod tests {
     fn tells_the_user_ours_not_the_systems() {
         let denied = || std::io::Error::new(std::io::ErrorKind::PermissionDenied, "Permission denied (os error 13)");
         let ours = Err::<(), _>(denied()).said(|| "备份失败".into()).unwrap_err();
-        assert_eq!(for_user("恢复", ours.as_ref()), "恢复失败：备份失败：没有权限访问这个位置");
+        assert_eq!(for_user("恢复", ours.as_ref()), "恢复失败：备份失败：无权限访问该位置");
         let bare = for_user("读取备份", &std::io::Error::other("unexpected end of file"));
         assert_eq!(bare, "读取备份失败，请稍后重试");
-        let written = anyhow::Error::new(Said::new("这不是 NextTodo 的备份，或者文件已损坏".into()));
-        assert_eq!(for_user("读取备份", written.as_ref()), "读取备份失败：这不是 NextTodo 的备份，或者文件已损坏");
+        let written = anyhow::Error::new(Said::new("这不是 NextTodo 的备份，或文件已损坏".into()));
+        assert_eq!(for_user("读取备份", written.as_ref()), "读取备份失败：这不是 NextTodo 的备份，或文件已损坏");
     }
 }

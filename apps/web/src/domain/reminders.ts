@@ -161,4 +161,4 @@ export function digests(board: Board, time: string): DailyDigest[] {
 
 /** What a digest of the tasks titled `titles` says: how many, and unless `hide`, which. The phone apps say it
  * alike of what is left once some are done there. */
-export const digestText = (titles: string[], hide: boolean) => ({ title: tr("今天还有 {{count}} 项未完成", { count: titles.length }), body: hide ? "" : titles.join(tr("、")) });
+export const digestText = (titles: string[], hide: boolean) => ({ title: tr("今天仍有 {{count}} 项未完成", { count: titles.length }), body: hide ? "" : titles.join(tr("、")) });

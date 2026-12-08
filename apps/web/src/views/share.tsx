@@ -67,7 +67,7 @@ export const assignable = (board: Board, f: FolderId) => {
   return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
 };
 
-const ROLES: Record<Role, string> = { edit: tr("可编辑"), view: tr("只能看") };
+const ROLES: Record<Role, string> = { edit: tr("可编辑"), view: tr("只读", { context: "role" }) };
 
 /** `Alice`, `Alice、Bob`, `Alice、Bob 等 3 人`. */
 export function namesOf(board: Board, ids: string[]): string {
@@ -105,10 +105,10 @@ function crossing(board: Board, f: FolderId): number {
   return board.snapshot.dependencies.filter((d) => inside(d.before) !== inside(d.after)).length;
 }
 
-/** Of whom a change of role took tasks off: `，去掉了 3 项的负责人`. */
+/** Of whom a change of role took tasks off: `，并移除 3 项的负责人`. */
 function unassigned(effects: Effect[]): string {
   const tasks = effects.filter((e) => e.kind === "task").length;
-  return tasks ? tr("，去掉了 {{count}} 项的负责人", { count: tasks }) : "";
+  return tasks ? tr("，并移除 {{count}} 项的负责人", { count: tasks }) : "";
 }
 
 /** What a move took away, if anything: `，去掉了 2 条依赖和 1 位负责人`. */
@@ -120,7 +120,7 @@ export function lost(effects: Effect[]): string {
     if (e.kind === "task" && e.before && e.after) people += e.before.assignees.filter((u) => !e.after!.assignees.includes(u)).length;
   }
   const parts = [deps && tr("{{count}} 条依赖", { count: deps }), people && tr("{{count}} 位负责人", { count: people })].filter(Boolean);
-  return parts.length ? tr("，去掉了 {{v1}}", { v1: parts.join(tr("和 ")) }) : "";
+  return parts.length ? tr("，并移除 {{v1}}", { v1: parts.join(tr("和 ")) }) : "";
 }
 
 /** One of the people a folder is shared with, as the panels list them. */
@@ -210,7 +210,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       (e: unknown) => snack(forUser(tr("改权限"), e)),
     );
   const stop = async () => {
-    const ok = await confirm({ title: tr("停止共享“{{name}}”？", { name: f.name }), body: tr("所有成员将无法查看这个文件夹，事项的负责人一并去掉。"), ok: tr("停止共享"), danger: true });
+    const ok = await confirm({ title: tr("停止共享“{{name}}”？", { name: f.name }), body: tr("所有成员将无法查看该文件夹，事项的负责人一并移除。"), ok: tr("停止共享"), danger: true });
     if (!ok) return;
     const ops = members.map((user): Op => ({ op: "share.remove", folder_id: folder, user_id: user }));
     try {
@@ -221,7 +221,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
     }
   };
   const leave = async () => {
-    const body = tr("退出后将无法查看这个文件夹，须 {{v1}} 重新添加才能回来。", { v1: board.name(owner) });
+    const body = tr("退出后将无法查看该文件夹，须 {{v1}} 重新添加才能恢复。", { v1: board.name(owner) });
     if (!(await confirm({ title: tr("退出共享“{{name}}”？", { name: f.name }), body, ok: tr("退出", { context: "share" }), danger: true }))) return;
     try {
       await change([{ op: "share.remove", folder_id: folder, user_id: board.me }], () => tr("已退出共享“{{name}}”", { name: f.name }), false);
@@ -277,8 +277,8 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       {!members.length && (
         <p className="share-note">
           {sentences([
-            tr("共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。"),
-            crossed > 0 ? tr("连到外面的 {{count}} 条依赖将去掉。", { count: crossed }) : "",
+            tr("共享后，成员可查看和修改该文件夹中的全部内容，也可设为只读。"),
+            crossed > 0 ? tr("与外部相连的 {{count}} 条依赖将移除。", { count: crossed }) : "",
           ])}
         </p>
       )}
@@ -309,7 +309,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       </div>
       {members.length > 0 && (
         <div className="group share-calendar">
-          <Switch label={tr("日历里显示别人负责的事项")} sub={tr("关掉后，日历和小组件里只显示我要做的")} on={!onlyMine.includes(folder)} onChange={showOthers} />
+          <Switch label={tr("日历中显示他人负责的事项")} sub={tr("关闭后，日历和小组件中仅显示我的事项")} on={!onlyMine.includes(folder)} onChange={showOthers} />
         </div>
       )}
     </Modal>

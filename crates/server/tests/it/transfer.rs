@@ -306,33 +306,33 @@ async fn an_import_that_wont_do_adds_nothing() {
 
     let mut without = uploaded.clone();
     without["files"] = json!({});
-    refused(import(&t, &me, &id(), &without).await, "这些附件的文件没有上传成功：清单.txt");
+    refused(import(&t, &me, &id(), &without).await, "以下附件的文件未上传成功：清单.txt");
     let mut other = uploaded.clone();
     let wrong = id();
     t.upload(&me, &wrong, "application/octet-stream", b"eggs and milk").await;
     other["files"][&s.attachment] = wrong.into();
-    refused(import(&t, &me, &id(), &other).await, "这些附件的文件没有上传成功：清单.txt");
+    refused(import(&t, &me, &id(), &other).await, "以下附件的文件未上传成功：清单.txt");
     let mut missing = uploaded.clone();
     missing["database"] = id().into();
-    refused(import(&t, &me, &id(), &missing).await, "备份的数据库没有上传");
+    refused(import(&t, &me, &id(), &missing).await, "备份的数据库未上传");
 
     let path = database(&tar);
     let edits = [
         (
             "INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES ('x', 'bob', 'Bob', '', 0)",
-            "备份里有多个用户，不能导入",
+            "备份中有多个用户，无法导入",
         ),
-        ("DELETE FROM users", "备份里没有数据"),
+        ("DELETE FROM users", "备份中无数据"),
         ("PRAGMA user_version = 100000", "备份来自更新版本的 NextTodo，请先更新服务端"),
         // Folders in one another, shared as the live data's are read; and dependencies round in a circle.
         (
             "INSERT INTO members (folder_id, user_id) SELECT id, (SELECT id FROM users) FROM folders WHERE name = '工作';
              UPDATE folders SET parent_id = (SELECT id FROM folders WHERE name = '周报') WHERE name = '工作'",
-            "这不是 NextTodo 的备份，或者文件已损坏",
+            "这不是 NextTodo 的备份，或文件已损坏",
         ),
         (
             "INSERT INTO dependencies (before_id, after_id, owner_id, created_at) SELECT after_id, before_id, owner_id, created_at FROM dependencies",
-            "这不是 NextTodo 的备份，或者文件已损坏",
+            "这不是 NextTodo 的备份，或文件已损坏",
         ),
     ];
     for (sql, message) in edits {
@@ -348,7 +348,7 @@ async fn an_import_that_wont_do_adds_nothing() {
     let mut body = uploaded.clone();
     body["database"] = id().into();
     t.upload(&me, body["database"].as_str().unwrap(), "application/vnd.sqlite3", b"not a database").await;
-    refused(import(&t, &me, &id(), &body).await, "这不是 NextTodo 的备份，或者文件已损坏");
+    refused(import(&t, &me, &id(), &body).await, "这不是 NextTodo 的备份，或文件已损坏");
 
     let snap = t.snapshot(&me).await;
     assert_eq!((snap["tasks"].as_array().unwrap().len(), snap["folders"].as_array().unwrap().len()), (0, 0));

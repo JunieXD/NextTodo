@@ -94,7 +94,7 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
       }
     >
       <p className="empty">
-        {shown.length ? tr("勾选要采纳的修改，一起应用；应用后可以撤销。") : tr("暂无可采纳的修改：AI 认为不需要改，或建议已不再适用。")}
+        {shown.length ? tr("勾选要采纳的修改，一并应用；应用后可撤销。") : tr("暂无可采纳的修改：AI 认为无需修改，或建议已不再适用。")}
       </p>
       {shown.map((g) => (
         <section key={g.key} className="suggestion">

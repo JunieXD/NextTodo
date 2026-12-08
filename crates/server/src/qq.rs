@@ -134,7 +134,7 @@ impl Qq {
                 Ok(got.to_owned())
             }
             _ => Err(Unsent {
-                told: said(&answer).unwrap_or_else(|| tr!("QQ 开放平台没有给出访问令牌")), logged: "no token".into()
+                told: said(&answer).unwrap_or_else(|| tr!("QQ 开放平台未返回访问令牌")), logged: "no token".into()
             }),
         }
     }
@@ -365,7 +365,7 @@ pub async fn heard(st: &AppState, by: &Arc<Live>, openid: &str, id: &str, conten
                     channels::turn_on(&tx, &user, channels::ChannelKind::Qq)?;
                     let language = store::language(&tx, &user)?;
                     tx.commit()?;
-                    Ok(Some(i18n::answering_blocking(language, || tr!("已绑定，NextTodo 的提醒会发到这里。"))))
+                    Ok(Some(i18n::answering_blocking(language, || tr!("已绑定，NextTodo 的提醒将发送到此处。"))))
                 })
                 .await;
             let Ok(Some(reply)) = reply else { return };
@@ -373,7 +373,7 @@ pub async fn heard(st: &AppState, by: &Arc<Live>, openid: &str, id: &str, conten
         }
         None => {
             st.qq.tried_wrong(openid, now);
-            tr!("要绑定 NextTodo 账号，请发送“设置 → 提醒 → QQ”里的 6 位绑定码。")
+            tr!("如需绑定 NextTodo 账号，请发送“设置 → 提醒 → QQ”中的 6 位绑定码。")
         }
     };
     let body = json!({ "content": reply, "msg_type": 0, "msg_id": id, "msg_seq": 1 });
@@ -417,7 +417,7 @@ pub(crate) fn not_set() -> ApiError {
 fn admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_device()?;
     if !auth.is_admin {
-        return Err(ApiError::forbidden(tr!("仅管理员可以改服务器的设置")));
+        return Err(ApiError::forbidden(tr!("仅管理员可修改服务器的设置")));
     }
     Ok(())
 }

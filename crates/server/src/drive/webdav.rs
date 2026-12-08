@@ -84,7 +84,7 @@ impl Remote for WebDav {
             // moved nothing.
             423 => {
                 let _ = self.delete(&tmp);
-                Err(Failed::Unsent(tr!("网盘里的文件被锁定，暂时无法写入")))
+                Err(Failed::Unsent(tr!("网盘中的文件被锁定，暂时无法写入")))
             }
             status => Err(refused(status)),
         }

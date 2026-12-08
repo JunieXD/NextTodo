@@ -300,7 +300,7 @@ impl Worker {
             Ok(None) => {}
             Ok(Some(item)) => {
                 let mut r = kept.remove(makers[item]);
-                r.fail(i18n::answering_blocking(r.language, || ApiError::conflict(tr!("网盘里已经有另一个文件用了这个附件 ID"))));
+                r.fail(i18n::answering_blocking(r.language, || ApiError::conflict(tr!("网盘中已有另一个文件使用了该附件 ID"))));
                 // Made again without it: what they did may have rested on it.
                 self.requeue(kept);
                 return Ok(true);
@@ -466,7 +466,7 @@ impl Worker {
     async fn swap(&mut self, number: i64) -> Result<(), Trouble> {
         let path = format!("{}/snapshots/{number}.db.gz", self.generation);
         // Deleted since it was listed: two newer ones were kept meanwhile.
-        let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown(tr!("网盘里的快照刚被清理"))))?;
+        let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown(tr!("网盘中的快照刚刚被清理"))))?;
         let dir = self.dir.join("sync");
         let copy = dir.join(format!("swap-{}.db", Uuid::now_v7()));
         let to = copy.clone();
@@ -657,7 +657,7 @@ impl Worker {
                 // Reached another way meanwhile (docs/local/drive.md#修改账号): what the old way answered
                 // may be stale, a folder no longer there say, and is asked again.
                 if !Arc::ptr_eq(&remote, &self.remote.borrow()) {
-                    return Err(Failed::Unknown(tr!("网盘的设置刚改过")).into());
+                    return Err(Failed::Unknown(tr!("网盘的设置已被修改")).into());
                 }
                 Ok(done?)
             }

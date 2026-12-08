@@ -70,7 +70,7 @@ export function NotificationSettings() {
       <h2 className="group-title">{tr("通知")}</h2>
       <div className="group">
         {notify}
-        <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”这类通知已调低或静音，到点可能不响或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
+        <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
         <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
         <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}
@@ -113,7 +113,7 @@ function Row({ title, sub, action }: { title: string; sub: string; action?: [str
   );
 }
 
-/** Which calendar the tasks with a deadline are written into, if any (docs/android.md#写进系统日历). */
+/** Which calendar the tasks with a deadline are written into, if any (docs/android.md#写入系统日历). */
 function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(): void }) {
   const { snack } = useFeedback();
   const [target, setTarget] = useState<CalendarTarget | "off" | null>(null);
@@ -135,7 +135,7 @@ function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(
   const change = (to: CalendarTarget | "off") =>
     setCalendar(to === "off" ? undefined : to).then(
       () => setTarget(to),
-      (e) => snack(forUser(tr("设置写进的日历"), e)),
+      (e) => snack(forUser(tr("设置写入的日历"), e)),
     );
   const turnOn = async () => {
     if ((await NextTodo.requestPermissions({ permissions: ["calendar"] })).calendar !== "granted") return setDenied(true);
@@ -146,19 +146,19 @@ function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(
   const chosen = typeof target === "number" ? calendars?.find((c) => c.id === target) : undefined;
   let body;
   if (target === "off") {
-    body = denied && !allowed ? <Row title={tr("写进系统日历")} sub={tr("未允许读写日历，需在系统设置中允许")} action={settings} /> : <Row title={tr("写进系统日历")} sub={tr("在系统日历里查看带截止时间的事项")} action={[tr("打开"), turnOn]} />;
+    body = denied && !allowed ? <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，需在系统设置中允许")} action={settings} /> : <Row title={tr("写入系统日历")} sub={tr("在系统日历中查看带截止时间的事项")} action={[tr("打开"), turnOn]} />;
   } else if (!allowed) {
-    body = <Row title={tr("写进系统日历")} sub={tr("未允许读写日历，日程暂停更新")} action={settings} />;
+    body = <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，日程暂停更新")} action={settings} />;
   } else if (calendars) {
     const items: [string, string][] = [["off", tr("关闭", { context: "off" })], ["own", "NextTodo"], ...calendars.map((c): [string, string] => [`${c.id}`, c.name === c.account ? c.name : tr("{{name}}（{{account}}）", { name: c.name, account: c.account })])];
     body = (
       <>
-        <Select look="row" label={tr("写进系统日历")} items={items} value={`${target}`} onChange={(v) => change(v === "off" || v === "own" ? v : Number(v))} />
+        <Select look="row" label={tr("写入系统日历")} items={items} value={`${target}`} onChange={(v) => change(v === "off" || v === "own" ? v : Number(v))} />
         <CalendarFolders />
       </>
     );
   }
-  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅存于这台手机。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅存于这台手机。");
+  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台手机上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台手机上。");
   return (
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>
@@ -197,7 +197,7 @@ export function BackgroundTip() {
   );
 }
 
-/** The folders whose tasks the calendar gets (docs/android.md#写进系统日历). */
+/** The folders whose tasks the calendar gets (docs/android.md#写入系统日历). */
 function CalendarFolders() {
   const { snack } = useFeedback();
   const { user } = useSession();

@@ -123,7 +123,7 @@ export function LogPage() {
         ({ data }) => {
           const changed = data.changes.length > 0;
           if (changed) setShown((s) => s && { ...s, batches: s.batches.map((b) => (b.batch === batch ? { ...b, undone: true } : b)) });
-          snack(changed ? tr("已撤销") : tr("没有变化"));
+          snack(changed ? tr("已撤销") : tr("无变化"));
           return changed;
         },
         (e: unknown) => {
@@ -397,12 +397,12 @@ function LogDetail({ batch, listed, undoing, undo, onClose }: { batch: number; l
         ) : (
           <div className="group">
             <div className="row prop">
-              <div className="row-inner">{tr("没有变化")}</div>
+              <div className="row-inner">{tr("无变化")}</div>
             </div>
           </div>
         )
       ) : gone ? (
-        <p className="empty">{tr("这个批次已不在改动记录里")}</p>
+        <p className="empty">{tr("该批次已不在改动记录中")}</p>
       ) : failed ? (
         <p className="empty">
           {failed}

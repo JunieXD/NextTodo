@@ -225,7 +225,7 @@ impl Kept {
 }
 
 pub(super) fn unopened() -> String {
-    tr!("服务器解不开保存的 API 密钥，请在设置里重新填写")
+    tr!("服务器无法解密保存的 API 密钥，请在设置中重新填写")
 }
 
 #[derive(Serialize, TS)]
@@ -428,9 +428,9 @@ pub async fn put_settings(
     if st.ai.secret.is_none() {
         let (Some(_), Route::Drive(drive)) = (&st.local, st.drive.route().await) else {
             return Err(ApiError::conflict(if st.local.is_some() {
-                tr!("没有借网盘同步，AI 整理的配置只能保存在本机")
+                tr!("未开启借网盘同步，AI 整理的配置只能保存在本机")
             } else {
-                tr!("服务器没有设置 NEXTTODO_SECRET_KEY，AI 整理的配置只能保存在本机")
+                tr!("服务器未设置 NEXTTODO_SECRET_KEY，AI 整理的配置只能保存在本机")
             }));
         };
         // Checked, the keys that are kept taken, as they are put in place: this device may not have
@@ -446,7 +446,7 @@ pub async fn put_settings(
         let synced = Synced::All { configs, active, at: now };
         drive.ai_settings(auth.into(), Some(synced), Some(crate::rt::Instant::now() + drive::WAIT)).await?;
         let put = st.db.call(move |c| Ok(listed(kept_all(c, &owner)?, None, &owner))).await?;
-        return put.map(Json).ok_or_else(|| ApiError::conflict(tr!("配置刚在另一台设备上被清除")));
+        return put.map(Json).ok_or_else(|| ApiError::conflict(tr!("配置已在另一台设备上被清除")));
     }
     let (ai, hub, owner) = (st.ai.clone(), st.hub.clone(), auth.user_id);
     st.db
@@ -530,7 +530,7 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<
             }
         }
         Ok(_) => {
-            TestResult { ok: false, message: tr!("连接成功，但模型没有按要求只输出 JSON，整理时可能失败"), vision }
+            TestResult { ok: false, message: tr!("连接成功，但模型未按要求仅输出 JSON，整理时可能失败"), vision }
         }
         Err(f) => TestResult { ok: false, message: f.message.clone(), vision },
     };

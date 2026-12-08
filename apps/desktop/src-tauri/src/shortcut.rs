@@ -62,9 +62,9 @@ pub fn set_shortcut(app: AppHandle, keys: Option<String>) -> Result<(), String> 
         }
         return shortcuts.unregister_all().map_err(|e| for_user(&tr!("停用小窗快捷键"), &e));
     };
-    let shortcut: Shortcut = keys.parse().map_err(|_| tr!("不支持这个按键"))?;
+    let shortcut: Shortcut = keys.parse().map_err(|_| tr!("不支持该按键"))?;
     shortcuts.unregister_all().map_err(|e| for_user(&tr!("停用小窗快捷键"), &e))?;
-    shortcuts.register(shortcut).map_err(|_| tr!("该快捷键无法使用，可能已被其他应用占用，请换一个"))?;
+    shortcuts.register(shortcut).map_err(|_| tr!("该快捷键无法使用，可能已被其他应用占用，请更换"))?;
     std::fs::create_dir_all(file.parent().expect("in the config directory"))
         .and_then(|()| std::fs::write(&file, shortcut.to_string()))
         .map_err(|e| {

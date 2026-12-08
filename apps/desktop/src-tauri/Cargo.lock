@@ -3320,6 +3320,10 @@ dependencies = [
  "rmcp",
  "rpassword",
  "rusqlite",
+ "rustls",
+ "rustls-native-certs",
+ "rustls-pki-types",
+ "rustls-webpki",
  "schemars 1.2.3",
  "serde",
  "serde_json",
@@ -3340,6 +3344,8 @@ dependencies = [
  "wasm-bindgen-futures",
  "wasmtimer",
  "web-sys",
+ "webpki-root-certs",
+ "webpki-roots",
 ]
 
 [[package]]

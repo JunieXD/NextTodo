@@ -11,6 +11,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use lettre::message::{Mailbox, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::Tls;
 use lettre::{Address, AsyncFileTransport, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
@@ -85,11 +86,10 @@ impl Smtp {
         let transport = match dir {
             Some(dir) => Transport::Dir(AsyncFileTransport::new(dir)),
             None => {
-                let smtp = match self.port {
-                    465 => AsyncSmtpTransport::<Tokio1Executor>::relay(host),
-                    port => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(host).map(|t| t.port(port)),
-                }
-                .map_err(|_| wrong(tr!("发信服务器地址格式错误"), "host"))?;
+                let tls = crate::tls::lettre(host).map_err(|_| wrong(tr!("发信服务器地址格式错误"), "host"))?;
+                let smtp = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(host).port(self.port);
+                // SMTPS on 465, STARTTLS elsewhere, as `relay` and `starttls_relay` do.
+                let smtp = smtp.tls(if self.port == 465 { Tls::Wrapper(tls) } else { Tls::Required(tls) });
                 let smtp = match self.username.trim() {
                     "" => smtp,
                     username => smtp.credentials(Credentials::new(username.into(), self.password.clone())),

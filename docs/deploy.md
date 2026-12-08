@@ -25,6 +25,7 @@ docker compose logs nexttodo | grep "setup code"
 - 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在设置 → 服务器 →“网络”里打开“允许连接内网地址”。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。以前在 `compose.yaml` 里写的 `NEXTTODO_AI_PRIVATE_NETWORK` 在升级后第一次启动时导入，之后可以删掉。
   - 默认不行，免得这台服务器上的用户借它访问它所在的内网，所以只在信任所有用户时打开。
   - 服务端在容器里，`127.0.0.1` 是容器自己：同一台机器上的 Ollama，地址要填这台机器的局域网 IP，并让 Ollama 只监听这个地址（`OLLAMA_HOST=<局域网 IP>`）。Ollama 没有密码，不能监听公网地址。
+- 要连的服务（AI 接口、群机器人和 Webhook、发信服务器、网盘）用自己的 CA 签发证书时，把 CA 证书（PEM，几个可以放在一个文件里）放进 `nexttodo` 目录，在 `compose.yaml` 的 `volumes` 下加一行 `- ./ca.pem:/ca.pem:ro`，`environment` 下加 `SSL_CERT_FILE: /ca.pem`，再 `docker compose up -d`。内置的根证书照常认，见[对外请求的证书](design.md#对外请求的证书)。
 - 其他人用邀请码注册：管理员在设置“服务器”的“邀请注册”一组里生成邀请码或复制邀请链接。
 - 有人忘了密码、要删除账号，见[管理账号](#管理账号)。
 - 用 Portainer 这类界面部署、没有 compose 目录的，把这里命令中的 `docker compose exec nexttodo` 换成 `docker exec -it <容器名>`。少了 `-it` 无法输入密码。
@@ -53,6 +54,7 @@ docker compose logs nexttodo | grep "setup code"
 - [在设置里升级](#在设置里升级)照常：新版本同样从 `NEXTTODO_IMAGE` 写的仓库（没写就是 GHCR）下载到数据目录的 `versions/` 里，从那里运行，所以数据目录要能写、能执行程序（`ProtectSystem=strict` 时写进 `ReadWritePaths`）。新版本起不来时进程退出，要靠 systemd 重新启动（`Restart=on-failure`），才会退回原来的版本。
 - 命令行：上面的 `docker compose exec nexttodo /nexttodo-server <命令>` 换成 `sudo -u nexttodo /opt/nexttodo/nexttodo-server --data /var/lib/nexttodo <命令>`。
 - 用命令升级：下载新版本的安装包，换掉原来的 `/opt/nexttodo`，重启服务。
+- 要连的服务用自己的 CA 签发证书时，把 CA 装进系统（如 Debian、Ubuntu 的 `update-ca-certificates`）再重启服务，见[对外请求的证书](design.md#对外请求的证书)。
 
 ## 反向代理
 

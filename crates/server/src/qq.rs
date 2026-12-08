@@ -14,6 +14,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
+use tokio_tungstenite::Connector;
 use tokio_tungstenite::tungstenite::Message as Frame;
 use ts_rs::TS;
 
@@ -275,8 +276,13 @@ async fn connected(st: &AppState, live: &Arc<Live>, ready: &mut bool) -> Result<
     let url = gateway["url"].as_str().ok_or("no gateway address")?;
     // A connection that says nothing is as good as none.
     let late = |_| "no answer".to_owned();
-    let (mut ws, _) =
-        tokio::time::timeout(TIMEOUT, tokio_tungstenite::connect_async(url)).await.map_err(late)?.map_err(|e| e.to_string())?;
+    let (mut ws, _) = tokio::time::timeout(
+        TIMEOUT,
+        tokio_tungstenite::connect_async_tls_with_config(url, None, false, Some(Connector::Rustls(crate::tls::rustls()))),
+    )
+    .await
+    .map_err(late)?
+    .map_err(|e| e.to_string())?;
     let hello = event(tokio::time::timeout(TIMEOUT, ws.next()).await.map_err(late)?)?.ok_or("no hello")?;
     let every = hello["d"]["heartbeat_interval"].as_u64().ok_or("no heartbeat interval")?;
     let (st2, live2) = (st.clone(), live.clone());

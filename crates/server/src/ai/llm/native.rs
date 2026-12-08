@@ -97,6 +97,7 @@ impl Resolver for Addresses {
 
 fn agent(timeout: Duration, public_only: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
+        .tls_config(crate::tls::ureq())
         .https_only(public_only)
         // It connects itself, so that the addresses are the ones checked.
         .proxy(None)
@@ -116,7 +117,10 @@ fn transport(e: ureq::Error) -> Failure {
         ureq::Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => not_public(),
         ureq::Error::RequireHttpsOnly(_) => not_https(),
         ureq::Error::HostNotFound => tr!("无法解析接口地址的域名，请检查接口地址"),
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => tr!("接口的 HTTPS 证书无效，请检查接口地址"),
+        e if crate::tls::certificate(&e) => {
+            tracing::warn!("can't reach the API: {e}");
+            tr!("接口的 HTTPS 证书无效，请检查接口地址")
+        }
         e => {
             tracing::warn!("can't reach the API: {e}");
             tr!("无法连接接口，请检查接口地址和网络")

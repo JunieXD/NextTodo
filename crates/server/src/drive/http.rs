@@ -14,6 +14,7 @@ const MAX_READ: u64 = 512 * 1024 * 1024;
 
 pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .tls_config(crate::tls::ureq())
         .http_status_as_error(false)
         // WebDAV's MOVE, MKCOL and PROPFIND.
         .allow_non_standard_methods(true)
@@ -37,7 +38,7 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
         ureq::Error::ConnectionFailed | ureq::Error::ConnectProxyFailed(_) | ureq::Error::Timeout(Timeout::Resolve | Timeout::Connect) => {
             Failed::Unsent(tr!("无法连接网盘"))
         }
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => Failed::Unsent(tr!("网盘的 HTTPS 证书无效，请检查地址")),
+        e if crate::tls::certificate(&e) => Failed::Unsent(tr!("网盘的 HTTPS 证书无效，请检查地址")),
         ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => Failed::Unsent(tr!("网盘的地址无效")),
         _ => Failed::Unknown(tr!("网盘无响应")),
     }

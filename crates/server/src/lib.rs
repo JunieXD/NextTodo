@@ -37,6 +37,8 @@ pub mod snapshots;
 pub mod start;
 pub mod store;
 pub mod sync;
+#[cfg(not(target_family = "wasm"))]
+mod tls;
 pub mod tools;
 #[cfg(not(target_family = "wasm"))]
 pub mod transfer;

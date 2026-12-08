@@ -399,6 +399,25 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
   - Windows 的页面本身就是 `http://tauri.localhost`，没有混合内容的问题。
 - macOS 和 iOS 的页面（`tauri://localhost`、`capacitor://localhost`）是安全上下文，但 WebKit 不拦它们连局域网的 `ws://` 和 `http://`。2026-11-22 用 macOS 上的 WKWebView 实测过。
 
+### 对外请求的证书
+
+服务端（包括本机模式下 App 里的那个）连 AI 接口、群机器人和 Webhook、QQ 机器人、发信服务器、网盘和镜像仓库时，HTTPS 证书除了内置的 Mozilla 根证书（`webpki-root-certs`），也认系统信任的根证书，好让用自己的 CA 签发证书的内网服务也连得上。证书链、有效期和域名照样校验。
+
+| 在哪 | 系统信任的根证书从哪读（`rustls-native-certs`） |
+|---|---|
+| 服务器（Docker） | 镜像里没有系统证书：把 CA 证书挂进容器，环境变量 `SSL_CERT_FILE` 指向它，见[部署](deploy.md#用-docker-部署) |
+| 不用 Docker 的服务器、Linux 电脑 | 系统的证书文件（如 `/etc/ssl/certs/ca-certificates.crt`） |
+| macOS | 钥匙串里设为信任的根证书 |
+| Windows | 当前用户的“受信任的根证书颁发机构” |
+| Android、iOS | 不读，只认内置的：App 的沙盒里没有系统证书的文件，Android 的 App 默认也不信任用户自己装的 CA |
+
+- 除了手机，设了环境变量 `SSL_CERT_FILE`（一个 PEM 文件）或 `SSL_CERT_DIR`（目录）的，只读它们，不读上表的地方。
+- 第一次用到时读一次（配了发信邮箱的，服务端启动时就用到），之后一直用这一份：macOS 上读一次约 75 毫秒。之后才装进系统的 CA，要重启服务端（或 App）。
+- 读不了的文件、rustls 解析不了的证书写进日志后跳过，其余照常认。
+- Mozilla 只许用于某些域名的根证书（现在只有 TUBITAK 的，只许 `.tr`）不认，系统里的同一张也不认：ureq 和 lettre 只收证书本身，带不上这个限制，认了就成了对所有域名都有效。代价是 `.tr` 下用它签发证书的服务连不上，比原来只认 Mozilla 根证书时严一点。
+- 证书不受信任、过期或域名对不上时，AI 整理和网盘同步提示“证书无效”，日志里写具体原因。
+- 不在此列的：浏览器里的本机模式，请求由浏览器发，认浏览器信任的；各端连自己的 NextTodo 服务器，各用各的（网页、手机 App 用系统的，桌面 App 见[桌面 App](desktop.md#linux)的“根证书”一行，命令行只认内置的：每条命令都要重新读，macOS 上每次多约 75 毫秒）。
+
 ## 性能目标
 
 - 打开 App 到看到数据：不超过 300ms（从本地副本读取）。

@@ -39,7 +39,8 @@ hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"
 # Talking with QQ's gateway (src/qq.rs).
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"], optional = true }
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"], optional = true }
-# With ring, as tokio-rustls.
+# With ring, as tokio-rustls. Its own roots, which it won't build without, go unused: it is given the
+# server's (src/tls.rs).
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
 nexttodo-core = { path = "../core", features = ["sql"] }
 rand = "0.10.3"
@@ -55,7 +56,8 @@ tar = { version = "0.4.46", default-features = false }
 tokio = { version = "1.54.1", features = ["rt", "macros", "sync", "time", "io-util"] }
 # With ring, as the rest of the desktop app: with two crypto providers, rustls can't pick a default.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
-# QQ's gateway (src/qq.rs); with ring too, rustls being given no provider of its own.
+# QQ's gateway (src/qq.rs); with ring too, rustls being given no provider of its own. Its own roots go
+# unused: it is given the server's (src/tls.rs).
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["connect", "rustls-tls-webpki-roots"], optional = true }
 tower = { version = "0.5.3", features = ["util"] }
 # cors: for the page of the Android app, at another origin (docs/api.md#附件).
@@ -80,6 +82,17 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread", "signal", "fs"] }
 tower-http = { version = "0.7.1", features = ["compression-br", "compression-zstd", "compression-gzip", "fs"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 ureq = "3.5.0"
+# What outgoing HTTPS trusts (src/tls.rs); with ring, as ureq. Mozilla's roots twice: as certificates,
+# and as trust anchors, which say what Mozilla limits.
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+rustls-pki-types = "1.15.1"
+webpki = { package = "rustls-webpki", version = "0.103.16", default-features = false }
+webpki-root-certs = "1.0.11"
+webpki-roots = "1.0.11"
+
+# The roots the system trusts, but on the phones (src/tls.rs).
+[target.'cfg(not(any(target_family = "wasm", target_os = "android", target_os = "ios")))'.dependencies]
+rustls-native-certs = "0.8.5"
 
 # In the browser (docs/local/web.md#做法): randomness and time from JavaScript, tasks on its event loop.
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -112,6 +125,8 @@ workspace = true
 
 [dev-dependencies]
 futures-util = "0.3.34"
+# A certificate no one trusts (src/tls.rs).
+rcgen = "0.14.10"
 # Paused time, for what happens after minutes of nothing.
 tokio = { version = "1.54.1", features = ["test-util"] }
 tokio-tungstenite = "0.29.0"

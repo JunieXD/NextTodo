@@ -460,6 +460,7 @@ fn matches(digest: &str, hash: Sha256) -> bool {
 /// Long downloads on slow lines are fine; one that stops is not.
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .tls_config(crate::tls::ureq())
         .http_status_as_error(false)
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(60)))

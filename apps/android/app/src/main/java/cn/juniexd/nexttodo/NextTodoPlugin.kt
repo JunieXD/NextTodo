@@ -260,19 +260,19 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for
-     * the `folders` and `tags` as the `next` tool takes them; none for all. */
+     * the `folders`, `tags` and `within` as the `next` tool takes them; none for all. */
     @PluginMethod
     fun setWidgetFilter(call: PluginCall) {
         val id = call.getInt("id")!!
         val chosen = call.getString("filter")
-        val filter = Filter(call.getArray("folders")?.toString(), call.getArray("tags")?.toString())
+        val filter = Filter.of(call.data)
         work(call, R.string.setting_widget_filter) {
             Widget.choose(context, id, chosen, filter)
             JSObject()
         }
     }
 
-    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, tags?, tasks?, agenda?}]`: one
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, tags?, within?, tasks?, agenda?}]`: one
      * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
      * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; as of the change
      * `seq`, without which, as when signing out, they replace whatever the widgets have. At `nextStart`, as
@@ -287,7 +287,7 @@ class NextTodoPlugin : Plugin() {
             var kept = false
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
-                val filter = Filter(list.optJSONArray("folders")?.toString(), list.optJSONArray("tags")?.toString())
+                val filter = Filter.of(list)
                 list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq) || kept }
                 list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq) || kept }
             }

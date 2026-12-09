@@ -30,6 +30,30 @@ async fn next_lists_only_the_folders_asked_for() {
 }
 
 #[tokio::test]
+async fn next_within_some_days_lists_what_is_to_be_made_by_then_overdue_too() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "交报告", "due": "2026-11-10" })).await;
+    t.ok(&s, "add", json!({ "title": "买菜", "due": "2026-11-12 18:00" })).await;
+    t.ok(&s, "add", json!({ "title": "订机票", "due": "2026-11-19" })).await;
+    t.ok(&s, "add", json!({ "title": "体检", "due": "2026-11-20" })).await;
+    t.ok(&s, "add", json!({ "title": "读书" })).await;
+    // No deadline of its own, but one to make: that of the task after it.
+    t.ok(&s, "add", json!({ "title": "写初稿" })).await;
+    t.ok(&s, "add", json!({ "title": "定稿", "due": "2026-11-13", "after": [6] })).await;
+    let titles = async |within: u32| {
+        let next = t.ok(&s, "next", json!({ "within": within, "today": "2026-11-12" })).await;
+        next["data"]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(titles(0).await, ["交报告", "买菜"], "overdue and today");
+    assert_eq!(titles(7).await, ["交报告", "买菜", "写初稿", "订机票"], "the next 7 days, as the app groups them");
+    let none = t.ok(&s, "next", json!({ "within": 0, "today": "2026-11-09" })).await;
+    assert_eq!((text(&none), &none["data"]["total"]), ("这段时间内暂无要截止的可做事项。", &json!(0)));
+    let far = t.tool(&s, "next", json!({ "within": 367 })).await;
+    assert_eq!((far.status, far.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("within")));
+}
+
+#[tokio::test]
 async fn next_leaves_out_the_folders_hidden_from_it_unless_picked_from_within() {
     let t = TestApp::new();
     let s = t.admin().await;

@@ -99,10 +99,12 @@ class ToolArgs {
 }
 
 class NextArgs extends ToolArgs {
+  within?: number;
   limit: number;
 
   constructor(filter: Chosen, now: Date, limit: number) {
     super(filter, now);
+    this.within = filter.within;
     this.limit = limit;
   }
 }

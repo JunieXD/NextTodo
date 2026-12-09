@@ -9,9 +9,10 @@ import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
-import { type FilterPage, MAX_FILTERS, type NextFilter, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, useFilter } from "../next-filter";
+import { widgetLabel } from "../desktop";
+import { type FilterPage, MAX_FILTERS, type NextFilter, type Within, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, setWithin, useFilter, useWithin, withinName } from "../next-filter";
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { Box } from "../ui/controls";
+import { Box, Seg } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
@@ -30,25 +31,51 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const { board } = useView();
   const filter = useFilter(board, page);
   const saved = usePrefs().filters ?? [];
+  // A “接下来” widget's, by when its tasks are due too: none elsewhere.
+  const widget = page === "next" ? widgetLabel : null;
+  const kept = useWithin(board.me);
+  const within = widget ? kept : undefined;
   const [open, setOpen] = useState(false);
-  const on = narrows(filter);
+  const on = narrows(filter) || within !== undefined;
+  const name = [withinName(within), narrows(filter) && filterName(board, filter, saved)].filter(Boolean).join(" · ");
   return (
     <>
-      <Tip label={on ? tr("筛选：{{v1}}", { v1: filterParts(board, filter).join(tr("、")) }) : tr("筛选")}>
+      <Tip label={on ? tr("筛选：{{v1}}", { v1: [withinName(within), ...filterParts(board, filter)].filter(Boolean).join(tr("、")) }) : tr("筛选")}>
         <button className={on && !bare ? "next-filter" : `icon-btn${small ? " sm" : ""}${on ? " filtering" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Icon of={ListFilter} size={on || small ? 18 : undefined} />
-          {on && !bare && <span>{filterName(board, filter, saved)}</span>}
+          {on && !bare && <span>{name}</span>}
         </button>
       </Tip>
-      {open && <FilterPanel filter={filter} set={(to) => setFilter(board.me, page, to)} saving onClose={() => setOpen(false)} />}
+      {open && (
+        <FilterPanel
+          filter={filter}
+          set={(to) => setFilter(board.me, page, to)}
+          within={widget ? { value: within, set: (to) => setWithin(board.me, widget, to) } : undefined}
+          saving
+          onClose={() => setOpen(false)}
+        />
+      )}
     </>
   );
 }
 
 
 /** The panel picking `filter`'s folders and tags, each change `set`; with the filters kept to switch to,
- * and to keep it as one, when `saving`. */
-export function FilterPanel({ filter, set, saving = false, onClose }: { filter: NextFilter; set(to: Partial<NextFilter>): void; saving?: boolean; onClose(): void }) {
+ * and to keep it as one, when `saving`; above them, for a “接下来” widget, by when its tasks are due,
+ * `within` (docs/android/widgets.md#小组件的设置). */
+export function FilterPanel({
+  filter,
+  set,
+  saving = false,
+  within,
+  onClose,
+}: {
+  filter: NextFilter;
+  set(to: Partial<NextFilter>): void;
+  saving?: boolean;
+  within?: { value: Within | undefined; set(to: Within | undefined): void };
+  onClose(): void;
+}) {
   const { board } = useView();
   const prefs = usePrefs();
   const saved = saving ? (prefs.filters ?? []) : [];
@@ -120,6 +147,21 @@ export function FilterPanel({ filter, set, saving = false, onClose }: { filter: 
   const { mine, theirs } = folderGroups(board);
   return (
     <Modal title={tr("筛选")} onClose={close}>
+      {within && (
+        <div className="field">
+          <span>{tr("截止")}</span>
+          <Seg
+            label={tr("截止")}
+            items={[
+              ["all", tr("全部")],
+              ["7", tr("7 天内")],
+              ["0", tr("今天")],
+            ]}
+            value={within.value === undefined ? "all" : String(within.value)}
+            onChange={(v) => within.set(v === "all" ? undefined : (Number(v) as Within))}
+          />
+        </div>
+      )}
       <div className="kept-filters">
         <div className="kept-scroll">
           <button className={`chip${narrows(filter) || none ? "" : " on"}`} onClick={() => go({ folders: [null], tags: [] })}>

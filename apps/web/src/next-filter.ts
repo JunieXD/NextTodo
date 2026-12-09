@@ -10,6 +10,7 @@ import type { FolderId } from "./api/types/FolderId";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
 import type { Board } from "./domain/board";
+import { dueKind } from "./domain/dates";
 import { widgetLabel } from "./desktop";
 import { keep, onKept } from "./kept";
 import { tr } from "./i18n";
@@ -21,6 +22,16 @@ export interface NextFilter {
   tags: Tag[];
 }
 
+/** For a “接下来” widget, what is to be made within so many days from today, overdue too, by the groups of
+ * “接下来” and as the `next` tool's `within`: 0 is today, 7 the next 7 days; none for any time
+ * (docs/android/widgets.md#小组件的设置). */
+export type Within = 0 | 7;
+
+/** What a widget lists: a filter, and for a “接下来” one, `within`. */
+export interface WidgetFilter extends NextFilter {
+  within?: Within;
+}
+
 /** Whose filter: “接下来”'s or the calendar's. */
 export type FilterPage = "next" | "calendar";
 
@@ -29,12 +40,12 @@ const PAGES: FilterPage[] = ["next", "calendar"];
 const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter" };
 
 /** Where the folders or the tags of a filter are kept, by user: each page's; the desktop widget `label`'s
- * own, whatever it shows (docs/desktop.md#桌面小组件). */
-const key = (part: "folders" | "tags", page: FilterPage, user: string, label: string | null) =>
+ * own, whatever it shows, with its `within` (docs/desktop.md#桌面小组件). */
+const key = (part: "folders" | "tags" | "within", page: FilterPage, user: string, label: string | null) =>
   label ? `widget-${part}:${label}:${user}` : `${PREFIX[page]}-${part}:${user}`;
 
 /** Calls `l` whenever a filter changes, in this window or another. */
-export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|widget)-(folders|tags):/.test(key)) && l());
+export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|widget)-(folders|tags|within):/.test(key)) && l());
 
 type Kept = [string | null, string | null];
 const stored = (page: FilterPage, user: string, label = widgetLabel): Kept => [localStorage.getItem(key("folders", page, user, label)), localStorage.getItem(key("tags", page, user, label))];
@@ -52,10 +63,31 @@ export const nextFilter = (board: Board) => live(board, parsed(stored("next", bo
 
 /** What an Android widget lists, `chosen` as `chosenFilter` gives it; all of them without
  * (docs/android/widgets.md#小组件的设置). */
-export const widgetFilter = (board: Board, chosen?: string) => live(board, chosen ? (JSON.parse(chosen) as NextFilter) : { folders: [null], tags: [] });
+export function widgetFilter(board: Board, chosen?: string): WidgetFilter {
+  const f = chosen ? (JSON.parse(chosen) as WidgetFilter) : { folders: [null], tags: [] };
+  return { ...live(board, f), ...(f.within !== undefined && { within: f.within }) };
+}
 
 /** `filter` as a widget keeps it, none for all: as the app picked it, to be handed the lists of. */
-export const chosenFilter = (filter: NextFilter) => (narrows(filter) ? JSON.stringify(filter) : undefined);
+export const chosenFilter = (filter: WidgetFilter) => (narrows(filter) || filter.within !== undefined ? JSON.stringify(filter) : undefined);
+
+/** The desktop widget `label`'s `within`, kept for `user`; none outside a widget. */
+export function useWithin(user: string, label = widgetLabel): Within | undefined {
+  const kept = useSyncExternalStore(onFilters, () => (label ? localStorage.getItem(key("within", "next", user, label)) : null));
+  return kept === null ? undefined : (Number(kept) as Within);
+}
+
+export const setWithin = (user: string, label: string, within: Within | undefined) =>
+  keep(key("within", "next", user, label), within === undefined ? null : String(within));
+
+/** Whether task `t` is to be made `within` (`Within`) as of `now`, by the deadline it is to make
+ * (docs/design/dates.md#后续的截止). */
+export const madeWithin = (board: Board, within: Within | undefined, now: Date) => (t: Task) => {
+  if (within === undefined) return true;
+  const due = (board.dueBy().get(t.id) ?? t).due;
+  const kind = due && dueKind(due, now);
+  return kind === "overdue" || kind === "today" || (within === 7 && kind === "week");
+};
 
 /** `page`'s filter; in the desktop widget `label`, the widget's. */
 export function useFilter(board: Board, page: FilterPage, label = widgetLabel): NextFilter {
@@ -84,7 +116,7 @@ const SPLIT = "widget-filters";
 /** The desktop widget `label` is taken off: its filters go, each user's. */
 export const forgetWidgetFilter = (label: string) =>
   Object.keys(localStorage)
-    .filter((k) => k.startsWith(`widget-folders:${label}:`) || k.startsWith(`widget-tags:${label}:`))
+    .filter((k) => ["folders", "tags", "within"].some((part) => k.startsWith(`widget-${part}:${label}:`)))
     .forEach((k) => keep(k, null));
 
 /** On this device, a tag renamed keeps its place in the filters under its new name `to`, the desktop
@@ -145,6 +177,13 @@ export const filterParts = (board: Board, filter: NextFilter) => [
   ...(filter.folders.includes(null) ? [] : filter.folders.map((f) => board.folderName(f))),
   ...filter.tags.map((g) => `#${g}`),
 ];
+
+/** `within` in words: none for any time. */
+export const withinName = (within: Within | undefined) => (within === undefined ? undefined : within === 7 ? tr("7 天内") : tr("今天"));
+
+/** What a widget lists, as its row in the settings writes it: `今天 · 工作、#早上`, or `全部`. */
+export const widgetFilterName = (board: Board, filter: WidgetFilter) =>
+  [withinName(filter.within), filterParts(board, filter).join(tr("、"))].filter(Boolean).join(" · ") || tr("全部");
 
 /** What `filter` picks, in a few words: a saved one's name when it is the same, else its parts, or how
  * many when more than two (docs/design/tags.md#筛选). */

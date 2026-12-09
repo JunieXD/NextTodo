@@ -174,7 +174,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Login(args) => login(args),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, tags, limit }) => {
+        Command::Next(NextArgs { folders, tags, within, limit }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
@@ -182,6 +182,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if !tags.is_empty() {
                 args["tags"] = tags.into();
+            }
+            if let Some(days) = within {
+                args["within"] = days.into();
             }
             read("next", args, j)
         }

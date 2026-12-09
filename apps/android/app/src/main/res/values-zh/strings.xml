@@ -16,6 +16,8 @@
 
     <string name="open_to_sign_in">打开 NextTodo 登录</string>
     <string name="nothing_ready">暂无可做的事项</string>
+    <string name="nothing_due_today">今天暂无要截止的可做事项</string>
+    <string name="nothing_due_in_week">7 天内暂无要截止的可做事项</string>
     <string name="done_today">今天已完成</string>
     <string name="follow_up_due">后续 %1$s</string>
     <string name="later_than_follow_up">晚于后续</string>

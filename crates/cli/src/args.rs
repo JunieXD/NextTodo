@@ -141,6 +141,8 @@ pub struct NextArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
+    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出要赶的截止在今天起这么多天以内的，含已逾期；0 为今天"))]
+    pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
 }

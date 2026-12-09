@@ -11,7 +11,7 @@ import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo, type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
-import { type NextFilter, chosenFilter, filterParts, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
+import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, usePrefs, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
@@ -147,6 +147,9 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const [kept] = useKept(widgetPageKey(label));
   const path = kept ?? "/";
   const filter = useFilter(board, "next", label);
+  // Only a “接下来” one's: kept meanwhile for when it shows that again.
+  const range = useWithin(board.me, label);
+  const within = path === "/" ? range : undefined;
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
@@ -162,7 +165,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
         {PAGES.some((p) => p.path === path) ? (
           <button type="button" className="folder-main" onClick={() => setPicking(true)}>
             {name}
-            <span className="folder-sub">{filterParts(board, filter).join(tr("、")) || tr("全部")}</span>
+            <span className="folder-sub">{widgetFilterName(board, { ...filter, within })}</span>
           </button>
         ) : (
           <span className="folder-main">{name}</span>
@@ -175,7 +178,14 @@ function DesktopWidgetRow({ label }: { label: string }) {
           </Tip>
         </span>
       </div>
-      {picking && <FilterPanel filter={filter} set={(to) => setFilter(board.me, "next", to, label)} onClose={() => setPicking(false)} />}
+      {picking && (
+        <FilterPanel
+          filter={filter}
+          set={(to) => setFilter(board.me, "next", to, label)}
+          within={path === "/" ? { value: within, set: (to) => setWithin(board.me, label, to) } : undefined}
+          onClose={() => setPicking(false)}
+        />
+      )}
     </div>
   );
 }
@@ -266,7 +276,7 @@ function PlacedWidgets() {
   }, [snack, round]);
   if (!widgets) return null;
   const chosen = widgets.find((w) => w.id === picking);
-  const pick = (w: PlacedWidget, to: Partial<NextFilter>) => {
+  const pick = (w: PlacedWidget, to: Partial<WidgetFilter>) => {
     const filter = { ...widgetFilter(board, w.filter), ...to };
     setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
     setWidgetFilter(board, w.id, filter).catch((e: unknown) => {
@@ -287,7 +297,7 @@ function PlacedWidgets() {
                 <div className="row-inner">
                   <Icon of={page.icon} size={18} />
                   <span className="row-name">{kind.length > 1 ? `${page.name} ${kind.indexOf(w) + 1}` : page.name}</span>
-                  <span className="row-value long">{filterParts(board, widgetFilter(board, w.filter)).join(tr("、")) || tr("全部")}</span>
+                  <span className="row-value long">{widgetFilterName(board, widgetFilter(board, w.filter))}</span>
                   <Icon of={ChevronRight} size={16} />
                 </div>
               </button>
@@ -300,7 +310,14 @@ function PlacedWidgets() {
         )}
       </div>
       <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
-      {chosen && <FilterPanel filter={widgetFilter(board, chosen.filter)} set={(to) => pick(chosen, to)} onClose={() => setPicking(null)} />}
+      {chosen && (
+        <FilterPanel
+          filter={widgetFilter(board, chosen.filter)}
+          set={(to) => pick(chosen, to)}
+          within={chosen.kind === "next" ? { value: widgetFilter(board, chosen.filter).within, set: (to) => pick(chosen, { within: to }) } : undefined}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </>
   );
 }

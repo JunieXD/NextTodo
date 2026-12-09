@@ -201,6 +201,14 @@
       "value": "Nothing ready"
     },
     {
+      "name": "nothing_due_today",
+      "value": "Nothing ready is due today"
+    },
+    {
+      "name": "nothing_due_in_week",
+      "value": "Nothing ready is due in the next 7 days"
+    },
+    {
       "name": "done_today",
       "value": "Done today"
     },

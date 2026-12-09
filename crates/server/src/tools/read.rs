@@ -156,6 +156,9 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
 
 pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let limit = limit(a.limit)?;
+    if a.within.is_some_and(|days| days > 366) {
+        return Err(ApiError::invalid(tr!("within 须在 0 到 366 之间"), Some("within".into())));
+    }
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
@@ -170,10 +173,15 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     };
     tasks.retain(|t| from.iter().any(|&f| b.in_next(t, f)));
     tasks.retain(|t| tagged(t, &a.tags));
+    if let Some(days) = a.within {
+        let last = b.now().today.plus(days);
+        tasks.retain(|t| by.get(&t.id).map_or(t.due.as_ref(), |&(_, d)| Some(d)).is_some_and(|d| d.date <= last));
+    }
     let total = tasks.len();
     tasks.truncate(limit);
     let text = if tasks.is_empty() {
         match (a.folders.is_some(), a.tags.is_empty()) {
+            _ if a.within.is_some() => tr!("这段时间内暂无要截止的可做事项。"),
             (true, true) => tr!("这些文件夹中暂无可做的事项。"),
             (true, false) => tr!("这些文件夹中暂无带这些标签的可做事项。"),
             (false, false) => tr!("暂无带这些标签的可做事项。"),

@@ -9,7 +9,7 @@ import type { Task } from "../api/types/Task";
 import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
-import { narrows, readyIn, setFilter, useFilter } from "../next-filter";
+import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Seg } from "../ui/controls";
 import { Icon } from "../ui/icons";
@@ -42,7 +42,9 @@ export function NextBody({ now }: { now: Date }) {
   const { selected } = useSelection();
   const actions = useTaskActions();
   const filter = useFilter(board, "next");
-  const ready = readyIn(board, filter);
+  // In a desktop widget, by when they are due too.
+  const within = useWithin(board.me);
+  const ready = readyIn(board, filter).filter(madeWithin(board, within, now));
   const lingering = [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by.
@@ -57,6 +59,7 @@ export function NextBody({ now }: { now: Date }) {
   }
   // Every job not done yet, wherever it was submitted.
   const jobs = board.snapshot.ai_jobs;
+  const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
   return (
     <>
       <StartTip ready={ready} now={now} />
@@ -68,10 +71,12 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {!groups.size && !jobs.length && !narrows(filter) && <p className="empty">{tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>}
+      {!groups.size && !jobs.length && !narrows(filter) && (
+        <p className="empty">{none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>
+      )}
       {!groups.size && narrows(filter) && (
         <div className="empty">
-          <p>{filter.tags.length ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项")}</p>
+          <p>{none ?? (filter.tags.length ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [] })}>
             {tr("查看全部")}
           </button>

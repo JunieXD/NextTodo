@@ -32,7 +32,7 @@ import { blockTones, folderColor, hexOfColor } from "./domain/folder-color";
 import { markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, chosenFilter, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
+import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
@@ -326,9 +326,10 @@ export interface PlacedWidget {
 }
 
 /** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. */
-const serverFilter = (board: Board, filter: NextFilter) => ({
+const serverFilter = (board: Board, filter: WidgetFilter) => ({
   ...(!filter.folders.includes(null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
   ...(filter.tags.length > 0 && { tags: filter.tags }),
+  ...(filter.within !== undefined && { within: filter.within }),
 });
 
 /** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
@@ -347,7 +348,7 @@ function widgetLists(board: Board, widgets: PlacedWidget[]) {
 }
 
 /** Has the widget `id` list what `filter` lets through, and hands it its list. */
-export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filter: NextFilter) {
+export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filter: WidgetFilter) {
   await NextTodo.setWidgetFilter({ id, filter: chosenFilter(filter), ...serverFilter(board, filter) });
   updateWidgets?.();
 }
@@ -357,7 +358,7 @@ export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filt
  * failure goes to `failed`. */
 export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unknown) => void): () => void {
   if (!widgetsHere) return () => {};
-  const retag = (f: NextFilter, a: Tag, b: Tag) => ({ ...f, tags: [...new Set(f.tags.map((g) => (g === a ? b : g)))] });
+  const retag = (f: WidgetFilter, a: Tag, b: Tag) => ({ ...f, tags: [...new Set(f.tags.map((g) => (g === a ? b : g)))] });
   // In turn, as another renaming may follow before this one is through.
   const done = inTurn(async () => {
     const { widgets } = await NextTodo.widgets();
@@ -384,17 +385,19 @@ async function placedWidgets(board: Board): Promise<PlacedWidget[]> {
 }
 
 /** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them. */
-const widgetTasks = (board: Board, filter: NextFilter) =>
-  readyIn(board, filter).map((t) => ({
-    id: t.id,
-    number: t.number,
-    title: t.title,
-    folder: board.folderPath(t.folder_id),
-    due: t.due,
-    completions: t.completions,
-    step: board.step(t),
-    ...dueBy(board, t),
-  }));
+const widgetTasks = (board: Board, filter: WidgetFilter) =>
+  readyIn(board, filter)
+    .filter(madeWithin(board, filter.within, new Date()))
+    .map((t) => ({
+      id: t.id,
+      number: t.number,
+      title: t.title,
+      folder: board.folderPath(t.folder_id),
+      due: t.due,
+      completions: t.completions,
+      step: board.step(t),
+      ...dueBy(board, t),
+    }));
 
 /** The deadline of a task after `t` that it is to make, as the `next` tool gives it
  * (docs/design/dates.md#后续的截止). */

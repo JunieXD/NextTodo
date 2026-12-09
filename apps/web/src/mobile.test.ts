@@ -3,6 +3,7 @@ import type { Snapshot } from "./api/types/Snapshot";
 import type { Task } from "./api/types/Task";
 import { Board } from "./domain/board";
 import { deviceReminders, widgetAgenda } from "./mobile";
+import { madeWithin, readyIn } from "./next-filter";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -64,4 +65,27 @@ test("the agenda widget says which tasks can be done now, and which time of a re
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] });
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
   expect(due.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
+});
+
+test("a “接下来” widget lists what is to be made within the days picked, overdue too, by the deadline of a task after it, as the next tool does", () => {
+  const snapshot: Snapshot = {
+    folders: [],
+    tasks: [
+      task(1, "交报告", { due: { date: "2026-11-10" } }),
+      task(2, "买菜", { due: { date: "2026-11-12", time: "18:00" } }),
+      task(3, "订机票", { due: { date: "2026-11-19" } }),
+      task(4, "体检", { due: { date: "2026-11-20" } }),
+      task(5, "读书", {}),
+      task(6, "写初稿", {}),
+      task(7, "定稿", { due: { date: "2026-11-13" } }),
+    ],
+    dependencies: [{ before: id(6), after: id(7), created_at: 0 }],
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [],
+  };
+  const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
+  const titles = (within?: 0 | 7) =>
+    readyIn(board, { folders: [null], tags: [] }).filter(madeWithin(board, within, new Date("2026-11-12T09:00"))).map((t) => t.title);
+  expect(titles(0)).toEqual(["交报告", "买菜"]);
+  expect(titles(7)).toEqual(["交报告", "买菜", "写初稿", "订机票"]);
+  expect(titles()).toEqual(["交报告", "买菜", "写初稿", "订机票", "体检", "读书"]);
 });

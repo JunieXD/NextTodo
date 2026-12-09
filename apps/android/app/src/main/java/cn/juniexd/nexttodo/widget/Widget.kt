@@ -57,15 +57,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
- * the folders and the tags, as the `next` tool takes them, each a JSON array; none for all. */
-data class Filter(val folders: String?, val tags: String?) {
+ * the folders and the tags, as the `next` tool takes them, each a JSON array, none for all; and for a
+ * “接下来” widget, what is to be made `within` so many days, as the tool's `within`, none for any time. */
+data class Filter(val folders: String?, val tags: String?, val within: Int? = null) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
         folders?.let { put("folders", JSONArray(it)) }
         tags?.let { put("tags", JSONArray(it)) }
+        within?.let { put("within", it) }
     }
 
-    fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor = edit.putString(FOLDERS, folders).putString(TAGS, tags)
+    fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor =
+        edit.putString(FOLDERS, folders).putString(TAGS, tags).apply { if (within == null) remove(WITHIN) else putInt(WITHIN, within) }
 
     /** The name of its one folder, with no tags: the widget's title then. */
     val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
@@ -73,8 +76,13 @@ data class Filter(val folders: String?, val tags: String?) {
     companion object {
         const val FOLDERS = "folders"
         const val TAGS = "tags"
+        const val WITHIN = "within"
         val ALL = Filter(null, null)
-        fun read(prefs: SharedPreferences) = Filter(prefs.getString(FOLDERS, null), prefs.getString(TAGS, null))
+        fun read(prefs: SharedPreferences) =
+            Filter(prefs.getString(FOLDERS, null), prefs.getString(TAGS, null), prefs.takeIf { it.contains(WITHIN) }?.getInt(WITHIN, 0))
+
+        /** As the app hands it over, `within` beside the paths and tags (`folders`, `tags`). */
+        fun of(o: JSONObject) = Filter(o.optJSONArray("folders")?.toString(), o.optJSONArray("tags")?.toString(), o.takeIf { it.has("within") }?.getInt("within"))
     }
 }
 
@@ -86,8 +94,9 @@ data class Item(val id: String, val title: String, val folder: String, val due: 
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`). */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null)
+ * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`), and `within` as
+ * the filter has it. */
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null, val within: Int? = null)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -331,7 +340,8 @@ object Widget {
         val ticked = ticked.value.filterValues { it.token == token }
         val prefs = of(context, id)
         val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context), Filter.read(prefs).folder)
+        val filter = Filter.read(prefs)
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context), filter.folder, filter.within)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -497,8 +507,9 @@ object Widget {
 
     /** Fetches the list when the next task starts, `2026-11-16` or `2026-11-16 20:05` here, as the
      * `next` tool's `next_start` gives it: it comes into the list also with the app not running, and
-     * that list sets the one after. An alarm, as reminders have, on time and in place of the one set
-     * before; none without a start, or without a widget that shows which tasks can be done. Set with
+     * that list sets the one after; also at midnight, should a widget list some days only (`Filter.within`),
+     * which the next day's come into. An alarm, as reminders have, on time and in place of the one set
+     * before; none without either, or without a widget that shows which tasks can be done. Set with
      * each fetched from the server, and with each list the app hands over that is kept: its copy may be
      * behind. */
     fun refreshAt(context: Context, start: String?) {
@@ -509,13 +520,15 @@ object Widget {
             Intent(context, NextWidgetReceiver::class.java).setAction(NextWidgetReceiver.STARTED),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        if (start == null || !showsReady(context)) {
+        val starts = start?.split(' ')?.let { LocalDate.parse(it[0]).atTime(it.getOrNull(1)?.let(LocalTime::parse) ?: LocalTime.MIDNIGHT) }
+        val midnight = LocalDate.now().plusDays(1).atStartOfDay().takeIf { ids(context).any { Filter.read(of(context, it)).within != null } }
+        val next = listOfNotNull(starts, midnight).minOrNull()
+        if (next == null || !showsReady(context)) {
             alarms.cancel(alarm)
             return
         }
-        val (date, time) = start.split(' ').let { it[0] to it.getOrNull(1) }
         // As starts are told by the clock here.
-        val at = firstReads(LocalDate.parse(date).atTime(time?.let(LocalTime::parse) ?: LocalTime.MIDNIGHT))
+        val at = firstReads(next)
         when {
             Reminders.exact(context) -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)
             else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm)

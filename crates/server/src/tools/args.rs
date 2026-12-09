@@ -38,6 +38,11 @@ pub struct NextArgs {
     #[serde(default)]
     #[schemars(with = "Vec<String>", description = "仅列出带其中任一标签的事项，如 [\"早上\"]")]
     pub tags: Vec<Tag>,
+    #[schemars(
+        description = "仅列出要赶的截止（自己的，或更早的后续的截止）在今天起这么多天以内的，含已逾期，没有截止的不列：0 为已逾期和今天，7 同“接下来”的“7 天内”分组及以前",
+        range(max = 366)
+    )]
+    pub within: Option<u32>,
     #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,
 }

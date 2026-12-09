@@ -148,7 +148,16 @@ private fun Content(context: Context, shown: Shown) {
         Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
-            shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(R.string.nothing_ready), open(context, "nexttodo://home"))
+            shown.items.isEmpty() && shown.more == 0 -> Note(
+                context.getString(
+                    when (shown.within) {
+                        null -> R.string.nothing_ready
+                        0 -> R.string.nothing_due_today
+                        else -> R.string.nothing_due_in_week
+                    },
+                ),
+                open(context, "nexttodo://home"),
+            )
             // Under the list, all the rest of the widget, so that a tap below the last task opens the app:
             // beside the list rather than around it, whose actions it would take.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {

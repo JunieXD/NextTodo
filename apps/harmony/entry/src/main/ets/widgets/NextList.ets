@@ -107,7 +107,9 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
   if (!shows) {
     note = say.getStringSync($r('app.string.open_to_sign_in').id);
   } else if (rows.length === 0 && more === 0) {
-    note = say.getStringSync($r('app.string.nothing_ready').id);
+    const within = kept.filters[id]?.within;
+    note = say.getStringSync(within === undefined ? $r('app.string.nothing_ready').id :
+      within === 0 ? $r('app.string.nothing_due_today').id : $r('app.string.nothing_due_in_week').id);
   }
   return {
     kind: 'next',
@@ -128,7 +130,8 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
 }
 
 /** When what the card `id` says next comes to be otherwise: as a task it lists falls due, at the next
- * midnight, should it say anything of the time, or as the next task starts. */
+ * midnight, should it say anything of the time or list some days only, which the next day's come into,
+ * or as the next task starts. */
 export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<string, Ticked>): Date | undefined {
   const list = listOf(id, kept);
   const tasks = listed(id, kept, list, ticking).map((p) => p.task);
@@ -139,7 +142,7 @@ export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<str
       times.push(deadline(due));
     }
   }
-  if (tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
+  if (kept.filters[id]?.within !== undefined || tasks.some((t) => t.due !== undefined || t.due_by !== undefined || t.completions !== undefined)) {
     times.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   }
   if (list?.nextStart !== undefined) {

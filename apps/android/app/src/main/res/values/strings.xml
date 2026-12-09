@@ -22,6 +22,8 @@
 
     <string name="open_to_sign_in">Open NextTodo to sign in</string>
     <string name="nothing_ready">Nothing ready</string>
+    <string name="nothing_due_today">Nothing ready is due today</string>
+    <string name="nothing_due_in_week">Nothing ready is due in the next 7 days</string>
     <string name="done_today">Done today</string>
     <string name="follow_up_due">Follow-up %1$s</string>
     <string name="later_than_follow_up">Later than follow-up</string>

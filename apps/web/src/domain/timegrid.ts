@@ -5,7 +5,7 @@
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
-import { type Shows, dueBetween, endedBetween } from "./calendar";
+import { dueBetween, endedBetween, showsAll } from "./calendar";
 import { dueKind } from "./dates";
 import { nextStart } from "./repeat";
 
@@ -46,10 +46,10 @@ function startOf(t: Task, day: string, again: boolean) {
 export const slotTime = (slot: number) => `${String(Math.floor(slot / 2)).padStart(2, "0")}:${slot % 2 ? "30" : "00"}`;
 
 /** The blocks of each of `days` (`YYYY-MM-DD`, in order), by the time they are due and then as the
- * lists have them: the user's tasks due that day, open, done or given up; the times repeating ones will
- * be due; and those they were done, on the day that time was due, at the task's time. A task done
+ * lists have them, of what the calendar `shows`: the tasks due that day, open, done or given up; the
+ * times repeating ones will be due; and those they were done, on the day that time was due, at the task's time. A task done
  * for good the last time it repeated is there once, as the task, as in `doneByDay`. */
-export function weekBlocks(board: Board, days: string[], now: Date, shows: Shows = (t) => board.onCalendar(t)): Map<string, Block[]> {
+export function weekBlocks(board: Board, days: string[], now: Date, shows = showsAll(board)): Map<string, Block[]> {
   const week = new Map(days.map((d) => [d, [] as Block[]]));
   const [from, to] = [days[0], days[days.length - 1]];
   for (const [day, list] of dueBetween(board, from, to, shows)) {

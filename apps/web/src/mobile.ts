@@ -18,7 +18,7 @@ import type { SetupNeeded } from "./api/types/SetupNeeded";
 import type { User } from "./api/types/User";
 import type { WeekStart } from "./api/types/WeekStart";
 import { type Board, nowOf } from "./domain/board";
-import { agenda, endedBetween } from "./domain/calendar";
+import { agenda, endedBetween, showsAll } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { type Telling, digests, reminders } from "./domain/reminders";
@@ -420,7 +420,7 @@ function agendaSpan(today: string, start: WeekStart) {
  * repeating one was done, for “一周” to tick them off. */
 export function widgetAgenda(board: Board, filter: NextFilter) {
   const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
-  const shows = (t: Task) => board.onCalendar(t) && passes(board, filter, t);
+  const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
   const ended = endedBetween(board, from, to, shows);
   const entry = (t: Task, more: { later?: true; done_on?: string } = {}) => ({

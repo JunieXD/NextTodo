@@ -10,9 +10,9 @@ import type { TagGroup } from "../api/types/TagGroup";
 import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
 import { widgetLabel } from "../desktop";
-import { type FilterPage, MAX_FILTERS, type NextFilter, type Within, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, setWithin, useFilter, useWithin, withinName } from "../next-filter";
+import { type FilterPage, MAX_FILTERS, type NextFilter, type Shown, type Within, filterName, filterParts, keptFilter, narrows, sameFilter, savedFilter, setFilter, setShown, setWithin, useFilter, useShown, useWithin, withinName } from "../next-filter";
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { Box, Seg } from "../ui/controls";
+import { Box, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
@@ -35,12 +35,16 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const widget = page === "next" ? widgetLabel : null;
   const kept = useWithin(board.me);
   const within = widget ? kept : undefined;
+  // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
+  const later = useShown(board.me, "later") || page !== "calendar";
+  const ended = useShown(board.me, "ended") || page !== "calendar";
+  const left = [!later && tr("不含以后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
-  const on = narrows(filter) || within !== undefined;
-  const name = [withinName(within), narrows(filter) && filterName(board, filter, saved)].filter(Boolean).join(" · ");
+  const on = narrows(filter) || within !== undefined || left.length > 0;
+  const name = [withinName(within), left.join(tr("、")), narrows(filter) && filterName(board, filter, saved)].filter(Boolean).join(" · ");
   return (
     <>
-      <Tip label={on ? tr("筛选：{{v1}}", { v1: [withinName(within), ...filterParts(board, filter)].filter(Boolean).join(tr("、")) }) : tr("筛选")}>
+      <Tip label={on ? tr("筛选：{{v1}}", { v1: [withinName(within), ...left, ...filterParts(board, filter)].filter(Boolean).join(tr("、")) }) : tr("筛选")}>
         <button className={on && !bare ? "next-filter" : `icon-btn${small ? " sm" : ""}${on ? " filtering" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <Icon of={ListFilter} size={on || small ? 18 : undefined} />
           {on && !bare && <span>{name}</span>}
@@ -51,6 +55,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
           filter={filter}
           set={(to) => setFilter(board.me, page, to)}
           within={widget ? { value: within, set: (to) => setWithin(board.me, widget, to) } : undefined}
+          besides={page === "calendar" && widgetLabel === null ? { later, ended, set: (part, to) => setShown(board.me, part, to) } : undefined}
           saving
           onClose={() => setOpen(false)}
         />
@@ -62,18 +67,21 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
 
 /** The panel picking `filter`'s folders and tags, each change `set`; with the filters kept to switch to,
  * and to keep it as one, when `saving`; above them, for a “接下来” widget, by when its tasks are due,
- * `within` (docs/android/widgets.md#小组件的设置). */
+ * `within` (docs/android/widgets.md#小组件的设置), for the calendar what it shows `besides`
+ * (docs/ui/calendar.md). */
 export function FilterPanel({
   filter,
   set,
   saving = false,
   within,
+  besides,
   onClose,
 }: {
   filter: NextFilter;
   set(to: Partial<NextFilter>): void;
   saving?: boolean;
   within?: { value: Within | undefined; set(to: Within | undefined): void };
+  besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
   onClose(): void;
 }) {
   const { board } = useView();
@@ -161,6 +169,15 @@ export function FilterPanel({
             onChange={(v) => within.set(v === "all" ? undefined : (Number(v) as Within))}
           />
         </div>
+      )}
+      {besides && (
+        <section className="filter-besides">
+          <h2 className="group-title">{tr("显示")}</h2>
+          <div className="group">
+            <Switch label={tr("重复事项以后的几次")} on={besides.later} onChange={(on) => besides.set("later", on)} />
+            <Switch label={tr("已完成的事项")} on={besides.ended} onChange={(on) => besides.set("ended", on)} />
+          </div>
+        </section>
       )}
       <div className="kept-filters">
         <div className="kept-scroll">

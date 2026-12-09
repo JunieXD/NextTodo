@@ -41,10 +41,12 @@ const TITLES_KEY = "nexttodo.monthTitles";
 /** Whether the calendar offers the time grid; on unless turned off. */
 export const useTimeGridOn = () => usePrefs().time_grid !== false;
 
-/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device. */
+/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device;
+ * until then on a computer. */
 export function useMonthTitles(): [boolean, (on: boolean) => void] {
   const [on, keep] = useKept(TITLES_KEY);
-  return [on === "on", (v) => keep(v ? "on" : "off")];
+  const wide = useWide();
+  return [on === null ? wide : on === "on", (v) => keep(v ? "on" : "off")];
 }
 
 /** Which of a month, a week, a year or the time grid the calendar shows, remembered on this device
@@ -183,7 +185,7 @@ export function CalendarBody({
   const shows = useCalendarShows(board);
   // The year shows only what was done; the time grid finds what it shows itself.
   const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
-  const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows);
+  const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows.task);
   const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
   const turn = (by: number) => setPicked(turned(picked, view, by));
   // Where today is, and picked; the year shows no day picked.
@@ -222,7 +224,7 @@ export function CalendarBody({
   const stretch = titles && tall;
   // Swiped with the days above it; under a month filling the window, out of the height it fills.
   const list = ((view === "month" && !compact) || view === "week") && (
-    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} ended={endedBetween(board, picked, picked, shows).get(picked) ?? []} done={done.get(picked) ?? []} />
+    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows.task) : []} due={due.get(picked) ?? []} ended={endedBetween(board, picked, picked, shows).get(picked) ?? []} done={shows.ended ? (done.get(picked) ?? []) : []} />
   );
   const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
@@ -370,7 +372,7 @@ export function AgendaBody({ now }: { now: Date }) {
   const groups = new Map(days);
   for (const id of linger.keys()) {
     const task = board.task(id);
-    if (!task?.due || task.done_at === null || !shows(task)) continue;
+    if (!task?.due || task.done_at === null || !shows.task(task)) continue;
     const { date } = task.due;
     if (date < board.now.today) late.push(task);
     else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false }]);

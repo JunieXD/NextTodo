@@ -10,6 +10,7 @@ import type { FolderId } from "./api/types/FolderId";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
 import type { Board } from "./domain/board";
+import type { Shows } from "./domain/calendar";
 import { dueKind } from "./domain/dates";
 import { widgetLabel } from "./desktop";
 import { keep, onKept } from "./kept";
@@ -35,17 +36,21 @@ export interface WidgetFilter extends NextFilter {
 /** Whose filter: “接下来”'s or the calendar's. */
 export type FilterPage = "next" | "calendar";
 
+/** What the calendar may leave out besides by its filter: the times repeating tasks will be due later,
+ * and what has ended (docs/ui/calendar.md). */
+export type Shown = "later" | "ended";
+
 const PAGES: FilterPage[] = ["next", "calendar"];
 // The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile.ts`).
 const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter" };
 
 /** Where the folders or the tags of a filter are kept, by user: each page's; the desktop widget `label`'s
  * own, whatever it shows, with its `within` (docs/desktop.md#桌面小组件). */
-const key = (part: "folders" | "tags" | "within", page: FilterPage, user: string, label: string | null) =>
+const key = (part: "folders" | "tags" | "within" | Shown, page: FilterPage, user: string, label: string | null) =>
   label ? `widget-${part}:${label}:${user}` : `${PREFIX[page]}-${part}:${user}`;
 
 /** Calls `l` whenever a filter changes, in this window or another. */
-export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|widget)-(folders|tags|within):/.test(key)) && l());
+export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter|widget)-(folders|tags|within|later|ended):/.test(key)) && l());
 
 type Kept = [string | null, string | null];
 const stored = (page: FilterPage, user: string, label = widgetLabel): Kept => [localStorage.getItem(key("folders", page, user, label)), localStorage.getItem(key("tags", page, user, label))];
@@ -144,11 +149,21 @@ const tagged = (tags: Tag[], t: Task) => !tags.length || tags.some((g) => t.tags
 /** Whether `filter` lets task `t` through. */
 export const passes = (board: Board, { folders, tags }: NextFilter, t: Task) => folders.some((f) => board.inSubtree(t.folder_id, f)) && tagged(tags, t);
 
-/** Which tasks the calendars show: those on the user's calendar the calendar's filter lets through. */
-export function useCalendarShows(board: Board): (t: Task) => boolean {
+/** What the calendars show: of the tasks on the user's calendar, those the calendar's filter lets
+ * through, and what it is set to show besides. */
+export function useCalendarShows(board: Board): Shows {
   const filter = useFilter(board, "calendar");
-  return (t) => board.onCalendar(t) && passes(board, filter, t);
+  const later = useShown(board.me, "later");
+  const ended = useShown(board.me, "ended");
+  return { task: (t) => board.onCalendar(t) && passes(board, filter, t), later, ended };
 }
+
+/** Whether the calendar shows `part`, as `user` picked on this device; in a desktop widget, which has no
+ * such choice, it does. */
+export const useShown = (user: string, part: Shown) =>
+  useSyncExternalStore(onFilters, () => widgetLabel !== null || localStorage.getItem(key(part, "calendar", user, null)) === null);
+
+export const setShown = (user: string, part: Shown, on: boolean) => keep(key(part, "calendar", user, null), on ? null : "off");
 
 /** The ready tasks `filter` lets through to “接下来”: none from within a folder hidden from it, unless
  * picked there. */

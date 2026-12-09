@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
-import { Board } from "./board";
+import { Board, keptEnded } from "./board";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
 import { digests, reminders } from "./reminders";
@@ -190,4 +190,40 @@ test("a repeating prerequisite done today holds what follows up again as its nex
   const read = board.task(id("read"))!;
   // As a reminder of it tomorrow morning comes.
   expect([board.waitingOn(read), board.waitingOn(read, { today: "2026-11-13", time: "09:00" })]).toEqual([0, 1]);
+});
+
+test("ended tasks stay in their folder's list while their chain goes on, and fold away with its last", () => {
+  const c = (sent?: number): Case => ({
+    name: "",
+    folders: [],
+    tasks: [
+      { id: "plan", key: "a0", done_at: 3 },
+      { id: "draft", key: "a1", done_at: 2 },
+      { id: "send", key: "a2", ...(sent && { done_at: sent }) },
+      { id: "alone", key: "a3", done_at: 1 },
+    ],
+    deps: [
+      ["plan", "draft"],
+      ["draft", "send"],
+    ],
+    expect: {},
+  });
+  const id = ids();
+  const kept = (board: Board, keep: number, chains: boolean, lingering: string[] = [], leaving: string[] = []) => {
+    const ended = board.snapshot.tasks.filter((t) => t.done_at !== null).sort((a, b) => b.done_at! - a.done_at!);
+    const { shown, folding } = keptEnded(board, ended, keep, chains, new Set(lingering.map(id)), new Set(leaving.map(id)));
+    const names = (s: Set<string>) => ended.filter((t) => s.has(t.id)).map((t) => t.title);
+    return [names(shown), names(folding)];
+  };
+  const going = new Board(snapshot(c(), id), { today: "2026-11-12" }, id("me"));
+  expect(kept(going, 0, true)).toEqual([["plan", "draft"], []]);
+  expect(kept(going, 0, false)).toEqual([[], []]);
+  expect(kept(going, 1, false)).toEqual([["plan"], []]);
+  // Its last just done, the chain stays with it, and folds away as it does.
+  const done = new Board(snapshot(c(4), id), { today: "2026-11-12" }, id("me"));
+  expect(kept(done, 0, true, ["send"])).toEqual([["send", "plan", "draft"], []]);
+  expect(kept(done, 0, true, ["send"], ["send"])).toEqual([["send", "plan", "draft"], ["send", "plan", "draft"]]);
+  expect(kept(done, 0, true)).toEqual([[], []]);
+  // Those kept as the most recent stay.
+  expect(kept(done, 2, true, ["send"], ["send"])).toEqual([["send", "plan", "draft"], ["draft"]]);
 });

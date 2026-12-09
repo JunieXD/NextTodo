@@ -379,6 +379,9 @@ pub enum Op {
         keep_done: Option<Option<KeepDone>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        keep_chains: Option<Option<bool>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         add_to: Option<Option<AddTo>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]

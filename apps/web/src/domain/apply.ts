@@ -582,6 +582,7 @@ class Applier {
           task_colors: to(was.task_colors, op.task_colors),
           countdown: to(was.countdown, op.countdown),
           keep_done: to(was.keep_done, op.keep_done),
+          keep_chains: to(was.keep_chains, op.keep_chains),
           add_to: to(was.add_to, op.add_to),
           new_tasks: to(was.new_tasks, op.new_tasks),
           hidden_from_next: to(was.hidden_from_next, op.hidden_from_next),

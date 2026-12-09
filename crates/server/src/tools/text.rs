@@ -150,6 +150,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("事项用文件夹的颜色：{{on}}", on = words(on(p.task_colors))),
         tr!("倒数日：{{on}}", on = words(p.countdown == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
+        tr!("一串做完前留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
         tr!("快速添加到：{{folder}}", folder = adding),
         tr!(
             "新事项位置：{{at}}",
@@ -186,6 +187,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "task_colors": on(p.task_colors),
         "countdown": p.countdown == Some(true),
         "keep_done": keep_done,
+        "keep_chains": p.keep_chains == Some(true),
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
         "hidden_from_next": hidden,

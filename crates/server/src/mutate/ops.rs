@@ -514,6 +514,7 @@ impl Cx<'_> {
                 task_colors,
                 countdown,
                 keep_done,
+                keep_chains,
                 add_to,
                 new_tasks,
                 hidden_from_next,
@@ -540,6 +541,7 @@ impl Cx<'_> {
                 set(&mut p.task_colors, task_colors, *if_unset);
                 set(&mut p.countdown, countdown, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
+                set(&mut p.keep_chains, keep_chains, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.new_tasks, new_tasks, *if_unset);
                 set(&mut p.hidden_from_next, hidden_from_next, *if_unset);

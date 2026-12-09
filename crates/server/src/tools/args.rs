@@ -500,6 +500,8 @@ pub struct SetPrefsArgs {
     pub countdown: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0")]
     pub keep_done: Option<KeepDone>,
+    #[schemars(description = "有先后关系的一串事项全部结束前，文件夹中做完的保留在原处，默认 false")]
+    pub keep_chains: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",

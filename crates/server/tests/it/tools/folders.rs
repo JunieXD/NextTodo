@@ -211,14 +211,17 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
         .ok(
             &s,
             "set_prefs",
-            json!({ "remind_timed": ["30m", 0], "remind_dated": "1d", "accent": "blue", "keep_done": 3, "add_to": "/工作" }),
+            json!({ "remind_timed": ["30m", 0], "remind_dated": "1d", "accent": "blue", "keep_done": 3, "keep_chains": true, "add_to": "/工作" }),
         )
         .await;
     assert!(text(&set).contains("有具体时间的事项默认提醒：截止时、提前 30 分钟"), "{set}");
     assert!(!text(&set).contains("可撤销"));
     let data = t.ok(&s, "prefs", json!({})).await["data"].clone();
     assert_eq!(data["remind_dated"], json!(["1d 09:00"]));
-    assert_eq!((&data["accent"], &data["keep_done"], &data["add_to"]), (&json!("blue"), &json!(3), &json!("/工作")));
+    assert_eq!(
+        (&data["accent"], &data["keep_done"], &data["keep_chains"], &data["add_to"]),
+        (&json!("blue"), &json!(3), &json!(true), &json!("/工作"))
+    );
 
     // Only what is given changes; null takes one back to the default.
     t.ok(&s, "set_prefs", json!({ "remind_dated": null, "add_to": null })).await;

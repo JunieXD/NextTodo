@@ -99,6 +99,7 @@ export class Board {
 
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
+  private chains?: Map<TaskId, TaskId>;
 
   constructor(
     readonly snapshot: Base,
@@ -255,6 +256,24 @@ export class Board {
       }
     }
     return this.sort([...found.values()]);
+  }
+
+  /** The chain `t` is in, by the ID of one of its tasks: those linked to it by dependencies either way,
+   * directly or through others. One linked to none is a chain of its own. */
+  chainOf(t: Task): TaskId {
+    if (!this.chains) {
+      const chains = new Map<TaskId, TaskId>();
+      for (const id of this.tasks.keys()) {
+        const todo = [id];
+        for (let at = todo.pop(); at !== undefined; at = todo.pop()) {
+          if (chains.has(at)) continue;
+          chains.set(at, id);
+          todo.push(...(this.prerequisites.get(at) ?? []), ...(this.dependents.get(at) ?? []));
+        }
+      }
+      this.chains = chains;
+    }
+    return this.chains.get(t.id)!;
   }
 
   private linked(edges: Map<TaskId, TaskId[]>, t: Task): Task[] {
@@ -610,6 +629,21 @@ export class Board {
   private key(t: Task): Key {
     return [this.rank.get(t.folder_id)!, t.sort_key, t.id];
   }
+}
+
+/** Of `ended`, a folder's ended tasks, most recently ended first, those staying in place among its open
+ * ones (docs/ui/settings.md): the `keep` most recent besides those just ended, `lingering` a moment; with
+ * `chains`, those in a chain with a task not ended, or lingering. And of them those folding away now, as
+ * the `leaving` ones stop lingering. */
+export function keptEnded(board: Board, ended: Task[], keep: number, chains: boolean, lingering: ReadonlySet<TaskId>, leaving: ReadonlySet<TaskId>) {
+  const kept = (lingering: ReadonlySet<TaskId>) => {
+    const count = keep + ended.filter((t) => lingering.has(t.id)).length;
+    const going = new Set(chains ? board.snapshot.tasks.filter((t) => t.done_at === null || lingering.has(t.id)).map((t) => board.chainOf(t)) : []);
+    return new Set(ended.filter((t, i) => i < count || (chains && going.has(board.chainOf(t)))).map((t) => t.id));
+  };
+  const shown = kept(lingering);
+  const after = kept(new Set([...lingering].filter((id) => !leaving.has(id))));
+  return { shown, folding: new Set([...shown].filter((id) => !after.has(id))) };
 }
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V) {

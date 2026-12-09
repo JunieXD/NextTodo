@@ -62,6 +62,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub keep_done: Option<KeepDone>,
+    /// Whether a folder's ended tasks linked by dependencies, directly or through others, to one not
+    /// ended stay in its list until all of them have ended (docs/ui/settings.md); off by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub keep_chains: Option<bool>,
     /// The folder the quick add bars put a task in until another is picked, fixed in the settings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

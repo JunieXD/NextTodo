@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
-import type { Board } from "../domain/board";
+import { type Board, keptEnded } from "../domain/board";
 import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
@@ -166,18 +166,14 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   const { linger, leaving } = useMarks();
   const marking = useMarking();
   const [showing, revealed] = useShowing(folder);
-  const keep = usePrefs().keep_done ?? 0;
+  const prefs = usePrefs();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const [doneOpen, setDoneOpen] = useState(false);
   const subs = board.subfolders(folder);
-  // Pending tasks in dependency order, with the `keep` most recently completed in place among them.
-  // Those just completed stay a moment besides; when they fold away, as many of the oldest shown fold
-  // instead, which are they themselves when none are kept.
+  // Pending tasks in dependency order, with those ended kept in place among them.
   const finished = board.tasksIn(folder).filter((t) => t.done_at !== null);
-  const count = keep + finished.filter((t) => linger.has(t.id)).length;
-  const shown = new Set(finished.slice(0, count).map((t) => t.id));
-  const folding = new Set(finished.slice(count - finished.filter((t) => leaving.has(t.id)).length, count).map((t) => t.id));
+  const { shown, folding } = keptEnded(board, finished, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
   const open = board.order(
     board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
     (t) => t.done_at === null,

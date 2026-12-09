@@ -237,6 +237,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             task_colors,
             countdown,
             keep_done,
+            keep_chains,
             add_to,
             no_add_to,
             new_tasks,
@@ -294,6 +295,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("task_colors", task_colors.map(Value::from)),
                 ("countdown", countdown.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
+                ("keep_chains", keep_chains.map(Value::from)),
                 ("new_tasks", new_tasks.map(Value::from)),
                 ("ai_pictures", ai_pictures.map(Value::from)),
             ];

@@ -58,6 +58,11 @@ countdown?: boolean,
  */
 keep_done?: KeepDone, 
 /**
+ * Whether a folder's ended tasks linked by dependencies, directly or through others, to one not
+ * ended stay in its list until all of them have ended (docs/ui/settings.md); off by default.
+ */
+keep_chains?: boolean, 
+/**
  * The folder the quick add bars put a task in until another is picked, fixed in the settings.
  */
 add_to?: AddTo, 

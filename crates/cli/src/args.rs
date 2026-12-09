@@ -245,6 +245,8 @@ pub struct PrefsArgs {
     pub countdown: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
+    #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹中做完的保留在原处"))]
+    pub keep_chains: Option<bool>,
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]

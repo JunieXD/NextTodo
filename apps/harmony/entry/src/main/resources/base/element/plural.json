@@ -51,6 +51,19 @@
           "value": "Nothing due in these %d days"
         }
       ]
+    },
+    {
+      "name": "tasks",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d task"
+        },
+        {
+          "quantity": "other",
+          "value": "%d tasks"
+        }
+      ]
     }
   ]
 }

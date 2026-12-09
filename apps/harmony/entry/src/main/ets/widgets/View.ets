@@ -1,7 +1,7 @@
 /** What a card page draws, all worked out by the app's process or the extension's (docs/harmonyos.md#实现):
  * the page only lays it out. Handed over as JSON, as `view`. */
 
-/** A card's, of any kind: `next`, `agenda`, `week`. */
+/** A card's, of any kind: `next`, `agenda`, `week`, `timeline`. */
 export interface CardView {
   kind: string;
   /** The colours as the system is light, and as it is dark: the card is drawn in both, each showing only in
@@ -28,6 +28,8 @@ export interface CardView {
   days?: DayGroup[];
   /** The “一周” card's. */
   week?: WeekView;
+  /** The “时间轴” card's. */
+  timeline?: TimelineView;
   /** Past the tasks listed, `另有 3 项`. */
   more?: string;
   /** What went wrong, at the bottom until the card is drawn again: a completion turned down, a refresh that
@@ -45,6 +47,7 @@ export interface Tone {
   overdue: string;
   primary: string;
   onPrimary: string;
+  todayColumn: string;
 }
 
 export interface TaskRow {
@@ -116,21 +119,25 @@ export interface WeekView {
   today: string;
 }
 
-/** A day of the week: what day of the week, `三`, or `今`; its number; 休 or 班; and what it lists when
- * picked, or what it says with nothing to: as the “日程” card's, but one line or two as its own tasks are. */
-export interface WeekDay {
+/** A day over a column of the week: what day of the week, `三`, or `今`; its number; 休 or 班. */
+export interface DayHead {
   date: string;
   weekday: string;
   number: string;
   holiday?: string;
+  light: DayTone;
+  dark: DayTone;
+}
+
+/** A day of the “一周” card, and what it lists when picked, or what it says with nothing to: as the “日程”
+ * card's, but one line or two as its own tasks are. */
+export interface WeekDay extends DayHead {
   groups: DayGroup[];
   oneLine: boolean;
   /** `周四 12月10日` over `这天无截止的事项`. */
   title: string;
   note?: string;
   more?: string;
-  light: DayTone;
-  dark: DayTone;
 }
 
 /** The dots of up to three tasks due on a day, red for one overdue; the circle of 休 or 班 and its letter,
@@ -146,4 +153,38 @@ export interface DueTone {
   text: string;
   secondary: string;
   time: string;
+}
+
+/** The seven days of the “时间轴” card, `today` among them, and its rows: what is due on each day with no
+ * time, should anything be, then the hours. */
+export interface TimelineView {
+  days: DayHead[];
+  today: string;
+  rows: TimeRow[];
+}
+
+/** An hour, `09:00`, its label `9:00` in the primary colour as it is `now`; or, with no hour, `全天`. Its
+ * cells, one for each day, empty or with a block. */
+export interface TimeRow {
+  label: string;
+  hour?: string;
+  now: boolean;
+  cells: (Block | null)[];
+}
+
+/** What is due in a cell: one task's title, `task` opening it, or `3 项`, `bold`, opening the day; as many
+ * `lines` at most; an `outline` alone for a later time. */
+export interface Block {
+  text: string;
+  bold: boolean;
+  lines: number;
+  task?: string;
+  outline: boolean;
+  light: BlockTone;
+  dark: BlockTone;
+}
+
+export interface BlockTone {
+  ground: string;
+  text: string;
 }

@@ -1,4 +1,6 @@
-import { CardView, DayGroup, DueRow, DueTone, Mark, RowTone, TaskRow, Tone, WeekDay, WeekView } from './View';
+import {
+  Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
+} from './View';
 
 /** How far the content keeps from the card's sides, and from its top. */
 const EDGE = 14;
@@ -6,6 +8,9 @@ const TOP = 10;
 
 /** Where the title starts: the circle, and the space after it. */
 const CIRCLE = 36;
+
+/** The time grid's hours' column: as wide as `20:00` in bold, and its margin. */
+const GUTTER = 34;
 
 let storage = new LocalStorage();
 
@@ -31,7 +36,7 @@ struct Card {
   }
 
   /** 休 or 班's colours on `d`, the circle's and the letter's, as it is `picked` or not. */
-  holidayOf(d: WeekDay, dark: boolean, picked: boolean): string[] {
+  holidayOf(d: DayHead, dark: boolean, picked: boolean): string[] {
     const tone = dark ? d.dark : d.light;
     return (picked ? tone.picked : tone.holiday) ?? [];
   }
@@ -76,6 +81,8 @@ struct Card {
           this.note(v, v.note)
         } else if (v.week !== undefined) {
           this.week(v, v.week)
+        } else if (v.timeline !== undefined) {
+          this.timeline(v, v.timeline)
         } else if (v.days !== undefined) {
           this.groups(v, v.days, v.oneLine, v.more)
         } else {
@@ -147,8 +154,9 @@ struct Card {
           .fontColor([t.secondary])
           .height('100%')
           .padding({ left: 6, right: EDGE })
-          // The “一周” card's adds to the day picked, in the calendar.
-          .onClick(() => this.open(v.week === undefined ? 'nexttodo://page/?add' : `nexttodo://calendar/week/${this.dayOf(v.week).date}?add`))
+          // The “一周” card's adds to the day picked, in the calendar, and the “时间轴” card's to today.
+          .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).date}?add` :
+            v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` : 'nexttodo://page/?add'))
       }
     }
     .width('100%')
@@ -178,10 +186,10 @@ struct Card {
     ForEach([this.dayOf(w)], (d: WeekDay) => {
       Stack() {
         Column() {
-          this.days(v, w, d.date, v.light, false)
+          this.days(v, w.days, w.today, d.date, v.light, false)
         }.opacity($r('app.float.in_light'))
         Column() {
-          this.days(v, w, d.date, v.dark, true)
+          this.days(v, w.days, w.today, d.date, v.dark, true)
         }.opacity($r('app.float.in_dark'))
       }
       .width('100%')
@@ -401,12 +409,16 @@ struct Card {
     }
   }
 
-  /** The seven days of the “一周” card, the day `picked` filled: what day of the week, its number, 休 or 班,
-   * and a dot for each of up to three tasks due on it. A day tapped is picked. */
+  /** The seven days `heads` of the “一周” card, the day `picked` filled, or of the “时间轴” card, after the
+   * hours' column: what day of the week, its number, 休 or 班, and a dot for each of up to three tasks due on
+   * it. A day tapped is picked, or opens the time grid on it. */
   @Builder
-  days(v: CardView, w: WeekView, picked: string, t: Tone, dark: boolean) {
+  days(v: CardView, heads: DayHead[], today: string, picked: string, t: Tone, dark: boolean) {
     Row() {
-      ForEach(w.days, (d: WeekDay) => {
+      if (v.timeline !== undefined) {
+        Column().width(GUTTER * v.scale).alignSelf(ItemAlign.Stretch).onClick(() => this.open(v.opens))
+      }
+      ForEach(heads, (d: DayHead) => {
         Column() {
           Text(d.weekday).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1)
           Stack() {
@@ -416,8 +428,8 @@ struct Card {
             Column() {
               Text(d.number)
                 .fontSize(15 * v.scale)
-                .fontColor(d.date === picked ? t.onPrimary : d.date === w.today ? t.primary : t.text)
-                .fontWeight(d.date === w.today ? FontWeight.Bold : FontWeight.Normal)
+                .fontColor(d.date === picked ? t.onPrimary : d.date === today ? t.primary : t.text)
+                .fontWeight(d.date === today ? FontWeight.Bold : FontWeight.Normal)
               Row({ space: 3 }) {
                 ForEach((dark ? d.dark : d.light).dots, (dot: string) => {
                   Column().width(4).height(4).borderRadius(2).backgroundColor(d.date === picked ? t.onPrimary : dot)
@@ -443,18 +455,108 @@ struct Card {
             }
           }
           .width('100%')
-          .height(40 * v.scale)
+          .height((v.week !== undefined ? 40 : 32) * v.scale)
           .margin({ top: 2 })
         }
         .layoutWeight(1)
         .padding(2)
         .onClick(() => {
-          this.picked = d.date;
+          if (v.week !== undefined) {
+            this.picked = d.date;
+          } else {
+            this.open(`nexttodo://calendar/time/${d.date}`);
+          }
         })
-      }, (d: WeekDay) => d.date)
+      }, (d: DayHead) => d.date)
     }
     .width('100%')
     .padding({ left: 4, right: 4 })
+  }
+
+  /** The “时间轴” card below its header: the days, and their hours, a row each. */
+  @Builder
+  timeline(v: CardView, tl: TimelineView) {
+    Stack() {
+      Column() {
+        this.days(v, tl.days, tl.today, '', v.light, false)
+      }.opacity($r('app.float.in_light'))
+      Column() {
+        this.days(v, tl.days, tl.today, '', v.dark, true)
+      }.opacity($r('app.float.in_dark'))
+    }
+    .width('100%')
+    List() {
+      ForEach(tl.rows, (r: TimeRow) => {
+        ListItem() {
+          Stack() {
+            Column() {
+              this.timeRow(v, tl, r, v.light, false)
+            }.opacity($r('app.float.in_light'))
+            Column() {
+              this.timeRow(v, tl, r, v.dark, true)
+            }.opacity($r('app.float.in_dark'))
+          }
+        }
+      }, (r: TimeRow) => r.label)
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.None)
+  }
+
+  /** An hour, or what is due with no time: its label, which opens the time grid, as the title does; and a
+   * cell for each day, empty to add to it, at the hour, or with the block of what is due then. */
+  @Builder
+  timeRow(v: CardView, tl: TimelineView, r: TimeRow, t: Tone, dark: boolean) {
+    Row() {
+      Text(r.label)
+        .fontSize(10 * v.scale)
+        .fontColor(r.now ? t.primary : t.secondary)
+        .fontWeight(r.now ? FontWeight.Bold : FontWeight.Normal)
+        .maxLines(1)
+        .textAlign(TextAlign.End)
+        .width(GUTTER * v.scale)
+        .height('100%')
+        .align(Alignment.TopEnd)
+        .padding({ right: 4, top: 2 })
+        .onClick(() => this.open(v.opens))
+      ForEach(r.cells, (c: Block | null, i: number) => {
+        Stack() {
+          if (c !== null) {
+            Text(c.text)
+              .fontSize(10 * v.scale)
+              .fontWeight(c.bold ? FontWeight.Bold : FontWeight.Medium)
+              .fontColor((dark ? c.dark : c.light).text)
+              .maxLines(c.lines)
+              .textOverflow({ overflow: TextOverflow.Clip })
+              .textAlign(TextAlign.Center)
+              .width('100%')
+              .height('100%')
+              .padding({ left: 4, right: 4 })
+              .borderRadius(6)
+              .backgroundColor(c.outline ? Color.Transparent : (dark ? c.dark : c.light).ground)
+              .border({ width: c.outline ? 1 : 0, color: (dark ? c.dark : c.light).ground })
+              .margin(1)
+          }
+        }
+        .layoutWeight(1)
+        .height('100%')
+        .backgroundColor(tl.days[i].date === tl.today ? t.todayColumn : Color.Transparent)
+        .onClick(() => {
+          const date = tl.days[i].date;
+          if (c === null) {
+            this.open(`nexttodo://calendar/time/${date}?add` + (r.hour === undefined ? '' : `&at=${r.hour}`));
+          } else {
+            this.open(c.task === undefined ? `nexttodo://calendar/time/${date}` : `nexttodo://task/${c.task}`);
+          }
+        })
+      }, (c: Block | null, i: number) => `${i}`)
+    }
+    .width('100%')
+    .height((r.hour === undefined ? 22 : 40) * v.scale)
+    .padding({ left: 4, right: 4 })
+    .border({ width: { top: r.hour === undefined ? 0 : 1 }, color: t.divider })
   }
 
   /** Past the tasks listed, how many more there are, `indent` from the side, `divided` from them or not,

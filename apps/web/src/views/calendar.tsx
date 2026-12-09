@@ -142,6 +142,8 @@ export function CalendarBody({
   const asked = params.get("view");
   const linked = VIEWS.find((v) => v === asked);
   const on = params.get("on");
+  // In the time grid, a half hour of it.
+  const slot = params.get("at");
   const timeGrid = useTimeGridOn();
   const views = useViews();
   const noted = useDayShown();
@@ -156,7 +158,7 @@ export function CalendarBody({
       // With the time grid turned off, the week it would show.
       onView(linked === "time" && !timeGrid ? "week" : linked);
       // A day there is, from a link typed in too.
-      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on);
+      if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on, slot && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot) ? slot : undefined);
     }
     // `add` stays for the add box, which takes it once it shows.
     navigate(params.has("add") ? `${location}?add` : location, { replace: true });

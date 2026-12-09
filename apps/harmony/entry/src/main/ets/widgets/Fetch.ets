@@ -151,8 +151,8 @@ async function fetchList(session: Session, next: boolean, filter: Chosen): Promi
   return { chosen: filter.chosen, data: dataOf(session), seq: read.seq, at: Date.now(), agenda: read.data };
 }
 
-/** When the next task starts, of all, for the “一周” cards, which tick tasks off: the `next` tool's, which
- * the agenda has not. */
+/** When the next task starts, of all, for the cards that tick tasks off or show which can be: the `next`
+ * tool's, which the agenda has not. */
 async function nextStart(session: Session): Promise<string | undefined> {
   const empty: Chosen = {};
   return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, new Date(), 1))) as Read<NextData>).data.next_start;
@@ -176,7 +176,8 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
       lists.set(key, [...(lists.get(key) ?? []), id]);
     }
   }
-  const start = ids.some((id) => card(id)?.kind === 'week') ? await nextStart(session) : undefined;
+  // Those that tick tasks off, or show which can be.
+  const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline') ? await nextStart(session) : undefined;
   for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
     const next = card(by[0])?.kind === 'next';

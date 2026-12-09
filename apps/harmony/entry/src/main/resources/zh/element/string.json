@@ -141,6 +141,18 @@
       "value": "班"
     },
     {
+      "name": "widget_timeline",
+      "value": "时间轴"
+    },
+    {
+      "name": "widget_timeline_description",
+      "value": "按钟点查看一周截止的事项，点按空格添加到该钟点"
+    },
+    {
+      "name": "all_day",
+      "value": "全天"
+    },
+    {
       "name": "overdue",
       "value": "已逾期"
     },

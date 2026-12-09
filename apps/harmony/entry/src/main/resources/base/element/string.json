@@ -153,6 +153,18 @@
       "value": "W"
     },
     {
+      "name": "widget_timeline",
+      "value": "Timeline"
+    },
+    {
+      "name": "widget_timeline_description",
+      "value": "The week's tasks hour by hour; tap an empty slot to add one at that hour"
+    },
+    {
+      "name": "all_day",
+      "value": "All day"
+    },
+    {
       "name": "overdue",
       "value": "Overdue"
     },

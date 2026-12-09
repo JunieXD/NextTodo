@@ -43,6 +43,7 @@ export function toneOf(colors: Colors): Tone {
     overdue: colors.overdue,
     primary: colors.primary,
     onPrimary: colors.onPrimary,
+    todayColumn: colors.todayColumn,
   };
 }
 

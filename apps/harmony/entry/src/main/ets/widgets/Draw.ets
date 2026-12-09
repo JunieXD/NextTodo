@@ -5,6 +5,7 @@ import { Files } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
 import { agendaChangesAt, agendaView } from './AgendaList';
 import { changesAt, nextView, Ticked } from './NextList';
+import { timelineView } from './TimelineList';
 import { weekView } from './WeekList';
 import { speaking } from './Say';
 
@@ -31,7 +32,8 @@ export function shown(id: string, c: Card, kept: AppKept = app(), told?: string)
   const say = speaking(Files.context.resourceManager, kept.language);
   const now = new Date();
   const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : c.kind === 'week' ?
-    weekView(id, c, kept, say, now, ticking, told) : agendaView(id, c, kept, say, now, told);
+    weekView(id, c, kept, say, now, ticking, told) : c.kind === 'timeline' ? timelineView(id, c, kept, say, now, ticking, told) :
+    agendaView(id, c, kept, say, now, told);
   const data: Record<string, string> = { 'view': JSON.stringify(view) };
   return formBindingData.createFormBindingData(data);
 }
@@ -50,7 +52,10 @@ export async function draw(ids: string[] = cards()): Promise<void> {
     }
     try {
       await formProvider.updateForm(id, shown(id, c, kept, told));
-      const at = c.kind === 'next' ? changesAt(id, kept, now, ticking) : agendaChangesAt(id, kept, now, c.kind === 'week');
+      const changes = c.kind === 'next' ? changesAt(id, kept, now, ticking) : agendaChangesAt(id, kept, now, c.kind !== 'agenda');
+      // The time grid has the hour now in the primary colour.
+      const hour = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1);
+      const at = c.kind === 'timeline' && (changes === undefined || hour.getTime() < changes.getTime()) ? hour : changes;
       if (at !== undefined) {
         // In whole minutes, five at least.
         await formProvider.setFormNextRefreshTime(id, Math.max(5, Math.ceil((at.getTime() - now.getTime()) / 60_000)));

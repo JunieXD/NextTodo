@@ -35,6 +35,15 @@
           "value": "这 %d 天内无截止的事项"
         }
       ]
+    },
+    {
+      "name": "tasks",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "%d 项"
+        }
+      ]
     }
   ]
 }

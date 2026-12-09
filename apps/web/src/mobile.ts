@@ -680,7 +680,8 @@ export const forget = () => NextTodo.forgetChanges();
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`,
  * `nexttodo://calendar`, or its month, week or time grid on a day, `nexttodo://calendar/time/2026-11-26`,
- * with the add box focused to add to it, `nexttodo://calendar/week/2026-11-26?add`; or
+ * with the add box focused to add to it, at an hour of the time grid too,
+ * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
  * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
  * share, `nexttodo://shared`, into what is next's add box. */
 function open(url: string) {
@@ -689,10 +690,10 @@ function open(url: string) {
   else if (kind === "home") navigate("/");
   else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {
-    const [, view, on, add] = /^(time|month|week)?\/?(\d{4}-\d{2}-\d{2})?(\?add)?$/.exec(id) ?? [];
+    const [, view, on, add, at] = /^(time|month|week)?\/?(\d{4}-\d{2}-\d{2})?(\?add(?:&at=(\d{2}:\d{2}))?)?$/.exec(id) ?? [];
     // A day there is, from another app too.
     const day = on && isoDate(parseDay(on)) === on ? `&on=${on}` : "";
-    navigate(view ? `/calendar?view=${view}${day}${add ? "&add" : ""}` : "/calendar");
+    navigate(view ? `/calendar?view=${view}${day}${add ? "&add" : ""}${at ? `&at=${at}` : ""}` : "/calendar");
   } else if (kind === "page") navigate(`/${id}`);
 }
 

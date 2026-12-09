@@ -9,9 +9,20 @@ export interface Palettes {
   folders: Record<string, Tints>;
 }
 
-/** A folder's colours for its tasks: the circle, light and dark, and the mark on it filled. */
+/** A folder's colours for its tasks: the circle, light and dark, and the mark on it filled; the blocks of
+ * the time grid, `blockTones` in `apps/web/src/domain/folder-color.ts`. */
 export interface Tints {
   mark: Mark;
+  block: Block;
+}
+
+export interface Block {
+  light: string;
+  onLight: string;
+  textLight: string;
+  dark: string;
+  onDark: string;
+  textDark: string;
 }
 
 export interface Mark {
@@ -23,11 +34,13 @@ export interface Mark {
 /** Emerald's, the theme colour at first, as `EMERALD` in `apps/web/src/domain/widget-look.ts`. */
 const EMERALD: Palettes = {
   light: {
-    'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'surface': '#F5FBF6', 'onSurface': '#171D1A', 'onSurfaceVariant': '#404944',
+    'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'primaryContainer': '#A6F2D1', 'onPrimaryContainer': '#002116',
+    'surface': '#F5FBF6', 'surfaceHighest': '#DEE4DF', 'onSurface': '#171D1A', 'onSurfaceVariant': '#404944', 'errorContainer': '#FFDAD6',
     'outline': '#707973', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
   },
   dark: {
-    'primary': '#8BD6B6', 'onPrimary': '#003827', 'surface': '#0F1512', 'onSurface': '#DEE4DF', 'onSurfaceVariant': '#BFC9C2',
+    'primary': '#8BD6B6', 'onPrimary': '#003827', 'primaryContainer': '#00513B', 'onPrimaryContainer': '#A6F2D1',
+    'surface': '#0F1512', 'surfaceHighest': '#343A37', 'onSurface': '#DEE4DF', 'onSurfaceVariant': '#BFC9C2', 'errorContainer': '#93000A',
     'outline': '#89938D', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
   },
   folders: {},
@@ -136,6 +149,39 @@ export class Colors {
   holiday(off: boolean, picked: boolean): string[] {
     return off && picked ? [this.of('onPrimary'), this.of('primary')] : off ? [this.of('primary'), this.of('onPrimary')] :
       [this.of('warn'), this.of('onWarn')];
+  }
+
+  /** The time grid's blocks, as the app's: of one to do, the ground and the text on it, as the folder at
+   * `path` has them should tasks have its colours, or else the theme's, as several in one are; of one
+   * overdue, the ground (`overdue` on it), and of one waiting; a later time's text, `rail` around it. */
+  ready(path?: string): string[] {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    if (block === undefined) {
+      return [this.of('primaryContainer'), this.of('onPrimaryContainer')];
+    }
+    return this.tone === 'light' ? [this.ink(block.light), this.ink(block.onLight)] : [this.ink(block.dark), this.ink(block.onDark)];
+  }
+
+  later(path?: string): string {
+    const block = path === undefined ? undefined : this.palettes.folders[path]?.block;
+    return block === undefined ? this.of('primary') : this.ink(this.tone === 'light' ? block.textLight : block.textDark);
+  }
+
+  get late(): string {
+    return this.of('errorContainer');
+  }
+
+  get waiting(): string {
+    return this.of('surfaceHighest');
+  }
+
+  get onWaiting(): string {
+    return this.of('onSurfaceVariant');
+  }
+
+  /** Today's column of the time grid. */
+  get todayColumn(): string {
+    return alpha(this.of('primary'), 0.06);
   }
 
   get overdue(): string {

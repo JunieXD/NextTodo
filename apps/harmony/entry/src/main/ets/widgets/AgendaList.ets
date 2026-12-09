@@ -160,7 +160,7 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
 }
 
 /** When what the card `id` shows next comes to be otherwise: as a task it lists falls due, or at the next
- * midnight, when the days move on; with `starts`, as the next task starts, which may be ticked off then. */
+ * midnight, when the days move on; with `starts`, as the next task starts, which can be done from then. */
 export function agendaChangesAt(id: string, kept: AppKept, now: Date, starts: boolean): Date {
   const times = listed(id, kept, now).flatMap((d) => d.entries).filter((e) => e.later !== true).map((e) => deadline(e.due));
   const start = listOf(id, kept)?.nextStart;

@@ -259,6 +259,7 @@ pub fn run() {
         .manage(updates::Downloaded::default())
         .manage(local::Server::default())
         .manage(panel::Hidden::default())
+        .manage(attachments::Watching::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
             run_id,
@@ -282,6 +283,11 @@ pub fn run() {
             lan::set_lan_port,
             lan::pairing_code,
             attachments::open_attachment,
+            attachments::read_opened,
+            attachments::saved_back,
+            attachments::stop_saving_back,
+            attachments::reveal_opened,
+            attachments::listening_for_opened,
             attachments::save_attachment,
             reveal::reveal,
             cli::cli_status,
@@ -306,7 +312,7 @@ pub fn run() {
             widget::widget_dock
         ])
         .setup(|app| {
-            attachments::clear(app.handle());
+            attachments::start(app.handle());
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
             if app.env().appimage.is_some() {

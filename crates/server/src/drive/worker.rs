@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::i18n;
-use nexttodo_core::model::{AttachmentId, Language, MutationId};
+use nexttodo_core::model::{FileId, Language, MutationId};
 use nexttodo_core::tr;
 use rusqlite::{Connection, Transaction};
 use tokio::sync::{Notify, mpsc, watch};
@@ -72,7 +72,7 @@ pub(super) struct Sent {
 /// A commit read in: its id, and the files it cleared.
 struct ReadIn {
     id: Uuid,
-    cleared: Vec<AttachmentId>,
+    cleared: Vec<FileId>,
 }
 
 impl Worker {
@@ -393,7 +393,7 @@ impl Worker {
 
     /// What follows a commit of this device's going in, here and in the drive: the answers, deleting
     /// the files it cleared from the drive, and every so many commits a snapshot.
-    async fn wrote(&self, requests: Vec<Request>, cleared: Vec<AttachmentId>) -> Result<(), Trouble> {
+    async fn wrote(&self, requests: Vec<Request>, cleared: Vec<FileId>) -> Result<(), Trouble> {
         self.answer(requests).await?;
         self.unstore(cleared).await;
         if self.applied % SNAPSHOT_EVERY == 0 {
@@ -449,7 +449,7 @@ impl Worker {
     }
 
     /// Puts attachment `id`'s file into the drive, when it is here: whether what is there is it.
-    async fn upload_file(&self, id: AttachmentId) -> Result<bool, Trouble> {
+    async fn upload_file(&self, id: FileId) -> Result<bool, Trouble> {
         let files = self.files.clone();
         let here = crate::spawn_blocking(move || files.here(id)).await.expect("reading a file panicked").map_err(ApiError::from)?;
         let Some(bytes) = here else { return Ok(true) };
@@ -528,7 +528,7 @@ impl Worker {
             Trouble::Here(ApiError::internal())
         })?;
         // What the snapshot has: nothing changes the shared data meanwhile.
-        let ids: Vec<AttachmentId> = self
+        let ids: Vec<FileId> = self
             .db
             .call(|c| {
                 Ok(c.prepare("SELECT id FROM files WHERE NOT staged AND NOT purged")?
@@ -568,7 +568,7 @@ impl Worker {
 
     /// Deletes the files a commit of this device's cleared from the drive, after every device reading
     /// it deleted their own. One that can't be deleted now stays there, unused.
-    async fn unstore(&self, cleared: Vec<AttachmentId>) {
+    async fn unstore(&self, cleared: Vec<FileId>) {
         for id in cleared {
             let path = commit::file_path(&self.generation, id);
             if let Err(trouble) = self.call(move |r| r.delete(&path)).await {
@@ -769,7 +769,7 @@ pub(super) fn read_in(
     number: i64,
     tokens: &HashMap<MutationId, String>,
     tools: &HashMap<MutationId, (Option<Now>, Language)>,
-) -> Result<Vec<AttachmentId>, ApiError> {
+) -> Result<Vec<FileId>, ApiError> {
     let tx = c.transaction()?;
     let mut cleared = Vec::new();
     for item in commit.items {

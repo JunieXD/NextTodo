@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 
 use axum::body::Body;
 use http_body_util::BodyExt;
-use nexttodo_core::model::{AttachmentId, FileSize, MAX_FILE_SIZE};
+use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE};
 use tokio::io::AsyncWriteExt;
 use tower_http::services::ServeFile;
 use uuid::Uuid;
@@ -58,7 +58,7 @@ impl Files {
         *self.origin.write().unwrap_or_else(PoisonError::into_inner) = origin;
     }
 
-    fn path(&self, id: AttachmentId) -> PathBuf {
+    fn path(&self, id: FileId) -> PathBuf {
         self.dir.join(id.to_string())
     }
 
@@ -95,7 +95,7 @@ impl Files {
 
     /// Makes `part` `id`'s file, in place of any there, which no one has: whoever publishes checks
     /// that first, holding the database.
-    pub fn publish(&self, part: Part, id: AttachmentId) -> io::Result<()> {
+    pub fn publish(&self, part: Part, id: FileId) -> io::Result<()> {
         std::fs::rename(&part.path, self.path(id))?;
         // The rename lasts through a power cut once the directory is flushed too. Windows flushes
         // no directory without unsafe calls; NTFS's journal has to do.
@@ -105,7 +105,7 @@ impl Files {
     }
 
     /// Writes `bytes` as `id`'s file, as `publish` does.
-    pub fn write(&self, id: AttachmentId, bytes: &[u8]) -> io::Result<()> {
+    pub fn write(&self, id: FileId, bytes: &[u8]) -> io::Result<()> {
         let part = Part { path: self.part()?, size: u32::try_from(bytes.len()).expect("at most MAX_FILE_SIZE") };
         let mut file = std::fs::File::create(&part.path)?;
         file.write_all(bytes)?;
@@ -115,7 +115,7 @@ impl Files {
 
     /// A copy of `from`'s file, of `size` bytes, fetched first when it is not here: to be published as
     /// another id's.
-    pub fn copy(&self, from: AttachmentId, size: FileSize) -> io::Result<Part> {
+    pub fn copy(&self, from: FileId, size: FileSize) -> io::Result<Part> {
         self.fetch(from, size)?;
         let part = Part { path: self.part()?, size: size.get() };
         std::fs::copy(self.path(from), &part.path)?;
@@ -124,13 +124,13 @@ impl Files {
     }
 
     /// The whole of `id`'s file, of `size` bytes.
-    pub fn read(&self, id: AttachmentId, size: FileSize) -> io::Result<Vec<u8>> {
+    pub fn read(&self, id: FileId, size: FileSize) -> io::Result<Vec<u8>> {
         self.fetch(id, size)?;
         std::fs::read(self.path(id))
     }
 
     /// `id`'s file when it is here, without fetching it.
-    pub fn here(&self, id: AttachmentId) -> io::Result<Option<Vec<u8>>> {
+    pub fn here(&self, id: FileId) -> io::Result<Option<Vec<u8>>> {
         match std::fs::read(self.path(id)) {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             read => read.map(Some),
@@ -139,7 +139,7 @@ impl Files {
 
     /// Brings `id`'s file, of `size` bytes, here from the origin, when it is not here and is there.
     /// Blocks meanwhile.
-    pub fn fetch(&self, id: AttachmentId, size: FileSize) -> io::Result<()> {
+    pub fn fetch(&self, id: FileId, size: FileSize) -> io::Result<()> {
         let origin = self.origin.read().unwrap_or_else(PoisonError::into_inner).clone();
         let Some(origin) = origin else { return Ok(()) };
         if self.path(id).exists() {
@@ -156,12 +156,12 @@ impl Files {
     }
 
     /// Serves `id`'s file, answering ranges and conditional requests; `fetch` it first.
-    pub fn serve(&self, id: AttachmentId) -> ServeFile {
+    pub fn serve(&self, id: FileId) -> ServeFile {
         ServeFile::new(self.path(id))
     }
 
     /// Deletes `id`'s file; one already gone is fine.
-    pub fn remove(&self, id: AttachmentId) -> io::Result<()> {
+    pub fn remove(&self, id: FileId) -> io::Result<()> {
         match std::fs::remove_file(self.path(id)) {
             Err(e) if e.kind() != ErrorKind::NotFound => Err(e),
             _ => Ok(()),
@@ -171,14 +171,14 @@ impl Files {
     /// Deletes what was left behind more than `age` ago: parts, of uploads cut short, and files
     /// `known` does not have, published by a server that stopped before recording them. The caller
     /// holds the database, where files are recorded, so `known` stays true while this runs.
-    pub fn sweep(&self, known: &HashSet<AttachmentId>, age: Duration) -> io::Result<usize> {
+    pub fn sweep(&self, known: &HashSet<FileId>, age: Duration) -> io::Result<usize> {
         let before = SystemTime::now() - age;
         let mut swept = 0;
         for entry in read_dir(&self.dir)? {
             let entry = entry?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            let stray = match name.parse::<Uuid>().ok().and_then(|u| AttachmentId::try_from(u).ok()) {
+            let stray = match name.parse::<Uuid>().ok().and_then(|u| FileId::try_from(u).ok()) {
                 Some(id) => !known.contains(&id),
                 None => name.starts_with(PART),
             };

@@ -9,7 +9,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
-use nexttodo_core::model::{Attachment, AttachmentId, FileSize, Holder, MediaType};
+use nexttodo_core::model::{Attachment, AttachmentId, FileId, FileSize, Holder, MediaType};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -40,20 +40,20 @@ pub fn showable_image(a: &Attachment) -> bool {
     IMAGE_TYPES.contains(&a.media_type.as_str()) && a.size.get() <= MAX_IMAGE_SIZE
 }
 
-fn file_id(id: &str) -> Option<AttachmentId> {
-    Uuid::parse_str(id).ok().and_then(|u| AttachmentId::try_from(u).ok())
+fn parse<T: TryFrom<Uuid>>(id: &str) -> Option<T> {
+    Uuid::parse_str(id).ok().and_then(|u| T::try_from(u).ok())
 }
 
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub struct Uploaded {
-    id: AttachmentId,
+    id: FileId,
     size: u32,
 }
 
 /// What an upload of `id` gets before it is taken in: what the first got, when it was the same
 /// user's; nothing when the id is new.
-fn uploaded_before(c: &Connection, user: &str, id: AttachmentId) -> Result<Option<Uploaded>, ApiError> {
+fn uploaded_before(c: &Connection, user: &str, id: FileId) -> Result<Option<Uploaded>, ApiError> {
     match store::load_file(c, id)? {
         Some(f) if f.owner == user => Ok(Some(Uploaded { id, size: f.size.get() })),
         Some(_) => Err(ApiError::conflict(tr!("附件 ID 已被占用"))),
@@ -67,15 +67,20 @@ fn uploaded_before(c: &Connection, user: &str, id: AttachmentId) -> Result<Optio
 /// A copy of attachment `a`'s file, to be published as another id's: copying a folder copies its
 /// attachments (docs/design.md#文件夹).
 pub fn copy_file(files: &Files, a: &Attachment) -> Result<Part, ApiError> {
-    files.copy(a.id, a.size).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = a.name.as_str())),
+    copy(files, a.file, a.size, a.name.as_str())
+}
+
+fn copy(files: &Files, file: FileId, size: FileSize, name: &str) -> Result<Part, ApiError> {
+    files.copy(file, size).map_err(|e| match e.kind() {
+        ErrorKind::NotFound => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = name)),
         _ => e.into(),
     })
 }
 
 #[derive(Deserialize)]
 pub struct Source {
-    /// The attachment whose file this one is a copy of, rather than the body.
+    /// The file this one is a copy of, rather than the body: an attachment's the user sees, now or before
+    /// it was saved back. Older apps name the attachment, which had its first file then.
     pub from: Option<String>,
 }
 
@@ -88,7 +93,7 @@ pub async fn put_file(
     body: Body,
 ) -> Result<Json<Uploaded>, ApiError> {
     auth.require_write()?;
-    let id = file_id(&id).ok_or_else(|| ApiError::invalid(tr!("附件 ID 必须是 UUIDv7"), Some("id".into())))?;
+    let id = parse(&id).ok_or_else(|| ApiError::invalid(tr!("附件 ID 必须是 UUIDv7"), Some("id".into())))?;
     let user = auth.user_id.clone();
     // Sent again after the reply was lost: no need to take it all in once more.
     if let Some(uploaded) = st.db.call(move |c| uploaded_before(c, &user, id)).await? {
@@ -96,13 +101,11 @@ pub async fn put_file(
     }
     let (part, media_type) = match source.from {
         Some(from) => {
-            let missing = || ApiError::not_found(tr!("附件不存在"));
-            let from = file_id(&from).ok_or_else(missing)?;
+            let from: FileId = parse(&from).ok_or_else(missing_file)?;
             let user = auth.user_id.clone();
-            let a = st.db.call(move |c| Ok(visible(c, &user, from)?)).await?.ok_or_else(missing)?;
+            let (name, media_type, size) = st.db.call(move |c| Ok(seen_file(c, &user, from)?)).await?.ok_or_else(missing_file)?;
             let files = st.files.clone();
-            let media_type = a.media_type.clone();
-            (crate::spawn_blocking(move || copy_file(&files, &a)).await.expect("copying panicked")?, media_type)
+            (crate::spawn_blocking(move || copy(&files, from, size, &name)).await.expect("copying panicked")?, media_type)
         }
         None => {
             let given = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream");
@@ -141,34 +144,62 @@ pub async fn put_file(
 /// The attachment `id`, when `user` sees what it belongs to.
 pub fn visible(c: &Connection, user: &str, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     let Some(a) = store::load_attachment(c, id)? else { return Ok(None) };
-    let sees = match a.holder {
-        Holder::Task(t) => store::sees_task(c, user, t)?,
-        Holder::Job(j) => store::owns_job(c, user, j)?,
+    Ok(sees(c, user, &a)?.then_some(a))
+}
+
+fn sees(c: &Connection, user: &str, a: &Attachment) -> rusqlite::Result<bool> {
+    match a.holder {
+        Holder::Task(t) => store::sees_task(c, user, t),
+        Holder::Job(j) => store::owns_job(c, user, j),
+    }
+}
+
+/// File `id` as `user` may have it, with the name it goes by: an attachment's they see, now or before it
+/// was saved back; or theirs, uploaded while no attachment has it.
+fn seen_file(c: &Connection, user: &str, id: FileId) -> rusqlite::Result<Option<(String, MediaType, FileSize)>> {
+    let Some(f) = store::load_file(c, id)? else { return Ok(None) };
+    let name = match store::file_holder(c, id)? {
+        Some(a) => sees(c, user, &a)?.then(|| a.name.as_str().to_owned()),
+        None => (f.owner == user).then(|| id.to_string()),
     };
-    Ok(sees.then_some(a))
+    Ok(name.map(|name| (name, f.media_type, f.size)))
 }
 
 pub async fn get_file(State(st): State<AppState>, auth: Auth, Path(id): Path<String>, req: Request) -> Result<Response, ApiError> {
-    let missing = || ApiError::not_found(tr!("附件不存在"));
-    let id = file_id(&id).ok_or_else(missing)?;
+    let id: FileId = parse(&id).ok_or_else(missing_file)?;
     let user = auth.user_id.clone();
-    let (name, media_type, size) = st
-        .db
-        .call(move |c| {
-            if let Some(a) = visible(c, &user, id)? {
-                return Ok(Some((a.name.as_str().to_owned(), a.media_type, a.size)));
-            }
-            // Its uploader's until it is attached.
-            let unattached = store::load_attachment(c, id)?.is_none();
-            Ok(store::load_file(c, id)?.filter(|f| unattached && f.owner == user).map(|f| (id.to_string(), f.media_type, f.size)))
-        })
-        .await?
-        .ok_or_else(missing)?;
+    let (name, media_type, size) = st.db.call(move |c| Ok(seen_file(c, &user, id)?)).await?.ok_or_else(missing_file)?;
+    serve(&st, req, (id, name, media_type, size)).await
+}
+
+/// The file attachment `id` has now: for the command line, which knows attachments by their ids.
+pub async fn get_attachment_file(
+    State(st): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    let id: AttachmentId = parse(&id).ok_or_else(missing_file)?;
+    let user = auth.user_id.clone();
+    let found = st.db.call(move |c| Ok(visible(c, &user, id)?.map(|a| (a.file, a.name.as_str().to_owned(), a.media_type, a.size)))).await?;
+    serve(&st, req, found.ok_or_else(missing_file)?).await
+}
+
+fn missing_file() -> ApiError {
+    ApiError::not_found(tr!("附件不存在"))
+}
+
+/// File `id`, named `name`, of type `media_type`.
+async fn serve(
+    st: &AppState,
+    req: Request,
+    (id, name, media_type, size): (FileId, String, MediaType, FileSize),
+) -> Result<Response, ApiError> {
     let files = st.files.clone();
     crate::spawn_blocking(move || files.fetch(id, size)).await.expect("fetching panicked")?;
     let Ok(res) = st.files.serve(id).oneshot(req).await;
     if res.status() == StatusCode::NOT_FOUND {
-        return Err(missing());
+        return Err(missing_file());
     }
     let mut res = res.map(Body::new);
     let h = res.headers_mut();
@@ -206,7 +237,7 @@ pub fn unused_before(now: i64) -> i64 {
 /// attached, restored or published meanwhile. Returns how many of each went.
 pub fn clear(c: &mut Connection, files: &Files, now: i64) -> Result<(usize, usize), ApiError> {
     let tx = c.transaction()?;
-    let expired: Vec<AttachmentId> = tx
+    let expired: Vec<FileId> = tx
         .prepare("DELETE FROM files WHERE unused_at < ?1 RETURNING id")?
         .query_map([unused_before(now)], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
@@ -221,7 +252,7 @@ pub fn clear(c: &mut Connection, files: &Files, now: i64) -> Result<(usize, usiz
 /// Deletes what uploads cut short and stops left behind, and files cleared through a drive that came
 /// back meanwhile; how many.
 pub fn sweep(c: &Connection, files: &Files) -> Result<usize, ApiError> {
-    let known: HashSet<AttachmentId> =
+    let known: HashSet<FileId> =
         c.prepare("SELECT id FROM files WHERE NOT purged")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     Ok(files.sweep(&known, STRAY_AGE)?)
 }

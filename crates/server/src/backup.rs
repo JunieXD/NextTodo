@@ -9,7 +9,7 @@ use std::io::{ErrorKind, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::bail;
-use nexttodo_core::model::{AttachmentId, BACKUP_FORMAT, FileSize, MAX_FILE_SIZE};
+use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileSize, MAX_FILE_SIZE};
 use rusqlite::Connection;
 use uuid::Uuid;
 
@@ -86,7 +86,7 @@ pub(crate) fn packed<W: Write>(
 ) -> anyhow::Result<W> {
     // All not cleared: those in use, and those undoing a deletion brings back (docs/local/backup.md#备份). In
     // the order they were added, which an import's new ids keep.
-    let listed: Vec<(AttachmentId, FileSize, bool)> = c
+    let listed: Vec<(FileId, FileSize, bool)> = c
         .prepare("SELECT id, size, unused_at IS NOT NULL FROM files WHERE NOT purged ORDER BY id")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;
@@ -148,7 +148,7 @@ pub(crate) fn prepared(dir: &Path, fill: impl FnOnce(&Path) -> anyhow::Result<()
 }
 
 /// Puts the backup at `from` in `part`: its database, and its files in `files/`.
-fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentId, u64>>> {
+fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<FileId, u64>>> {
     let backup = File::open(from).said(|| tr!("无法读取备份文件"))?;
     let dir = part.join(files::DIR);
     std::fs::create_dir(&dir)?;
@@ -167,8 +167,8 @@ fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentI
 /// before there were attachments. One a newer version of the app wrote is `db::Newer`.
 pub(crate) fn unpacked(
     mut backup: impl Read + Seek,
-    mut put: impl FnMut(Option<AttachmentId>, &mut dyn Read) -> anyhow::Result<u64>,
-) -> anyhow::Result<Option<HashMap<AttachmentId, u64>>> {
+    mut put: impl FnMut(Option<FileId>, &mut dyn Read) -> anyhow::Result<u64>,
+) -> anyhow::Result<Option<HashMap<FileId, u64>>> {
     let mut head = [0; 16];
     let alone = backup.read_exact(&mut head).is_ok() && &head == b"SQLite format 3\0";
     backup.rewind()?;
@@ -198,7 +198,7 @@ pub(crate) fn unpacked(
         let id = match name.strip_prefix(&format!("{}/", files::DIR)) {
             None if name == DB_FILE && !database => None,
             Some(id) if entry.size() <= u64::from(MAX_FILE_SIZE) => {
-                let id = id.parse::<Uuid>().ok().and_then(|u| AttachmentId::try_from(u).ok());
+                let id = id.parse::<Uuid>().ok().and_then(|u| FileId::try_from(u).ok());
                 Some(id.filter(|id| !sizes.contains_key(id)).said(not_ours)?)
             }
             _ => bail!(Said::new(not_ours())),
@@ -220,7 +220,7 @@ pub(crate) fn unpacked(
 
 /// Checks that the database at `copy` is NextTodo's, of this version or an earlier one, with one
 /// user, and that `files`, a tar's, are what it lists, then migrates it and makes it the local user's.
-pub(crate) fn convert(copy: &Path, files: Option<HashMap<AttachmentId, u64>>) -> anyhow::Result<()> {
+pub(crate) fn convert(copy: &Path, files: Option<HashMap<FileId, u64>>) -> anyhow::Result<()> {
     let mut c = Connection::open(copy)?;
     converted(&mut c, files)?;
     // One file, without a -wal beside it.
@@ -229,7 +229,7 @@ pub(crate) fn convert(copy: &Path, files: Option<HashMap<AttachmentId, u64>>) ->
 }
 
 /// `convert` for the database `c`.
-pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<AttachmentId, u64>>) -> anyhow::Result<()> {
+pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<FileId, u64>>) -> anyhow::Result<()> {
     if !db::ours(c)? {
         bail!(Said::new(not_ours()));
     }
@@ -256,8 +256,8 @@ pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<AttachmentId, 
 
 /// Checks that `files` are those the database `c` lists, each of the size recorded, with none in use
 /// missing; those not in use may be, deleted by the daily clearing as the backup was written.
-fn listed(c: &Connection, mut files: HashMap<AttachmentId, u64>) -> anyhow::Result<()> {
-    let listed: Vec<(AttachmentId, u32, bool)> = c
+fn listed(c: &Connection, mut files: HashMap<FileId, u64>) -> anyhow::Result<()> {
+    let listed: Vec<(FileId, u32, bool)> = c
         .prepare("SELECT id, size, unused_at IS NULL FROM files")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
         .collect::<Result<_, _>>()?;

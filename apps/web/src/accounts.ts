@@ -64,6 +64,13 @@ function here(token: string | undefined): Where | null {
   return token ? { local: false, server: serverUrl(), token, ...(computer && { computer }) } : null;
 }
 
+/** The account `user` here and where it is, as one string: what this device keeps for it alone goes by
+ * it, such as the files opened on a computer to save back (views/save-back.tsx). */
+export function accountKey(user: string): string {
+  const p = here(syncToken());
+  return `${user}@${!p ? "browser" : p.local ? "local" : p.computer ? `computer:${p.computer}` : `server:${p.server}`}`;
+}
+
 /** Whether two places are one: local mode; the same computer, by its id (its address may change); or
  * the same server's address. */
 function same(a: Place, b: Place) {

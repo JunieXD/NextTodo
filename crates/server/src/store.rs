@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName, Due, Every,
+    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName, Due, Every, FileId,
     FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom,
     RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
@@ -17,7 +17,7 @@ const JOB_COLUMNS: &str =
     "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
 const ATTACHMENTS: &str =
-    "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at FROM attachments a JOIN files f ON f.id = a.id";
+    "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at, a.file_id FROM attachments a JOIN files f ON f.id = a.file_id";
 macro_rules! task_columns {
     () => {
         "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags, repeat_region"
@@ -178,7 +178,15 @@ fn attachment_row(r: &Row) -> rusqlite::Result<Attachment> {
         Some(t) => Holder::Task(t),
         None => Holder::Job(r.get(2)?),
     };
-    Ok(Attachment { id: r.get(0)?, holder, name: r.get(3)?, media_type: r.get(4)?, size: r.get(5)?, created_at: r.get(6)? })
+    Ok(Attachment {
+        id: r.get(0)?,
+        holder,
+        name: r.get(3)?,
+        media_type: r.get(4)?,
+        size: r.get(5)?,
+        created_at: r.get(6)?,
+        file: r.get(7)?,
+    })
 }
 
 fn holder_columns(h: Holder) -> (Option<TaskId>, Option<AiJobId>) {
@@ -754,6 +762,17 @@ pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Opt
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
 
+/// The attachment that has file `id` now.
+pub fn file_attachment(c: &Connection, id: FileId) -> rusqlite::Result<Option<Attachment>> {
+    c.query_row(&format!("{ATTACHMENTS} WHERE a.file_id = ?1"), [id], attachment_row).optional()
+}
+
+/// The attachment file `id` is the content of: now, or before it was saved back, kept for undoing that.
+pub fn file_holder(c: &Connection, id: FileId) -> rusqlite::Result<Option<Attachment>> {
+    c.query_row(&format!("{ATTACHMENTS} WHERE a.file_id = ?1 OR a.id = (SELECT old_of FROM files WHERE id = ?1)"), [id], attachment_row)
+        .optional()
+}
+
 /// A task's attachments, in the order they were added.
 pub fn task_attachments(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<Attachment>> {
     all(c, &format!("{ATTACHMENTS} WHERE a.task_id = ?1 ORDER BY a.id"), [task], attachment_row)
@@ -780,23 +799,46 @@ pub fn subtree_attachments(c: &Connection, id: FolderId) -> rusqlite::Result<Vec
 pub fn insert_attachment(c: &Connection, a: &Attachment) -> rusqlite::Result<()> {
     let (task, job) = holder_columns(a.holder);
     c.execute(
-        "INSERT INTO attachments (id, task_id, job_id, name, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![a.id, task, job, a.name, a.created_at],
+        "INSERT INTO attachments (id, file_id, task_id, job_id, name, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![a.id, a.file, task, job, a.name, a.created_at],
     )?;
-    c.execute("UPDATE files SET unused_at = NULL WHERE id = ?1", [a.id])?;
+    in_use(c, a.file)
+}
+
+/// Updates attachment `before` to `after`. One whose file changed keeps the one it had from `now` on, as
+/// one of the newest it had, for undoing that (docs/design/attachments.md#电脑上改了自动存回); older
+/// ones are unused from then on, cleared next.
+pub fn update_attachment(c: &Connection, before: &Attachment, after: &Attachment, now: i64) -> rusqlite::Result<()> {
+    let (task, job) = holder_columns(after.holder);
+    c.execute(
+        "UPDATE attachments SET file_id = ?2, task_id = ?3, job_id = ?4, name = ?5 WHERE id = ?1",
+        params![after.id, after.file, task, job, after.name],
+    )?;
+    if after.file != before.file {
+        c.execute("UPDATE files SET unused_at = ?2, old_of = ?3 WHERE id = ?1", params![before.file, now, after.id])?;
+        in_use(c, after.file)?;
+        c.execute(
+            "UPDATE files SET unused_at = 0 WHERE id IN (
+                 SELECT id FROM files WHERE old_of = ?1 AND unused_at > 0 AND NOT purged ORDER BY unused_at DESC, id DESC LIMIT -1 OFFSET ?2
+             )",
+            params![after.id, OLD_FILES_KEPT],
+        )?;
+    }
     Ok(())
 }
 
-pub fn update_attachment(c: &Connection, a: &Attachment) -> rusqlite::Result<()> {
-    let (task, job) = holder_columns(a.holder);
-    c.execute("UPDATE attachments SET task_id = ?2, job_id = ?3, name = ?4 WHERE id = ?1", params![a.id, task, job, a.name])?;
+/// How many files an attachment had before are kept for undoing.
+const OLD_FILES_KEPT: i64 = 3;
+
+fn in_use(c: &Connection, file: FileId) -> rusqlite::Result<()> {
+    c.execute("UPDATE files SET unused_at = NULL, old_of = NULL WHERE id = ?1", [file])?;
     Ok(())
 }
 
-/// Deletes the attachment; its file is unused from `now` on, kept for undoing it.
-pub fn delete_attachment(c: &Connection, id: AttachmentId, now: i64) -> rusqlite::Result<()> {
-    c.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
-    c.execute("UPDATE files SET unused_at = ?2 WHERE id = ?1", params![id, now])?;
+/// Deletes the attachment; its file is unused from `now` on, kept as the attachment's for undoing it.
+pub fn delete_attachment(c: &Connection, a: &Attachment, now: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM attachments WHERE id = ?1", [a.id])?;
+    c.execute("UPDATE files SET unused_at = ?2, old_of = ?3 WHERE id = ?1", params![a.file, now, a.id])?;
     Ok(())
 }
 
@@ -808,7 +850,7 @@ pub struct StoredFile {
 }
 
 /// The file `id`, none once it was cleared through a drive (docs/local/drive.md#附件).
-pub fn load_file(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<StoredFile>> {
+pub fn load_file(c: &Connection, id: FileId) -> rusqlite::Result<Option<StoredFile>> {
     c.query_row("SELECT owner_id, type, size FROM files WHERE id = ?1 AND NOT purged", [id], |r| {
         Ok(StoredFile { owner: r.get(0)?, media_type: r.get(1)?, size: r.get(2)? })
     })
@@ -817,7 +859,7 @@ pub fn load_file(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<St
 
 /// Records a file just uploaded, not attached yet; `staged` on this device alone, syncing through a
 /// drive, until it is attached in a commit.
-pub fn insert_file(c: &Connection, id: AttachmentId, f: &StoredFile, now: i64, staged: bool) -> rusqlite::Result<()> {
+pub fn insert_file(c: &Connection, id: FileId, f: &StoredFile, now: i64, staged: bool) -> rusqlite::Result<()> {
     c.execute(
         "INSERT INTO files (id, owner_id, type, size, created_at, unused_at, staged) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)",
         params![id, f.owner, f.media_type, f.size, now, staged],
@@ -826,24 +868,30 @@ pub fn insert_file(c: &Connection, id: AttachmentId, f: &StoredFile, now: i64, s
 }
 
 /// Gives file `id` the type `media_type`, for what its bytes were uploaded without one.
-pub fn set_file_type(c: &Connection, id: AttachmentId, media_type: &MediaType) -> rusqlite::Result<()> {
+pub fn set_file_type(c: &Connection, id: FileId, media_type: &MediaType) -> rusqlite::Result<()> {
     c.execute("UPDATE files SET type = ?2 WHERE id = ?1", params![id, media_type])?;
     Ok(())
 }
 
 /// The files not cleared, by id with their sizes: those in use, and those no longer, which undoing may
 /// bring back until they are.
-pub fn kept_files(c: &Connection) -> rusqlite::Result<Vec<(AttachmentId, FileSize)>> {
+pub fn kept_files(c: &Connection) -> rusqlite::Result<Vec<(FileId, FileSize)>> {
     c.prepare("SELECT id, size FROM files WHERE NOT purged")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
 /// Whether file `id` was cleared through a drive: its id can't be used again.
-pub fn file_purged(c: &Connection, id: AttachmentId) -> rusqlite::Result<bool> {
+pub fn file_purged(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND purged)", [id], |r| r.get(0))
 }
 
-pub fn attachment_id_taken(c: &Connection, id: AttachmentId) -> rusqlite::Result<bool> {
-    c.query_row("SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1)", [id], |r| r.get(0))
+/// Whether file `id` is or was an attachment's: added with it, or having it now or before. A file is
+/// attached once.
+pub fn file_taken(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
+    c.query_row(
+        "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 OR file_id = ?1) OR EXISTS (SELECT 1 FROM files WHERE id = ?1 AND old_of IS NOT NULL)",
+        [id],
+        |r| r.get(0),
+    )
 }
 
 /// Whether `user` sees task `id`: theirs, or in a folder shared with them.

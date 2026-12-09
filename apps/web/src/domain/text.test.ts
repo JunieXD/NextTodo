@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/text.json";
-import { type Checked, checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle } from "./text";
+import { type Checked, checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle, conflicted } from "./text";
 
 const checks: Record<string, (s: string) => Checked> = {
   title: checkTitle,
@@ -17,4 +17,10 @@ const checks: Record<string, (s: string) => Checked> = {
 test.each(cases)("text is checked as the fixtures say: $name", (c) => {
   const input = c.input.repeat(c.times ?? 1);
   expect(checks[c.kind](input)).toEqual("error" in c ? { ok: false, error: c.error } : { ok: true, value: c.value ?? input });
+});
+
+test("a copy kept beside an attachment is marked before its extension, as long as a name may be", () => {
+  expect([conflicted("报价单.xlsx"), conflicted(".bashrc"), conflicted("说明")]).toEqual(["报价单（冲突）.xlsx", ".bashrc（冲突）", "说明（冲突）"]);
+  const long = conflicted(`${"長".repeat(200)}.docx`);
+  expect([long.endsWith("（冲突）.docx"), checkFileName(long).ok]).toEqual([true, true]);
 });

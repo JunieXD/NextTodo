@@ -12,7 +12,7 @@ use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::{Response, StatusCode};
 use http_body_util::BodyExt;
-use nexttodo_core::model::{AttachmentId, FileSize, MAX_FILE_SIZE};
+use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE};
 use rusqlite::{Connection, OptionalExtension, params};
 use tower::Service;
 
@@ -66,12 +66,12 @@ impl Files {
     }
 
     /// Makes `part` `id`'s file, in place of any there.
-    pub fn publish(&self, part: Part, id: AttachmentId) -> io::Result<()> {
+    pub fn publish(&self, part: Part, id: FileId) -> io::Result<()> {
         self.write(id, &part.bytes)
     }
 
     /// Writes `bytes` as `id`'s file.
-    pub fn write(&self, id: AttachmentId, bytes: &[u8]) -> io::Result<()> {
+    pub fn write(&self, id: FileId, bytes: &[u8]) -> io::Result<()> {
         self.db()
             .execute("INSERT OR REPLACE INTO files (id, bytes, written_at) VALUES (?1, ?2, ?3)", params![id, bytes, now()])
             .map_err(failed)?;
@@ -79,27 +79,27 @@ impl Files {
     }
 
     /// A copy of `from`'s file, of `size` bytes: to be published as another id's.
-    pub fn copy(&self, from: AttachmentId, size: FileSize) -> io::Result<Part> {
+    pub fn copy(&self, from: FileId, size: FileSize) -> io::Result<Part> {
         Ok(Part { bytes: self.read(from, size)?, size: size.get() })
     }
 
     /// The whole of `id`'s file.
-    pub fn read(&self, id: AttachmentId, _: FileSize) -> io::Result<Vec<u8>> {
+    pub fn read(&self, id: FileId, _: FileSize) -> io::Result<Vec<u8>> {
         self.here(id)?.ok_or_else(|| ErrorKind::NotFound.into())
     }
 
     /// `id`'s file, when there is one.
-    pub fn here(&self, id: AttachmentId) -> io::Result<Option<Vec<u8>>> {
+    pub fn here(&self, id: FileId) -> io::Result<Option<Vec<u8>>> {
         self.db().query_row("SELECT bytes FROM files WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(failed)
     }
 
     /// Every file is here: there is nowhere to fetch it from.
-    pub fn fetch(&self, _: AttachmentId, _: FileSize) -> io::Result<()> {
+    pub fn fetch(&self, _: FileId, _: FileSize) -> io::Result<()> {
         Ok(())
     }
 
     /// Serves `id`'s file, a 404 when there is none.
-    pub fn serve(&self, id: AttachmentId) -> impl Service<Request, Response = Response<Body>, Error = Infallible, Future: Send> {
+    pub fn serve(&self, id: FileId) -> impl Service<Request, Response = Response<Body>, Error = Infallible, Future: Send> {
         let file = self.here(id).map(|file| file.map(Bytes::from)).inspect_err(|e| tracing::error!(%id, error = %e, "file unreadable"));
         tower::service_fn(move |_| {
             std::future::ready(Ok(match &file {
@@ -111,7 +111,7 @@ impl Files {
     }
 
     /// Deletes `id`'s file; one already gone is fine.
-    pub fn remove(&self, id: AttachmentId) -> io::Result<()> {
+    pub fn remove(&self, id: FileId) -> io::Result<()> {
         self.db().execute("DELETE FROM files WHERE id = ?1", [id]).map_err(failed)?;
         Ok(())
     }
@@ -119,10 +119,10 @@ impl Files {
     /// Deletes the files `known` does not have, written more than `age` ago: published by a server
     /// that stopped before recording them. The caller holds the database, where files are recorded,
     /// so `known` stays true while this runs.
-    pub fn sweep(&self, known: &HashSet<AttachmentId>, age: Duration) -> io::Result<usize> {
+    pub fn sweep(&self, known: &HashSet<FileId>, age: Duration) -> io::Result<usize> {
         let db = self.db();
         let before = now() - age.as_millis() as i64;
-        let ids: Vec<AttachmentId> = db
+        let ids: Vec<FileId> = db
             .prepare("SELECT id FROM files WHERE written_at < ?1")
             .and_then(|mut s| s.query_map([before], |r| r.get(0))?.collect())
             .map_err(failed)?;

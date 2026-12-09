@@ -68,8 +68,13 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
             shared_file(c, user, a, at)?;
             store::insert_attachment(c, a)?;
         }
-        Effect::Attachment(Change::Updated { after, .. }) => store::update_attachment(c, after)?,
-        Effect::Attachment(Change::Deleted(a)) => store::delete_attachment(c, a.id, at)?,
+        Effect::Attachment(Change::Updated { before, after }) => {
+            if after.file != before.file {
+                shared_file(c, user, after, at)?;
+            }
+            store::update_attachment(c, before, after, at)?;
+        }
+        Effect::Attachment(Change::Deleted(a)) => store::delete_attachment(c, a, at)?,
         Effect::AiJob(Change::Created(j)) => store::insert_job(c, user, j)?,
         Effect::AiJob(Change::Updated { before, after }) => {
             store::update_job(c, after)?;
@@ -92,13 +97,13 @@ fn numbered(c: &Connection, user: &str, number: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The record of the file an attachment is made of, as the attachment says: every device has the same,
+/// The record of the file an attachment has, as the attachment says: every device has the same,
 /// whether it uploaded the file or not. One uploaded here is no longer this device's alone.
 fn shared_file(c: &Connection, user: &str, a: &Attachment, at: i64) -> rusqlite::Result<()> {
     c.execute(
         "INSERT INTO files (id, owner_id, type, size, created_at, unused_at, staged) VALUES (?1, ?2, ?3, ?4, ?5, NULL, 0)
          ON CONFLICT (id) DO UPDATE SET type = ?3, size = ?4, created_at = iif(staged, ?5, created_at), staged = 0",
-        params![a.id, user, a.media_type, a.size, at],
+        params![a.file, user, a.media_type, a.size, at],
     )?;
     Ok(())
 }

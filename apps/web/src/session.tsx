@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
-import { dropAccount, keptUsers, noteAccount, takesAnothersId } from "./accounts";
+import { accountKey, dropAccount, keptUsers, noteAccount, takesAnothersId } from "./accounts";
 import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { DeviceId } from "./api/types/DeviceId";
@@ -173,6 +173,12 @@ export class Session {
       rejected: (m, e) => {
         tabs.postMessage({ rejected: m.id } satisfies Message);
         this.listeners.rejected(m, e);
+      },
+      // What a computer saved back stays on it, not to be written over as it is opened again, also as the
+      // interface is locked (views/save-back.tsx).
+      dropped: (m) => {
+        for (const op of m.ops)
+          if (op.op === "attachment.save") void desktop.savingBack.stop(accountKey(user.id), op.file).catch((e: unknown) => this.listeners.told(forUser(tr("存回附件"), e)));
       },
       arrived: (entries) => this.listeners.arrived(entries),
       confirmed: (ms) => this.files.confirmed(ms),
@@ -590,10 +596,10 @@ async function finishSignOut(out: SignOut) {
  * keeps none. */
 async function download(user: string) {
   type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices"> &
-    Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs" | "devices">> & { shares: older.OlderShare[] };
+    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "devices">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
-  return { ...snapshot, attachments: snapshot.attachments ?? [], completions: snapshot.completions ?? [], shares: snapshot.shares.map(older.share) };
+  return { ...snapshot, attachments: (snapshot.attachments ?? []).map(older.attachment), completions: snapshot.completions ?? [], shares: snapshot.shares.map(older.share) };
 }
 
 export const SessionContext = createContext<Session>(null!);
@@ -636,7 +642,7 @@ export function useCommitCopy() {
   const { user, store, files } = useSession();
   const { snack } = useFeedback();
   return async (ops: Op[], copies: [string, Attachment][], what: string) => {
-    const noted = copies.map(([copy, a]): [string, string, MutationId | undefined] => [copy, a.id, store.madeBy(a.id)]);
+    const noted = copies.map(([copy, a]): [string, Attachment, MutationId | undefined] => [copy, a, store.madeBy(a.id)]);
     try {
       // Noted first: the change waits for them as soon as it is made.
       await files.keepCopies(noted);

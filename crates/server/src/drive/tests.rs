@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{AiJob, AiJobId, AttachmentId, FileSize, JobState, Language, Prefs};
+use nexttodo_core::model::{AiJob, AiJobId, FileId, FileSize, JobState, Language, Prefs};
 
 use nexttodo_core::model::MutationId;
 use nexttodo_core::ops::Mutation;
@@ -69,7 +69,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT * FROM dependencies ORDER BY before_id, after_id",
     "SELECT * FROM completions ORDER BY task_id, due_date",
     "SELECT * FROM attachments ORDER BY id",
-    "SELECT id, owner_id, type, size, unused_at, purged FROM files WHERE NOT staged ORDER BY id",
+    "SELECT id, owner_id, type, size, unused_at, purged, old_of FROM files WHERE NOT staged ORDER BY id",
     "SELECT * FROM ai_jobs ORDER BY id",
     "SELECT id, next_task_number, prefs FROM users",
     "SELECT id, owner_id, actor, ops, effects, created_at FROM mutations ORDER BY id",
@@ -427,7 +427,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
     a.drive().mutate(a.maker(), m, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
     let commit = super::worker::parse(&bytes).unwrap();
-    assert_eq!(commit.format, 21);
+    assert_eq!(commit.format, 22);
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), task_dates), vec![vec![Value::Text("2020-11-21".into()), Value::Text("2020-11-19".into())]]);
     assert_eq!(dump(b.db(), record_dates), vec![vec![Value::Text("2020-11-20".into()), Value::Text("2020-11-19".into())]]);
@@ -940,7 +940,7 @@ async fn a_note_for_ai_organizing_goes_to_every_device() {
     assert_eq!(b.count("SELECT count(*) FROM ai_notes"), 1);
 }
 
-fn file(id: &str) -> AttachmentId {
+fn file(id: &str) -> FileId {
     serde_json::from_value(json!(id)).unwrap()
 }
 
@@ -973,6 +973,29 @@ async fn an_attachment_added_on_one_device_is_read_on_another_from_the_drive() {
     assert_eq!(b.st.files.here(file(&f)).unwrap(), None);
     assert_eq!(b.st.files.read(file(&f), size("你好")).unwrap(), "你好".as_bytes());
     assert!(b.st.files.here(file(&f)).unwrap().is_some(), "kept here once fetched");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_attachment_saved_back_on_one_device_has_the_new_file_on_another() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let (task, first, saved) = (id(), id(), id());
+    a.upload(&first, "你好").await.unwrap();
+    a.made(json!([
+        { "op": "task.create", "id": task, "title": "看附件" },
+        { "op": "attachment.add", "id": first, "name": "说明.txt", "type": "text/plain", "size": "你好".len(), "task_id": task },
+    ]))
+    .await
+    .unwrap();
+    a.upload(&saved, "改过了").await.unwrap();
+    a.made(json!([{ "op": "attachment.save", "file": saved, "was": first, "type": "text/plain", "size": "改过了".len(),
+        "task_id": task, "name": "说明（冲突）.txt" }]))
+        .await
+        .unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(b.st.files.read(file(&saved), size("改过了")).unwrap(), "改过了".as_bytes());
+    assert_eq!(b.count("SELECT count(*) FROM files WHERE old_of IS NOT NULL"), 1, "the first kept for undoing");
 }
 
 #[tokio::test(flavor = "multi_thread")]

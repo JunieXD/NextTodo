@@ -366,19 +366,16 @@ impl Cx<'_> {
                     }
                 };
                 let side = self.holder_side(holder)?;
-                match store::load_file(self.c, *id)? {
-                    Some(f) if f.owner == self.user => {
-                        if store::attachment_id_taken(self.c, *id)? {
-                            return Err(ApiError::conflict(tr!("附件 ID 已存在")));
-                        }
-                        if f.media_type != *media_type || f.size != *size {
-                            return Err(ApiError::invalid(tr!("附件的类型或大小与上传的文件不一致"), None));
-                        }
-                    }
-                    _ => return Err(ApiError::file_missing()),
-                }
-                let a =
-                    Attachment { id: *id, holder, name: name.clone(), media_type: media_type.clone(), size: *size, created_at: self.now };
+                self.uploaded(id.first_file(), media_type, *size)?;
+                let a = Attachment {
+                    id: *id,
+                    holder,
+                    name: name.clone(),
+                    media_type: media_type.clone(),
+                    size: *size,
+                    created_at: self.now,
+                    file: id.first_file(),
+                };
                 self.create_attachment(a, side)
             }
             Op::AttachmentUpdate { id, name, task_id } => {
@@ -391,6 +388,33 @@ impl Cx<'_> {
                     a.holder = Holder::Task(*t);
                 }
                 self.update_attachment(before, side, a)
+            }
+            Op::AttachmentSave { file, was, media_type, size, task_id, name } => {
+                self.uploaded(*file, media_type, *size)?;
+                let held = match store::file_attachment(self.c, *was)? {
+                    Some(a) => self.visible_attachment(a.id)?,
+                    None => None,
+                };
+                match held {
+                    Some((before, side)) => {
+                        let after = Attachment { file: *file, media_type: media_type.clone(), size: *size, ..before.clone() };
+                        self.update_attachment(before, side, after)
+                    }
+                    _ => {
+                        let holder = Holder::Task(*task_id);
+                        let side = self.holder_side(holder)?;
+                        let a = Attachment {
+                            id: file.first_attachment(),
+                            holder,
+                            name: name.clone(),
+                            media_type: media_type.clone(),
+                            size: *size,
+                            created_at: self.now,
+                            file: *file,
+                        };
+                        self.create_attachment(a, side)
+                    }
+                }
             }
             Op::AttachmentDelete { id } => {
                 let (a, side) = self.attachment(*id)?;

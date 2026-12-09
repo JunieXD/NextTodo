@@ -84,12 +84,24 @@ export function checkDescription(s: string): Checked {
 }
 
 /** An attachment's name, which is the file's name when it is saved: not a path. */
+/** As long as an attachment's name may be. */
+const MAX_FILE_NAME = 200;
+
 export function checkFileName(s: string): Checked {
-  const c = line(s, tr("名称"), 200);
+  const c = line(s, tr("名称"), MAX_FILE_NAME);
   if (!c.ok) return c;
   if (/[/\\]/.test(c.value)) return { ok: false, error: tr("名称不能包含 / 或 \\") };
   if (c.value === "." || c.value === "..") return { ok: false, error: tr("名称不能是 . 或 ..") };
   return c;
+}
+
+/** The name of a copy kept beside attachment `name`, what was saved back into it conflicting
+ * (docs/design/attachments.md#电脑上改了自动存回): “报价单（冲突）.xlsx”, cut short to be a name still. */
+export function conflicted(name: string): string {
+  const dot = name.lastIndexOf(".");
+  const [stem, ext] = dot > 0 && name.length - dot <= 16 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  const mark = tr("（冲突）");
+  return [...stem].slice(0, MAX_FILE_NAME - length(mark) - length(ext)).join("") + mark + ext;
 }
 
 /** Whether `s` says nothing once the checks have taken out what they take out. */

@@ -2,7 +2,7 @@
 
 use crate::tr;
 
-use super::{AiJobId, AttachmentId, TaskId, line};
+use super::{AiJobId, AttachmentId, FileId, TaskId, line};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -124,7 +124,8 @@ pub enum Holder {
 }
 
 /// A file attached to a task or an AI job (docs/design/attachments.md). The file itself is uploaded
-/// separately, under the same id.
+/// separately: at first under the same id, and under one of its own each time the content is saved back
+/// from a computer (docs/design/attachments.md#电脑上改了自动存回).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(try_from = "AttachmentFields", into = "AttachmentFields")]
 #[ts(export, as = "AttachmentFields")]
@@ -135,9 +136,26 @@ pub struct Attachment {
     pub media_type: MediaType,
     pub size: FileSize,
     pub created_at: i64,
+    /// The file it has now.
+    pub file: FileId,
 }
 
-/// How `Attachment` looks in JSON: exactly one of `task_id` and `job_id`.
+impl AttachmentId {
+    /// The file an attachment is added with, uploaded under its id.
+    pub fn first_file(self) -> FileId {
+        FileId(self.0)
+    }
+}
+
+impl FileId {
+    /// The attachment added with this file, under its id.
+    pub fn first_attachment(self) -> AttachmentId {
+        AttachmentId(self.0)
+    }
+}
+
+/// How `Attachment` looks in JSON: exactly one of `task_id` and `job_id`; `file` is the attachment's id
+/// in what versions before it wrote.
 #[derive(Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "AttachmentFields")]
@@ -150,6 +168,9 @@ pub struct AttachmentFields {
     media_type: MediaType,
     size: FileSize,
     created_at: i64,
+    #[serde(default)]
+    #[ts(as = "FileId")]
+    file: Option<FileId>,
 }
 
 impl TryFrom<AttachmentFields> for Attachment {
@@ -161,7 +182,8 @@ impl TryFrom<AttachmentFields> for Attachment {
             (None, Some(j)) => Holder::Job(j),
             _ => return Err(tr!("附件须属于一个事项或一条 AI 整理请求")),
         };
-        Ok(Attachment { id: f.id, holder, name: f.name, media_type: f.media_type, size: f.size, created_at: f.created_at })
+        let file = f.file.unwrap_or(f.id.first_file());
+        Ok(Attachment { id: f.id, holder, name: f.name, media_type: f.media_type, size: f.size, created_at: f.created_at, file })
     }
 }
 
@@ -171,7 +193,16 @@ impl From<Attachment> for AttachmentFields {
             Holder::Task(t) => (Some(t), None),
             Holder::Job(j) => (None, Some(j)),
         };
-        AttachmentFields { id: a.id, task_id, job_id, name: a.name, media_type: a.media_type, size: a.size, created_at: a.created_at }
+        AttachmentFields {
+            id: a.id,
+            task_id,
+            job_id,
+            name: a.name,
+            media_type: a.media_type,
+            size: a.size,
+            created_at: a.created_at,
+            file: Some(a.file),
+        }
     }
 }
 

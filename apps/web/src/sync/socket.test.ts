@@ -40,6 +40,7 @@ function connect(relocate?: () => Promise<boolean>) {
     send() {},
     uploaded: () => true,
     awaiting() {},
+    dropped() {},
     rejected() {},
     arrived() {},
     confirmed() {},

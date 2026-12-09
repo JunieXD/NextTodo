@@ -1,6 +1,6 @@
 //! A commit as it is kept in the drive: `<generation>/log/<number>.json` (docs/local/drive.md#网盘里的文件).
 
-use nexttodo_core::model::{AttachmentId, Change, Effect, FileSize, FolderId, MediaType, MutationId, NoteText};
+use nexttodo_core::model::{Change, Effect, FileId, FileSize, FolderId, MediaType, MutationId, NoteText};
 use nexttodo_core::ops::Op;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -31,7 +31,8 @@ use crate::ai::settings::Synced;
 /// 19: a device may be on the list without the privacy lock on.
 /// 20: the settings that go with the account may keep a chain's finished tasks in place.
 /// 21: the default reminders may go by the start too.
-pub(crate) const FORMAT: i64 = 21;
+/// 22: an attachment may have a file other than its first, saved back from a computer.
+pub(crate) const FORMAT: i64 = 22;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {
@@ -53,14 +54,15 @@ pub(crate) enum Item {
 }
 
 impl Item {
-    /// The attachments it adds, whose files go into the drive before it.
-    pub(crate) fn attached(&self) -> impl Iterator<Item = AttachmentId> + '_ {
+    /// The files it gives attachments, which go into the drive before it.
+    pub(crate) fn attached(&self) -> impl Iterator<Item = FileId> + '_ {
         let effects = match self {
             Item::Mutation(m) => m.effects.as_slice(),
             Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) => &[],
         };
         effects.iter().filter_map(|e| match e {
-            Effect::Attachment(Change::Created(a)) => Some(a.id),
+            Effect::Attachment(Change::Created(a)) => Some(a.file),
+            Effect::Attachment(Change::Updated { before, after }) if after.file != before.file => Some(after.file),
             _ => None,
         })
     }
@@ -70,7 +72,7 @@ impl Item {
 /// use its id again (docs/local/drive.md#附件).
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Cleared {
-    pub id: AttachmentId,
+    pub id: FileId,
     #[serde(rename = "type")]
     pub media_type: MediaType,
     pub size: FileSize,
@@ -109,7 +111,7 @@ pub(crate) fn path(generation: &str, number: i64) -> String {
     format!("{generation}/log/{number}.json")
 }
 
-/// Where attachment `id`'s file is kept.
-pub(crate) fn file_path(generation: &str, id: AttachmentId) -> String {
+/// Where file `id` is kept.
+pub(crate) fn file_path(generation: &str, id: FileId) -> String {
     format!("{generation}/files/{id}")
 }

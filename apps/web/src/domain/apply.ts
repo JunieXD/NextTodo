@@ -503,6 +503,7 @@ class Applier {
           type: op.type,
           size: op.size,
           created_at: now,
+          file: op.id,
         };
         this.createAttachment(a);
         return;
@@ -513,6 +514,15 @@ class Applier {
         if (op.name !== undefined) a.name = op.name;
         if (op.task_id !== undefined) [a.task_id, a.job_id] = [op.task_id, null];
         this.updateAttachment(before, a);
+        return;
+      }
+      case "attachment.save": {
+        // Whether its file is there, and is the user's, only the server knows.
+        if (this.d.attachments.has(op.file)) throw new Rejected("conflict", tr("附件 ID 已存在"));
+        const before = [...this.d.attachments.values()].find((a) => a.file === op.was);
+        const saved = { file: op.file, type: op.type, size: op.size };
+        if (before) this.updateAttachment(before, { ...before, ...saved });
+        else this.createAttachment({ id: op.file, task_id: op.task_id, job_id: null, name: op.name, created_at: now, ...saved });
         return;
       }
       case "attachment.delete":
@@ -1158,7 +1168,9 @@ class Applier {
           // What it belongs to is one thing, in two fields, as the server has it.
           const moved = e.before.task_id !== e.after.task_id || e.before.job_id !== e.after.job_id;
           const holder = moved ? { task_id: e.before.task_id, job_id: e.before.job_id } : {};
-          if (cur) this.updateAttachment(cur, { ...restore(cur, e.before, e.after, ["name"]), ...holder });
+          // The file it had, with what that is; whether it is still kept, only the server knows.
+          const file = e.before.file !== e.after.file ? { file: e.before.file, type: e.before.type, size: e.before.size } : {};
+          if (cur) this.updateAttachment(cur, { ...restore(cur, e.before, e.after, ["name"]), ...holder, ...file });
         }
       } else if (e.kind === "ai_job") {
         if (!e.before) {

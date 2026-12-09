@@ -131,7 +131,13 @@ async fn what_someone_deleted_had_attached_comes_back_with_an_undo_after_they_le
     assert_eq!(t.mutate(&alice, json!([{ "op": "share.add", "folder_id": house, "username": "bob" }])).await.status, StatusCode::OK);
     let sample = t.attach(&bob, &tiles, "样品.txt", b"tiles").await;
     let card = t.attach(&bob, &paint, "色卡.txt", b"paint").await;
-    // Alice takes one of Bob's attachments off, and deletes the other task with its attachment.
+    // Alice saves into one of Bob's attachments from her computer, then takes it off, and deletes the
+    // other task with its attachment.
+    let (saved, file) = (id(), id());
+    assert_eq!(t.upload(&alice, &file, "text/plain", b"tiles v2").await.status, StatusCode::OK);
+    let op = json!({ "op": "attachment.save", "file": file, "was": sample, "type": "text/plain", "size": 8, "task_id": tiles, "name": "样品（冲突）.txt" });
+    let r = t.call("POST", "/mutations", Some(&alice), Some(json!({ "id": saved, "ops": [op] }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let (detached, deleted) = (id(), id());
     let r = t
         .call("POST", "/mutations", Some(&alice), Some(json!({ "id": detached, "ops": [{ "op": "attachment.delete", "id": sample }] })))
@@ -142,11 +148,14 @@ async fn what_someone_deleted_had_attached_comes_back_with_an_undo_after_they_le
 
     assert_eq!(t.call("DELETE", &format!("/admin/users/{bob_id}"), Some(&alice), None).await.status, StatusCode::NO_CONTENT);
 
-    // Alice's changes undo as they would have: Bob's files stayed, now Alice's.
+    // Alice's changes undo as they would have: Bob's files stayed, now Alice's, what she saved over too.
     for m in [detached, deleted] {
         let r = t.mutate(&alice, json!([{ "op": "undo", "mutation": m }])).await;
         assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     }
+    assert_eq!(t.download(&alice, &file).await.2, b"tiles v2");
+    let r = t.mutate(&alice, json!([{ "op": "undo", "mutation": saved }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(t.download(&alice, &sample).await.2, b"tiles");
     assert_eq!(t.download(&alice, &card).await.2, b"paint");
 }

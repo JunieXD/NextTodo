@@ -332,6 +332,55 @@
     "expect": { "jobs": {}, "attachments": {} }
   },
   {
+    "name": "电脑上改了的附件存回原处",
+    "tasks": [["量尺寸", null]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "expect": { "attachments": { "图": "量尺寸" } }
+  },
+  {
+    "name": "附件打开后在别处换过内容，存回的另存为冲突副本",
+    "tasks": [["量尺寸", null]],
+    "attachments": [["图", "量尺寸"]],
+    "prior": [{ "id": "别处", "ops": [{ "op": "attachment.save", "file": "别处的", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }] }],
+    "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "expect": { "attachments": { "图": "量尺寸", "新图": "量尺寸" } }
+  },
+  {
+    "name": "再存回时存进上次另存的冲突副本",
+    "tasks": [["量尺寸", null]],
+    "attachments": [["图", "量尺寸"]],
+    "prior": [{ "id": "别处", "ops": [{ "op": "attachment.save", "file": "别处的", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }] }, { "id": "冲突", "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }] }],
+    "ops": [{ "op": "attachment.save", "file": "再改的", "was": "新图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "expect": { "attachments": { "图": "量尺寸", "新图": "量尺寸" } }
+  },
+  {
+    "name": "附件打开后删了，存回的另存为冲突副本",
+    "tasks": [["量尺寸", null]],
+    "attachments": [["图", "量尺寸"]],
+    "prior": [{ "id": "删除", "ops": [{ "op": "attachment.delete", "id": "图" }] }],
+    "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "expect": { "attachments": { "新图": "量尺寸" } }
+  },
+  {
+    "name": "事项删了，存回的改动无处可放",
+    "tasks": [["量尺寸", null]],
+    "attachments": [["图", "量尺寸"]],
+    "prior": [{ "id": "删除", "ops": [{ "op": "task.delete", "id": "量尺寸" }] }],
+    "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "error": { "code": "not_found", "message": "事项不存在" }
+  },
+  {
+    "name": "只读成员不能把改动存回共享的文件夹里的附件",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.save", "file": "新图", "was": "图", "type": "text/plain", "size": 1, "task_id": "量尺寸", "name": "图（冲突）.txt" }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
     "name": "前置都完成时，前置完成后几天内的事项从那天起定下截止日期",
     "tasks": [["发票", null]],
     "ops": [

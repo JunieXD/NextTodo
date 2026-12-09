@@ -8,7 +8,7 @@
 //   out when a tab hears the server's verdict, in the same transaction as that tab's copy, which then
 //   includes it.
 //
-// - `files` and `fileInfo`, keyed by [user id, attachment id]: attachments' files, and what is known
+// - `files` and `fileInfo`, keyed by [user id, file id]: attachments' files, and what is known
 //   of them (`files.ts`).
 //
 // The drafts of the add boxes, and the AI settings kept on the device (ai.ts), are in localStorage
@@ -31,7 +31,7 @@ import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
-import { type OlderShare, share } from "./older";
+import { type OlderAttachment, type OlderShare, attachment, share } from "./older";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -150,13 +150,20 @@ const pendingOf = (p: Pending): Pending => ({
 type SavedFolder = Omit<Folder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
 type SavedEffect =
-  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" }>
+  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" | "attachment" }>
   | ({ kind: "share" } & Change<OlderShare>)
+  | ({ kind: "attachment" } & Change<OlderAttachment>)
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
 type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares"> &
-  Partial<Pick<Copy["base"], "attachments" | "ai_jobs">> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[]; shares: OlderShare[] };
+  Partial<Pick<Copy["base"], "ai_jobs">> & {
+    tasks: SavedTask[];
+    folders: SavedFolder[];
+    attachments?: OlderAttachment[];
+    completions?: SavedCompletion[];
+    shares: OlderShare[];
+  };
 
 /** A copy as an earlier version may have saved it: without what came later. */
 type SavedCopy = Omit<Copy, "base" | "log"> & {
@@ -179,13 +186,14 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * up, in the log too. A record kept while a
  * time had only its latest is that time's first, in the log too. Due dates, of tasks and AI's
  * suggestions, in the log too, are as they are now. Before members could only view a shared folder,
- * none could, in the log too. */
+ * none could, in the log too; and before attachments could be saved back from a computer, each had the
+ * file it was added with, in the log too. */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
   const kept = {
     folders: saved.base.folders.map(looked),
-    attachments: saved.base.attachments ?? [],
+    attachments: (saved.base.attachments ?? []).map(attachment),
     completions: (saved.base.completions ?? []).map(recorded),
     ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf),
   };
@@ -206,7 +214,9 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
               ? { ...e, before: e.before && recorded(e.before), after: e.after && recorded(e.after) }
               : e.kind === "share"
                 ? { ...e, before: e.before && share(e.before), after: e.after && share(e.after) }
-                : e,
+                : e.kind === "attachment"
+                  ? { ...e, before: e.before && attachment(e.before), after: e.after && attachment(e.after) }
+                  : e,
     ),
   ]);
   return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(share) }, log };

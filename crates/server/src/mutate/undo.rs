@@ -357,7 +357,7 @@ impl Cx<'_> {
                 Effect::Attachment(Change::Deleted(a)) => {
                     if store::load_attachment(self.c, a.id)?.is_none() {
                         // Whoever uploaded it: what it belongs to says who sees it.
-                        if store::load_file(self.c, a.id)?.is_none() {
+                        if store::load_file(self.c, a.file)?.is_none() {
                             return Err(ApiError::not_found(tr!("附件“{{name}}”的文件已不在服务器上", name = a.name.as_str())));
                         }
                         let side = self
@@ -368,7 +368,13 @@ impl Cx<'_> {
                 }
                 Effect::Attachment(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, side)) = self.visible_attachment(b.id)? {
-                        let restored = restore!(cur, b, a, name, holder);
+                        let mut restored = restore!(cur, b, a, name, holder);
+                        if b.file != a.file {
+                            if store::load_file(self.c, b.file)?.is_none() {
+                                return Err(ApiError::not_found(tr!("附件“{{name}}”的旧内容已清理，不能撤销", name = b.name.as_str())));
+                            }
+                            (restored.file, restored.media_type, restored.size) = (b.file, b.media_type, b.size);
+                        }
                         self.update_attachment(cur, side, restored)?;
                     }
                 }

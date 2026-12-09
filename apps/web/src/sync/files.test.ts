@@ -56,6 +56,7 @@ function tab(u: string, queued: Mutation[]) {
       uploaded: (m) => files.has(m),
       awaiting: (m, missing) => files.awaiting(m, missing),
       rejected() {},
+      dropped() {},
       arrived() {},
       confirmed: (ms) => files.confirmed(ms),
     },

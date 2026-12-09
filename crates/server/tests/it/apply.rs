@@ -56,7 +56,7 @@ struct GivenTask(String, Option<String>, #[serde(default)] Vec<String>, #[serde(
 struct GivenShare(String, String, Vec<String>, #[serde(default)] Vec<String>);
 
 /// The fields of operations that hold ids of things, and of users.
-const THINGS: [&str; 8] = ["id", "folder_id", "parent_id", "task_id", "job_id", "before", "after", "mutation"];
+const THINGS: [&str; 10] = ["id", "folder_id", "parent_id", "task_id", "job_id", "before", "after", "mutation", "file", "was"];
 const USERS: [&str; 4] = ["assign", "unassign", "assignees", "user_id"];
 
 /// The test server with Alice, Bob and Carol, and the ids names stand for.
@@ -118,6 +118,10 @@ impl World {
 
     async fn submit(&mut self, by: &str, mutation: String, ops: &[Value], today: Option<&str>) -> (StatusCode, Value) {
         let ops: Vec<Value> = ops.iter().map(|op| self.op(op)).collect();
+        // What is saved back is uploaded first.
+        for op in ops.iter().filter(|op| op["op"] == "attachment.save") {
+            assert_eq!(self.t.upload(&self.secrets[by], op["file"].as_str().unwrap(), "text/plain", b"1").await.status, StatusCode::OK);
+        }
         let mut m = json!({ "id": mutation, "ops": ops });
         if let Some(today) = today {
             m["today"] = today.into();

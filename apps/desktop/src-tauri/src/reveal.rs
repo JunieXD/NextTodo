@@ -32,12 +32,12 @@ pub async fn reveal(app: AppHandle, written: String) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn show(path: &Path) -> io::Result<()> {
+pub(crate) fn show(path: &Path) -> io::Result<()> {
     run(Command::new("open").arg("-R").arg(path))
 }
 
 #[cfg(windows)]
-fn show(path: &Path) -> io::Result<()> {
+pub(crate) fn show(path: &Path) -> io::Result<()> {
     use std::os::windows::process::CommandExt;
     // One argument as Explorer reads it, the path quoted: it has no quotes in it on Windows. Explorer
     // says it failed when it did not.
@@ -46,7 +46,7 @@ fn show(path: &Path) -> io::Result<()> {
 
 /// No file manager selects an item the same way here: the folder it is in, or itself if it is one.
 #[cfg(target_os = "linux")]
-fn show(path: &Path) -> io::Result<()> {
+pub(crate) fn show(path: &Path) -> io::Result<()> {
     let folder = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
     run(Command::new("xdg-open").arg(folder))
 }

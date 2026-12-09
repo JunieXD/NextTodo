@@ -5,6 +5,7 @@ import { Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import { navigate } from "wouter/use-browser-location";
 import { app, desktopOs } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
+import type { AttachmentId } from "./api/types/AttachmentId";
 import type { Language } from "./api/types/Language";
 import type { AppIcon } from "./mobile";
 import { digestText, digests, reminders } from "./domain/reminders";
@@ -152,12 +153,46 @@ export const openMain = (path: string) => invoke<void>("open_main", { path });
 export const hidePanel = () => invoke<void>("hide_panel");
 
 /** Hands attachment `a`'s file to the app (`src-tauri/src/attachments.rs`): the body is the file, not
- * JSON. */
-const handOver = async <T>(command: string, a: Pick<Attachment, "id" | "name">, file: Blob) =>
-  invoke<T>(command, new Uint8Array(await file.arrayBuffer()), { headers: { "x-id": a.id, "x-name": encodeURIComponent(a.name) } });
+ * JSON; `watch` says what a file opened from a task is of, for what is changed in it to be saved back
+ * (docs/design/attachments.md#电脑上改了自动存回). */
+const handOver = async <T>(command: string, a: Pick<Attachment, "id" | "name">, file: Blob, watch?: object) =>
+  invoke<T>(command, new Uint8Array(await file.arrayBuffer()), {
+    headers: { "x-id": a.id, "x-name": encodeURIComponent(a.name), ...(watch && { "x-watch": JSON.stringify(watch) }) },
+  });
 
-/** Opens the file with the system's default app. */
-export const openAttachment = (a: Attachment, file: Blob) => handOver<void>("open_attachment", a, file);
+/** Opens the file with the system's default app; one of a task's, of `account` (`accountKey`), is watched.
+ * Whether what was opened is the one on the computer that could not be saved back. */
+export const openAttachment = (a: Attachment, file: Blob, account: string) =>
+  handOver<boolean>("open_attachment", a, file, a.task_id !== null ? { account, file: a.file, task: a.task_id, type: a.type } : undefined);
+
+/** A file opened from a task, changed: `id` names it, the attachment's it was opened as; `file` is the
+ * file it was opened or last saved back as, which the attachment it goes back into has. */
+export interface Changed {
+  id: string;
+  account: string;
+  file: string;
+  task: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+export const savingBack = {
+  /** Hears of files changed; once listening, of those it was told of before too. */
+  async listen(heard: (c: Changed) => void) {
+    const stop = await getCurrentWindow().listen<Changed>("attachment-changed", ({ payload }) => heard(payload));
+    await invoke<void>("listening_for_opened");
+    return stop;
+  },
+  /** What is in it now. */
+  read: (account: string, id: string) => invoke<ArrayBuffer>("read_opened", { account, id }),
+  /** What was read is saved back, as `file`. */
+  saved: (account: string, id: string, file: string) => invoke<void>("saved_back", { account, id, file }),
+  /** The one to go into `file`'s place is not saved back, its changes kept on the computer: which it is. */
+  stop: (account: string, file: string) => invoke<{ id: AttachmentId; name: string } | null>("stop_saving_back", { account, file }),
+  /** Shows it in the file manager. */
+  reveal: (account: string, id: string) => invoke<void>("reveal_opened", { account, id }),
+};
 
 /** Shows a path on this computer, written in a description, selected in the file manager. */
 export const reveal = (written: string) => invoke<void>("reveal", { written });

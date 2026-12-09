@@ -16,6 +16,7 @@ function following(prefs: Prefs | undefined) {
     send() {},
     uploaded: () => true,
     awaiting() {},
+    dropped() {},
     rejected() {},
     arrived() {},
     confirmed() {},

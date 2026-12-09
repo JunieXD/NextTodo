@@ -11,6 +11,7 @@ import type { DeviceId } from "./DeviceId";
 import type { DeviceName } from "./DeviceName";
 import type { Due } from "./Due";
 import type { DueAfter } from "./DueAfter";
+import type { FileId } from "./FileId";
 import type { FileName } from "./FileName";
 import type { FileSize } from "./FileSize";
 import type { Filters } from "./Filters";
@@ -115,7 +116,7 @@ assign?: Array<string>, unassign?: Array<string>,
 /**
  * Tags to add to those it has then, after them, and to take off, as with assignees.
  */
-tag?: Array<Tag>, untag?: Array<Tag>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
+tag?: Array<Tag>, untag?: Array<Tag>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, } | { "op": "attachment.save", file: FileId, was: FileId, type: MediaType, size: FileSize, task_id: TaskId, name: FileName, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
 /**
  * Organizing when not given.
  */

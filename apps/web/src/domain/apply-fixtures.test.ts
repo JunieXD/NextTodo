@@ -63,6 +63,7 @@ function given(c: Case): Data {
       type: "text/plain",
       size: 1,
       created_at: 0,
+      file: id,
     })),
     ai_jobs: (c.jobs ?? []).map(([id, folder_id, state]) => ({
       id,

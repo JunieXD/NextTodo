@@ -6,7 +6,7 @@ use crate::{Out, here};
 use anyhow::{Context, anyhow, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nexttodo_core::model::{AttachmentId, BACKUP_FORMAT, FileName, MAX_FILE_SIZE};
+use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileName, MAX_FILE_SIZE};
 use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -65,7 +65,7 @@ fn attach_one(server: &Server, token: &str, task: &str, file: &Path, name: Optio
 pub fn download(id: &str, output: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
     server.timeout = Duration::from_secs(600);
-    let mut res = server.get(&format!("/api/v1/files/{id}"), &token)?;
+    let mut res = server.get(&format!("/api/v1/attachments/{id}"), &token)?;
     let name = named(&res).context(tr!("服务器回复缺少附件的名称"))?.map_err(|e| anyhow!(tr!("附件的名称无效：{{error}}", error = e)))?;
     let path = match output {
         Some(dir) if dir.is_dir() => dir.join(name.on_disk()),
@@ -195,7 +195,7 @@ fn check_backup(file: &mut File) -> anyhow::Result<bool> {
         let size = entry.size();
         match name.strip_prefix("files/") {
             _ if !entry.header().entry_type().is_file() => bail!(not_a_backup()),
-            Some(id) if attachment(id).is_some_and(|id| files.insert(id)) && size <= u64::from(MAX_FILE_SIZE) => {}
+            Some(id) if file_id(id).is_some_and(|id| files.insert(id)) && size <= u64::from(MAX_FILE_SIZE) => {}
             None if name == "nexttodo.db" && !database && size > u64::from(MAX_FILE_SIZE) => bail!(database_too_large()),
             None if name == "nexttodo.db" && !database => database = true,
             _ => bail!(not_a_backup()),
@@ -207,9 +207,9 @@ fn check_backup(file: &mut File) -> anyhow::Result<bool> {
     Ok(false)
 }
 
-/// The attachment a backup's `files/<id>` is the file of, one id however it is written.
-fn attachment(id: &str) -> Option<AttachmentId> {
-    uuid::Uuid::parse_str(id).ok().and_then(|u| AttachmentId::try_from(u).ok())
+/// The file a backup's `files/<id>` is, one id however it is written.
+fn file_id(id: &str) -> Option<FileId> {
+    uuid::Uuid::parse_str(id).ok().and_then(|u| FileId::try_from(u).ok())
 }
 
 /// At most `MAX_FILE_SIZE` bytes of `from`: more is not what the backup was checked to have.
@@ -236,7 +236,7 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     opened.rewind()?;
     let (mut database, mut files) = (None, Map::new());
     // The attachments' types come from the backup's database.
-    let mut upload = |old: Option<AttachmentId>, bytes: &[u8]| {
+    let mut upload = |old: Option<FileId>, bytes: &[u8]| {
         let id = uuid::Uuid::now_v7().to_string();
         server.put_file(&token, &id, if old.is_some() { "application/octet-stream" } else { "application/vnd.sqlite3" }, bytes)?;
         match old {
@@ -252,7 +252,7 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
         for entry in archive.entries().with_context(not_a_backup)?.raw(true).skip(1) {
             let entry = entry.with_context(not_a_backup)?;
             let name = entry.path().with_context(not_a_backup)?.to_string_lossy().into_owned();
-            let old = name.strip_prefix("files/").map(|id| attachment(id).with_context(not_a_backup)).transpose()?;
+            let old = name.strip_prefix("files/").map(|id| file_id(id).with_context(not_a_backup)).transpose()?;
             upload(old, &read_up_to_limit(entry)?)?;
         }
     }

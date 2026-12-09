@@ -5,7 +5,7 @@
 
 use std::io;
 
-use nexttodo_core::model::AttachmentId;
+use nexttodo_core::model::FileId;
 
 #[cfg(target_family = "wasm")]
 mod browser;
@@ -23,7 +23,7 @@ pub const DIR: &str = "files";
 /// Where files not here yet are kept.
 pub trait Origin: Send + Sync {
     /// `id`'s file, none when there is none.
-    fn fetch(&self, id: AttachmentId) -> io::Result<Option<Vec<u8>>>;
+    fn fetch(&self, id: FileId) -> io::Result<Option<Vec<u8>>>;
 }
 
 /// Why a file was not received.

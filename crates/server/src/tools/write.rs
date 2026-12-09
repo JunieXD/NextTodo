@@ -886,9 +886,9 @@ pub fn attach(w: &WriteCx, a: AttachArgs) -> Result<Write, ApiError> {
     };
     let id = AttachmentId(Uuid::now_v7());
     // Rolled back with the rest when syncing through a drive: the change's commit records it.
-    store::insert_file(w.c, id, &StoredFile { owner: w.user.to_owned(), media_type: media_type.clone(), size }, w.now, false)?;
+    store::insert_file(w.c, id.first_file(), &StoredFile { owner: w.user.to_owned(), media_type: media_type.clone(), size }, w.now, false)?;
     // Left for the daily sweep when the change fails after this.
-    w.files.write(id, &bytes)?;
+    w.files.write(id.first_file(), &bytes)?;
     Ok(vec![Op::AttachmentAdd { id, name: a.name, media_type, size, task_id: Some(t.id), job_id: None }].into())
 }
 
@@ -1295,12 +1295,12 @@ fn add_attachment_copies(w: &WriteCx, mut ops: Vec<Op>, copies: Vec<(&Attachment
         // daily sweep when the change fails after this.
         store::insert_file(
             w.c,
-            id,
+            id.first_file(),
             &StoredFile { owner: w.user.to_owned(), media_type: a.media_type.clone(), size: a.size },
             w.now,
             false,
         )?;
-        w.files.publish(copy_file(w.files, a)?, id)?;
+        w.files.publish(copy_file(w.files, a)?, id.first_file())?;
         ops.push(Op::AttachmentAdd {
             id,
             name: a.name.clone(),

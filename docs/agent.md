@@ -210,6 +210,7 @@ $ nexttodo graph 工作
 | `task_edited` | `task`；`fields`：改了的字段，`title`、`description`、`start`（开始日期或时刻）、`due`（含按截止算的提醒）、`reminders`（按开始时间算的和指定时间的提醒）、`completions`（重复事项完成的次数，撤销一次完成时会变）、`assignees`、`order`（在同一文件夹里的顺序） |
 | `attachment_added`、`attachment_deleted` | `attachment`：附件 ID；`name`：名称；`task`：所属事项的编号，属于 AI 整理请求的是 `null` |
 | `attachment_renamed` | `attachment`；`name`：新名称 |
+| `attachment_saved` | `attachment`；`task`：所属事项的编号。电脑上改了[存回](design/attachments.md#电脑上改了自动存回)，换了内容 |
 | `attachment_moved` | `attachment`；`task`：移到的事项编号，移回 AI 整理请求的是 `null` |
 | `member_added`、`member_removed` | `folder`：路径；`user`：用户名 |
 | `member_role` | `folder`：路径；`user`：用户名；`role`：`edit`（可编辑）或 `view`（只读） |

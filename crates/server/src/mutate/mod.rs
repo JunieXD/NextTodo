@@ -278,10 +278,10 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     }
     let mut not_uploaded = Vec::new();
     for a in &import.attachments {
-        match store::load_file(&tx, a.id)? {
-            Some(f) if f.owner == user && f.size == a.size && !store::attachment_id_taken(&tx, a.id)? => {
+        match store::load_file(&tx, a.file)? {
+            Some(f) if f.owner == user && f.size == a.size && !store::file_taken(&tx, a.file)? => {
                 // Uploaded as bytes alone: what they are is what the backup says.
-                store::set_file_type(&tx, a.id, &a.media_type)?;
+                store::set_file_type(&tx, a.file, &a.media_type)?;
                 let side = cx.holder_side(a.holder)?;
                 cx.create_attachment(a.clone(), side)?;
             }

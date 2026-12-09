@@ -1,7 +1,7 @@
-// Attachments' files on this device (docs/web.md#附件): those added here, kept until the server has
-// them and after, and those downloaded to be shown, kept for showing again, offline too. In
-// IndexedDB, by [user id, attachment id]: the bytes in `files`, written once, and what changes of a
-// file in `fileInfo`. The bytes are never written again: WebKit loses those of a record put again
+// Attachments' files on this device (docs/web.md#附件): those added or saved back here, kept until the
+// server has them and after, and those downloaded to be shown, kept for showing again, offline too. In
+// IndexedDB, by [user id, file id]: the bytes in `files`, written once, and what changes of a file in
+// `fileInfo`. The bytes are never written again: WebKit loses those of a record put again
 // with the blob read from it.
 //
 // One tab at a time uploads, the one holding the lock: it goes through the outbox all tabs share, a
@@ -25,7 +25,9 @@ interface FileInfo {
   uploaded: boolean;
   /** When it was last shown, for clearing the longest unseen first. */
   shown: number;
-  /** The attachment it is a copy of, which the server copies: nothing is kept here for it. */
+  /** The file it is a copy of, which the server copies, an attachment's as it was copied, shown until the
+   * copy is made: nothing is kept here for it. Kept by a version before attachments had files of their
+   * own, the attachment's id, which was its file's. */
   from?: string;
   /** The change that made the attachment it is a copy of, when the server had not confirmed it yet:
    * the copy waits for it. */
@@ -39,8 +41,10 @@ const KEEP_BYTES = 400 * 1024 * 1024;
 const FIRST_RETRY = 1000;
 const LAST_RETRY = 30_000;
 
-type Add = Extract<Op, { op: "attachment.add" }>;
-const adds = (m: Mutation): Add[] => m.ops.filter((op): op is Add => op.op === "attachment.add");
+type Attaching = Extract<Op, { op: "attachment.add" | "attachment.save" }>;
+/** What in `m` gives attachments files, which go to the server before it. */
+const attaching = (m: Mutation): Attaching[] => m.ops.filter((op): op is Attaching => op.op === "attachment.add" || op.op === "attachment.save");
+const fileOf = (op: Attaching) => (op.op === "attachment.add" ? op.id : op.file);
 
 /** Deletes files kept for an add box that were never added. */
 export async function dropFiles(userId: string, ids: string[]) {
@@ -49,7 +53,7 @@ export async function dropFiles(userId: string, ids: string[]) {
 }
 
 /** What a file is shown by. */
-type Shown = Pick<Attachment, "id" | "type">;
+type Shown = Pick<Attachment, "file" | "type">;
 
 /** What the uploading tab tells the others. */
 export type FileMessage = { uploaded: string };
@@ -115,18 +119,24 @@ export class Files {
     void this.clear();
   }
 
-  /** Keeps `blob` as attachment `id`'s file, to upload once added; nothing once the session has ended,
-   * the user's data being about to be deleted. */
+  /** Keeps `blob` as file `id`, to upload once attached; nothing once the session has ended, the
+   * user's data being about to be deleted. */
   keep = (id: string, blob: Blob) => this.write(id, blob, false);
 
-  /** Notes of each `[id, from, after]` that attachment `id`'s file, to upload once added, is a copy
-   * of attachment `from`'s, which the server makes once it has change `after`, if any, that made
-   * `from` (docs/web.md#附件). */
-  async keepCopies(copies: [string, string, MutationId | undefined][]) {
+  /** Notes of each `[id, from, after]` that file `id`, to upload once attached, is a copy of the file
+   * attachment `from` has now, which the server makes once it has change `after`, if any, that gave it
+   * that file (docs/web.md#附件). */
+  async keepCopies(copies: [string, Attachment, MutationId | undefined][]) {
     const d = await db();
     if (this.stopped) return;
     const tx = d.transaction("fileInfo", "readwrite");
-    const info = (from: string, after?: MutationId): FileInfo => ({ size: 0, uploaded: false, shown: Date.now(), from, ...(after && { after }) });
+    const info = (from: Attachment, after?: MutationId): FileInfo => ({
+      size: 0,
+      uploaded: false,
+      shown: Date.now(),
+      from: from.file,
+      ...(after && { after }),
+    });
     await Promise.all([...copies.map(([id, from, after]) => tx.store.put(info(from, after), [this.user, id])), tx.done]);
   }
 
@@ -151,18 +161,19 @@ export class Files {
     await tx.done;
   }
 
-  /** Whether the files of the attachments `m` adds are on the server. */
-  has = (m: Mutation) => adds(m).every((a) => this.uploaded.has(a.id));
+  /** Whether the files `m` attaches are on the server. */
+  has = (m: Mutation) => attaching(m).every((op) => this.uploaded.has(fileOf(op)));
 
   /** `m` waits for its files: uploads them; again when the server is `missing` them, which until then
    * holds `m` back, from now on. */
   awaiting = (m: Mutation, missing: boolean) => {
     if (!missing) return this.held && this.timer ? this.retryNow() : this.upload();
-    for (const a of adds(m)) {
-      this.uploaded.delete(a.id);
-      this.lost.add(a.id);
+    const files = attaching(m).map(fileOf);
+    for (const id of files) {
+      this.uploaded.delete(id);
+      this.lost.add(id);
     }
-    void this.missing(adds(m).map((a) => a.id));
+    void this.missing(files);
   };
 
   /** Another tab uploaded a file. */
@@ -202,13 +213,14 @@ export class Files {
         const next = await this.next();
         if (!next || this.stopped) return;
         if (next === "later") return this.later(true);
-        const [m, add, file] = next;
+        const [m, op, file] = next;
+        const id = fileOf(op);
         if (!file) {
-          await this.refused(m, add, tr("文件已不在这台设备上"), tr("上传"));
+          await this.refused(m, op, tr("文件已不在这台设备上"));
           continue;
         }
         try {
-          await fileRequest("PUT", add.id, this.stopping.signal, typeof file === "string" ? { from: file } : { blob: file, type: add.type });
+          await fileRequest("PUT", id, this.stopping.signal, typeof file === "string" ? { from: file } : { blob: file, type: op.type });
         } catch (e) {
           if (!(e instanceof ApiError)) throw e;
           if (this.stopped) return;
@@ -217,13 +229,13 @@ export class Files {
           if (![400, 403, 404, 409, 413].includes(e.status)) return this.later();
           // A copy the server would not make says why itself: the attachment copied is gone, say.
           const copy = typeof file === "string";
-          await this.refused(m, add, copy ? e.message : refusal(e), copy ? tr("复制") : tr("上传"));
+          await this.refused(m, op, copy ? e.message : refusal(e), copy);
           continue;
         }
-        await this.update(add.id, { uploaded: true });
+        await this.update(id, { uploaded: true });
         if (this.stopped) return;
-        this.uploaded.add(add.id);
-        this.hooks.broadcast({ uploaded: add.id });
+        this.uploaded.add(id);
+        this.hooks.broadcast({ uploaded: id });
         this.retry = FIRST_RETRY;
         this.store.flush();
       }
@@ -248,16 +260,17 @@ export class Files {
    * first, from everywhere. It may also have uploaded a file without telling: this tab learns it
    * here. No file means it is gone from the device, as when the add box it was in dropped it
    * meanwhile. */
-  private async next(): Promise<[Mutation, Add, Blob | string | undefined] | "later" | undefined> {
+  private async next(): Promise<[Mutation, Attaching, Blob | string | undefined] | "later" | undefined> {
     for (const id of withdrawn(this.user)) await this.unqueue(id);
     const queued = await outbox(this.user);
     let held = false;
     for (const { mutation: m } of queued) {
-      for (const add of adds(m)) {
+      for (const op of attaching(m)) {
+        const id = fileOf(op);
         // Read together, with whether the change is still waiting: meanwhile an add box in another tab
         // may drop the file, or another tab hear the change confirmed and clear its file.
         const tx = (await db()).transaction(["outbox", "files", "fileInfo"]);
-        const key = [this.user, add.id];
+        const key = [this.user, id];
         const [waiting, info, blob]: [IDBValidKey | undefined, FileInfo | undefined, Blob | undefined] = await Promise.all([
           tx.objectStore("outbox").getKey([this.user, m.id]),
           tx.objectStore("fileInfo").get(key),
@@ -268,9 +281,9 @@ export class Files {
           held = true;
           continue;
         }
-        if (!info?.uploaded) return [m, add, blob ?? info?.from];
-        if (!this.uploaded.has(add.id) && !this.lost.has(add.id)) {
-          this.uploaded.add(add.id);
+        if (!info?.uploaded) return [m, op, blob ?? info?.from];
+        if (!this.uploaded.has(id) && !this.lost.has(id)) {
+          this.uploaded.add(id);
           this.store.flush();
         }
       }
@@ -282,21 +295,26 @@ export class Files {
    * text and files back to the add box it came from, else its files from the device
    * (docs/web.md#附件). Noted as withdrawn first, so that a tab closing halfway leaves the rest to the
    * next one uploading. */
-  private async refused(m: Mutation, add: Add, reason: string, failed: string) {
+  private async refused(m: Mutation, op: Attaching, reason: string, copy = false) {
     const job = m.ops.find((op) => op.op === "ai_job.create");
     // First: a tab closing right after leaves no file behind, and the change, its file gone, goes the
     // next time.
-    if (!job) await dropFiles(this.user, adds(m).map((a) => a.id));
+    if (!job) await dropFiles(this.user, attaching(m).map(fileOf));
     withdraw(
       this.user,
       m.id,
       job && {
         place: job.day ? "calendar" : (job.folder_id ?? "root"),
         text: job.text,
-        files: adds(m).map((a) => ({ id: a.id, name: a.name, type: a.type, size: a.size, ...(a.id === add.id && { error: reason }) })),
+        files: attaching(m).map((a) => ({ id: fileOf(a), name: a.name, type: a.type, size: a.size, ...(a === op && { error: reason }) })),
       },
     );
-    const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name: add.name, failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
+    // Saved back, it is known by the name of the attachment it was going into.
+    const [name, failed] =
+      op.op === "attachment.add"
+        ? [op.name, copy ? tr("复制") : tr("上传")]
+        : [(this.store.getView().board.snapshot.attachments.find((a) => a.file === op.file) ?? op).name, tr("存回")];
+    const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name, failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
     await this.unqueue(m.id, told);
     this.hooks.told(told);
   }
@@ -311,40 +329,40 @@ export class Files {
     await this.store.drop(id);
   }
 
-  /** Attachment `a`'s file, or a file staged to be one: kept here, or downloaded and kept. */
+  /** An attachment's file, or a file staged to be one: kept here, or downloaded and kept. */
   blob(a: Shown): Promise<Blob> {
-    let found = this.fetching.get(a.id);
+    let found = this.fetching.get(a.file);
     if (!found) {
-      found = this.fetch(a).finally(() => this.fetching.delete(a.id));
-      this.fetching.set(a.id, found);
+      found = this.fetch(a).finally(() => this.fetching.delete(a.file));
+      this.fetching.set(a.file, found);
     }
     return found;
   }
 
-  private async fetch(a: Shown): Promise<Blob> {
+  private async fetch({ file, type }: Shown): Promise<Blob> {
     const d = await db();
-    const kept: Blob | undefined = await d.get("files", [this.user, a.id]);
+    const kept: Blob | undefined = await d.get("files", [this.user, file]);
     if (kept) {
-      if (!this.seen.has(a.id)) {
-        this.seen.add(a.id);
-        await this.update(a.id, { shown: Date.now() });
+      if (!this.seen.has(file)) {
+        this.seen.add(file);
+        await this.update(file, { shown: Date.now() });
       }
       return kept;
     }
     // A copy the server has yet to make shows the file it copies.
-    const info: FileInfo | undefined = await d.get("fileInfo", [this.user, a.id]);
-    if (info?.from && !info.uploaded) return this.blob({ id: info.from, type: a.type });
-    const blob = new Blob([await fileRequest("GET", a.id, this.stopping.signal)], { type: a.type });
-    this.seen.add(a.id);
-    await this.write(a.id, blob, true);
+    const info: FileInfo | undefined = await d.get("fileInfo", [this.user, file]);
+    if (info?.from && !info.uploaded) return this.blob({ file: info.from, type });
+    const blob = new Blob([await fileRequest("GET", file, this.stopping.signal)], { type });
+    this.seen.add(file);
+    await this.write(file, blob, true);
     void this.clear();
     return blob;
   }
 
-  /** Changes the server confirmed left the outbox: the files of those adding attachments may go now
-   * to make room, and what was noted of copies, which keep nothing here, goes. */
+  /** Changes the server confirmed left the outbox: the files they attached may go now to make room, and
+   * what was noted of copies, which keep nothing here, goes. */
   confirmed(ms: Mutation[]) {
-    const added = ms.flatMap((m) => adds(m).map((a) => a.id));
+    const added = ms.flatMap((m) => attaching(m).map(fileOf));
     if (added.length) void this.forgetCopies(added).then(() => this.clear());
     // A copy waiting for them goes now.
     this.retryNow();
@@ -367,7 +385,7 @@ export class Files {
     for await (const c of tx.store.iterate(all(this.user))) kept.push({ ...(c.value as FileInfo), id: (c.key as string[])[1] });
     let total = kept.reduce((n, f) => n + f.size, 0);
     if (total <= MAX_BYTES) return;
-    const needed = new Set([...(await outbox(this.user)).flatMap((p) => adds(p.mutation).map((a) => a.id)), ...allStaged(this.user).map((s) => s.id)]);
+    const needed = new Set([...(await outbox(this.user)).flatMap((p) => attaching(p.mutation).map(fileOf)), ...allStaged(this.user).map((s) => s.id)]);
     const write = (await db()).transaction(["files", "fileInfo"], "readwrite");
     for (const f of kept.filter((f) => f.uploaded && !needed.has(f.id)).sort((a, b) => a.shown - b.shown)) {
       if (total <= KEEP_BYTES) break;

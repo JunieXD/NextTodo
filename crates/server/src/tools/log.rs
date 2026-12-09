@@ -204,6 +204,7 @@ enum Kind {
     DepRemoved,
     AttachmentAdded,
     AttachmentRenamed,
+    AttachmentSaved,
     AttachmentMoved,
     AttachmentDeleted,
     JobCreated,
@@ -242,6 +243,7 @@ impl Kind {
             Kind::DepRemoved => tr!("删除依赖", context = "log"),
             Kind::AttachmentAdded => tr!("添加附件", context = "log"),
             Kind::AttachmentRenamed => tr!("附件改名", context = "log"),
+            Kind::AttachmentSaved => tr!("更新附件内容", context = "log"),
             Kind::AttachmentMoved => tr!("移动附件", context = "log"),
             Kind::AttachmentDeleted => tr!("删除附件", context = "log"),
             Kind::JobCreated => tr!("提交 AI 整理", context = "log"),
@@ -278,6 +280,7 @@ impl Kind {
             Kind::DepRemoved => tr!("删除 {{count}} 条依赖", count = count),
             Kind::AttachmentAdded => tr!("添加 {{count}} 个附件", count = count),
             Kind::AttachmentRenamed => tr!("改名 {{count}} 个附件", count = count),
+            Kind::AttachmentSaved => tr!("更新 {{count}} 个附件的内容", count = count),
             Kind::AttachmentMoved => tr!("移动 {{count}} 个附件", count = count),
             Kind::AttachmentDeleted => tr!("删除 {{count}} 个附件", count = count),
             Kind::JobCreated => tr!("提交 AI 整理 {{count}} 条", count = count),
@@ -316,6 +319,7 @@ impl Kind {
             | Kind::TaskMoved
             | Kind::TaskEdited
             | Kind::AttachmentRenamed
+            | Kind::AttachmentSaved
             | Kind::AttachmentMoved
             | Kind::JobStarted
             | Kind::JobFailed
@@ -347,6 +351,7 @@ impl Kind {
             Kind::DepRemoved => "dep_removed",
             Kind::AttachmentAdded => "attachment_added",
             Kind::AttachmentRenamed => "attachment_renamed",
+            Kind::AttachmentSaved => "attachment_saved",
             Kind::AttachmentMoved => "attachment_moved",
             Kind::AttachmentDeleted => "attachment_deleted",
             Kind::JobCreated => "job_created",
@@ -518,6 +523,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             if before.name != after.name {
                 let text = format!("{} → {}", before.name.as_str(), after.name.as_str());
                 found.push((Kind::AttachmentRenamed, text, json!({ "attachment": after.id, "name": after.name })));
+            }
+            if before.file != after.file {
+                let (of, task) = n.holder(after.holder);
+                let text = tr!("{{v1}}（{{v2}}）", v1 = after.name.as_str(), v2 = of);
+                found.push((Kind::AttachmentSaved, text, json!({ "attachment": after.id, "task": task })));
             }
             if before.holder != after.holder {
                 let (to, task) = n.holder(after.holder);

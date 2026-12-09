@@ -60,6 +60,7 @@
 | GET | `/sync` | WebSocket，见[同步协议](#同步协议) |
 | PUT | `/files/{id}` | 上传附件的文件，见[附件](#附件) |
 | GET | `/files/{id}` | 下载附件的文件 |
+| GET | `/attachments/{id}` | 下载附件现在的文件，按附件的 ID，见[附件](#附件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, batch}`，加了几个事项、几个文件夹，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
 | GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
@@ -124,13 +125,14 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 附件
 
-[附件](design/attachments.md)分两步加：先上传文件，再用改动 `attachment.add` 把它加为附件。网页端在文件上传完以前不发这个改动，见[网页端](web.md#附件)。
+[附件](design/attachments.md)分两步加：先上传文件，再用改动 `attachment.add` 把它加为附件。[电脑上改了存回](design/attachments.md#电脑上改了自动存回)也一样：先上传新内容，再用 `attachment.save` 换上。网页端在文件上传完以前不发这些改动，见[网页端](web.md#附件)。接口里的附件带着它现在用的文件的 ID `file`：加附件时和附件的 ID 相同，存回以后是新内容的。
 
-- `PUT /files/{id}`：请求体是文件，`Content-Type` 是它的类型（`类型/子类型`，最长 100 字；不知道的用 `application/octet-stream`）。`id` 是客户端生成的 UUIDv7，之后也是附件的 ID。最多 20 MB，超过时返回 413。服务端边收边写进 `files/` 下的临时文件，收完以后在数据库的锁里再查一次这个 ID：没人用过就改名换上、记下这个文件，返回 `{id, size}`；同一个人已经传过（断线重传）就丢掉这份，直接返回原来的；别人用过返回 409。已经记下的文件不会被覆盖。只读令牌返回 403。
-- `PUT /files/{id}?from=<附件 ID>`：不带请求体，把看得到的附件 `from` 的文件复制一份，作为 `id` 的文件记下，之后和上传的一样；`from` 看不到时返回 404。[复制文件夹](design.md#文件夹)和[事项](design.md#事项)时用，文件不经过客户端。
-- `GET /files/{id}`：文件。看得到它现在所属的事项或请求的人能下载；它不属于任何事项或请求时（还没加为附件，或者附件删除后文件还留着），上传的人也能。其余返回 404。响应头 `Content-Type` 是附件的类型，并且总有 `Content-Disposition: attachment; filename*=UTF-8''<名称>`、`X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: sandbox`：上传的 HTML、SVG 即使在浏览器里被直接打开，也不会在这个网址下执行脚本、借用登录状态。谁能读、叫什么名字会变，所以 `Cache-Control: no-store`，每次都问服务端；App 自己存着下载过的文件，见[网页端](web.md#附件)。
+- `PUT /files/{id}`：请求体是文件，`Content-Type` 是它的类型（`类型/子类型`，最长 100 字；不知道的用 `application/octet-stream`）。`id` 是客户端生成的 UUIDv7，文件的 ID；加附件时也用它作附件的 ID。最多 20 MB，超过时返回 413。服务端边收边写进 `files/` 下的临时文件，收完以后在数据库的锁里再查一次这个 ID：没人用过就改名换上、记下这个文件，返回 `{id, size}`；同一个人已经传过（断线重传）就丢掉这份，直接返回原来的；别人用过返回 409。已经记下的文件不会被覆盖。只读令牌返回 403。
+- `PUT /files/{id}?from=<文件 ID>`：不带请求体，把文件 `from` 复制一份，作为 `id` 的文件记下，之后和上传的一样。`from` 要是看得到的附件现在的文件，或它存回前留着的旧内容，否则返回 404；旧版本的 App 写的是附件 ID，那时就是它第一个文件的 ID。[复制文件夹](design.md#文件夹)和[事项](design.md#事项)时用，文件不经过客户端。
+- `GET /files/{id}`：文件。看得到用着它的附件所属的事项或请求的人能下载，存回以后留着的旧内容按它原来的附件算；没有附件用它时（还没加为附件，附件删除后文件还留着），上传的人也能。其余返回 404。响应头 `Content-Type` 是这个文件的类型，并且总有 `Content-Disposition: attachment; filename*=UTF-8''<名称>`、`X-Content-Type-Options: nosniff` 和 `Content-Security-Policy: sandbox`：上传的 HTML、SVG 即使在浏览器里被直接打开，也不会在这个网址下执行脚本、借用登录状态。谁能读、叫什么名字会变，所以 `Cache-Control: no-store`，每次都问服务端；App 自己存着下载过的文件，见[网页端](web.md#附件)。
 - 跨域：这两个接口和 `GET /export`（[导出](local/backup.md#导出)）允许来源 `https://localhost`（Android App 的页面）和 `capacitor://localhost`（iOS App 的页面），方法 GET、PUT，请求头只允许 `Authorization` 和 `Content-Type`，不带 Cookie，页面读得到响应头 `Content-Disposition`（导出的文件名）；预检请求不要求登录。手机 App 的其他请求走原生 HTTP，附件的文件和导出的备份大，经原生和网页之间的桥传会出问题，见 [Android](android.md#附件)。
-- 日志只记附件 ID、大小和结果，不记文件名。
+- `GET /attachments/{id}`：附件 `id` 现在用的文件，看得到它所属的事项或请求的人能下载，响应同上。命令行的 `download` 只知道附件的 ID，用它。
+- 日志只记文件 ID、大小和结果，不记文件名。
 
 ## 实体
 
@@ -201,6 +203,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `dep.remove` | `before`、`after` | |
 | `attachment.add` | `id`、`name`、`type`、`size`，`task_id` 或 `job_id` | 把上传了的文件加为事项或 AI 整理请求的附件，规则见[数据模型](data-model.md#规则) |
 | `attachment.update` | `id`，可选 `name`、`task_id` | 改名，或改属另一个事项（AI 整理完成时、按原文添加时从请求改到事项） |
+| `attachment.save` | `file`、`was`、`type`、`size`、`task_id`、`name` | 把[电脑上改过的内容](design/attachments.md#电脑上改了自动存回)（上传为 `file`）存进现在用着 `was`（打开时的文件，或上次存回成的文件）的附件，换上新的；没有附件用着它（换过内容、撤销过或删了）时，另存为事项 `task_id` 的新附件，名为 `name`，ID 用 `file`。事项删了的返回 404，只能查看的返回 403 |
 | `attachment.delete` | `id` | |
 | `ai_job.create`、`ai_job.retry`、`ai_job.delete` | | 提交、重试、删除 AI 整理请求，见 [AI 整理](ai.md#接口) |
 | `share.add` | `folder_id`、`username`、`role?` | 共享人按用户名添加成员，`role` 见 `share.role`，不写是 `edit` |

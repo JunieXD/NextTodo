@@ -5,8 +5,8 @@ use std::iter::successors;
 
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Device, DeviceId, Effect, Folder, FolderId, Holder, JobKind,
-    Link, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Device, DeviceId, Effect, FileId, FileSize, Folder, FolderId,
+    Holder, JobKind, Link, MediaType, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -102,6 +102,19 @@ impl Cx<'_> {
     /// An attachment the user can see, and who sees it.
     pub(super) fn attachment(&self, id: AttachmentId) -> Result<(Attachment, Side), ApiError> {
         self.visible_attachment(id)?.ok_or_else(|| ApiError::not_found(tr!("附件不存在")))
+    }
+
+    /// Checks that file `id` is one the user uploaded, as `media_type` and `size`, and attached to nothing
+    /// yet.
+    pub(super) fn uploaded(&self, id: FileId, media_type: &MediaType, size: FileSize) -> Result<(), ApiError> {
+        let Some(f) = store::load_file(self.c, id)?.filter(|f| f.owner == self.user) else { return Err(ApiError::file_missing()) };
+        if store::file_taken(self.c, id)? {
+            return Err(ApiError::conflict(tr!("附件 ID 已存在")));
+        }
+        if f.media_type != *media_type || f.size != size {
+            return Err(ApiError::invalid(tr!("附件的类型或大小与上传的文件不一致"), None));
+        }
+        Ok(())
     }
 
     pub(super) fn visible_attachment(&self, id: AttachmentId) -> Result<Option<(Attachment, Side)>, ApiError> {
@@ -466,19 +479,19 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Renames an attachment, or moves it to what the user sees too.
+    /// Renames an attachment, moves it to what the user sees too, or gives it another file.
     pub(super) fn update_attachment(&mut self, before: Attachment, side: Side, after: Attachment) -> Result<(), ApiError> {
         if after == before {
             return Ok(());
         }
         let after_side = if after.holder == before.holder { side.clone() } else { self.holder_side(after.holder)? };
-        store::update_attachment(self.c, &after)?;
+        store::update_attachment(self.c, &before, &after, self.now)?;
         self.push(Effect::Attachment(Change::Updated { before, after }), side, after_side, false);
         Ok(())
     }
 
     pub(super) fn delete_attachment(&mut self, a: Attachment, side: Side) -> Result<(), ApiError> {
-        store::delete_attachment(self.c, a.id, self.now)?;
+        store::delete_attachment(self.c, &a, self.now)?;
         self.push(Effect::Attachment(Change::Deleted(a)), side, Side::default(), false);
         Ok(())
     }

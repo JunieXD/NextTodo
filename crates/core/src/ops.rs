@@ -5,10 +5,10 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceId, DeviceName, Due, DueAfter, FileName,
-    FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name,
-    NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart,
-    nullable, with_pin,
+    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceId, DeviceName, Due, DueAfter, FileId,
+    FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId,
+    Name, NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
+    WeekStart, nullable, with_pin,
 };
 use crate::tr;
 
@@ -265,6 +265,20 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         task_id: Option<TaskId>,
+    },
+    /// Puts what was changed on a computer, uploaded under `file`, in place of `was`, the file it was
+    /// opened as or last saved back as, in the attachment that has `was` (docs/design/attachments.md#电脑上改了自动存回).
+    /// None has it, the attachment changed, deleted or undone since, it goes to task `task_id` instead, as
+    /// a new attachment named `name`, under the id of `file`.
+    #[serde(rename = "attachment.save")]
+    AttachmentSave {
+        file: FileId,
+        was: FileId,
+        #[serde(rename = "type")]
+        media_type: MediaType,
+        size: FileSize,
+        task_id: TaskId,
+        name: FileName,
     },
     #[serde(rename = "attachment.delete")]
     AttachmentDelete { id: AttachmentId },

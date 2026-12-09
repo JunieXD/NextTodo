@@ -526,11 +526,11 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
     let mut lines = vec![[attachment_line(at), of].join(&tr!("，"))];
     let mut data = attachment_view(at);
     if showable_image(at) {
-        data["image"] = BASE64.encode(cx.files.read(at.id, at.size)?).into();
+        data["image"] = BASE64.encode(cx.files.read(at.file, at.size)?).into();
         lines.push(tr!("图片随结果返回"));
     } else if is_text(at)
         && at.size.get() <= MAX_TEXT
-        && let Ok(content) = String::from_utf8(cx.files.read(at.id, at.size)?)
+        && let Ok(content) = String::from_utf8(cx.files.read(at.file, at.size)?)
     {
         lines.push(String::new());
         lines.push(content.clone());

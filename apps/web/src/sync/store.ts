@@ -56,6 +56,9 @@ export interface Hooks {
    * all, to be uploaded again, `uploaded` saying no from now on until they are (docs/web.md#附件). */
   awaiting(m: Mutation, missing: boolean): void;
   rejected(m: Mutation, e: ErrorBody): void;
+  /** A change made here left the outbox without the server taking it: turned down, as heard here or in
+   * another tab, or withdrawn here. */
+  dropped(m: Mutation): void;
   /** Changes that arrived from elsewhere: other devices, or agents with a token. */
   arrived(entries: LogEntry[]): void;
   /** Changes of the outbox the server confirmed, once they have left the saved outbox too. */
@@ -138,8 +141,8 @@ export class Store {
   }
 
   /** Changes saved and still waiting for the server that can go now, in the order they were made.
-   * One adding attachments goes once their files are uploaded, and those after it once the server has
-   * it: should its files be missing there, it goes again, still before them. */
+   * One with files, adding attachments or saving into one, goes once they are uploaded, and those after
+   * it once the server has it: should its files be missing there, it goes again, still before them. */
   get unconfirmed(): Mutation[] {
     return this.sendable().ready;
   }
@@ -149,7 +152,7 @@ export class Store {
     const ready: Mutation[] = [];
     for (const { mutation: m } of this.outbox) {
       if (this.saving.has(m.id)) continue;
-      if (!m.ops.some((op) => op.op === "attachment.add")) {
+      if (!m.ops.some((op) => op.op === "attachment.add" || op.op === "attachment.save")) {
         ready.push(m);
         continue;
       }
@@ -234,12 +237,12 @@ export class Store {
     return changes.find((id) => this.effectsOf(id)?.some((e) => e.kind === "task" && e.after?.id === task && e.before?.done_at === null && e.after.done_at !== null));
   }
 
-  /** The change still to be confirmed that made attachment `id`, adding it or bringing it back, if
-   * any: the server has the attachment once it has that change. */
+  /** The change still to be confirmed that made attachment `id` as it is, adding it, bringing it back or
+   * giving it another file, if any: the server has it so once it has that change. */
   madeBy(id: AttachmentId): MutationId | undefined {
     return this.outbox
       .map((p) => p.mutation.id)
-      .findLast((m) => this.local.get(m)?.some((e) => e.kind === "attachment" && e.before === null && e.after?.id === id));
+      .findLast((m) => this.local.get(m)?.some((e) => e.kind === "attachment" && e.after?.id === id && e.before?.file !== e.after.file));
   }
 
   /** What a change did, as far as this copy knows. */
@@ -291,6 +294,7 @@ export class Store {
     this.outbox = this.outbox.filter((p) => p !== pending);
     this.turnedDown.add(id);
     void this.changed([], [id]);
+    this.hooks.dropped(pending.mutation);
     this.hooks.rejected(pending.mutation, error);
     this.flush();
   }
@@ -300,9 +304,11 @@ export class Store {
   drop(id: MutationId): Promise<boolean> {
     // Also one not here: another tab may hand it over yet.
     this.turnedDown.add(id);
-    if (!this.outbox.some((p) => p.mutation.id === id)) return Promise.resolve(true);
-    this.outbox = this.outbox.filter((p) => p.mutation.id !== id);
+    const pending = this.outbox.find((p) => p.mutation.id === id);
+    if (!pending) return Promise.resolve(true);
+    this.outbox = this.outbox.filter((p) => p !== pending);
     const saved = this.changed([], [id]);
+    this.hooks.dropped(pending.mutation);
     this.flush();
     return saved;
   }

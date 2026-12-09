@@ -157,6 +157,83 @@ async fn attachments_go_and_come_back_with_their_task_and_renames_undo() {
 }
 
 #[tokio::test]
+async fn what_a_computer_saves_back_takes_the_files_place_or_goes_beside_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let task = task(&t, &s, "报价", None).await;
+    let a = t.attach(&s, &task, "报价.txt", b"v1").await;
+    // The reply, the change and the file.
+    let save = async |was: &str, text: &[u8]| {
+        let (file, m) = (id(), id());
+        assert_eq!(t.upload(&s, &file, "text/plain", text).await.status, StatusCode::OK);
+        let op = json!({ "op": "attachment.save", "file": file, "was": was, "type": "text/plain", "size": text.len(),
+            "task_id": task, "name": "报价（冲突）.txt" });
+        (mutate_as(&t, &s, &m, json!([op])).await, m, file)
+    };
+    let files = |snap: Value| -> Vec<(String, String, u64)> {
+        snap["attachments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| (x["name"].as_str().unwrap().to_owned(), x["file"].as_str().unwrap().to_owned(), x["size"].as_u64().unwrap()))
+            .collect()
+    };
+
+    let (r, first, f2) = save(&a, b"v22").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(files(t.snapshot(&s).await), [("报价.txt".to_owned(), f2.clone(), 3)]);
+    assert_eq!(t.download(&s, &f2).await.2, b"v22");
+    let by_attachment = |id: &str| {
+        t.raw(
+            Request::builder().uri(format!("/api/v1/attachments/{id}")).header(header::AUTHORIZATION, format!("Bearer {s}")),
+            Body::empty(),
+        )
+    };
+    assert_eq!(by_attachment(&a).await.2, b"v22", "what the command line downloads");
+    let log = t.ok(&s, "log", json!({})).await;
+    assert!(log["text"].as_str().unwrap().contains("更新附件内容"), "{}", log["text"]);
+    // Changed since it was opened: kept beside it, under the id of its file.
+    let (_, _, f3) = save(&a, b"v333").await;
+    let snap = t.snapshot(&s).await;
+    assert_eq!(files(snap.clone())[1], ("报价（冲突）.txt".to_owned(), f3.clone(), 4));
+    assert_eq!(snap["attachments"][1]["id"], json!(f3));
+    // Saved again, into the copy it went to.
+    let (_, _, f4) = save(&f3, b"v4444").await;
+    let snap = t.snapshot(&s).await;
+    assert_eq!(files(snap.clone())[1], ("报价（冲突）.txt".to_owned(), f4.clone(), 5));
+    assert_eq!(snap["attachments"].as_array().unwrap().len(), 2);
+    // Deleted, its file is still its own, for undoing that.
+    t.mutate(&s, json!([{ "op": "attachment.delete", "id": f3 }])).await;
+    let (r, _, _) = save(&f4, b"v55555").await;
+    assert_eq!(files(t.snapshot(&s).await).len(), 2, "beside it: {}", r.body);
+    let r =
+        t.mutate(&s, json!([{ "op": "attachment.add", "id": f4, "name": "x", "type": "text/plain", "size": 5, "task_id": task }])).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+
+    // Undone, it has what it had before, while that is kept: three at most.
+    assert_eq!(undo(&t, &s, &first).await.status, StatusCode::OK);
+    assert_eq!(files(t.snapshot(&s).await)[0], ("报价.txt".to_owned(), a.clone(), 2));
+    let mut saved = Vec::new();
+    let mut was = a.clone();
+    for text in [b"4444".as_slice(), b"55555", b"666666", b"7777777"] {
+        let (r, m, file) = save(&was, text).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        saved.push(m);
+        was = file;
+    }
+    let (db, store, now) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now());
+    assert_eq!(db.call(move |c| attachments::clear(c, &store, now)).await.unwrap(), (2, 0), "{a} and {f2} went");
+    let r = undo(&t, &s, &saved[0]).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::NOT_FOUND, Some("附件“报价.txt”的旧内容已清理，不能撤销")));
+    assert_eq!(undo(&t, &s, &saved[2]).await.status, StatusCode::OK);
+    assert_eq!(files(t.snapshot(&s).await)[0].2, 5);
+
+    // Its task deleted, it is kept nowhere.
+    t.mutate(&s, json!([{ "op": "task.delete", "id": task }])).await;
+    assert_eq!(save(&was, b"8").await.0.status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
 async fn members_see_attachments_while_the_task_is_in_the_shared_folder() {
     let t = TestApp::new();
     let alice = t.admin().await;
@@ -324,6 +401,16 @@ async fn a_file_copies_from_an_attachment_one_sees() {
 
     assert_eq!(copy(&bob, &original).await.0, StatusCode::NOT_FOUND, "not his to see");
     assert_eq!(copy(&alice, &id()).await.0, StatusCode::NOT_FOUND);
+    // Saved back from a computer since: a copy made before goes on to copy what it was made of.
+    let saved = id();
+    assert_eq!(t.upload(&alice, &saved, "text/plain", b"terms v2").await.status, StatusCode::OK);
+    let op = json!([{ "op": "attachment.save", "file": saved, "was": original, "type": "text/plain", "size": 8, "task_id": plan, "name": "合同（冲突）.txt" }]);
+    assert_eq!(t.mutate(&alice, op).await.status, StatusCode::OK);
+    for (from, size) in [(&original, 5), (&saved, 8)] {
+        let (status, _, body) = copy(&alice, from).await;
+        assert_eq!((status, serde_json::from_slice::<Value>(&body).unwrap()["size"].clone()), (StatusCode::OK, json!(size)));
+        assert_eq!(copy(&bob, from).await.0, StatusCode::NOT_FOUND);
+    }
     // Sent again after the reply was lost, it gets the first answer, the original gone since or not.
     assert_eq!(t.mutate(&alice, json!([{ "op": "attachment.delete", "id": original }])).await.status, StatusCode::OK);
     assert_eq!(copy_to(&alice, &new).await.0, StatusCode::OK);

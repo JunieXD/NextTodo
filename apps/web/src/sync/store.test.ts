@@ -61,6 +61,7 @@ function setup(saved: Saved = Store.empty()) {
       if (missing) for (const op of m.ops) if (op.op === "attachment.add") uploaded.delete(op.id);
     },
     rejected: (m, e) => rejected.push([m, e]),
+    dropped() {},
     arrived: (e) => arrived.push(e),
     confirmed() {},
   });
@@ -185,7 +186,7 @@ test("changes the server has not seen yet can be undone here", async () => {
 test("an attachment the server has not yet is made by the last change adding it or bringing it back", () => {
   const { store } = setup({
     ...Store.empty(),
-    base: { ...Store.empty().base, tasks: [task(1, "审价")], attachments: [{ id: id(5), task_id: id(1), job_id: null, name: "报价.txt", type: "text/plain", size: 5, created_at: 0 }] },
+    base: { ...Store.empty().base, tasks: [task(1, "审价")], attachments: [{ id: id(5), task_id: id(1), job_id: null, name: "报价.txt", type: "text/plain", size: 5, created_at: 0, file: id(5) }] },
   });
   const add = { op: "attachment.add", id: id(6), name: "合同.pdf", type: "application/pdf", size: 3, task_id: id(1) } as const;
   expect(store.madeBy(id(5))).toBeUndefined();

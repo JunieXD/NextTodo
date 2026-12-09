@@ -272,6 +272,7 @@ pub fn app(state: AppState) -> Router {
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))
+        .route("/attachments/{id}", get(attachments::get_attachment_file))
         .route("/settings", get(settings::get_settings).put(settings::put_settings))
         .route("/tools/{name}", post(tools::call_tool).layer(DefaultBodyLimit::max(tools::MAX_BODY)))
         .route("/ai/providers", get(ai::settings::providers))

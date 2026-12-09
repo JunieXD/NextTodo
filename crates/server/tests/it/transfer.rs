@@ -260,9 +260,13 @@ async fn an_import_adds_the_backup_anew_and_is_undone_whole() {
     let attached = find(&snap, "tasks", "title", "带附件的");
     let a = &snap["attachments"][0];
     assert_eq!((&a["name"], &a["type"], &a["task_id"]), (&json!("清单.txt"), &json!("text/plain"), &attached["id"]));
-    assert_eq!(a["id"], uploaded["files"][&s.attachment]);
+    assert_eq!(a["file"], uploaded["files"][&s.attachment]);
     assert_eq!(attached["description"], format!("见 [清单](attachment:{})", a["id"].as_str().unwrap()));
-    assert_eq!(t.download(&me, a["id"].as_str().unwrap()).await.2, b"milk");
+    assert_eq!(t.download(&me, a["file"].as_str().unwrap()).await.2, b"milk");
+    // Its id no longer its file's, it goes with an export again.
+    let again = database(&export(&t, &me).await);
+    assert_eq!(column(&Connection::open(&again).unwrap(), "SELECT file_id FROM attachments"), [a["file"].as_str().unwrap()]);
+    let _ = std::fs::remove_file(again);
 
     let job = &snap["ai_jobs"][0];
     assert_eq!((&job["state"], &job["error"], &job["folder_id"]), (&json!("failed"), &json!("导入的请求，重试后整理"), &copy["id"]));

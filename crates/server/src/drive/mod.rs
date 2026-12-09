@@ -29,7 +29,7 @@ use std::time::Duration;
 use crate::rt::Instant;
 use nexttodo_core::board::Now;
 use nexttodo_core::i18n;
-use nexttodo_core::model::{AttachmentId, FolderId, Language, MutationId, NoteText};
+use nexttodo_core::model::{FileId, FolderId, Language, MutationId, NoteText};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::Connection;
@@ -588,7 +588,7 @@ struct InDrive {
 }
 
 impl Origin for InDrive {
-    fn fetch(&self, id: AttachmentId) -> io::Result<Option<Vec<u8>>> {
+    fn fetch(&self, id: FileId) -> io::Result<Option<Vec<u8>>> {
         let remote = self.remote.borrow().clone();
         remote.get(&commit::file_path(&self.generation, id)).map_err(|f| io::Error::other(f.message().to_owned()))
     }

@@ -72,20 +72,24 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     if admin && tx.query_row("SELECT count(*) FROM users WHERE is_admin", [], |r| r.get::<_, i64>(0))? == 1 {
         return Err(ApiError::conflict(tr!("不能删除唯一的管理员")));
     }
+    // Those of attachments there now, and what such an attachment had before it was saved back into.
     tx.execute(
-        "UPDATE files SET owner_id = (SELECT t.owner_id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE a.id = files.id)
-         WHERE owner_id = ?1 AND id IN (SELECT a.id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE t.owner_id != ?1)",
+        "UPDATE files SET owner_id = (SELECT t.owner_id FROM attachments a JOIN tasks t ON t.id = a.task_id
+                                      WHERE a.file_id = files.id OR a.id = files.old_of)
+         WHERE owner_id = ?1 AND (id IN (SELECT a.file_id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE t.owner_id != ?1)
+                                  OR old_of IN (SELECT a.id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE t.owner_id != ?1))",
         [user],
     )?;
-    // And those others took off, which their changes put back when undone: theirs, the last to. The
-    // log is read once, `owner_id` being that of the row with `max(m.seq)` (SQLite's bare columns).
+    // And those of attachments others deleted, kept for their changes to put back when undone: theirs, the
+    // last to. The log is read once, `owner_id` being that of the row with `max(m.seq)` (SQLite's bare
+    // columns).
     tx.execute(
         "UPDATE files SET owner_id = taken.owner_id
          FROM (SELECT json_extract(e.value, '$.before.id') AS id, m.owner_id, max(m.seq)
                FROM mutations m, json_each(m.effects) e
                WHERE m.owner_id != ?1 AND json_extract(e.value, '$.kind') = 'attachment' AND json_extract(e.value, '$.after') IS NULL
                GROUP BY 1) AS taken
-         WHERE files.id = taken.id AND files.owner_id = ?1 AND files.id NOT IN (SELECT id FROM attachments)",
+         WHERE files.old_of = taken.id AND files.owner_id = ?1 AND files.id NOT IN (SELECT file_id FROM attachments)",
         [user],
     )?;
     tx.execute(
@@ -111,7 +115,7 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     }
     tx.execute("DELETE FROM users WHERE id = ?1", [user])?;
     // Others' files on their tasks, cleared in time as any no longer used.
-    tx.execute("UPDATE files SET unused_at = ?1 WHERE unused_at IS NULL AND id NOT IN (SELECT id FROM attachments)", [now])?;
+    tx.execute("UPDATE files SET unused_at = ?1 WHERE unused_at IS NULL AND id NOT IN (SELECT file_id FROM attachments)", [now])?;
     let cut = db::skip_seq(&tx)?;
     tx.execute("UPDATE users SET pruned_seq = ?1", [cut])?;
     let mut told: Vec<String> = tx.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;

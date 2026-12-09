@@ -28,6 +28,7 @@ import { App } from "../capacitor";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { NextTodo, writeAttachment } from "../mobile";
+import { accountKey } from "../accounts";
 import { ApiError, app, phoneApp } from "../api/http";
 import type { Attachment } from "../api/types/Attachment";
 import type { Mutation } from "../api/types/Mutation";
@@ -60,13 +61,13 @@ function sizeLabel(n: number): string {
 
 const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? ImageIcon : type.startsWith("text/") || type === "application/pdf" ? FileText : FileIcon);
 
-/** The attachments the outbox has yet to send, waiting for their files to be uploaded. */
-const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : []))));
+/** The files the outbox has yet to send, waiting to be uploaded: added, or saved back. */
+const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : op.op === "attachment.save" ? [op.file] : []))));
 
 /** An object URL of the file, kept here or downloaded, while it is shown; `failed` when it could not
  * be had, tried again once the server can be reached, or when the picture is one the browser cannot
  * show, as its `<img>` says by calling `unreadable`. */
-function useFileUrl(id: string, type: string) {
+function useFileUrl(file: string, type: string) {
   const { files } = useSession();
   const online = useConnection() === "online";
   const [shown, setShown] = useState<{ url?: string; failed?: "unreached" | "unreadable" }>({});
@@ -74,7 +75,7 @@ function useFileUrl(id: string, type: string) {
   useEffect(() => {
     let live = true;
     let url: string | undefined;
-    files.blob({ id, type }).then(
+    files.blob({ file, type }).then(
       (b) => {
         if (!live) return;
         url = URL.createObjectURL(b);
@@ -89,7 +90,7 @@ function useFileUrl(id: string, type: string) {
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [files, id, type, again]);
+  }, [files, file, type, again]);
   return { url: shown.url, failed: !!shown.failed, unreadable: () => setShown({ failed: "unreadable" }) };
 }
 
@@ -111,7 +112,7 @@ export async function saveFile(as: Pick<Attachment, "id" | "name" | "type">, fil
 /** Opening and saving attachments' files: in the app by its native part, in a browser in a tab or as
  * a download (docs/web.md#附件). */
 function useFileActions() {
-  const { files } = useSession();
+  const { files, user } = useSession();
   const { snack } = useFeedback();
   const failed = (what: string) => (e: unknown) => snack(forUser(what, e));
   return {
@@ -123,7 +124,23 @@ function useFileActions() {
           .then(() => NextTodo.openAttachment({ id: a.id, name: a.name, type: a.type }))
           .catch(failed(tr("打开附件")));
       }
-      if (app === "desktop") return void files.blob(a).then((b) => desktop.openAttachment(a, b)).catch(failed(tr("打开附件")));
+      if (app === "desktop") {
+        const account = accountKey(user.id);
+        return void files
+          .blob(a)
+          .then((b) => desktop.openAttachment(a, b, account))
+          .then(
+            (left) =>
+              left &&
+              snack({
+                text: tr("“{{name}}”的改动没有存回，打开的是电脑上的这一份", { name: a.name }),
+                action: tr("显示文件"),
+                onAction: () => void desktop.savingBack.reveal(account, a.id).catch(failed(tr("在文件管理器中显示"))),
+                news: true,
+              }),
+          )
+          .catch(failed(tr("打开附件")));
+      }
       const text = a.type.startsWith("text/");
       // The tab opens now, while the click still allows it; the file comes after.
       const tab = text || TABBED.has(a.type) ? window.open("", "_blank") : null;
@@ -334,7 +351,7 @@ function Waiting() {
 
 /** A picture's thumbnail; with a mouse over it, the actions most used on it in its corner. */
 function Thumb({ a, waiting, actions, onOpen }: { a: Attachment; waiting: boolean; actions: ReturnType<typeof useAttachmentActions>; onOpen(): void }) {
-  const { url, failed, unreadable } = useFileUrl(a.id, a.type);
+  const { url, failed, unreadable } = useFileUrl(a.file, a.type);
   return (
     <ContextMenu items={actions.menu(a)}>
       <div className="att-thumb">
@@ -410,14 +427,14 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
             {pictures.length > 0 && (
               <div className="att-grid">
                 {pictures.map((a) => (
-                  <Thumb key={a.id} a={a} waiting={waiting.has(a.id)} actions={actions} onOpen={() => open(a)} />
+                  <Thumb key={a.id} a={a} waiting={waiting.has(a.file)} actions={actions} onOpen={() => open(a)} />
                 ))}
               </div>
             )}
             {list
               .filter((a) => !isPicture(a.type))
               .map((a) => (
-                <FileRow key={a.id} a={a} waiting={waiting.has(a.id)} menu={actions.menu(a)} onOpen={() => open(a)} />
+                <FileRow key={a.id} a={a} waiting={waiting.has(a.file)} menu={actions.menu(a)} onOpen={() => open(a)} />
               ))}
             {editing && (
               <ChooseFiles className="row add-row" onAdd={onAdd}>
@@ -465,7 +482,7 @@ function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[];
   const page = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const img = useRef<HTMLImageElement>(null);
-  const { url, failed, unreadable } = useFileUrl(a.id, a.type);
+  const { url, failed, unreadable } = useFileUrl(a.file, a.type);
   useLeave([page]);
   useBack("dialog", onClose);
   const go = (by: number) => {

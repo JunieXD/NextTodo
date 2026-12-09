@@ -14,7 +14,7 @@ use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, Folder, FolderId, Holder,
+    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, FileId, Folder, FolderId, Holder,
     JobState, MutationId, NoteText, Task, TaskId,
 };
 use nexttodo_core::tr;
@@ -95,8 +95,8 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.ai_jobs SELECT * FROM main.ai_jobs WHERE owner_id = ?1 AND (folder_id IS NULL OR folder_id IN (SELECT id FROM out.folders))",
         // Uploaded by members too.
         "INSERT INTO out.files (id, owner_id, type, size, created_at) SELECT id, ?1, type, size, created_at FROM main.files
-         WHERE id IN (SELECT id FROM main.attachments WHERE task_id IN (SELECT id FROM out.tasks) OR job_id IN (SELECT id FROM out.ai_jobs))",
-        "INSERT INTO out.attachments SELECT * FROM main.attachments WHERE id IN (SELECT id FROM out.files WHERE owner_id = ?1)",
+         WHERE id IN (SELECT file_id FROM main.attachments WHERE task_id IN (SELECT id FROM out.tasks) OR job_id IN (SELECT id FROM out.ai_jobs))",
+        "INSERT INTO out.attachments SELECT * FROM main.attachments WHERE file_id IN (SELECT id FROM out.files WHERE owner_id = ?1)",
         "INSERT INTO out.ai_notes SELECT * FROM main.ai_notes WHERE user_id = ?1 AND (folder_id IS NULL OR folder_id IN (SELECT id FROM out.folders))",
     ] {
         tx.execute(sql, [user])?;
@@ -113,9 +113,9 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
 pub struct ImportBackup {
     id: MutationId,
     /// The backup's database.
-    database: AttachmentId,
-    /// Each of the backup's attachments' files, by its id there.
-    files: HashMap<AttachmentId, AttachmentId>,
+    database: FileId,
+    /// Each of the backup's files, by its id there.
+    files: HashMap<FileId, FileId>,
 }
 
 /// How much an import added, and the batch it is, to undo.
@@ -207,18 +207,15 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
 }
 
 /// A backup's data as the account gets it: everything with a new id, made in the order of the old
-/// ones so that what came first still does, and each attachment with the one its file was uploaded
+/// ones so that what came first still does, and each attachment with the file its file was uploaded
 /// as, as `files` has it.
-fn remap(
-    data: Snapshot,
-    notes: HashMap<Option<FolderId>, NoteText>,
-    files: &HashMap<AttachmentId, AttachmentId>,
-) -> Result<Import, ApiError> {
+fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
     let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, .. } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
     let task_ids = renew(tasks.iter().map(|t| t.id), TaskId);
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
-    let not_uploaded: Vec<&str> = attachments.iter().filter(|a| !files.contains_key(&a.id)).map(|a| a.name.as_str()).collect();
+    let attachment_ids = renew(attachments.iter().map(|a| a.id), AttachmentId);
+    let not_uploaded: Vec<&str> = attachments.iter().filter(|a| !files.contains_key(&a.file)).map(|a| a.name.as_str()).collect();
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));
     }
@@ -226,7 +223,7 @@ fn remap(
         return Err(not_ours());
     }
     let links: Vec<(String, String)> =
-        attachments.iter().map(|a| (format!("attachment:{}", a.id), format!("attachment:{}", files[&a.id]))).collect();
+        attachments.iter().map(|a| (format!("attachment:{}", a.id), format!("attachment:{}", attachment_ids[&a.id]))).collect();
     // Numbered in the order they were.
     tasks.sort_by_key(|t| t.number);
     Ok(Import {
@@ -274,7 +271,8 @@ fn remap(
         attachments: attachments
             .into_iter()
             .map(|a| Attachment {
-                id: files[&a.id],
+                id: attachment_ids[&a.id],
+                file: files[&a.file],
                 holder: match a.holder {
                     Holder::Task(t) => Holder::Task(task_ids[&t]),
                     Holder::Job(j) => Holder::Job(job_ids[&j]),

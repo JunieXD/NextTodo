@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{
-    AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Tag, Task, TaskId,
+    AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileId, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -157,14 +157,14 @@ pub struct Shown {
 /// A picture that goes with a chat, still to be read from its file.
 pub struct PictureFile {
     caption: String,
-    id: AttachmentId,
+    file: FileId,
     size: FileSize,
     media_type: String,
 }
 
 impl PictureFile {
     pub fn read(self, files: &Files) -> std::io::Result<Picture> {
-        let data = STANDARD.encode(files.read(self.id, self.size)?);
+        let data = STANDARD.encode(files.read(self.file, self.size)?);
         Ok(Picture { caption: self.caption, url: format!("data:{};base64,{data}", self.media_type) })
     }
 }
@@ -241,7 +241,7 @@ pub fn prompt(
         if image {
             pictures.push(PictureFile {
                 caption: format!("附件 {r}：{}", a.name.as_str()),
-                id: a.id,
+                file: a.file,
                 size: a.size,
                 media_type: media_type.to_owned(),
             });

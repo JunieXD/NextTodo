@@ -38,6 +38,19 @@
           "value": "%d more"
         }
       ]
+    },
+    {
+      "name": "nothing_due_in_days",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "Nothing due in this %d day"
+        },
+        {
+          "quantity": "other",
+          "value": "Nothing due in these %d days"
+        }
+      ]
     }
   ]
 }

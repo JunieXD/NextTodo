@@ -26,6 +26,15 @@
           "value": "另有 %d 项"
         }
       ]
+    },
+    {
+      "name": "nothing_due_in_days",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "这 %d 天内无截止的事项"
+        }
+      ]
     }
   ]
 }

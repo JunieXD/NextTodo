@@ -117,6 +117,34 @@
       "value": "Shows what you can do now; tap a circle to complete it"
     },
     {
+      "name": "widget_agenda",
+      "value": "Agenda"
+    },
+    {
+      "name": "widget_agenda_description",
+      "value": "Tasks due in the 7 days from today, by day"
+    },
+    {
+      "name": "overdue",
+      "value": "Overdue"
+    },
+    {
+      "name": "today",
+      "value": "Today"
+    },
+    {
+      "name": "tomorrow",
+      "value": "Tomorrow"
+    },
+    {
+      "name": "weekday_date",
+      "value": "%s, %s"
+    },
+    {
+      "name": "a_later_time",
+      "value": "A later time"
+    },
+    {
       "name": "open_to_sign_in",
       "value": "Open NextTodo to sign in"
     },

@@ -105,6 +105,34 @@
       "value": "显示当前可做的事项，点按圆圈即可完成"
     },
     {
+      "name": "widget_agenda",
+      "value": "日程"
+    },
+    {
+      "name": "widget_agenda_description",
+      "value": "按天列出今天起 7 天截止的事项"
+    },
+    {
+      "name": "overdue",
+      "value": "已逾期"
+    },
+    {
+      "name": "today",
+      "value": "今天"
+    },
+    {
+      "name": "tomorrow",
+      "value": "明天"
+    },
+    {
+      "name": "weekday_date",
+      "value": "%s %s"
+    },
+    {
+      "name": "a_later_time",
+      "value": "之后的一次"
+    },
+    {
       "name": "open_to_sign_in",
       "value": "打开 NextTodo 登录"
     },

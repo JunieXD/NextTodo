@@ -1,4 +1,4 @@
-import { NextView, TaskRow, Tone } from './View';
+import { CardView, DayGroup, DueRow, DueTone, RowTone, TaskRow, Tone } from './View';
 
 /** How far the content keeps from the card's sides, and from its top. */
 const EDGE = 14;
@@ -9,13 +9,14 @@ const CIRCLE = 36;
 
 let storage = new LocalStorage();
 
-/** The “接下来” card (docs/harmonyos.md#小组件): it draws what the app's process or the extension worked out.
- * Each part is drawn in the light colours and in the dark ones, the two over each other, each as opaque as
- * `in_light` and `in_dark` say, which the system has as it is light or dark: nothing may be running to draw
- * the card again as it turns. They do the same when tapped, the one on top taking the tap. */
+/** The page of the cards of every kind (docs/harmonyos.md#小组件): it draws what the app's process or the
+ * extension worked out. Each part is drawn in the light colours and in the dark ones, the two over each
+ * other, each as opaque as `in_light` and `in_dark` say, which the system has as it is light or dark: nothing
+ * may be running to draw the card again as it turns. They do the same when tapped, the one on top taking the
+ * tap. */
 @Entry(storage)
 @Component
-struct NextCard {
+struct Card {
   @LocalStorageProp('view') view: string = '';
 
   /** Opens the app at `url`, `nexttodo://…`, as it opens links. */
@@ -27,7 +28,7 @@ struct NextCard {
   build() {
     Stack() {
       ForEach(this.view === '' ? [] : [this.view], (view: string) => {
-        this.card(JSON.parse(view) as NextView)
+        this.card(JSON.parse(view) as CardView)
       }, (view: string) => view)
     }
     .width('100%')
@@ -35,7 +36,7 @@ struct NextCard {
   }
 
   @Builder
-  card(v: NextView) {
+  card(v: CardView) {
     Stack() {
       Column().width('100%').height('100%').backgroundColor(v.light.background).opacity($r('app.float.in_light'))
       Column().width('100%').height('100%').backgroundColor(v.dark.background).opacity($r('app.float.in_dark'))
@@ -52,33 +53,57 @@ struct NextCard {
           .width('100%')
           .height(v.title !== undefined ? 46 : 36)
         } else {
-          Blank().width('100%').height(TOP).onClick(() => this.open('nexttodo://home'))
+          Blank().width('100%').height(TOP).onClick(() => this.open(v.opens))
         }
         if (v.note !== undefined) {
           Stack() {
             Column() {
-              this.note(v.note, v.light)
+              this.note(v, v.note, v.light)
             }.opacity($r('app.float.in_light'))
             Column() {
-              this.note(v.note, v.dark)
+              this.note(v, v.note, v.dark)
             }.opacity($r('app.float.in_dark'))
           }
           .width('100%')
           .layoutWeight(1)
         } else {
           List() {
-            ForEach(v.rows, (row: TaskRow, i: number) => {
+            ForEach(v.rows ?? [], (row: TaskRow, i: number) => {
               ListItem() {
                 Stack() {
                   Column() {
-                    this.task(v, v.light, row, i)
+                    this.task(v, v.light, row.light, row, i)
                   }.opacity($r('app.float.in_light'))
                   Column() {
-                    this.task(v, v.dark, row, i)
+                    this.task(v, v.dark, row.dark, row, i)
                   }.opacity($r('app.float.in_dark'))
                 }
               }
             }, (row: TaskRow) => row.complete)
+            ForEach(v.days ?? [], (day: DayGroup) => {
+              ListItem() {
+                Stack() {
+                  Column() {
+                    this.dayTitle(v, day, v.light)
+                  }.opacity($r('app.float.in_light'))
+                  Column() {
+                    this.dayTitle(v, day, v.dark)
+                  }.opacity($r('app.float.in_dark'))
+                }
+              }
+              ForEach(day.rows, (row: DueRow, i: number) => {
+                ListItem() {
+                  Stack() {
+                    Column() {
+                      this.due(v, v.light, row.light, row, i)
+                    }.opacity($r('app.float.in_light'))
+                    Column() {
+                      this.due(v, v.dark, row.dark, row, i)
+                    }.opacity($r('app.float.in_dark'))
+                  }
+                }
+              }, (row: DueRow) => `${row.task} ${row.later !== undefined}`)
+            }, (day: DayGroup) => day.title)
             if (v.more !== undefined) {
               ListItem() {
                 Stack() {
@@ -100,10 +125,10 @@ struct NextCard {
         if (v.told !== undefined) {
           Stack() {
             Column() {
-              this.told(v.told, v.light)
+              this.told(v, v.told, v.light)
             }.opacity($r('app.float.in_light'))
             Column() {
-              this.told(v.told, v.dark)
+              this.told(v, v.told, v.dark)
             }.opacity($r('app.float.in_dark'))
           }
           .width('100%')
@@ -117,7 +142,7 @@ struct NextCard {
   }
 
   @Builder
-  header(v: NextView, t: Tone) {
+  header(v: CardView, t: Tone) {
     Row() {
       Text(v.title ?? '')
         .fontSize(17 * v.scale)
@@ -128,7 +153,7 @@ struct NextCard {
         .layoutWeight(1)
         .height('100%')
         .padding({ left: EDGE })
-        .onClick(() => this.open('nexttodo://home'))
+        .onClick(() => this.open(v.opens))
       if (v.refresh) {
         SymbolGlyph($r('sys.symbol.arrow_clockwise'))
           .fontSize(20)
@@ -153,7 +178,7 @@ struct NextCard {
 
   /** In place of the list: tapped, it opens the app. */
   @Builder
-  note(note: string, t: Tone) {
+  note(v: CardView, note: string, t: Tone) {
     Text(note)
       .fontSize(14)
       .fontColor(t.secondary)
@@ -161,13 +186,13 @@ struct NextCard {
       .height('100%')
       .align(Alignment.TopStart)
       .padding({ left: EDGE, right: EDGE, top: 12 })
-      .onClick(() => this.open('nexttodo://home'))
+      .onClick(() => this.open(v.opens))
   }
 
-  /** A task, the `i`th; one ticked off shown done while it is being completed. The circle completes it; the
-   * rest of the row opens it. */
+  /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
+   * circle completes it; the rest of the row opens it. */
   @Builder
-  task(v: NextView, t: Tone, row: TaskRow, i: number) {
+  task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number) {
     Column() {
       if (i > 0) {
         Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE + CIRCLE, right: EDGE })
@@ -175,10 +200,10 @@ struct NextCard {
       Row() {
         Stack() {
           if (row.ticked) {
-            Column().width(22).height(22).borderRadius(11).backgroundColor(t.rows[i].mark)
-            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([t.rows[i].onMark])
+            Column().width(22).height(22).borderRadius(11).backgroundColor(r.mark)
+            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([r.onMark])
           } else {
-            Column().width(22).height(22).borderRadius(11).border({ width: 2, color: t.rows[i].mark })
+            Column().width(22).height(22).borderRadius(11).border({ width: 2, color: r.mark })
           }
         }
         .width(EDGE + CIRCLE)
@@ -203,10 +228,10 @@ struct NextCard {
               Text(row.step).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1).margin({ left: 6 })
             }
             if (v.oneLine && !v.narrow && row.meta !== '') {
-              Text(row.meta).fontSize(12 * v.scale).fontColor(t.rows[i].meta).maxLines(1).margin({ left: 8 })
+              Text(row.meta).fontSize(12 * v.scale).fontColor(r.meta).maxLines(1).margin({ left: 8 })
             }
             if (v.oneLine && !v.narrow && row.late !== undefined) {
-              Text(row.late).fontSize(12 * v.scale).fontColor(t.rows[i].late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
+              Text(row.late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
             }
           }
           .width('100%')
@@ -214,12 +239,12 @@ struct NextCard {
             Row() {
               Text(row.meta)
                 .fontSize(12 * v.scale)
-                .fontColor(t.rows[i].meta)
+                .fontColor(r.meta)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
               if (row.late !== undefined && !v.narrow) {
-                Text(row.late).fontSize(12 * v.scale).fontColor(t.rows[i].late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
+                Text(row.late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
               }
             }
             .width('100%')
@@ -237,11 +262,51 @@ struct NextCard {
     }
   }
 
+  /** `今天` over the tasks due today; `已逾期` in red. */
+  @Builder
+  dayTitle(v: CardView, day: DayGroup, t: Tone) {
+    Text(day.title)
+      .fontSize(12 * v.scale)
+      .fontWeight(FontWeight.Bold)
+      .fontColor(day.overdue ? t.overdue : t.secondary)
+      .maxLines(1)
+      .width('100%')
+      .padding({ left: EDGE, right: EDGE, top: 10 * v.scale, bottom: 2 })
+      .onClick(() => this.open(v.opens))
+  }
+
+  /** A task due on its day, the `i`th of it, and when; it opens the task, the line above it too. */
+  @Builder
+  due(v: CardView, t: Tone, r: DueTone, row: DueRow, i: number) {
+    Column() {
+      if (i > 0) {
+        Divider().strokeWidth(1).color(t.divider)
+      }
+      Row() {
+        Text(row.title).fontSize(15 * v.scale).fontColor(r.text).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        if (row.later !== undefined && !v.narrow) {
+          Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
+        }
+        if (row.time !== undefined && !v.narrow) {
+          Text(row.time).fontSize(12 * v.scale).fontColor(r.time).maxLines(1).margin({ left: 8 })
+        }
+      }
+      .width('100%')
+      .margin({ top: (v.oneLine ? 6 : 8) * v.scale, bottom: row.folder === undefined ? (v.oneLine ? 6 : 8) * v.scale : 0 })
+      if (row.folder !== undefined) {
+        Text(row.folder).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).width('100%').margin({ bottom: 8 * v.scale })
+      }
+    }
+    .width('100%')
+    .padding({ left: EDGE, right: EDGE })
+    .onClick(() => this.open(`nexttodo://task/${row.task}`))
+  }
+
   /** Past the tasks listed, how many more there are, which opens the app. */
   @Builder
-  moreRow(v: NextView, t: Tone) {
+  moreRow(v: CardView, t: Tone) {
     Column() {
-      if (v.rows.length > 0) {
+      if (v.rows !== undefined && v.rows.length > 0) {
         Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE + CIRCLE, right: EDGE })
       }
       Text(v.more)
@@ -250,19 +315,19 @@ struct NextCard {
         .maxLines(1)
         .width('100%')
         .height(34 * v.scale)
-        .padding({ left: EDGE + CIRCLE, right: EDGE })
+        .padding({ left: v.rows !== undefined ? EDGE + CIRCLE : EDGE, right: EDGE })
     }
-    .onClick(() => this.open('nexttodo://home'))
+    .onClick(() => this.open(v.opens))
   }
 
   @Builder
-  told(told: string, t: Tone) {
+  told(v: CardView, told: string, t: Tone) {
     Text(told)
       .fontSize(12)
       .fontColor(t.secondary)
       .maxLines(2)
       .width('100%')
       .padding({ left: EDGE, right: EDGE, top: 4, bottom: 8 })
-      .onClick(() => this.open('nexttodo://home'))
+      .onClick(() => this.open(v.opens))
   }
 }

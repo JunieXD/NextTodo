@@ -48,15 +48,26 @@ function light(c: string): boolean {
 /** `c`, `a` of it opaque, as ArkUI writes it: `#aarrggbb`. */
 const alpha = (c: string, a: number): string => `#${Math.round(a * 255).toString(16).padStart(2, '0')}${c.slice(1)}`;
 
+/** `c` over `ground`, and then halfway to it: as the app's half transparent wash of the background. */
+function half(c: string, ground: string): string {
+  const a = c.length === 9 ? parseInt(c.slice(1, 3), 16) / 255 : 1;
+  const g = channels(ground);
+  return '#' + channels(c.length === 9 ? `#${c.slice(3)}` : c)
+    .map((v, i) => Math.round((v * a + g[i] * (1 - a) + g[i]) / 2).toString(16).padStart(2, '0')).join('');
+}
+
 /** Of `colors`, as `look` has them, the system `dark` or not: the text and the marks those of the palette
- * that go on a light background or a dark one; one's own text colour, fainter for what is less to the fore. */
+ * that go on a light background or a dark one; one's own text colour, fainter for what is less to the fore.
+ * `faded`, each halfway to the background's: someone else's tasks' (docs/design/sharing.md). */
 export class Colors {
   private palettes: Palettes;
   private tone: 'light' | 'dark';
   private own?: string;
+  private ground: string;
+  private faded: boolean;
   readonly background: string;
 
-  constructor(look: Look, colors: Object | undefined, dark: boolean) {
+  constructor(look: Look, colors: Object | undefined, dark: boolean, faded: boolean = false) {
     this.palettes = colors === undefined ? EMERALD : colors as Palettes;
     const system = dark ? 'dark' : 'light';
     const ground = look.background === 'system' ? this.palette(system)['surface'] : colorOf(look.background);
@@ -70,23 +81,29 @@ export class Colors {
       this.tone = light(ground) ? 'light' : 'dark';
     }
     this.background = alpha(ground, look.opacity / 100);
+    this.ground = ground;
+    this.faded = faded;
   }
 
   private palette(tone: 'light' | 'dark'): Record<string, string> {
     return tone === 'light' ? this.palettes.light : this.palettes.dark;
   }
 
+  private ink(c: string): string {
+    return this.faded ? half(c, this.ground) : c;
+  }
+
   private of(role: string): string {
-    return this.palette(this.tone)[role];
+    return this.ink(this.palette(this.tone)[role]);
   }
 
   /** One's own text colour, `a` of it, or else the palette's `role`. */
   private faint(a: number, role: string): string {
-    return this.own === undefined ? this.of(role) : alpha(this.own, a);
+    return this.own === undefined ? this.of(role) : this.ink(alpha(this.own, a));
   }
 
   get text(): string {
-    return this.own ?? this.of('onSurface');
+    return this.own === undefined ? this.of('onSurface') : this.ink(this.own);
   }
 
   get secondary(): string {
@@ -113,12 +130,13 @@ export class Colors {
    * primary. */
   mark(path: string): string {
     const mark = this.palettes.folders[path]?.mark;
-    return mark === undefined ? this.of('primary') : this.tone === 'light' ? mark.light : mark.dark;
+    return mark === undefined ? this.of('primary') : this.ink(this.tone === 'light' ? mark.light : mark.dark);
   }
 
   /** The tick on the circle filled. */
   onMark(path: string): string {
-    return this.palettes.folders[path]?.mark.on ?? this.of('onPrimary');
+    const on = this.palettes.folders[path]?.mark.on;
+    return on === undefined ? this.of('onPrimary') : this.ink(on);
   }
 
   /** Whether tasks in the folders at `paths` are in their folders' colours, which then tell where they are:

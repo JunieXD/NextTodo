@@ -41,9 +41,41 @@ export interface Occurrence {
   completions: number;
 }
 
-/** The time `task` is due now, should it repeat. */
-export function occurrence(task: Task): Occurrence | undefined {
-  return task.due?.repeat !== undefined ? { due: task.due.date, completions: task.completions?.count ?? 0 } : undefined;
+/** The time a task due `due`, done as `completions` say, is due now, should it repeat. */
+export function occurrence(due?: Due, completions?: Completions): Occurrence | undefined {
+  return due?.repeat !== undefined ? { due: due.date, completions: completions?.count ?? 0 } : undefined;
+}
+
+/** A task on a day of the agenda, as the `agenda` tool's data and the page's `widgetAgenda` have it
+ * (docs/agent.md#工具): due then, or `later`, a time a repeating one is due after the one due now, its
+ * `due` still that one's; `status` `ready` to do now. Not `mine` in a shared folder, someone else's
+ * (docs/design/sharing.md); not `editable` there, only to view. Of those ended, `done_on` the day that
+ * time of it was done. */
+export interface Entry {
+  id: string;
+  title: string;
+  folder: string;
+  due: Due;
+  completions?: Completions;
+  status?: string;
+  tags?: string[];
+  mine?: boolean;
+  editable?: boolean;
+  later?: boolean;
+  done_on?: string;
+}
+
+/** What is due on `date`, and what was and has ended (`done`). */
+export interface AgendaDay {
+  date: string;
+  tasks: Entry[];
+  done?: Entry[];
+}
+
+/** What is overdue, and what is due each day that has some. */
+export interface Agenda {
+  overdue: Entry[];
+  days: AgendaDay[];
 }
 
 /** A task to complete, as a card's circle asks the app to: at its time `occurrence` should it repeat. */
@@ -150,16 +182,18 @@ export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);
 export const cards = (): string[] => named('card-');
 
 /** A card's list as one process last had it: of the filter `chosen`, of the `data` a session has, as of the
- * server's change `seq`, written at `at`; with how many `more` tasks there are past it, and when the next
- * task starts, `2026-11-16 20:05`, as `next_start` has it. */
+ * server's change `seq`, written at `at`; a “接下来” card's `tasks`, with how many `more` tasks there are
+ * past them, and when the next task starts, `2026-11-16 20:05`, as `next_start` has it; the other cards'
+ * `agenda`. */
 export interface Listed {
   chosen?: string;
   data: string;
   seq?: number;
   at: number;
-  tasks: Task[];
-  more: number;
+  tasks?: Task[];
+  more?: number;
   nextStart?: string;
+  agenda?: Agenda;
 }
 
 const listFile = (owner: string, id: string): string => `list-${owner}-${id}`;
@@ -227,6 +261,27 @@ export const unhide = (done: Record<string, number | null>, task: string, at: Oc
 /** `done` but those done by a change no later than `seq`: the lists are as of it. */
 export const settle = (done: Record<string, number | null>, seq: number): Record<string, number | null> =>
   without(done, (key, by) => by !== null && by <= seq);
+
+/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile.ts`), from `from` on, and the day
+ * the weeks start on, `monday` or `sunday`. */
+export interface Days {
+  from: string;
+  week_start: string;
+  days: DayLabel[];
+  /** The tags marked on the month, in order. */
+  marks?: string[];
+}
+
+/** A day's holiday, festival, solar term or lunar day (docs/design/repeat.md#节日和放假): `note` in the colour
+ * of a festival; with the holiday's full `name` for screen readers; a day `off` or a made up `work` day. */
+export interface DayLabel {
+  text: string;
+  note?: boolean;
+  name?: string;
+  holiday?: string;
+}
+
+export const writtenDays = (): Days | undefined => read<Days>('days');
 
 /** The session the extension's fetch found ended, until the app signs in again: written by the extension. */
 export interface Ended {

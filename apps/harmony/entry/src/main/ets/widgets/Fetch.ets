@@ -4,7 +4,8 @@ import { http } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { isoDay } from './Due';
 import { Files } from './Files';
-import { app, card, cards, Chosen, dataOf, keepList, Session, Task } from './Kept';
+import { span, Span } from './AgendaList';
+import { Agenda, app, card, cards, Chosen, dataOf, keepList, Listed, Session, Task, writtenDays } from './Kept';
 import { MOST } from './NextList';
 import { languageOf, speaking } from './Say';
 
@@ -81,15 +82,14 @@ export async function post(session: Session, path: string, body: Object): Promis
   }
 }
 
-class NextArgs {
-  limit: number = MOST;
+/** What the tools take of every card: what `filter` lets through, the day and the time here, which starts go
+ * by (docs/design/dates.md#开始时间). */
+class ToolArgs {
   today: string;
   time: string;
   folders?: string[];
   tags?: string[];
 
-  /** Asking for what `filter` lets through, the day and the time here: starts go by them
-   * (docs/design/dates.md#开始时间). */
   constructor(filter: Chosen, now: Date) {
     this.today = isoDay(now);
     this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
@@ -98,8 +98,25 @@ class NextArgs {
   }
 }
 
-interface Read {
-  data: NextData;
+class NextArgs extends ToolArgs {
+  limit: number = MOST;
+}
+
+/** The agenda the cards keep (`span`), with what has ended, for the “月历” card. */
+class AgendaArgs extends ToolArgs {
+  from: string;
+  days: number;
+  done: boolean = true;
+
+  constructor(filter: Chosen, now: Date, kept: Span) {
+    super(filter, now);
+    this.from = kept.from;
+    this.days = kept.days;
+  }
+}
+
+interface Read<T> {
+  data: T;
   seq: number;
 }
 
@@ -109,44 +126,55 @@ interface NextData {
   next_start?: string;
 }
 
-/** Fetches the lists of the “接下来” cards `ids`, all by default, from the server when signed in: one for
- * each filter they have, kept by this process as each card's. A folder listed that has been renamed or
- * deleted elsewhere leaves the list as it is until the app hands over the paths as they are now. */
+/** The list of the cards of the filter `filter`, “接下来” ones or not (`next`), as the server has it now. */
+async function fetchList(session: Session, next: boolean, filter: Chosen): Promise<Listed> {
+  const now = new Date();
+  if (next) {
+    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now))) as Read<NextData>;
+    return {
+      chosen: filter.chosen,
+      data: dataOf(session),
+      seq: read.seq,
+      at: Date.now(),
+      tasks: read.data.tasks,
+      more: read.data.total - read.data.tasks.length,
+      nextStart: read.data.next_start,
+    };
+  }
+  const sunday = writtenDays()?.week_start === 'sunday';
+  const read = JSON.parse(await post(session, '/tools/agenda', new AgendaArgs(filter, now, span(now, sunday)))) as Read<Agenda>;
+  return { chosen: filter.chosen, data: dataOf(session), seq: read.seq, at: Date.now(), agenda: read.data };
+}
+
+/** Fetches the lists of the cards `ids`, all by default, from the server when signed in: one for each kind
+ * of list and filter they have, kept by this process as each card's. A folder listed that has been renamed
+ * or deleted elsewhere leaves the list as it is until the app hands over the paths as they are now. */
 export async function fetchLists(ids: string[] = cards()): Promise<void> {
   const kept = app();
   const session = kept.session;
   if (session === undefined) {
     return;
   }
-  const next = ids.filter((id) => card(id)?.kind === 'next');
-  // By the filter, as JSON: the same for those with none.
-  const filters = new Map<string, string[]>();
-  for (const id of next) {
-    const key = JSON.stringify(kept.filters[id] ?? new Object());
-    filters.set(key, [...(filters.get(key) ?? []), id]);
+  // By the kind of list and the filter, as JSON: the same for those with none.
+  const lists = new Map<string, string[]>();
+  for (const id of ids) {
+    const c = card(id);
+    if (c !== undefined) {
+      const key = `${c.kind === 'next'} ${JSON.stringify(kept.filters[id] ?? new Object())}`;
+      lists.set(key, [...(lists.get(key) ?? []), id]);
+    }
   }
-  for (const by of filters.values()) {
+  for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
-    let read: Read;
+    let list: Listed;
     try {
-      read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, new Date()))) as Read;
+      list = await fetchList(session, card(by[0])?.kind === 'next', filter);
     } catch (e) {
       if (e instanceof HttpError && e.status === 404 && filter.folders !== undefined) {
         continue;
       }
       throw e as Error;
     }
-    const tasks = read.data.tasks;
-    for (const id of by) {
-      keepList(id, {
-        chosen: filter.chosen,
-        data: dataOf(session),
-        seq: read.seq,
-        at: Date.now(),
-        tasks: tasks,
-        more: read.data.total - tasks.length,
-        nextStart: read.data.next_start,
-      });
-    }
+    by.forEach((id) => keepList(id, list));
   }
 }

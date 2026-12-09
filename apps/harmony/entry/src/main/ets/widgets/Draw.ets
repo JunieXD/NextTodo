@@ -3,6 +3,7 @@ import { formBindingData, formProvider } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Files } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
+import { agendaChangesAt, agendaView } from './AgendaList';
 import { changesAt, nextView, Ticked } from './NextList';
 import { speaking } from './Say';
 
@@ -26,7 +27,9 @@ const GONE = 16501001;
 
 /** What the card `id`, of `c`, shows now. */
 export function shown(id: string, c: Card, kept: AppKept = app(), told?: string): formBindingData.FormBindingData {
-  const view = nextView(id, c, kept, speaking(Files.context.resourceManager, kept.language), new Date(), ticking, told);
+  const say = speaking(Files.context.resourceManager, kept.language);
+  const now = new Date();
+  const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : agendaView(id, c, kept, say, now, told);
   const data: Record<string, string> = { 'view': JSON.stringify(view) };
   return formBindingData.createFormBindingData(data);
 }
@@ -45,7 +48,7 @@ export async function draw(ids: string[] = cards()): Promise<void> {
     }
     try {
       await formProvider.updateForm(id, shown(id, c, kept, told));
-      const at = changesAt(id, kept, now, ticking);
+      const at = c.kind === 'next' ? changesAt(id, kept, now, ticking) : agendaChangesAt(id, kept, now);
       if (at !== undefined) {
         // In whole minutes, five at least.
         await formProvider.setFormNextRefreshTime(id, Math.max(5, Math.ceil((at.getTime() - now.getTime()) / 60_000)));

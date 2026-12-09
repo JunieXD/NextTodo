@@ -2,9 +2,10 @@ import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, deadline, isoDay, label, midnight, overdue, today, upperFirst } from './Due';
-import { AppKept, Card, Completing, DueBy, ended, hidden, Listed, listOf, Occurrence, occurrence, Task } from './Kept';
+import { countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
+import { AppKept, Card, Completing, DueBy, hidden, Listed, listOf, Occurrence, occurrence, Task } from './Kept';
 import { languageOf } from './Say';
-import { NextView, RowTone, TaskRow, Tone } from './View';
+import { CardView, RowTone, TaskRow } from './View';
 
 /** The “接下来” card (docs/android/widgets.md#接下来, docs/harmonyos.md#小组件): what can be done now. */
 
@@ -25,20 +26,18 @@ export interface Placed {
   task: Task;
 }
 
-const SCALES: Record<string, number> = { 'small': 0.88, 'standard': 1, 'large': 1.15 };
-
 /** Whether two times of a task are one, none being a task that does not repeat. */
 export const same = (a?: Occurrence, b?: Occurrence): boolean => a?.due === b?.due && a?.completions === b?.completions;
 
 /** What the card lists of `list`, the first of its tasks but those done from a card, with those being
  * completed where they were; and how many more there are. */
 export function listed(id: string, kept: AppKept, list: Listed | undefined, ticking: Map<string, Ticked>): Placed[] {
-  const tasks = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t), list?.seq));
+  const tasks = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq));
   const shown = tasks.slice(0, MOST);
   const back = Array.from(ticking.values()).filter((t) => t.token === kept.session?.token && t.rows.has(id))
     .map((t) => t.rows.get(id) as Placed).sort((a, b) => a.index - b.index);
   for (const b of back) {
-    if (!shown.some((t) => t.id === b.task.id && same(occurrence(t), occurrence(b.task)))) {
+    if (!shown.some((t) => t.id === b.task.id && same(occurrence(t.due, t.completions), occurrence(b.task.due, b.task.completions)))) {
       shown.splice(Math.min(b.index, shown.length), 0, b.task);
     }
   }
@@ -47,32 +46,39 @@ export function listed(id: string, kept: AppKept, list: Listed | undefined, tick
 
 /** What the card `id`, of `card`, shows at `now`. */
 export function nextView(id: string, card: Card, kept: AppKept, say: resourceManager.ResourceManager, now: Date,
-  ticking: Map<string, Ticked>, told?: string): NextView {
+  ticking: Map<string, Ticked>, told?: string): CardView {
   const look = kept.look;
   const token = kept.session?.token;
-  const signedIn = token !== undefined && ended()?.token !== token;
-  const list = signedIn ? listOf(id, kept) : undefined;
+  const shows = signedIn(kept);
+  const list = shows ? listOf(id, kept) : undefined;
   const rows = listed(id, kept, list, ticking).map((p) => p.task);
-  const total = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t), list?.seq)).length;
+  const total = (list?.tasks ?? []).filter((t) => !hidden(kept.done, t.id, occurrence(t.due, t.completions), list?.seq)).length;
   const more = Math.max(0, total - rows.length) + (list?.more ?? 0);
-  const folders = kept.filters[id]?.folders;
-  const countdown = look.due === 'follow' ? kept.countdown : look.due === 'countdown';
-  // A row high, no header: no room for it.
-  const low = card.dimension === formInfo.FormDimension.Dimension_1_2;
-  const narrow = low || card.dimension === formInfo.FormDimension.Dimension_2_2;
+  const counting = countdown(kept);
   const auto = card.dimension !== formInfo.FormDimension.Dimension_4_4 || new Colors(look, kept.colors, false).byFolder(rows.map((t) => t.folder));
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : auto;
   const ticked = Array.from(ticking.entries()).filter((e) => e[1].token === token);
   const language = languageOf(say);
+  const light = new Colors(look, kept.colors, false);
+  const dark = new Colors(look, kept.colors, true);
+  const tones = (t: Task, colors: Colors): RowTone => {
+    const due: DueBy | undefined = t.due ?? t.due_by;
+    return {
+      meta: due !== undefined && overdue(due, now) ? colors.overdue : due !== undefined && today(due, now) ? colors.today : colors.secondary,
+      late: colors.today,
+      mark: colors.mark(t.folder),
+      onMark: colors.onMark(t.folder),
+    };
+  };
   const row = (t: Task): TaskRow => {
-    const at = occurrence(t);
+    const at = occurrence(t.due, t.completions);
     // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
     const doneToday = t.completions?.last === isoDay(now) && t.due !== undefined && day(t.due.date).getTime() > midnight(now).getTime() ?
       say.getStringSync($r('app.string.done_today').id) : undefined;
     // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
-    const dueText = t.due !== undefined ? upperFirst(label(t.due, now, countdown, say, language)) :
-      t.due_by !== undefined ? say.getStringSync($r('app.string.follow_up_due').id, label(t.due_by, now, countdown, say, language)) : undefined;
-    const folder = t.folder !== '/' && !oneLine ? t.folder.slice(1).split('/').join(' / ') : undefined;
+    const dueText = t.due !== undefined ? upperFirst(label(t.due, now, counting, say, language)) :
+      t.due_by !== undefined ? say.getStringSync($r('app.string.follow_up_due').id, label(t.due_by, now, counting, say, language)) : undefined;
+    const folder = t.folder !== '/' && !oneLine ? folderName(t.folder) : undefined;
     return {
       task: t.id,
       title: t.title,
@@ -81,47 +87,29 @@ export function nextView(id: string, card: Card, kept: AppKept, say: resourceMan
       meta: [folder, doneToday, dueText].filter((s) => s !== undefined).join(' · '),
       late: t.due !== undefined && t.due_by !== undefined ? say.getStringSync($r('app.string.later_than_follow_up').id) : undefined,
       complete: JSON.stringify(new Completing(t.id, t.title, at)),
+      light: tones(t, light),
+      dark: tones(t, dark),
     };
   };
   let note: string | undefined = undefined;
-  if (!signedIn) {
+  if (!shows) {
     note = say.getStringSync($r('app.string.open_to_sign_in').id);
   } else if (rows.length === 0 && more === 0) {
     note = say.getStringSync($r('app.string.nothing_ready').id);
   }
-  const shown = note === undefined ? rows : [];
-  const tone = (dark: boolean): Tone => {
-    const colors = new Colors(look, kept.colors, dark);
-    return {
-      background: colors.background,
-      text: colors.text,
-      secondary: colors.secondary,
-      divider: colors.divider,
-      done: colors.done,
-      rows: shown.map((t): RowTone => {
-        const due: DueBy | undefined = t.due ?? t.due_by;
-        return {
-          meta: due !== undefined && overdue(due, now) ? colors.overdue : due !== undefined && today(due, now) ? colors.today : colors.secondary,
-          late: colors.today,
-          mark: colors.mark(t.folder),
-          onMark: colors.onMark(t.folder),
-        };
-      }),
-    };
-  };
   return {
-    light: tone(false),
-    dark: tone(true),
-    // The one folder it lists, with no tags.
-    title: !look.title || low ? undefined : folders?.length === 1 && kept.filters[id]?.tags === undefined ?
-      folders[0].slice(folders[0].lastIndexOf('/') + 1) : say.getStringSync($r('app.string.widget_next').id),
-    refresh: look.refresh && !low,
-    add: look.add && !low,
-    scale: SCALES[look.size] ?? 1,
+    kind: 'next',
+    light: toneOf(light),
+    dark: toneOf(dark),
+    title: titleOf(id, card, kept, $r('app.string.widget_next'), say),
+    refresh: look.refresh && !low(card),
+    add: look.add && !low(card),
+    opens: 'nexttodo://home',
+    scale: scaleOf(look),
     oneLine,
-    narrow,
+    narrow: narrow(card),
     note,
-    rows: shown.map(row),
+    rows: note === undefined ? rows.map(row) : [],
     more: note === undefined && more > 0 ? say.getPluralStringValueSync($r('app.plural.more').id, more) : undefined,
     told: told,
   };

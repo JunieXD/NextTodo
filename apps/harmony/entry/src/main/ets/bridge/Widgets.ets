@@ -3,7 +3,8 @@ import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, write } from '../widgets/Files';
 import {
-  app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task, updateApp,
+  Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task,
+  updateApp,
 } from '../widgets/Kept';
 import { listed, Placed, same } from '../widgets/NextList';
 import { complete, flush, Refused, Sent, takeOver } from './Changes';
@@ -63,6 +64,7 @@ interface PageList {
   folders?: string[];
   tags?: string[];
   tasks?: PageTask[];
+  agenda?: Agenda;
 }
 
 /** A task as the page has it (`widgetTasks`): with no due date, `null`. */
@@ -100,7 +102,11 @@ export async function updateWidgets(args: Args): Promise<undefined> {
     for (const id of ids) {
       const chosen = k.filters[id];
       const list = lists.find((l) => l.filter === chosen?.chosen);
-      if (now !== undefined && card(id)?.kind === 'next' && list?.tasks !== undefined) {
+      // A “接下来” card's tasks, the others' agenda.
+      const next = card(id)?.kind === 'next';
+      const tasks = next ? list?.tasks : undefined;
+      const agenda = next ? undefined : list?.agenda;
+      if (now !== undefined && list !== undefined && (tasks !== undefined || agenda !== undefined)) {
         // The paths of its folders as they are now.
         filters[id] = { chosen: list.filter, folders: list.folders, tags: list.tags };
         keepList(id, {
@@ -108,9 +114,10 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           data: dataOf(now),
           seq: seq,
           at: Date.now(),
-          tasks: list.tasks.map(taskOf),
-          more: 0,
+          tasks: tasks?.map(taskOf),
+          more: tasks === undefined ? undefined : 0,
           nextStart: args['nextStart'] as string | undefined,
+          agenda: agenda,
         });
       } else if (chosen !== undefined) {
         filters[id] = chosen;
@@ -226,7 +233,7 @@ export async function completeFromCard(c: Completing): Promise<void> {
   const kept = app();
   const rows = new Map<string, Placed>();
   for (const id of cards().filter((id) => card(id)?.kind === 'next')) {
-    const at = listed(id, kept, listOf(id, kept), ticking).find((p) => p.task.id === c.task && same(occurrence(p.task), c.occurrence));
+    const at = listed(id, kept, listOf(id, kept), ticking).find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence));
     if (at !== undefined) {
       rows.set(id, at);
     }

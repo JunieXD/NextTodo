@@ -1,14 +1,17 @@
-// This web or desktop app among the user's devices, which their others lock and unlock
+// This app or browser among the user's devices, which plugins are turned on for
+// (docs/design/plugins.md#启用和设备), and which the others lock and unlock if it is a web or desktop app
 // (docs/design.md#远程锁定和解锁).
 
 import { v7 as uuidv7 } from "uuid";
 import { app, deviceName } from "./api/http";
 import type { Device } from "./api/types/Device";
+import type { DeviceApp } from "./api/types/DeviceApp";
 import type { DeviceId } from "./api/types/DeviceId";
+import type { DeviceKind } from "./api/types/DeviceKind";
 import type { Op } from "./api/types/Op";
 import { isLocked, lockFrom, onLock, privacyLock, unlock } from "./lock";
 import { invoke } from "./native";
-import { keepsNoPin } from "./server-update";
+import { keepsAllDevices } from "./server-update";
 import type { Session } from "./session";
 import type { Store } from "./sync/store";
 
@@ -23,6 +26,24 @@ export function thisDevice(user: string): DeviceId {
   if (!id) localStorage.setItem(key, (id = uuidv7()));
   return id;
 }
+
+/** Which app this is. */
+export const thisApp: DeviceApp = app === "android" || app === "ios" || app === "harmony" ? app : app === "desktop" ? "desktop" : "browser";
+
+/** A phone or a computer: a browser by the system it runs on, an iPad's saying it is a Mac's but for its
+ * touch screen. */
+export const thisKind: DeviceKind =
+  thisApp !== "browser"
+    ? thisApp === "desktop"
+      ? "computer"
+      : "phone"
+    : /Android|iPhone|iPad|iPod|HarmonyOS|OpenHarmony/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
+      ? "phone"
+      : "computer";
+
+/** Whether device `d` is locked and unlocked from the others: a web or desktop app, which has the
+ * privacy lock; the local user's only with a PIN, having no password to unlock it by. */
+export const lockable = (d: Device, local: boolean) => (d.app === "browser" || d.app === "desktop") && (d.pin !== false || !local);
 
 /** The user's devices, none from a server too old to keep them. */
 export const devicesOf = (store: Store): Device[] | undefined => store.getView().board.snapshot.devices;
@@ -60,9 +81,9 @@ export async function requestOf(d: Device, me: Device | undefined): Promise<Extr
   return { op: "device.request", id: d.id, lock: !d.locked, by: me ? shownName(me) : await thisDeviceName(), at: Date.now() };
 }
 
-/** Keeps this device on the user's list as it is, and does what its others ask of it. Not without the
- * privacy lock on for the local user, who has no password to unlock it by once locked, nor for a server
- * that keeps only those with it. One window of the desktop app does it, every tab of a browser. */
+/** Keeps this device on the user's list as it is, and does what its others ask of it. A server before
+ * every device was on the list keeps only web and desktop apps with the privacy lock on, which say only
+ * whether they are the desktop app. One window of the desktop app does it, every tab of a browser. */
 export function watchDevices(session: Session): () => void {
   const id = thisDevice(session.user.id);
   // Said once as it starts, for the server to know which session it is of, then as it changes: on the
@@ -74,7 +95,8 @@ export function watchDevices(session: Session): () => void {
     if (!devices || session.leaving) return;
     const mine = devices.find((d) => d.id === id);
     const pin = privacyLock() !== null;
-    if (!pin && (session.user.local || !keepsNoPin())) {
+    const all = keepsAllDevices();
+    if (!pin && !all) {
       if (mine) session.store.commit([{ op: "device.remove", id }]);
       return;
     }
@@ -91,9 +113,11 @@ export function watchDevices(session: Session): () => void {
       }
     }
     const locked = isLocked();
-    if (asked || !mine || said !== name || (mine.pin !== false) !== pin || mine.locked !== locked) {
-      // Without `pin` when on, as an older server takes it.
-      session.store.commit([{ op: "device.set", id, name, desktop: app === "desktop", ...(!pin && { pin }), locked, ...(asked && { answered: asked.at }) }]);
+    const changed = !mine || said !== name || (mine.pin !== false) !== pin || mine.locked !== locked || (all && (mine.app !== thisApp || mine.kind !== thisKind));
+    if (asked || changed) {
+      // Without `pin` when on, as an older server takes it, which knows no app nor kind.
+      const which = all ? { app: thisApp, kind: thisKind } : { desktop: app === "desktop" };
+      session.store.commit([{ op: "device.set", id, name, ...which, ...(!pin && { pin }), locked, ...(asked && { answered: asked.at }) }]);
       said = name;
     }
   };

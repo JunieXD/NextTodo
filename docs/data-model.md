@@ -309,14 +309,15 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 
 ### devices
 
-网页和桌面 App，同一账号的其他设备[锁定、解锁](design.md#远程锁定和解锁)它。
+用户的每个 App 和浏览器：[插件](design/plugins.md#启用和设备)按它们启用，其中网页和桌面 App 由同一账号的其他设备[锁定、解锁](design.md#远程锁定和解锁)。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | id | TEXT PK | 设备生成的 ID，一个账号一个 |
 | owner_id | TEXT → users | |
 | name | TEXT | 设备自己报的名称，1–100 字，如“Chrome · macOS”，桌面 App 后面加电脑名 |
-| desktop | INTEGER | 是不是桌面 App |
+| app | TEXT | 哪种 App：`browser`、`desktop`、`android`、`ios`、`harmony`。迁移 058 以前只有网页和桌面 App，记的是是不是桌面 App |
+| kind | TEXT | `phone`（手机和平板）或 `computer`（电脑）；浏览器按所在的系统分。迁移 058 以前的都记为 `computer`，下次登记时改对 |
 | pin | INTEGER | 开没开隐私锁 |
 | alias | TEXT，可空 | 用户在[已登录的设备](ui/settings.md)里给它的会话起的名字，显示时用它代替 `name`；分开存，设备再报自己的名字时不会以为被改了。设备换了会话登记（新登记、从列表里去掉后再登记、退出后重新登录）时取那个会话的名字，同一个会话再登记时不变 |
 | session_id | TEXT → tokens，可空 | 它登记时用的会话，会话改了名时据此改 `alias`。会话是每台电脑自己的，所以网盘的快照里不带，读入快照时保留本机的 |

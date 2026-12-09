@@ -666,21 +666,22 @@ pub fn delete_job(c: &Connection, id: AiJobId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-const DEVICE_COLUMNS: &str = "id, name, desktop, pin, alias, locked, request";
+const DEVICE_COLUMNS: &str = "id, name, app, kind, pin, alias, locked, request";
 
 fn device_row(r: &Row) -> rusqlite::Result<Device> {
-    let request: Option<String> = r.get(6)?;
+    let request: Option<String> = r.get(7)?;
     Ok(Device {
         id: r.get(0)?,
         name: r.get(1)?,
-        desktop: r.get(2)?,
-        pin: r.get(3)?,
-        alias: r.get(4)?,
-        locked: r.get(5)?,
+        app: r.get(2)?,
+        kind: r.get(3)?,
+        pin: r.get(4)?,
+        alias: r.get(5)?,
+        locked: r.get(6)?,
         request: request
             .map(|j| serde_json::from_str(&j))
             .transpose()
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e)))?,
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(7, rusqlite::types::Type::Text, Box::new(e)))?,
     })
 }
 
@@ -699,14 +700,15 @@ pub fn device_id_taken(c: &Connection, id: DeviceId) -> rusqlite::Result<bool> {
 pub fn put_device(c: &Connection, owner: &str, d: &Device) -> rusqlite::Result<()> {
     c.execute(
         &format!(
-            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-             ON CONFLICT (id) DO UPDATE SET name = ?3, desktop = ?4, pin = ?5, alias = ?6, locked = ?7, request = ?8"
+            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT (id) DO UPDATE SET name = ?3, app = ?4, kind = ?5, pin = ?6, alias = ?7, locked = ?8, request = ?9"
         ),
         params![
             owner,
             d.id,
             d.name,
-            d.desktop,
+            d.app,
+            d.kind,
             d.pin,
             d.alias,
             d.locked,

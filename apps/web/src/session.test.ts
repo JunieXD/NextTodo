@@ -312,7 +312,7 @@ test("a tab left open while the site's storage is cleared leaves a later sign-in
 test("signing out takes the device off the list for remote locking, also while that is still to be sent", async () => {
   const u = user(44);
   const device = (await import("./devices")).thisDevice(u.id);
-  server.devices = [{ id: device, name: "Chrome · macOS", desktop: false, pin: true, locked: false }];
+  server.devices = [{ id: device, name: "Chrome · macOS", app: "browser", kind: "computer", pin: true, locked: false }];
   const a = await (await tab()).open(as(u));
   // Taken off the list here, which the server has not heard yet.
   a.store.commit([{ op: "device.remove", id: device }]);

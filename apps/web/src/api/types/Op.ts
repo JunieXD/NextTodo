@@ -7,7 +7,9 @@ import type { AttachmentId } from "./AttachmentId";
 import type { Date } from "./Date";
 import type { DefaultReminders } from "./DefaultReminders";
 import type { Description } from "./Description";
+import type { DeviceApp } from "./DeviceApp";
 import type { DeviceId } from "./DeviceId";
+import type { DeviceKind } from "./DeviceKind";
 import type { DeviceName } from "./DeviceName";
 import type { Due } from "./Due";
 import type { DueAfter } from "./DueAfter";
@@ -150,7 +152,15 @@ role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, }
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).
  */
-if_unset?: boolean, } | { "op": "device.set", id: DeviceId, name: DeviceName, desktop: boolean, 
+if_unset?: boolean, } | { "op": "device.set", id: DeviceId, name: DeviceName, 
+/**
+ * Said since devices have an app and a kind, which older apps leave out.
+ */
+app?: DeviceApp, kind?: DeviceKind, 
+/**
+ * Older apps': the desktop app, not a browser.
+ */
+desktop?: boolean, 
 /**
  * Left out with the privacy lock on, for an older server, which knows no other, to take it.
  */

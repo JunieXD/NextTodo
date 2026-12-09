@@ -659,21 +659,25 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     Ok(Output { text: lines.join("\n"), data: data.into() })
 }
 
-/// The user's web and desktop apps, to lock and unlock them (docs/design.md#远程锁定和解锁).
+/// The user's devices, to turn plugins on for (docs/design/plugins.md#启用和设备), and the web and desktop
+/// apps among them to lock and unlock (docs/design.md#远程锁定和解锁).
 pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let devices = store::devices(c, cx.user)?;
     if devices.is_empty() {
-        return Ok(Output { text: tr!("暂无可远程锁定的设备。"), data: json!([]) });
+        return Ok(Output { text: tr!("暂无设备。"), data: json!([]) });
     }
     let lines = devices.iter().map(|d| {
         let state = match &d.request {
-            Some(r) if r.lock => tr!("正在锁定，等待该设备联网"),
-            Some(r) if cx.now - r.at < UNLOCK_WITHIN_MS => tr!("正在解锁"),
-            _ if d.locked => tr!("已锁定"),
-            _ if !d.pin => tr!("未设隐私锁"),
-            _ => tr!("未锁定"),
+            _ if !d.app.locks() => None,
+            Some(r) if r.lock => Some(tr!("正在锁定，等待该设备联网")),
+            Some(r) if cx.now - r.at < UNLOCK_WITHIN_MS => Some(tr!("正在解锁")),
+            _ if d.locked => Some(tr!("已锁定")),
+            _ if !d.pin => Some(tr!("未设隐私锁")),
+            _ => Some(tr!("未锁定")),
         };
-        format!("{} · {state} · {}", d.alias.as_ref().unwrap_or(&d.name).as_str(), d.id)
+        let name = d.alias.as_ref().unwrap_or(&d.name).as_str();
+        let parts = [Some(name.to_owned()), Some(d.kind.name()), Some(d.app.name()), state, Some(d.id.to_string())];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
     });
     Ok(Output { text: lines.collect::<Vec<_>>().join("\n"), data: serde_json::to_value(&devices)? })
 }

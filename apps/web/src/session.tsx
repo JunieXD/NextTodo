@@ -596,10 +596,16 @@ async function finishSignOut(out: SignOut) {
  * keeps none. */
 async function download(user: string) {
   type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "devices">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[] };
+    Partial<Pick<SeqSnapshot, "completions" | "prefs">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
-  return { ...snapshot, attachments: (snapshot.attachments ?? []).map(older.attachment), completions: snapshot.completions ?? [], shares: snapshot.shares.map(older.share) };
+  return {
+    ...snapshot,
+    attachments: (snapshot.attachments ?? []).map(older.attachment),
+    completions: snapshot.completions ?? [],
+    shares: snapshot.shares.map(older.share),
+    devices: snapshot.devices?.map(older.device),
+  };
 }
 
 export const SessionContext = createContext<Session>(null!);

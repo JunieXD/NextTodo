@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Completion, Completions, Dependency, Device, Effect, Filter, Folder, Holder, JobKind, JobState, JobText,
-    LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    AiJob, Attachment, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Filter, Folder, Holder, JobKind,
+    JobState, JobText, LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -578,7 +578,7 @@ impl Cx<'_> {
                 set(&mut p.system_language, system_language, *if_unset);
                 self.set_prefs(before, p)
             }
-            Op::DeviceSet { id, name, desktop, pin, locked, answered } => {
+            Op::DeviceSet { id, name, app, kind, desktop, pin, locked, answered } => {
                 let before = self.device(*id)?;
                 let request = before.as_ref().and_then(|d| d.request.clone()).filter(|r| Some(r.at) != *answered);
                 // As named by the user, which the device does not know: as the session it registers through
@@ -589,7 +589,16 @@ impl Cx<'_> {
                 };
                 self.set_device(
                     before,
-                    Device { id: *id, name: name.clone(), desktop: *desktop, pin: *pin, alias, locked: *locked, request },
+                    Device {
+                        id: *id,
+                        name: name.clone(),
+                        app: DeviceApp::said(*app, *desktop),
+                        kind: DeviceKind::said(*kind),
+                        pin: *pin,
+                        alias,
+                        locked: *locked,
+                        request,
+                    },
                 )?;
                 Ok(store::link_device(self.c, *id, self.token)?)
             }
@@ -599,6 +608,9 @@ impl Cx<'_> {
             }
             Op::DeviceRequest { id, lock, by, at } => {
                 let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
+                if !before.app.locks() {
+                    return Err(ApiError::invalid(tr!("只能远程锁定网页和桌面 App"), None));
+                }
                 if *lock && !before.pin && !store::has_password(self.c, self.user)? {
                     return Err(ApiError::invalid(tr!("这台设备未开启隐私锁，账号也未设密码，锁定后只能远程解锁"), None));
                 }

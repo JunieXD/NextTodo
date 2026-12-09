@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { app, phoneApp, webLocal } from "./api/http";
+import { app, webLocal } from "./api/http";
 import { watchDevices } from "./devices";
 import * as local from "./local";
 import { Session } from "./session";
@@ -74,8 +74,8 @@ export function App() {
   const locked = useLocked();
   const old = useTooOld();
   const session = state.kind === "in" ? state.session : null;
-  // Not the phone apps': phones have a lock screen of their own.
-  useEffect(() => (session && !phoneApp && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
+  // The phone apps too, for plugins turned on by device; not the panel's nor the Android quick add card's.
+  useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
   // Only the main window asks GitHub.
   useEffect(
     () => (session && (session.user.is_admin || app) && !local.inLocalMode() ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),

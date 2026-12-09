@@ -1,4 +1,5 @@
-// Locked and unlocked from the user's other devices (docs/design.md#远程锁定和解锁).
+// On the user's list of devices, saying what it is (docs/design/plugins.md#启用和设备); locked and unlocked
+// from the user's other devices (docs/design.md#远程锁定和解锁).
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Device } from "./api/types/Device";
@@ -8,9 +9,12 @@ import type { Session } from "./session";
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("document", { documentElement: {}, activeElement: null, addEventListener: () => {} });
 vi.stubGlobal("HTMLElement", class {});
+// Whether the server keeps every device on the list: those after 0.1.625 do.
+let allKept = true;
+vi.mock("./server-update", () => ({ keepsAllDevices: () => allKept }));
 
 const { isLocked, lockNow, lockedBy, turnOff, turnOn } = await import("./lock");
-const { takeUnlockedBy, thisDevice, watchDevices } = await import("./devices");
+const { lockable, takeUnlockedBy, thisDevice, watchDevices } = await import("./devices");
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -20,6 +24,7 @@ const settled = () => new Promise((resolve) => setTimeout(resolve));
 const stops: (() => void)[] = [];
 afterEach(() => {
   for (const stop of stops.splice(0)) stop();
+  allKept = true;
 });
 
 /** The user's session in a tab, with `devices` as the server has them, and what it is asked to change,
@@ -38,7 +43,9 @@ function session(devices: Device[], local = false) {
     commit(ops: Op[]) {
       made.push(...ops);
       for (const op of ops) {
-        if (op.op === "device.set") void arrive([{ id: op.id, name: op.name, desktop: op.desktop, pin: op.pin, locked: op.locked }]);
+        if (op.op === "device.set") {
+          void arrive([{ id: op.id, name: op.name, app: op.app ?? (op.desktop ? "desktop" : "browser"), kind: op.kind ?? "computer", pin: op.pin, locked: op.locked }]);
+        }
         if (op.op === "device.remove") void arrive([]);
       }
     },
@@ -52,26 +59,37 @@ function session(devices: Device[], local = false) {
   return { made, watch, arrive, tab };
 }
 
-const me = (fields: Partial<Device> = {}): Device => ({ id: thisDevice("u"), name: "Chrome · macOS", desktop: false, pin: true, locked: false, ...fields });
+const me = (fields: Partial<Device> = {}): Device => ({ id: thisDevice("u"), name: "Chrome · macOS", app: "browser", kind: "computer", pin: true, locked: false, ...fields });
 
 beforeEach(async () => {
   turnOff();
   await turnOn("2580", "7KQ2-M9XD-4TPW-H3RC");
 });
 
-test("the device is on the list with whether it has the privacy lock on", async () => {
+test("the device is on the list with what it is and whether it has the privacy lock on", async () => {
   const s = session([]);
   await s.watch();
-  expect(s.made).toMatchObject([{ op: "device.set", id: thisDevice("u"), locked: false }]);
+  expect(s.made).toMatchObject([{ op: "device.set", id: thisDevice("u"), app: "browser", kind: "computer", locked: false }]);
   expect(s.made[0]).not.toHaveProperty("pin");
   turnOff();
   await settled();
   expect(s.made.at(-1)).toMatchObject({ op: "device.set", pin: false, locked: false });
 });
 
-test("the local user's device goes off the list as the lock is turned off: no password would unlock it", async () => {
+test("the local user's device stays on the list as the lock is turned off, not to be locked from elsewhere", async () => {
   const s = session([], true);
   await s.watch();
+  turnOff();
+  await settled();
+  expect(s.made.at(-1)).toMatchObject({ op: "device.set", pin: false });
+  expect(lockable(s.tab.store.getView().board.snapshot.devices[0], true)).toBe(false);
+});
+
+test("a server before every device was on the list hears only whether it is the desktop app, and only with a PIN", async () => {
+  allKept = false;
+  const s = session([]);
+  await s.watch();
+  expect(s.made).toEqual([{ op: "device.set", id: thisDevice("u"), name: expect.any(String), desktop: false, locked: false }]);
   turnOff();
   await settled();
   expect(s.made.at(-1)).toEqual({ op: "device.remove", id: thisDevice("u") });

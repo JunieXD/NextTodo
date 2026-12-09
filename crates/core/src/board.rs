@@ -36,7 +36,7 @@ pub struct Snapshot {
     /// The user's settings that go with the account.
     #[serde(default)]
     pub prefs: Prefs,
-    /// The user's web and desktop apps, to lock and unlock them from one another.
+    /// The user's apps and browsers: to turn plugins on for, and the web and desktop apps to lock and unlock.
     #[serde(default)]
     pub devices: Vec<Device>,
 }

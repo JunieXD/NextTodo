@@ -69,11 +69,12 @@ const TABLES: &[(&str, Kept)] = &[
             ("id", None),
             ("owner_id", None),
             ("name", None),
-            ("desktop", None),
-            ("locked", None),
-            ("request", None),
+            ("app", None),
+            ("kind", None),
             ("pin", None),
             ("alias", None),
+            ("locked", None),
+            ("request", None),
             ("session_id", Some("NULL")),
         ]),
     ),
@@ -170,9 +171,9 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
     tx.execute_batch(
         "UPDATE main.users SET next_task_number = (SELECT next_task_number FROM s.users), prefs = (SELECT prefs FROM s.users);
          DELETE FROM main.devices WHERE id NOT IN (SELECT id FROM s.devices);
-         INSERT INTO main.devices (id, owner_id, name, desktop, locked, request, pin, alias)
-           SELECT id, owner_id, name, desktop, locked, request, pin, alias FROM s.devices WHERE true
-           ON CONFLICT (id) DO UPDATE SET owner_id = excluded.owner_id, name = excluded.name, desktop = excluded.desktop,
+         INSERT INTO main.devices (id, owner_id, name, app, kind, locked, request, pin, alias)
+           SELECT id, owner_id, name, app, kind, locked, request, pin, alias FROM s.devices WHERE true
+           ON CONFLICT (id) DO UPDATE SET owner_id = excluded.owner_id, name = excluded.name, app = excluded.app, kind = excluded.kind,
              locked = excluded.locked, request = excluded.request, pin = excluded.pin, alias = excluded.alias;
          DELETE FROM main.mutations WHERE id NOT IN (SELECT id FROM s.mutations);
          -- Those here keep their numbers, which the replies of tools name; the others are numbered on.
@@ -327,7 +328,7 @@ mod tests {
             let user = crate::local::local_user(c, 1).unwrap();
             c.execute_batch(&format!(
                 "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES ('s', '{user}', 'session', 'Chrome', 'write', x'00', 1);
-                 INSERT INTO devices (id, owner_id, name, desktop, locked, session_id) VALUES ('019a4b2c-0000-7000-8000-000000000002', '{user}', 'Chrome', 0, 0, 's');"
+                 INSERT INTO devices (id, owner_id, name, app, kind, pin, locked, session_id) VALUES ('019a4b2c-0000-7000-8000-000000000002', '{user}', 'Chrome', 'browser', 'computer', 1, 0, 's');"
             ))
             .unwrap();
         });

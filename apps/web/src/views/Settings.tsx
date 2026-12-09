@@ -8,6 +8,7 @@ import type { ChannelKind } from "../api/types/ChannelKind";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
+import { lockable, thisDevice } from "../devices";
 import { useSession, useView } from "../session";
 import { Icon } from "../ui/icons";
 import { newer, usePending } from "../updates";
@@ -79,14 +80,16 @@ const icon = (section: Exclude<SettingsSection, "account">) => (section === "ser
 function useSections(): SettingsSection[][] {
   const { user } = useSession();
   const { devices } = useView().board.snapshot;
+  const me = thisDevice(user.id);
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "harmony" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
   const widgets = widgetsHere || (app === "desktop" && desktopOs !== "Linux");
-  // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's other
-  // devices, once there are some.
+  // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's web and
+  // desktop apps, once there are some.
+  const locks = devices?.some((d) => d.id !== me && lockable(d, user.local));
   const groups: SettingsSection[][] = [
-    [inLocal ? "local" : "account", "log", ...(!phoneApp || devices?.length ? (["lock"] as const) : [])],
+    [inLocal ? "local" : "account", "log", ...(!phoneApp || locks ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
     // calendar to subscribe to everywhere (docs/design/ical.md).
     ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],

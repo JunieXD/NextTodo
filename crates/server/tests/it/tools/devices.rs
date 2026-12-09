@@ -26,20 +26,28 @@ async fn an_agent_locks_and_unlocks_the_users_devices_which_no_one_else_sees() {
     let request = t.snapshot(&alice).await["devices"][0]["request"].clone();
     assert_eq!((&request["lock"], &request["by"]), (&json!(true), &json!("Claude")));
     let listed = || async { text(&t.ok(&alice, "devices", json!({})).await).to_owned() };
-    assert_eq!(listed().await, format!("Chrome · macOS · 正在锁定，等待该设备联网 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 正在锁定，等待该设备联网 · {device}"));
 
     // The device locks as asked, and says so.
     t.mutate(&alice, set(true, request["at"].as_i64())).await;
-    assert_eq!(listed().await, format!("Chrome · macOS · 已锁定 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 已锁定 · {device}"));
     t.ok(token, "lock", json!({ "device": device, "unlock": true })).await;
-    assert_eq!(listed().await, format!("Chrome · macOS · 正在解锁 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 正在解锁 · {device}"));
     // Not there in time, the unlock is no more.
     t.advance(UNLOCK_WITHIN_MS);
-    assert_eq!(listed().await, format!("Chrome · macOS · 已锁定 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 已锁定 · {device}"));
 
     assert_eq!(t.ok(&alice, "log", json!({})).await["data"], json!([]), "devices are not changes to undo");
     t.mutate(&alice, json!([{ "op": "device.remove", "id": device }])).await;
-    assert_eq!(text(&t.ok(&alice, "devices", json!({})).await), "暂无可远程锁定的设备。");
+    assert_eq!(text(&t.ok(&alice, "devices", json!({})).await), "暂无设备。");
+
+    // A phone is on the list too, for plugins, with a lock screen of its own.
+    let phone = id();
+    let set = json!([{ "op": "device.set", "id": phone, "name": "NextTodo App · Android", "app": "android", "kind": "phone", "pin": false, "locked": false }]);
+    assert_eq!(t.mutate(&alice, set).await.status, StatusCode::OK);
+    assert_eq!(listed().await, format!("NextTodo App · Android · 手机 · Android App · {phone}"));
+    let r = t.tool(token, "lock", json!({ "device": phone })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("只能远程锁定网页和桌面 App")));
 }
 
 #[tokio::test]
@@ -60,25 +68,25 @@ async fn a_device_named_among_the_signed_in_ones_goes_by_that_name_until_it_is_c
     let path = format!("/tokens/{}", this["id"].as_str().unwrap());
     let rename = |name: Value| t.call("PATCH", &path, Some(&alice), Some(json!({ "name": name })));
     let listed = || async { text(&t.ok(&alice, "devices", json!({})).await).to_owned() };
-    assert_eq!(listed().await, format!("Chrome · macOS · 未设隐私锁 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
 
     assert_eq!(rename(json!(" 公司电脑 ")).await.status, StatusCode::NO_CONTENT);
     let this = sessions().await.into_iter().find(|s| s["id"] == this["id"]).unwrap();
     assert_eq!((&this["name"], &this["default_name"]), (&json!("公司电脑"), &json!("Chrome · macOS")));
-    assert_eq!(listed().await, format!("公司电脑 · 未设隐私锁 · {device}"));
+    assert_eq!(listed().await, format!("公司电脑 · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
     assert_eq!(t.ok(&alice, "log", json!({})).await["data"], json!([]), "naming a device is no change to undo");
     // Its own name, as it says again, does not take it back; changes made on it say where they came from by it.
     t.mutate(&alice, set.clone()).await;
-    assert_eq!(listed().await, format!("公司电脑 · 未设隐私锁 · {device}"));
+    assert_eq!(listed().await, format!("公司电脑 · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
     // Taken off the list, it registers again by that name too.
     t.mutate(&alice, json!([{ "op": "device.remove", "id": device }])).await;
     t.mutate(&alice, set.clone()).await;
-    assert_eq!(listed().await, format!("公司电脑 · 未设隐私锁 · {device}"));
+    assert_eq!(listed().await, format!("公司电脑 · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
     t.ok(&alice, "add", json!({ "title": "写周报" })).await;
     assert_eq!(t.ok(&alice, "log", json!({})).await["data"][0]["source"], json!("本人（公司电脑）"));
 
     assert_eq!(rename(json!("")).await.status, StatusCode::NO_CONTENT);
-    assert_eq!(listed().await, format!("Chrome · macOS · 未设隐私锁 · {device}"));
+    assert_eq!(listed().await, format!("Chrome · macOS · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
     assert_eq!(t.ok(&alice, "log", json!({})).await["data"][0]["source"], json!("本人（Chrome · macOS）"));
 
     let renamed =
@@ -94,7 +102,7 @@ async fn a_device_named_among_the_signed_in_ones_goes_by_that_name_until_it_is_c
     let again = t.call("POST", "/auth/login", None, Some(login)).await.body["secret"].as_str().unwrap().to_owned();
     assert_eq!(t.call("DELETE", &path, Some(&again), None).await.status, StatusCode::NO_CONTENT);
     t.mutate(&again, set).await;
-    assert_eq!(text(&t.ok(&again, "devices", json!({})).await), format!("Chrome · macOS · 未设隐私锁 · {device}"));
+    assert_eq!(text(&t.ok(&again, "devices", json!({})).await), format!("Chrome · macOS · 电脑 · 浏览器 · 未设隐私锁 · {device}"));
 }
 
 #[tokio::test]

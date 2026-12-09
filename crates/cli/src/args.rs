@@ -43,7 +43,7 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
-    #[command(about = tr!("可远程锁定的设备：是否开启隐私锁、已锁定还是已解锁"))]
+    #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另写隐私锁和锁定状态"))]
     Devices,
     #[command(about = tr!("远程锁定或解锁一台设备"))]
     Lock(LockArgs),

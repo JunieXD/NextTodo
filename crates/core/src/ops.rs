@@ -5,10 +5,10 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceId, DeviceName, Due, DueAfter, FileId,
-    FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId,
-    Name, NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title,
-    WeekStart, nullable, with_pin,
+    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind, DeviceName,
+    Due, DueAfter, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime,
+    MediaType, MutationId, Name, NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time,
+    TimeZone, Title, WeekStart, nullable, with_pin,
 };
 use crate::tr;
 
@@ -430,12 +430,22 @@ pub enum Op {
         #[ts(as = "Option<bool>", optional)]
         if_unset: bool,
     },
-    /// This device, a web or desktop app, as the user's other devices are to see it; the request it
-    /// `answered`, the one asked at that time, goes (docs/design.md#远程锁定和解锁).
+    /// This device, as the user's other devices are to see it; the request it `answered`, the one asked at
+    /// that time, goes (docs/design.md#远程锁定和解锁).
     #[serde(rename = "device.set")]
     DeviceSet {
         id: DeviceId,
         name: DeviceName,
+        /// Said since devices have an app and a kind, which older apps leave out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        app: Option<DeviceApp>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        kind: Option<DeviceKind>,
+        /// Older apps': the desktop app, not a browser.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(as = "Option<bool>", optional)]
         desktop: bool,
         /// Left out with the privacy lock on, for an older server, which knows no other, to take it.
         #[serde(default = "with_pin")]

@@ -31,7 +31,7 @@ import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
-import { type OlderAttachment, type OlderShare, attachment, share } from "./older";
+import { type OlderAttachment, type OlderDevice, type OlderShare, attachment, device, share } from "./older";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -150,14 +150,16 @@ const pendingOf = (p: Pending): Pending => ({
 type SavedFolder = Omit<Folder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
 type SavedEffect =
-  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" | "attachment" }>
+  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" | "attachment" | "device" }>
   | ({ kind: "share" } & Change<OlderShare>)
+  | ({ kind: "device" } & Change<OlderDevice>)
   | ({ kind: "attachment" } & Change<OlderAttachment>)
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares"> &
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices"> &
   Partial<Pick<Copy["base"], "ai_jobs">> & {
+    devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
     attachments?: OlderAttachment[];
@@ -186,8 +188,9 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * up, in the log too. A record kept while a
  * time had only its latest is that time's first, in the log too. Due dates, of tasks and AI's
  * suggestions, in the log too, are as they are now. Before members could only view a shared folder,
- * none could, in the log too; and before attachments could be saved back from a computer, each had the
- * file it was added with, in the log too. */
+ * none could, in the log too; before attachments could be saved back from a computer, each had the
+ * file it was added with, in the log too; and before every app and browser was on the list of devices,
+ * those on it said only whether they were the desktop app, in the log too. */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
@@ -196,6 +199,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     attachments: (saved.base.attachments ?? []).map(attachment),
     completions: (saved.base.completions ?? []).map(recorded),
     ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf),
+    devices: saved.base.devices?.map(device),
   };
   if (!saved.base.people) {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));
@@ -216,7 +220,9 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
                 ? { ...e, before: e.before && share(e.before), after: e.after && share(e.after) }
                 : e.kind === "attachment"
                   ? { ...e, before: e.before && attachment(e.before), after: e.after && attachment(e.after) }
-                  : e,
+                  : e.kind === "device"
+                    ? { ...e, before: e.before && device(e.before), after: e.after && device(e.after) }
+                    : e,
     ),
   ]);
   return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(share) }, log };

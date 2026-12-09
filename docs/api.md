@@ -53,7 +53,7 @@
 | PATCH | `/admin/snapshots/upload` | 管理员：`{keep}`，网盘里保留几份快照，7、30 或 90，下次上传时删掉多的 → 同 `GET /admin/snapshots`；没开启时 404 |
 | POST | `/admin/snapshots/upload` | 管理员：立即上传，复制一份现在的数据库上传 → 202，进度看 `GET /admin/snapshots` 的 `uploading`；正在上传时不另开一次；没开启时 404 |
 | DELETE | `/admin/snapshots/upload` | 管理员：停止上传到网盘，网盘里的不删 → 204 |
-| GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是能远程锁定的设备（网页和桌面 App），见[远程锁定和解锁](design.md#远程锁定和解锁)。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
+| GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是用户的各个 App 和浏览器，见[设备](data-model.md#devices)。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
 | GET | `/changes?since=<seq>` | 增量：`{seq, changes}`；`since` 早于保留期时返回 410 |
 | POST | `/mutations` | 提交一个改动，见下文 |
 | POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的，文字用请求的语言。`zone` 是 IANA 时区名，`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
@@ -212,7 +212,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `tag.rename` | `from`、`to` | 把我能编辑的事项上的标签 `from` 改成 `to`，`to` 已有时合并；连同我的 `tag_styles`、`filters` 里的这个名字，见[标签](design/tags.md#颜色和日历标记) |
 | `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
 | `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
-| `device.set` | `id`、`name`、`desktop`、`pin?`、`locked`、`answered?` | 网页或桌面 App 把自己写进[列表](design.md#远程锁定和解锁)或更新：名称、是不是桌面 App、开没开隐私锁（`pin`，不给是开了；较旧的服务端不认识它，所以开着时不给）、现在锁着没有；`answered` 是它回应的请求的 `at`，列表里的请求还是那一个时去掉。不进改动记录，不能撤销 |
+| `device.set` | `id`、`name`、`app`、`kind`、`pin?`、`locked`、`answered?` | App 或浏览器把自己写进[设备列表](data-model.md#devices)或更新：名称、哪种 App（`browser`、`desktop`、`android`、`ios`、`harmony`）、手机还是电脑（`phone`、`computer`）、开没开隐私锁（`pin`，不给是开了；较旧的服务端不认识它，所以开着时不给）、现在锁着没有；`answered` 是它回应的[锁定请求](design.md#远程锁定和解锁)的 `at`，列表里的请求还是那一个时去掉。旧版本的 App 不给 `app` 和 `kind`，给 `desktop`（是不是桌面 App），算作网页或桌面 App、电脑。不进改动记录，不能撤销 |
 | `device.alias` | `id`、`alias` | 给列表里的设备起名 `alias`，`null` 改回它自己的名称；在[已登录的设备](ui/settings.md)里给会话改名时，服务端对它登记过的设备发出。设备不在列表里返回 404。不进改动记录，不能撤销 |
 | `device.request` | `id`、`lock`、`by`、`at` | 请另一台设备锁定（`lock` 为 true）或解锁，`by` 是请求方的名称，`at` 是点的时间（毫秒），在待发队列里等过的也是。设备不在列表里返回 404。同上 |
 | `device.remove` | `id` | 从列表去掉一台设备，已经不在的什么也不做。同上 |
@@ -242,7 +242,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
   { "kind": "dependency", "before": null, "after": { "before": "…", "after": "…", "created_at": … } } ]
 ```
 
-`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）或 `device`（这个用户能远程锁定的一台设备 `{id, name, desktop, pin, alias?, locked, request?}`，`alias` 是用户起的名字，显示时用它，较旧的服务端没有 `pin`，见[远程锁定和解锁](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名的人（修改）。
+`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名的人（修改）。
 
 每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”）。
 
@@ -278,7 +278,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 方向 | 消息 | 说明 |
 |---|---|---|
 | 客户端 → 服务端 | `{type: "hello", token?, since, user}` | 连接后 10 秒内必须发的第一条。网页靠 Cookie 认证可以不带 `token`；App 的 WebView 不能给 WebSocket 加请求头，所以带在这里。`user` 是本地副本所属的用户 ID：登录的已经是别人（比如在另一个标签页换了账号）时，连接以 `unauthenticated` 失败，这份副本不会收到别人的数据，也不会把改动提交到别人名下 |
-| 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs` 和 `devices`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)和能远程锁定的设备：服务端还不能存它们时下载的副本里没有，升级后连上就有了 |
+| 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs` 和 `devices`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)和设备的列表：服务端还不能存它们时下载的副本里没有，升级后连上就有了 |
 | 服务端 → 客户端 | `{type: "resync"}` | `since` 超出保留期或服务端恢复过快照，客户端重新下载 `/snapshot` |
 | 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式同 `POST /mutations` |
 | 服务端 → 客户端 | `{type: "ack", id, seq}` | 改动已生效，`seq` 是它的序号（重复提交时是第一次生效时的序号） |

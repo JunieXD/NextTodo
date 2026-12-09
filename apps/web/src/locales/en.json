@@ -618,6 +618,7 @@
   "另需{{tasks}}": "Also needs{{tasks}}",
   "只能查看，改动没有存回": "View only; the changes weren't saved back",
   "只能查看该共享文件夹，不能修改": "This shared folder is view only",
+  "只能远程锁定网页和桌面 App": "Only web and desktop apps can be locked remotely",
   "只能连接同一处的事项：私人事项之间，或同一个共享文件夹中的事项之间": "Only tasks in the same place can be linked: private ones, or ones in the same shared folder",
   "只读": "Read only",
   "只读_role": "View only",

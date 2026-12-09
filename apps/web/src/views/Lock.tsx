@@ -4,7 +4,7 @@ import { ChevronRight, Globe, Monitor, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api, app, phoneApp } from "../api/http";
 import type { Device } from "../api/types/Device";
-import { UNLOCK_WITHIN_MS, devicesOf, pending, requestOf, shownName, thisDevice } from "../devices";
+import { UNLOCK_WITHIN_MS, devicesOf, lockable, pending, requestOf, shownName, thisDevice } from "../devices";
 import type { Checked } from "../domain/text";
 import { useCommit, useSession, useView } from "../session";
 import {
@@ -378,14 +378,15 @@ export function LockPage() {
   );
 }
 
-/** The user's other web and desktop apps, to lock and unlock from here (docs/design.md#远程锁定和解锁). */
+/** The user's other web and desktop apps, to lock and unlock from here (docs/design.md#远程锁定和解锁). The
+ * local user's without a PIN have no password to unlock them by. */
 function OtherDevices() {
   const session = useSession();
   const { board } = useView();
   const { confirm, snack } = useFeedback();
   const commit = useCommit();
   const me = thisDevice(session.user.id);
-  const others = (board.snapshot.devices ?? []).filter((d) => d.id !== me);
+  const others = (board.snapshot.devices ?? []).filter((d) => d.id !== me && lockable(d, session.user.local));
   // When the unlocks asked from here were asked, to say so of one not done in time.
   const asked = useRef(new Set<number>());
   // Moved on as an unlock asked runs out, for its row to go back to locked.
@@ -424,7 +425,7 @@ function OtherDevices() {
               <div className="row-inner">
                 <MenuButton className="prop-main" align="start" items={[{ icon: Trash2, label: tr("从列表移除"), danger: true, onSelect: () => void remove(d) }]}>
                   <span className="token-ic">
-                    <Icon of={d.desktop ? Monitor : Globe} size={18} />
+                    <Icon of={d.app === "desktop" ? Monitor : Globe} size={18} />
                   </span>
                   <span className="folder-main">
                     <span className="full">{shownName(d)}</span>

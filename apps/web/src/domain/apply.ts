@@ -617,12 +617,15 @@ class Applier {
       case "device.set": {
         const was = this.devices().get(op.id);
         const request = was?.request?.at === op.answered ? undefined : was?.request;
-        this.setDevice(was, { id: op.id, name: op.name, desktop: op.desktop, pin: op.pin !== false, ...(was?.alias && { alias: was.alias }), locked: op.locked, ...(request && { request }) });
+        // As `DeviceApp::said` and `DeviceKind::said`: an older app says only whether it is the desktop app.
+        const [app, kind] = [op.app ?? (op.desktop ? "desktop" : "browser"), op.kind ?? "computer"];
+        this.setDevice(was, { id: op.id, name: op.name, app, kind, pin: op.pin !== false, ...(was?.alias && { alias: was.alias }), locked: op.locked, ...(request && { request }) });
         return;
       }
       case "device.request": {
         const was = this.devices().get(op.id);
         if (!was) throw new Rejected("not_found", tr("这台设备已不在列表中"));
+        if (was.app !== "browser" && was.app !== "desktop") throw new Rejected("invalid", tr("只能远程锁定网页和桌面 App"));
         this.setDevice(was, { ...was, request: { lock: op.lock, by: op.by, at: op.at } });
         return;
       }

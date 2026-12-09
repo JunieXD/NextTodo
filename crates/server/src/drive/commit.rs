@@ -31,7 +31,8 @@ use crate::ai::settings::Synced;
 /// 19: a device may be on the list without the privacy lock on.
 /// 20: the settings that go with the account may keep a chain's finished tasks in place.
 /// 21: the default reminders may go by the start too.
-/// 22: an attachment may have a file other than its first, saved back from a computer.
+/// 22: an attachment may have a file other than its first, saved back from a computer; every app and
+/// browser is on the list of devices, saying which it is and whether a phone or a computer.
 pub(crate) const FORMAT: i64 = 22;
 
 #[derive(Debug, Serialize, Deserialize)]

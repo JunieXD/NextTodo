@@ -116,9 +116,10 @@ export function tooOld(): string | null {
   return app && v !== null && newer(MIN_SERVER, v) ? v : null;
 }
 
-/** Whether the server keeps devices without the privacy lock on the list: those after 0.1.625 do
- * (docs/design.md#远程锁定和解锁). An app's, as far as it has said; the web app's is the one it comes from. */
-export function keepsNoPin(): boolean {
+/** Whether the server keeps every device on the list, saying which app it is and whether a phone or a
+ * computer, those without the privacy lock on too: those after 0.1.625 do (docs/design/plugins.md#启用和设备).
+ * An app's, as far as it has said; the web app's is the one it comes from. */
+export function keepsAllDevices(): boolean {
   const v = versions?.of === serverUrl() ? versions.server : null;
   return !app || v === null || newer(v, "0.1.625");
 }

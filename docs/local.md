@@ -273,7 +273,7 @@ local/
 - 格式 19：[设备的列表](design.md#远程锁定和解锁)里也有没开隐私锁的网页和桌面 App（`devices` 的 `pin`）。数据库升到版本 51，会话可以改名（`tokens.renamed`），设备记下登记它的会话（`devices.session_id`）。
 - 格式 20：跟着账号的设置有[一串做完前留在原处](ui/settings.md) `keep_chains`。数据库升到版本 55（表不变），理由同上。
 - 格式 21：[默认提醒](design/dates.md#提醒)多了按开始算的两组 `timed_start`、`dated_start`。数据库升到版本 56（表不变），理由同上。
-- 格式 22：附件在电脑上改了可以[自动存回](design/attachments.md#电脑上改了自动存回)，附件多了它现在用的文件 `file`，改动多了 `attachment.save`。数据库升到版本 57，附件记下用的文件（`attachments.file_id`），文件记下是哪个附件的旧内容（`files.old_of`）。
+- 格式 22：附件在电脑上改了可以[自动存回](design/attachments.md#电脑上改了自动存回)，附件多了它现在用的文件 `file`，改动多了 `attachment.save`；每个 App 和浏览器都在设备列表里，设备多了哪种 App `app` 和手机还是电脑 `kind`。数据库升到版本 58，附件记下用的文件（`attachments.file_id`），文件记下是哪个附件的旧内容（`files.old_of`），设备换掉 `desktop` 记下 `app` 和 `kind`。
 
 ## 不做
 

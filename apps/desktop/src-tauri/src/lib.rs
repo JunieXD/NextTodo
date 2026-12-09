@@ -24,6 +24,7 @@ mod updates;
 mod widget;
 
 use std::io::IsTerminal;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use nexttodo_core::tr;
 #[cfg(target_os = "macos")]
@@ -45,6 +46,10 @@ const HIDDEN: &str = "--hidden";
 
 /// The menu bar or tray icon.
 pub(crate) const TRAY: &str = "tray";
+
+/// Double-clicked, which only Windows reports, as its second press: the release that ends it is no click.
+/// Cleared by the next press too, should that release have come off the icon.
+static DOUBLE: AtomicBool = AtomicBool::new(false);
 
 fn show(app: &AppHandle) {
     // Started at login in the menu bar only, the app takes its place in the Dock with the window.
@@ -192,9 +197,26 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                let app = tray.app_handle();
-                if tray_click::opens_main(app) { show(app) } else { panel::clicked(app) }
+            let app = tray.app_handle();
+            match event {
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Down, .. } => {
+                    DOUBLE.store(false, Ordering::Relaxed)
+                }
+                TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
+                    if !DOUBLE.swap(false, Ordering::Relaxed) =>
+                {
+                    if tray_click::opens_main(app) {
+                        show(app)
+                    } else {
+                        panel::clicked(app)
+                    }
+                }
+                TrayIconEvent::DoubleClick { button: MouseButton::Left, .. } => {
+                    DOUBLE.store(true, Ordering::Relaxed);
+                    panel::hide_panel(app.clone());
+                    show(app);
+                }
+                _ => {}
             }
         })
         .build(app)?;

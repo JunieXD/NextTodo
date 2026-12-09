@@ -26,6 +26,8 @@ import { language } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { applyZoom } from "./zoom";
 
+// What fails to load from here on, the app shows, not index.html.
+document.documentElement.dataset.running = "";
 listenForFailures();
 arrive();
 if (phoneApp) void mobile.NextTodo.setLanguage({ language });

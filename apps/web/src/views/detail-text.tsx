@@ -10,7 +10,6 @@ import type { Board } from "../domain/board";
 import { filesIn, filesPasted, reference } from "../attach";
 import { checkDescription, checkTitle } from "../domain/text";
 import { useSession, useUndo } from "../session";
-import { Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { app } from "../api/http";
 import { reveal } from "../desktop";
@@ -165,19 +164,15 @@ function useShowPath() {
 /** The description where the task can only be viewed: no editing, its checklist doesn't tick. */
 export function DescriptionView({ task, attachments, onAttachment }: { task: Task; attachments: Attachment[]; onAttachment(a: Attachment): void }) {
   const showPath = useShowPath();
+  if (!task.description.trim()) return null;
   return (
-    <>
-      <div className="d-sec">
-        <h3>{tr("描述")}</h3>
+    <div className="group">
+      <div className="md">
+        <Suspense>
+          <Description source={task.description} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
+        </Suspense>
       </div>
-      <div className="group">
-        <div className="md">
-          <Suspense>
-            <Description source={task.description} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
-          </Suspense>
-        </div>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -196,8 +191,7 @@ export function DescriptionSection({
   onFiles(files: File[]): Adding;
   onAttachment(a: Attachment): void;
 }) {
-  // An empty one opens for writing: there is nothing to preview.
-  const [draft, setDraft] = useState<Draft | null>(() => (task.description === "" ? { text: "", base: "" } : null));
+  const [draft, setDraft] = useState<Draft | null>(null);
   const showPath = useShowPath();
   // How many times another's description was taken instead of the draft: undo starts again from it.
   const [taken, setTaken] = useState(0);
@@ -279,16 +273,12 @@ export function DescriptionSection({
       if (failed.length) setDraft((d) => d && { ...d, text: failed.reduce((text, p) => text.replace(reference(p), ""), d.text) });
     });
   };
-  /** Saves `d` and shows it as written, but for one too long to save; one left empty stays a box,
-   * unless the preview was asked for. */
-  const leave = (d: Draft, preview: boolean) => {
+  /** Saves `d` and shows it as written, but for one too long to save. */
+  const leave = (d: Draft) => {
     void save(d, task, onSave);
-    if (!checkDescription(d.text).ok) return;
-    if (d.text !== "" || preview) setDraft(null);
-    else if (d.base !== "") setDraft({ text: "", base: "" });
+    if (checkDescription(d.text).ok) setDraft(null);
   };
-  // Clicks on the heading and in the group are not elsewhere.
-  const heading = useRef<HTMLDivElement>(null);
+  // Clicks in the group are not elsewhere.
   const group = useRef<HTMLDivElement>(null);
   /** Where the click being made was pressed: one pressed in the box, as a selection made in it that
    * ends outside, is not elsewhere either. */
@@ -307,8 +297,8 @@ export function DescriptionSection({
     clicked.current = (to) => {
       const from = pressed.current;
       pressed.current = null;
-      if (draft === null || from === area.current || heading.current?.contains(to) || group.current?.contains(to)) return;
-      if (!keeps(from) && !keeps(to)) leave(draft, false);
+      if (draft === null || from === area.current || group.current?.contains(to)) return;
+      if (!keeps(from) && !keeps(to)) leave(draft);
     };
   });
   // Clicks, not presses: a finger scrolling the page leaves the box open.
@@ -324,10 +314,6 @@ export function DescriptionSection({
       document.removeEventListener("click", click, true);
     };
   }, [editing]);
-  const mode = (v: "view" | "edit") => {
-    if (v === "edit") edit(task.description.length);
-    else if (draft !== null) leave(draft, true);
-  };
   /** Saves on leaving the box while still editing: what is saved, or kept instead, is the base from then on. */
   const blur = async () => {
     const kept = await save(draft, task, onSave);
@@ -339,24 +325,24 @@ export function DescriptionSection({
     }
   };
   return (
-    <>
-      <div ref={heading} className="d-sec">
-        <h3>{tr("描述")}</h3>
-        <Seg
-          label={tr("描述")}
-          small
-          items={[
-            ["view", tr("预览")],
-            ["edit", tr("编辑")],
-          ]}
-          value={draft === null ? "view" : "edit"}
-          onChange={mode}
-        />
-      </div>
-      <div ref={group} className={draft === null ? "group" : "group writing"}>
-        {draft === null ? (
+    <div ref={group} className={draft === null ? "group" : "group writing"}>
+      {draft === null ? (
+        !task.description.trim() ? (
+          <button type="button" className="md-add" onClick={() => edit(task.description.length)}>
+            {tr("添加描述")}
+          </button>
+        ) : (
           <div
             className="md"
+            // From the keyboard, Enter writes at the end.
+            tabIndex={0}
+            role="group"
+            aria-label={tr("描述")}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+              e.preventDefault();
+              edit(task.description.length);
+            }}
             onClick={(e) => {
               // Links and references open, and text being selected stays so.
               if ((e.target instanceof Element && e.target.closest("a, .ref-chip")) || !getSelection()?.isCollapsed) return;
@@ -370,31 +356,32 @@ export function DescriptionSection({
               <Description source={task.description} attachments={attachments} onChange={onSave} onAttachment={onAttachment} onPath={showPath} />
             </Suspense>
           </div>
-        ) : (
-          <textarea
-            ref={area}
-            className="md-edit"
-            value={draft.text}
-            placeholder={tr("支持 Markdown，以 - [ ] 开头为清单项")}
-            onChange={(e) => setDraft({ ...draft, text: e.target.value })}
-            onFocus={openFully}
-            onBlur={() => void blur()}
-            onPaste={(e) => {
-              const files = filesPasted(e.clipboardData);
-              if (!files.length) return;
-              e.preventDefault();
-              addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
-            }}
-            onDrop={(e) => {
-              const files = filesIn(e.dataTransfer);
-              if (!files.length) return;
-              e.preventDefault();
-              addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionStart]);
-            }}
-          />
-        )}
-        {draft !== null && <ListButtons key={taken} area={area} />}
-      </div>
-    </>
+        )
+      ) : (
+        <textarea
+          ref={area}
+          className="md-edit"
+          value={draft.text}
+          placeholder={tr("添加描述，支持 Markdown")}
+          aria-label={tr("描述")}
+          onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+          onFocus={openFully}
+          onBlur={() => void blur()}
+          onPaste={(e) => {
+            const files = filesPasted(e.clipboardData);
+            if (!files.length) return;
+            e.preventDefault();
+            addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
+          }}
+          onDrop={(e) => {
+            const files = filesIn(e.dataTransfer);
+            if (!files.length) return;
+            e.preventDefault();
+            addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionStart]);
+          }}
+        />
+      )}
+      {draft !== null && <ListButtons key={taken} area={area} />}
+    </div>
   );
 }

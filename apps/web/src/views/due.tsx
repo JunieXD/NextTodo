@@ -25,7 +25,7 @@ import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown, useMarkedRegion } from "./daynote";
-import { ReminderRow } from "./remind";
+import { Reminders } from "./remind";
 import { tr } from "../i18n";
 
 /** The units of a repeat every `n` of them. */
@@ -271,10 +271,9 @@ export function DueEditor({
       <div className="group settings">
         <TimeRow value={time} extra={timing?.time} min={(after ? afterDays === 0 : date === start) ? startTime : undefined} onChange={changeTime} optional />
         {adding && (
-          <ReminderRow
+          <Reminders
             task={{ due: { date, ...(time && { time }), reminders: reminding.due }, start, start_time: startTime, start_reminders: reminding.start, remind_at: reminding.at }}
             now={now}
-            bare
             update={(f) =>
               setReminding({
                 due: f.due === undefined ? reminding.due : (f.due?.reminders ?? []),

@@ -1,8 +1,8 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, Tag as TagIcon, type LucideIcon, Plus, Repeat, Timer, User, Users, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { CalendarCheck, KeyRound, type LucideIcon, Plus, User, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
 import type { Completion } from "../api/types/Completion";
@@ -12,9 +12,8 @@ import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
-import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatEnded, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel, took, upperFirst } from "../domain/dates";
-import { reminderLabels } from "../domain/reminders";
-import { daysBefore, doneToday, repeatText, skippable, usual } from "../domain/repeat";
+import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startLabel, took, upperFirst } from "../domain/dates";
+import { doneToday, skippable } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
 import { checkDescription } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
@@ -26,16 +25,16 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments } from "./attachments";
 import { Calendar as DatePicker, DueEditor, StartEditor, TimeRow } from "./due";
-import { FolderGlyph, styled, useTaskColor } from "./folder-look";
+import { useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
 import { folderUrl, useSelection } from "./nav";
 import { FolderPicker, TaskPicker } from "./pickers";
-import { ReminderRow } from "./remind";
 import { dueClass } from "./rows";
-import { AssigneePicker, Avatars, namesOf } from "./share";
-import { TagChips, TagPicker } from "./tags";
+import { AssigneePicker } from "./share";
+import { TagPicker } from "./tags";
 import { startTipSeen } from "./start-tip";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
+import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
 
 const STATUS = { ready: tr("可做"), waiting: tr("等待中"), done: tr("已完成"), dropped: tr("已放弃") };
@@ -113,10 +112,37 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
     const r = commit([{ op: "undo", mutation: m }]);
     if (r) snack({ text: tr("已撤销上一次完成"), action: tr("撤销"), onAction: () => undo(r.id) });
   };
+  // The times a repeating task was done, also once it no longer repeats.
+  const record = (t.due?.repeat || t.completions) && (
+    <Prop
+      icon={CalendarCheck}
+      label={tr("完成记录")}
+      value={completionsLabel(t, now)}
+      cls={t.completions ? "" : "muted"}
+      onClick={t.completions && !viewing ? () => setPanel("completions") : undefined}
+    />
+  );
 
   return (
     <div className="detail" {...dropping.handlers}>
       {dropping.on && <div className="drop-cover">{tr("松开添加附件")}</div>}
+      <div className="d-crumb" data-drag>
+        <FolderPath
+          board={board}
+          folder={t.folder_id}
+          onClick={viewing ? undefined : () => setPanel("folder")}
+          // On a phone, not while the folder is the page under the details.
+          onReveal={wide || location !== folderUrl(t.folder_id) ? () => actions.reveal(t) : undefined}
+        />
+        {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
+        {onClose && (
+          <Tip label={tr("关闭")}>
+            <button className="icon-btn" onClick={onClose}>
+              <Icon of={X} />
+            </button>
+          </Tip>
+        )}
+      </div>
       <div className="d-head" data-drag>
         <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={viewing ? undefined : () => actions.toggle(t)} />
         <div className="d-title-wrap">
@@ -126,141 +152,24 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             {/* What it waits for. */}
             {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("尚有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
             {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
-            {t.number > 0 && <span className="tabular-nums">{board.label(t)}</span>}
-          </div>
-        </div>
-        {onClose && (
-          <Tip label={tr("关闭")}>
-            <button className="icon-btn" onClick={onClose}>
-              <Icon of={X} />
-            </button>
-          </Tip>
-        )}
-      </div>
-
-      <div className="group">
-        <Prop
-          icon={FolderIcon}
-          label={tr("文件夹", { context: "single" })}
-          value={
-            <>
-              {t.folder_id && styled(board, t.folder_id) && <FolderGlyph board={board} id={t.folder_id} size={14} />}
-              {board.place(t.folder_id)}
-            </>
-          }
-          onClick={viewing ? undefined : () => setPanel("folder")}
-          side={
-            // On a phone, not while the folder is the page under the details.
-            (wide || location !== folderUrl(t.folder_id)) && (
-              <Tip label={tr("在文件夹中显示")}>
-                <button className="prop-side" onClick={() => actions.reveal(t)}>
-                  <Icon of={ArrowUpRight} size={18} />
-                </button>
-              </Tip>
-            )
-          }
-        />
-        <Prop
-          icon={TagIcon}
-          label={tr("标签")}
-          value={t.tags?.length ? <TagChips tags={t.tags} /> : viewing ? tr("无") : tr("添加标签")}
-          cls={t.tags?.length ? "tag-chips" : "muted"}
-          onClick={viewing ? undefined : () => setPanel("tags")}
-        />
-        {shared && (
-          <Prop
-            icon={Users}
-            label={tr("负责人")}
-            value={
-              t.assignees.length > 1 ? (
-                <>
-                  <Avatars board={board} ids={t.assignees} size={22} max={3} />
-                  {namesOf(board, t.assignees)}
-                </>
-              ) : t.assignees.length ? (
-                board.name(t.assignees[0])
+            {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
+            {t.due?.repeat && doneToday(t, isoDate(now)) && <span>{tr("今天已完成")}</span>}
+            {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
+            {by &&
+              (t.due ? (
+                <span className="m-warn">{tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}</span>
               ) : (
-                tr("未指定（所有成员）")
-              )
-            }
-            cls={t.assignees.length ? "" : "muted"}
-            onClick={viewing ? undefined : () => setPanel("assignees")}
-          />
-        )}
-        <Prop
-          icon={CalendarClock}
-          label={tr("开始")}
-          value={
-            !t.start
-              ? tr("未设置")
-              : t.due?.repeat
-                ? startBeforeLabel(daysBefore(t.start, t.due.date), t.start_time)
-                : upperFirst(formatDue({ date: t.start, time: t.start_time }, now))
-          }
-          cls={t.start ? "" : "muted"}
-          onClick={viewing ? undefined : () => setPanel("start")}
-        />
-        <Prop
-          icon={Calendar}
-          label={tr("截止")}
-          value={
-            t.due ? (
-              <>
-                {upperFirst(formatDue(t.due, now))}
-                {t.due_after && <span className="muted">{tr("（{{v1}}）", { v1: dueAfterLabel(t.due_after) })}</span>}
-                {countdown && <span className={dueClass(t, now) === "overdue" ? "" : "muted"}> · {countdown}</span>}
-              </>
-            ) : t.due_after ? (
-              dueAfterLabel(t.due_after)
-            ) : (
-              tr("未设置")
-            )
-          }
-          note={
-            by &&
-            (t.due ? (
-              <span className="m-warn">
-                {tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
-              </span>
-            ) : (
-              by.due.time ? tr("后续“{{title}}”{{when}} 截止", { title: by.title, when: formatDue(by.due, now) }) : tr("后续“{{title}}”{{when}}截止", { title: by.title, when: formatDue(by.due, now) })
-            ))
-          }
-          cls={t.due ? dueClass(t, now) : t.due_after ? "" : "muted"}
-          onClick={viewing ? undefined : () => setPanel("due")}
-        />
-        {t.done_at === null &&
-          (viewing ? (
-            <Prop icon={Bell} label={tr("提醒")} value={remindersLabel(reminderLabels(t, now))} cls={reminderLabels(t, now).length ? "" : "muted"} />
-          ) : (
-            <ReminderRow task={t} now={now} update={update} />
-          ))}
-        {t.due?.repeat ? (
-          <Prop
-            icon={Repeat}
-            label={tr("重复")}
-            value={repeatText(t.due.repeat, usual(t.due), now)}
-            note={t.due.repeat.moved_from && tr("仅修改本次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}
-            onClick={viewing ? undefined : () => setPanel("due")}
-          />
-        ) : (
-          // Set in the due date's panel, which offers no repeat for one some days after the prerequisites.
-          t.done_at === null &&
-          !t.due_after && <Prop icon={Repeat} label={tr("重复")} value={tr("不重复")} cls="muted" onClick={viewing ? undefined : () => setPanel("due")} />
-        )}
-        {(t.due?.repeat || t.completions) && (
-          <Prop
-            icon={CalendarCheck}
-            label={tr("已完成")}
-            value={completionsLabel(t, now)}
-            cls={t.completions ? "" : "muted"}
-            onClick={t.completions && !viewing ? () => setPanel("completions") : undefined}
-          />
-        )}
-        {t.done_at !== null && (
-          <Prop icon={CalendarClock} label={t.dropped ? tr("放弃于") : tr("完成于")} value={upperFirst(formatEnded(t.done_at, now))} onClick={viewing ? undefined : () => setPanel("doneAt")} />
-        )}
-        {spent && <Prop icon={Timer} label={tr("用时")} value={spent} />}
+                <span>
+                  {by.due.time
+                    ? tr("后续“{{title}}”{{when}} 截止", { title: by.title, when: formatDue(by.due, now) })
+                    : tr("后续“{{title}}”{{when}}截止", { title: by.title, when: formatDue(by.due, now) })}
+                </span>
+              ))}
+            {t.due?.repeat?.moved_from && <span>{tr("仅修改本次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}</span>}
+          </div>
+          {/* Anew for another task, as on a phone: its reminders' menu and dialog are this one's. */}
+          <PropChips key={t.id} board={board} task={t} now={now} shared={!!shared} onOpen={viewing ? undefined : setPanel} update={update} />
+        </div>
       </div>
 
       {viewing ? (
@@ -300,34 +209,39 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         {made(board, t.created_by, t.created_via, t.created_at, now)}
         {t.updated_at !== t.created_at && edited(board, t.updated_by, t.updated_via, t.updated_at, now)}
       </p>
-      {!viewing && (
+      {(record || !viewing) && (
         <div className="group detail-actions">
-          <button className="row end-repeat" onClick={() => actions.copy(t)}>
-            <div className="row-inner">{tr("复制一份")}</div>
-          </button>
-          {lastDone && (
-            <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
-              <div className="row-inner">{tr("撤销上一次完成")}</div>
-            </button>
+          {record}
+          {!viewing && (
+            <>
+              <button className="row end-repeat" onClick={() => actions.copy(t)}>
+                <div className="row-inner">{tr("复制一份")}</div>
+              </button>
+              {lastDone && (
+                <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
+                  <div className="row-inner">{tr("撤销上一次完成")}</div>
+                </button>
+              )}
+              {skippable(t, isoDate(now)) && (
+                <button className="row end-repeat" onClick={() => actions.skip(t)}>
+                  <div className="row-inner">{tr("跳过这一次")}</div>
+                </button>
+              )}
+              {t.due?.repeat && (
+                <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
+                  <div className="row-inner">{tr("结束重复并完成")}</div>
+                </button>
+              )}
+              {t.done_at === null && (
+                <button className="row end-repeat" onClick={() => actions.drop(t)}>
+                  <div className="row-inner">{tr("放弃事项")}</div>
+                </button>
+              )}
+              <button className="row danger" onClick={() => actions.remove(t)}>
+                <div className="row-inner">{tr("删除事项")}</div>
+              </button>
+            </>
           )}
-          {skippable(t, isoDate(now)) && (
-            <button className="row end-repeat" onClick={() => actions.skip(t)}>
-              <div className="row-inner">{tr("跳过这一次")}</div>
-            </button>
-          )}
-          {t.due?.repeat && (
-            <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
-              <div className="row-inner">{tr("结束重复并完成")}</div>
-            </button>
-          )}
-          {t.done_at === null && (
-            <button className="row end-repeat" onClick={() => actions.drop(t)}>
-              <div className="row-inner">{tr("放弃事项")}</div>
-            </button>
-          )}
-          <button className="row danger" onClick={() => actions.remove(t)}>
-            <div className="row-inner">{tr("删除事项")}</div>
-          </button>
         </div>
       )}
 
@@ -469,52 +383,15 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
   );
 }
 
-/** A property of the task; one without `onClick` is only shown. `side` is a button of its own at the
- * end, beside the part that takes the click. */
-export function Prop({
-  icon,
-  label,
-  value,
-  note,
-  cls = "",
-  onClick,
-  side,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: ReactNode;
-  /** A line under the value, smaller. */
-  note?: ReactNode;
-  cls?: string;
-  onClick?(): void;
-  side?: ReactNode;
-}) {
-  const parts = (
-    <>
+/** A property of the task; one without `onClick` is only shown. */
+function Prop({ icon, label, value, cls = "", onClick }: { icon: LucideIcon; label: string; value: string; cls?: string; onClick?(): void }) {
+  const inner = (
+    <div className="row-inner">
       <Icon of={icon} />
       <span className="row-name">{label}</span>
-      <span className={`row-value long ${cls}`}>
-        {value}
-        {note && <small className="prop-note">{note}</small>}
-      </span>
-    </>
+      <span className={`row-value long ${cls}`}>{value}</span>
+    </div>
   );
-  if (side)
-    return (
-      <div className="row prop prop-split">
-        <div className="row-inner">
-          {onClick ? (
-            <button className="prop-main" onClick={onClick}>
-              {parts}
-            </button>
-          ) : (
-            <span className="prop-main">{parts}</span>
-          )}
-          {side}
-        </div>
-      </div>
-    );
-  const inner = <div className="row-inner">{parts}</div>;
   return onClick ? (
     <button className="row prop" onClick={onClick}>
       {inner}

@@ -19,7 +19,15 @@
 .sheet.half .sheet-scroll { padding-bottom: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
 
 .detail { padding-bottom: 8px; }
-.d-head { display: flex; align-items: flex-start; gap: 14px; padding: 6px 12px 14px 16px; touch-action: none; }
+/* Where the task is, above its title (docs/ui.md#详情): the path, which moves it, and the button showing it
+   there; its number and closing at the other end. */
+.d-crumb { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 16px; font-size: 13px; color: var(--on-surface-variant); }
+.d-where { flex: 1; min-width: 0; display: flex; align-items: center; }
+.d-path { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 36px; }
+.d-path > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-where .icon-btn { flex: none; }
+.d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
 .d-head .check { margin-top: 3px; }
 .d-title-wrap { flex: 1; min-width: 0; }
 .d-title { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
@@ -32,21 +40,16 @@
 .pill.done, .pill.dropped { background: var(--surface-highest); color: var(--outline); }
 .prop .row-inner { min-height: 50px; gap: 12px; }
 .prop svg { color: var(--on-surface-variant); }
-.prop .row-value .people { margin-right: 8px; vertical-align: middle; }
 /* A row with a button of its own at the end: the rest of the row is a button too, and the two share
    the whole row, a finger's width for the one at the end. */
 .prop-split > .row-inner { padding: 0; gap: 0; }
 .prop-main { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 12px; padding: 10px 0 10px 16px; }
-.prop-side { flex: none; align-self: stretch; width: 52px; display: grid; place-items: center; }
-.prop-side svg { transition: color .15s; }
-@media (hover: hover) { .prop-side:hover svg { color: var(--on-surface); } }
 /* A text button at the end of the row instead: locking another device (docs/ui/lock.md), signing one out. */
 .row-end { flex: none; margin: 0 6px; }
 .row-end:disabled { color: var(--outline); }
 .d-sec { margin: 22px 32px 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--outline); }
-.d-sec .seg { min-width: 120px; }
 .md { padding: 14px 16px; font-size: 15px; line-height: 1.65; cursor: text; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
@@ -68,6 +71,8 @@
 .md li.ck.on { color: var(--outline); text-decoration: line-through; }
 .md blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--primary-container); color: var(--on-surface-variant); }
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
+/* An empty description: the line that starts writing one. */
+.md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--outline); }
 .md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* The list buttons below a description being written, in sight at the bottom when the box runs past it,
    as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.

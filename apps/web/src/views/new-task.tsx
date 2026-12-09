@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { Bell, Calendar, CalendarClock, FileText, Folder as FolderIcon, GitMerge, type LucideIcon, Repeat, Tag as TagIcon, Users, X } from "lucide-react";
+import { Bell, Calendar, CalendarClock, FileText, GitMerge, type LucideIcon, Tag as TagIcon, Users, X } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -10,9 +10,8 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
-import { formatDue, startLabel, upperFirst } from "../domain/dates";
+import { startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
-import { repeatText, usual } from "../domain/repeat";
 import { checkDescription } from "../domain/text";
 import { useView } from "../session";
 import type { Setting, Staged } from "../sync/drafts";
@@ -23,12 +22,12 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { StagedFiles } from "./attachments";
-import { Links, Prop } from "./Detail";
+import { Links } from "./Detail";
+import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
 import { StartEditor } from "./due";
 import { TaskPicker } from "./pickers";
-import { ReminderRow } from "./remind";
-import { AssigneePicker, Avatars, namesOf } from "./share";
-import { TagChips, TagPicker } from "./tags";
+import { AssigneePicker } from "./share";
+import { TagPicker } from "./tags";
 import { tr } from "../i18n";
 
 /** What a chip says is set: the due and its repeat, the reminders, and what the new task page sets. */
@@ -39,7 +38,7 @@ export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "bef
 export function SetChips({ set, due, board, now, onOpen, onClear }: { set: Setting; due?: Due; board: Board; now: Date; onOpen(c: Chip): void; onClear(c: Chip): void }) {
   const reminders = reminderLabels({ due: due ?? null, start: set.start ?? null, start_time: set.start_time, start_reminders: set.start_reminders, remind_at: set.remind_at }, now);
   const chips: [Chip, LucideIcon, string][] = [];
-  if (due) chips.push(["due", Calendar, `${upperFirst(formatDue(due, now))}${due.repeat ? ` · ${repeatText(due.repeat, usual(due), now)}` : ""}`]);
+  if (due) chips.push(["due", Calendar, dueText(due, null, now)]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
   if (set.start) chips.push(["start", CalendarClock, upperFirst(startLabel(set.start, set.start_time, now))]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
@@ -122,7 +121,7 @@ export function NewTaskPage(p: {
   const page = useRef<HTMLDivElement>(null);
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
-  const [panel, setPanel] = useState<"tags" | "assignees" | "start" | "pred" | null>(null);
+  const [panel, setPanel] = useState<Exclude<Setter, "due"> | "pred" | null>(null);
   const { set, onSet, due } = p;
   const t = asTask(board, p.title, set, due, p.into);
   const shared = board.sharedRoot(p.into);
@@ -136,6 +135,14 @@ export function NewTaskPage(p: {
         <Dialog.Overlay ref={scrim} className="modal-scrim enter" />
         <Dialog.Content ref={page} className="editor new-task enter" aria-describedby={undefined} onOpenAutoFocus={(e) => e.preventDefault()}>
           <div className="detail">
+            <div className="d-crumb">
+              <FolderPath board={board} folder={p.into} onClick={p.onFolder} />
+              <Tip label={tr("关闭")}>
+                <Dialog.Close className="icon-btn">
+                  <Icon of={X} />
+                </Dialog.Close>
+              </Tip>
+            </div>
             <div className="d-head">
               <span className="new-check">
                 <Check status="ready" color={null} large />
@@ -154,72 +161,22 @@ export function NewTaskPage(p: {
                     <span className="pill ready">{tr("新事项")}</span>
                   </Dialog.Title>
                 </div>
+                <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" ? p.onDue() : setPanel(s))} update={p.onReminders} />
               </div>
-              <Tip label={tr("关闭")}>
-                <Dialog.Close className="icon-btn">
-                  <Icon of={X} />
-                </Dialog.Close>
-              </Tip>
             </div>
             <div className="group">
-              <Prop icon={FolderIcon} label={tr("文件夹", { context: "single" })} value={board.place(p.into)} onClick={p.onFolder} />
-              <Prop
-                icon={TagIcon}
-                label={tr("标签")}
-                value={set.tags?.length ? <TagChips tags={set.tags} /> : tr("添加标签")}
-                cls={set.tags?.length ? "tag-chips" : "muted"}
-                onClick={() => setPanel("tags")}
-              />
-              {shared && (
-                <Prop
-                  icon={Users}
-                  label={tr("负责人")}
-                  value={
-                    t.assignees.length > 1 ? (
-                      <>
-                        <Avatars board={board} ids={t.assignees} size={22} max={3} />
-                        {namesOf(board, t.assignees)}
-                      </>
-                    ) : t.assignees.length ? (
-                      board.name(t.assignees[0])
-                    ) : (
-                      tr("未指定（所有成员）")
-                    )
-                  }
-                  cls={t.assignees.length ? "" : "muted"}
-                  onClick={() => setPanel("assignees")}
-                />
-              )}
-              <Prop
-                icon={CalendarClock}
-                label={tr("开始")}
-                value={set.start ? upperFirst(formatDue({ date: set.start, time: set.start_time }, now)) : tr("未设置")}
-                cls={set.start ? "" : "muted"}
-                onClick={() => setPanel("start")}
-              />
-              <Prop icon={Calendar} label={tr("截止")} value={due ? upperFirst(formatDue(due, now)) : tr("未设置")} cls={due ? "" : "muted"} onClick={p.onDue} />
-              <ReminderRow task={t} now={now} update={p.onReminders} />
-              <Prop
-                icon={Repeat}
-                label={tr("重复")}
-                value={due?.repeat ? repeatText(due.repeat, usual(due), now) : tr("不重复")}
-                cls={due?.repeat ? "" : "muted"}
-                onClick={p.onDue}
+              <textarea
+                className="md-edit"
+                value={set.description ?? ""}
+                placeholder={tr("添加描述，支持 Markdown")}
+                aria-label={tr("描述")}
+                onChange={(e) => {
+                  const c = checkDescription(e.target.value);
+                  if (!c.ok) return snack(c.error);
+                  onSet({ ...set, description: e.target.value });
+                }}
               />
             </div>
-            <div className="d-sec">
-              <h3>{tr("描述")}</h3>
-            </div>
-            <textarea
-              className="md-edit"
-              value={set.description ?? ""}
-              placeholder={tr("支持 Markdown，以 - [ ] 开头为清单项")}
-              onChange={(e) => {
-                const c = checkDescription(e.target.value);
-                if (!c.ok) return snack(c.error);
-                onSet({ ...set, description: e.target.value });
-              }}
-            />
             <div className="d-sec">
               <h3>{tr("附件")}</h3>
               {p.clip}

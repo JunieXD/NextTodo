@@ -218,10 +218,11 @@ export interface Option<T> {
 /** A row whose menu ticks any number of options, in `groups`, and stays open meanwhile; `text` says what
  * is ticked. First is `none`, ticked while nothing else is, which takes the rest off; last may be `more`,
  * an action of its own that closes the menu, such as adding one not listed, which stays in view while
- * the rest scroll. With an `icon`, the row is a property of a task in its detail, `none` greyed there. */
+ * the rest scroll. A `chip` is one of those of a task in its details instead (docs/ui.md#详情), saying
+ * `label` while nothing is ticked; its menu opens from elsewhere too, so `open` holds whether it is. */
 export function MultiSelect<T extends string>({
   label,
-  icon,
+  chip,
   text,
   groups,
   value,
@@ -230,7 +231,7 @@ export function MultiSelect<T extends string>({
   more,
 }: {
   label: string;
-  icon?: LucideIcon;
+  chip?: { icon: LucideIcon; open: boolean; onOpenChange(open: boolean): void };
   text: string;
   groups: { label?: string; options: Option<T>[] }[];
   value: T[];
@@ -240,7 +241,8 @@ export function MultiSelect<T extends string>({
 }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
-  const [open, setOpen] = useState(false);
+  const [own, setOwn] = useState(false);
+  const [open, setOpen] = chip ? [chip.open, chip.onOpenChange] : [own, setOwn];
   const tap = useTapOpens(() => setOpen(true));
   useBack("dialog", open ? () => setOpen(false) : null);
   const tick = (
@@ -250,15 +252,21 @@ export function MultiSelect<T extends string>({
   );
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger className={icon ? "row prop" : "row pick"} aria-label={label} {...tap.trigger}>
-        <div className="row-inner">
-          {icon && <Icon of={icon} />}
-          <span className="row-name" aria-hidden>
-            {label}
-          </span>
-          <span className={icon && !value.length ? "row-value long muted" : "row-value long"}>{text}</span>
-          {!icon && <Icon of={ChevronsUpDown} size={16} />}
-        </div>
+      <DropdownMenu.Trigger className={!chip ? "row pick" : value.length ? "set-chip" : "set-chip ghost"} aria-label={label} {...tap.trigger}>
+        {chip ? (
+          <>
+            <Icon of={chip.icon} size={16} />
+            <span>{value.length ? text : label}</span>
+          </>
+        ) : (
+          <div className="row-inner">
+            <span className="row-name" aria-hidden>
+              {label}
+            </span>
+            <span className="row-value long">{text}</span>
+            <Icon of={ChevronsUpDown} size={16} />
+          </div>
+        )}
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} collisionBoundary={safe} {...tap.content}>

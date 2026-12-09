@@ -65,15 +65,25 @@ export function TagsMeta({ tags }: { tags: Tag[] }) {
 /** A tag's colour as a dot, a ring for none. */
 export const TagDot = ({ hex }: { hex: Hex | null }) => <span {...tint("tag-dot", hex)} />;
 
-/** Tags as the details show a task's: each in a chip, its colour's dot before its name. */
-export function TagChips({ tags }: { tags: Tag[] }) {
+/** Tags as the details show a task's: each in a chip, its colour's dot before its name, which `onClick`
+ * takes where they are chosen. */
+export function TagChips({ tags, onClick }: { tags: Tag[]; onClick?: () => void }) {
   const color = useTagColor();
   return tags.map((name) => {
     const hex = color(name);
-    return (
-      <span key={name} className="tag-chip">
+    const inner = (
+      <>
         {hex && <TagDot hex={hex} />}
         <span>{name}</span>
+      </>
+    );
+    return onClick ? (
+      <button key={name} type="button" className="tag-chip" onClick={onClick}>
+        {inner}
+      </button>
+    ) : (
+      <span key={name} className="tag-chip">
+        {inner}
       </span>
     );
   });

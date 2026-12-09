@@ -49,9 +49,10 @@ const remindKey = (r: Remind) => ("before" in r ? `${r.before}` : `${r.days} ${r
 const atKey = (r: RemindAt) => `at ${r.date} ${r.time}`;
 const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
 
-/** The row of a task's reminders, of all kinds, ticked in its menu and saved at once by `update`; `bare`,
- * without its icon, among rows that have none. */
-export function ReminderRow({ task: t, now, update, bare = false }: { task: Timing; now: Date; update(fields: TaskFields): void; bare?: boolean }) {
+/** A task's reminders, of all kinds, ticked in their menu and saved at once by `update`: a row, or the
+ * chip of them in the details, whose menu `chip.open` holds (`MultiSelect`); without any, the chip shows
+ * only while that is open. */
+export function Reminders({ task: t, now, update, chip }: { task: Timing; now: Date; update(fields: TaskFields): void; chip?: { open: boolean; onOpenChange(open: boolean): void } }) {
   const { snack } = useFeedback();
   const [adding, setAdding] = useState(false);
   const timing = t.due_after ?? t.due;
@@ -91,18 +92,22 @@ export function ReminderRow({ task: t, now, update, bare = false }: { task: Timi
           ? { ...have, start: startInOrder([...have.start, a.r]) }
           : { ...have, due: inOrder([...have.due, a.r], timing?.time) },
     );
+  const value = [...have.due.map((r) => `due ${remindKey(r)}`), ...have.start.map((r) => `start ${remindKey(r)}`), ...have.at.map(atKey)];
   return (
     <>
-      <MultiSelect
-        label={tr("提醒")}
-        icon={bare ? undefined : Bell}
-        text={remindersLabel(reminderLabels(t, now))}
-        groups={groups}
-        value={[...have.due.map((r) => `due ${remindKey(r)}`), ...have.start.map((r) => `start ${remindKey(r)}`), ...have.at.map(atKey)]}
-        onChange={pick}
-        none={tr("不提醒")}
-        more={[tr("自定义…"), () => setAdding(true)]}
-      />
+      {/* A chip only with some, or while its menu is open; the dialog adding one stays when it closes. */}
+      {(!chip || chip.open || value.length > 0) && (
+        <MultiSelect
+          label={tr("提醒")}
+          chip={chip && { icon: Bell, ...chip }}
+          text={remindersLabel(reminderLabels(t, now))}
+          groups={groups}
+          value={value}
+          onChange={pick}
+          none={tr("不提醒")}
+          more={[tr("自定义…"), () => setAdding(true)]}
+        />
+      )}
       {adding && (
         <CustomReminder
           kinds={[...(timing ? [{ by: "due" as const, timed: !!timing.time }] : []), ...(t.start ? [{ by: "start" as const, timed: !!t.start_time }] : [])]}

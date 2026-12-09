@@ -11,7 +11,6 @@ import { isPicture } from "../attach";
 import { Box } from "./controls";
 import { Icon } from "./icons";
 import { positions } from "./md-caret";
-import { tr } from "../i18n";
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
@@ -97,7 +96,6 @@ export function Description({
   /** A path on a computer clicked (docs/desktop.md). */
   onPath(written: string): void;
 }) {
-  if (!source.trim()) return <p className="muted">{tr("暂无描述")}</p>;
   // Links open outside the app; paths on a computer as the app can show them.
   const link: Components["a"] = ({ node, href, children, ...props }) => {
     const path = href && localPath(href);

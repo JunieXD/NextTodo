@@ -77,8 +77,7 @@
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
 .tag-rows .add-row:disabled > .row-inner { color: var(--on-surface-variant); font-weight: 400; cursor: default; }
-/* A task's tags in its details, on as many lines as they take, a long name cut short. */
-.prop .row-value.tag-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; white-space: normal; }
+/* A task's tags in its details, a long name cut short. */
 .tag-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--surface-highest); color: var(--on-surface); font-size: 14px; }
 .tag-chip .tag-dot { width: 8px; height: 8px; }
 .tag-chip > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -180,11 +179,6 @@
 .title-ic { vertical-align: calc(.36em - 14px); margin-right: 8px; }
 .main-title .title-ic { vertical-align: calc(.36em - 12px); }
 .m-folder { min-width: 0; flex-shrink: 1; overflow: hidden; }
-.prop .row-value .folder-glyph { margin-right: 4px; vertical-align: -2px; }
-/* A value with a line under it, both to the right as other values are. */
-.prop .row-value.long:has(.prop-note) { text-align: right; }
-.prop .prop-note { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--on-surface-variant); }
-.prop .folder-glyph svg { color: inherit; }
 .look-preview { display: flex; align-items: center; gap: 12px; margin: 4px 16px 0; font-size: 16px; font-weight: 500; min-width: 0; }
 .look-title { margin: 18px 16px 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .look-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; margin: 0 12px; }
@@ -296,6 +290,21 @@ label.row { cursor: pointer; }
 .set-chip-main { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 2px 0 8px; max-width: 200px; }
 .set-chip-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-chip-x { display: grid; place-items: center; width: 24px; height: 100%; opacity: .7; }
+/* What is set for a task in its details, under its title (docs/ui.md#详情): the same chips, on as many
+   lines as they take, taller for a finger; one of only a border sets what isn't yet. */
+.d-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.d-chips:empty { display: none; }
+.d-chips > :is(.set-chip, .tag-chip) { max-width: 100%; height: 32px; font-size: 14px; }
+.d-chips > .set-chip { gap: 5px; padding: 0 10px 0 8px; }
+.d-chips > .set-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-chips > .set-chip.add { width: 32px; padding: 0; justify-content: center; }
+@media (pointer: fine) {
+  .d-chips > :is(.set-chip, .tag-chip) { height: 28px; font-size: 13px; }
+  .d-chips > .set-chip.add { width: 28px; }
+}
+.set-chip.overdue { background: var(--error-container); color: var(--error); }
+.set-chip.today { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.set-chip:is(.ghost, .add) { background: none; box-shadow: inset 0 0 0 1px var(--outline-variant); color: var(--on-surface-variant); }
 /* The placeholder takes one line, cut short with the field's ellipsis. */
 .qa-field ::placeholder { white-space: nowrap; overflow: hidden; text-overflow: inherit; }
 .qa-side { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 4px; padding-bottom: 2px; flex: none; }
@@ -321,14 +330,13 @@ label.row { cursor: pointer; }
 .editor { position: absolute; z-index: 31; inset: 0; display: flex; flex-direction: column; background: var(--surface-low); padding: var(--safe-top) 0 calc(12px + var(--safe-bottom)); }
 .editor.enter { animation: sheet-in .38s var(--ease); }
 .editor.leave { animation: sheet-out .26s var(--ease-exit) forwards; }
-.editor textarea { flex: 1; min-height: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 1.6; padding: 4px 16px 12px; }
+.editor > textarea { flex: 1; min-height: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 1.6; padding: 4px 16px 12px; }
 .editor .staged-list { padding-inline: 16px; }
 .editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }
 .editor-foot > :first-child { margin-right: auto; }
 /* The new task page: the details' rows on a scroller of their own, the button to add at the foot; the
    circle to tick as yet faded. */
 .new-task .detail { flex: 1; min-height: 0; overflow-y: auto; }
-.new-task .md-edit { margin: 0 16px; }
 .desk .editor.new-task { height: min(720px, 86vh - var(--safe-top) - var(--safe-bottom)); }
 .new-check { opacity: .4; }
 .new-task .editor-foot > :first-child { margin-right: 0; }

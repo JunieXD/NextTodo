@@ -13,7 +13,7 @@
     "harmony:build": "tsc && vite build && ../harmony/build.sh",
     "harmony:install": "tsc && vite build && ../harmony/build.sh --install",
     "test": "vitest",
-    "gen": "cd ../.. && cargo test -q export_bindings"
+    "gen": "cd ../.. && cargo test -q -- export_bindings"
   },
   "dependencies": {
     "@capacitor/android": "8.6.0",

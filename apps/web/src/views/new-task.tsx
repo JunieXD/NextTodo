@@ -21,6 +21,7 @@ import { RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useLeave } from "../ui/leave";
+import { ListButtons } from "../ui/md-lists";
 import { StagedFiles } from "./attachments";
 import { Links } from "./Detail";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
@@ -119,6 +120,7 @@ export function NewTaskPage(p: {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
+  const description = useRef<HTMLTextAreaElement>(null);
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
   const [panel, setPanel] = useState<Exclude<Setter, "due"> | "pred" | null>(null);
@@ -164,8 +166,9 @@ export function NewTaskPage(p: {
                 <PropChips board={board} task={t} now={now} shared={!!shared} onOpen={(s) => (s === "due" ? p.onDue() : setPanel(s))} update={p.onReminders} />
               </div>
             </div>
-            <div className="group">
+            <div className="group writing">
               <textarea
+                ref={description}
                 className="md-edit"
                 value={set.description ?? ""}
                 placeholder={tr("添加描述，支持 Markdown")}
@@ -176,6 +179,7 @@ export function NewTaskPage(p: {
                   onSet({ ...set, description: e.target.value });
                 }}
               />
+              <ListButtons area={description} />
             </div>
             <div className="d-sec">
               <h3>{tr("附件")}</h3>

@@ -199,7 +199,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
     val colors = LocalColors.current
     // One element each, few as they are: the widget's views go to the launcher at once, which takes so much.
     if (entries.isEmpty()) {
-        Box((if (today) modifier.background(colors.todayColumn) else modifier).fillMaxHeight().clickable(add(context, day, hour))) {}
+        Box(modifier.background(if (today) colors.todayColumn else colors.none).fillMaxHeight().clickable(add(context, day, hour))) {}
         return
     }
     val one = entries.singleOrNull()

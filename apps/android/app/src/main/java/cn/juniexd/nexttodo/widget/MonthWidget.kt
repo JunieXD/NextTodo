@@ -282,13 +282,10 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
 private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, mark: String?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
     val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = CELL_TOP).clickable(open(context, "nexttodo://calendar/month/$day"))
-    Column(if (today) cell.background(colors.todayColumn) else cell) {
+    // Every day sets today's ground and disc, each none but today's (`Colors.none`).
+    Column(cell.background(if (today) colors.todayColumn else colors.none)) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (today) {
-                TodayMark(day.dayOfMonth, scale)
-            } else {
-                Text("${day.dayOfMonth}", style = TextStyle(color = if (inMonth) colors.text else colors.done, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium))
-            }
+            DayNumber(day.dayOfMonth, inMonth, today, scale)
             // A tag marked before the festival, the solar term or the lunar day, as the app has it.
             val text = mark ?: label?.text
             if (text != null) {
@@ -327,18 +324,23 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
     }
 }
 
-/** Today's number in a disc of the primary colour, as the app's month: one view, as `HolidayMark` is,
- * rounded from Android 12 on, and no higher than the other days' numbers. Two digits nearly fill one as
- * wide: the narrowest widget has room for no more beside 休 or 班. */
+/** A day's number, faint in another month; today's in a disc of the primary colour, as the app's month: one
+ * view, as `HolidayMark` is, rounded from Android 12 on, and no higher than the other days' numbers. Two
+ * digits nearly fill one as wide: the narrowest widget has room for no more beside 休 or 班. */
 @Composable
-private fun TodayMark(number: Int, scale: Float) {
+private fun DayNumber(number: Int, inMonth: Boolean, today: Boolean, scale: Float) {
     val metrics = LocalContext.current.resources.displayMetrics
     val em = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f * scale, metrics) / metrics.density).dp
     val colors = LocalColors.current
     Text(
         "$number",
-        GlanceModifier.background(colors.primary).cornerRadius(em).padding(horizontal = if (number < 10) em * 3 / 8 else em / 8),
-        style = TextStyle(color = colors.onPrimary, fontSize = 12.sp * scale, fontWeight = FontWeight.Bold),
+        GlanceModifier.background(if (today) colors.primary else colors.none).cornerRadius(em)
+            .padding(horizontal = if (!today) 0.dp else if (number < 10) em * 3 / 8 else em / 8),
+        style = TextStyle(
+            color = if (today) colors.onPrimary else if (inMonth) colors.text else colors.done,
+            fontSize = 12.sp * scale,
+            fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
+        ),
     )
 }
 

@@ -239,6 +239,10 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
     /** Today's column of the time grid. */
     val todayColumn = of { primary.copy(alpha = 0.06f) }
 
+    /** No ground, for what has one only at times: the launcher lays an update over the views it has drawn,
+     * and a view keeps what the update doesn't set again, past midnight yesterday's as today. */
+    val none = ColorProvider(day = Color.Transparent, night = Color.Transparent)
+
     private companion object {
         /** How much of one's own text colour what is less to the fore has. */
         const val SECONDARY = 0.7f

@@ -1,6 +1,5 @@
-import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
 import { calendarManager } from '@kit.CalendarKit';
-import { Shell } from '../shell/Shell';
+import { allowed, ask, deleteCalendar, makeCalendar, ownCalendar, writeEvents } from './Calendars';
 import { words } from './Words';
 
 /** A reminder as `deviceReminders` in `apps/web/src/mobile.ts` gives it, `at` in ms. The rest of it is
@@ -28,13 +27,11 @@ interface Left {
   title: string;
 }
 
-const PERMISSIONS: Permissions[] = ['ohos.permission.READ_CALENDAR', 'ohos.permission.WRITE_CALENDAR'];
-
 /** The name the reminders' calendar is found by; the user sees its display name. */
 const ACCOUNT = 'NextTodo reminders';
 
 /** The app icon's green. */
-const GREEN = '#2E8E6C';
+export const GREEN = '#2E8E6C';
 
 /** A reminder as an event in the reminders' calendar: at its time, the calendar reminding then. */
 function event(identifier: string, at: number, title: string, description: string): calendarManager.Event {
@@ -72,73 +69,21 @@ export async function setReminders(list: Reminder[], digests: Digests): Promise<
   if (!allowed()) {
     return;
   }
-  const calendars = calendarManager.getCalendarManager(Shell.context);
-  const found = await remindersCalendar(calendars);
+  const found = await ownCalendar(ACCOUNT);
   if (found === undefined && wanted.size === 0) {
     return;
   }
-  const calendar = found ?? await createCalendar(calendars);
-  // Named, as before API 20 the identifier comes only when asked for; a field left empty does not come.
-  // Fields go only with a filter: all times.
-  const all = calendarManager.EventFilter.filterByTime(0, Number.MAX_SAFE_INTEGER);
-  const written = await calendar.getEvents(all, ['id', 'identifier', 'title', 'description']);
-  // Calendar Kit turns down an empty list.
-  const gone = written.filter((e) => !wanted.has(e.identifier ?? '')).map((e) => e.id as number);
-  if (gone.length > 0) {
-    await calendar.deleteEvents(gone);
-  }
+  const calendar = found ?? await makeCalendar(ACCOUNT, say.getStringSync($r('app.string.reminders_calendar').id), GREEN, true);
+  // One past its time comes too late; one written before stays, rewritten should it change: its content
+  // hidden since, say.
   const now = Date.now();
-  const added: calendarManager.Event[] = [];
-  for (const w of wanted.values()) {
-    const e = written.find((e) => e.identifier === w.identifier);
-    if (e === undefined) {
-      if (w.startTime > now) {
-        added.push(w);
-      }
-    } else if ((e.title ?? '') !== w.title || (e.description ?? '') !== w.description) {
-      // Those come already too: their content hidden since, say.
-      w.id = e.id;
-      await calendar.updateEvent(w);
-    }
-  }
-  if (added.length > 0) {
-    await calendar.addEvents(added);
-  }
-}
-
-async function remindersCalendar(calendars: calendarManager.CalendarManager): Promise<calendarManager.Calendar | undefined> {
-  return (await calendars.getAllCalendars()).find((c) => c.getAccount().name === ACCOUNT);
-}
-
-async function createCalendar(calendars: calendarManager.CalendarManager): Promise<calendarManager.Calendar> {
-  const displayName = words().getStringSync($r('app.string.reminders_calendar').id);
-  const calendar = await calendars.createCalendar({ name: ACCOUNT, type: calendarManager.CalendarType.LOCAL, displayName });
-  await calendar.setConfig({ enableReminder: true, color: GREEN });
-  return calendar;
+  await writeEvents(calendar, Array.from(wanted.values()), (w) => w.startTime > now);
 }
 
 /** Takes away the reminders' calendar and every reminder in it; while the calendar is not allowed, the
  * next session's first update does. */
 export async function clearReminders(): Promise<void> {
-  if (!allowed()) {
-    return;
+  if (allowed()) {
+    await deleteCalendar(ACCOUNT);
   }
-  const calendars = calendarManager.getCalendarManager(Shell.context);
-  const calendar = await remindersCalendar(calendars);
-  if (calendar !== undefined) {
-    await calendars.deleteCalendar(calendar);
-  }
-}
-
-/** Whether the reminders can be written in the calendar. */
-export function allowed(): boolean {
-  const atManager = abilityAccessCtrl.createAtManager();
-  const token = Shell.context.applicationInfo.accessTokenId;
-  return PERMISSIONS.every((p) => atManager.checkAccessTokenSync(token, p) === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED);
-}
-
-/** Asks for the calendar, unless the system no longer does, having been turned down: whether it is allowed. */
-export async function ask(): Promise<boolean> {
-  await abilityAccessCtrl.createAtManager().requestPermissionsFromUser(Shell.context, PERMISSIONS);
-  return allowed();
 }

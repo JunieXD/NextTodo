@@ -95,6 +95,18 @@
     {
       "name": "restoring",
       "value": "Restoring"
+    },
+    {
+      "name": "reading_calendar_settings",
+      "value": "Reading the calendar settings"
+    },
+    {
+      "name": "updating_calendar",
+      "value": "Updating the system calendar"
+    },
+    {
+      "name": "clearing_calendar",
+      "value": "Deleting the events written to the calendar"
     }
   ]
 }

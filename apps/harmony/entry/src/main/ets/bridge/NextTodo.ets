@@ -3,11 +3,13 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { Shell } from '../shell/Shell';
 import { openAttachment, saveAttachment, writeAttachment } from './Attachments';
+import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCalendar } from './Calendar';
+import { allowed, ask } from './Calendars';
 import { findComputer } from './Computers';
 import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
-import { allowed, ask, clearReminders, setReminders } from './Reminders';
+import { clearReminders, setReminders } from './Reminders';
 import { takeShared } from './Shared';
 
 class Info {
@@ -42,6 +44,15 @@ class ReminderSettings extends Allowed {
   exact = true;
   card = false;
   overlay = false;
+}
+
+/** The calendar's, as Capacitor's `PermissionState`: once turned down, the system no longer asks. */
+class Permissions {
+  calendar: string;
+
+  constructor(calendar: string) {
+    this.calendar = calendar;
+  }
 }
 
 class Scanned {
@@ -128,6 +139,13 @@ export const nextTodoPlugin: Plugin = {
   'saveAttachment': work($r('app.string.saving_attachment'), saveAttachment),
   'takeShared': work($r('app.string.reading_shared'), takeShared),
   'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
+  'calendar': work($r('app.string.reading_calendar_settings'), calendarTarget),
+  'calendars': deviceCalendars,
+  'setCalendar': work($r('app.string.updating_calendar'), setCalendar),
+  'updateCalendar': work($r('app.string.updating_calendar'), updateCalendar),
+  'clearCalendar': work($r('app.string.clearing_calendar'), clearCalendar),
+  'checkPermissions': async () => new Permissions(allowed() ? 'granted' : 'prompt'),
+  'requestPermissions': work($r('app.string.asking_calendar'), async () => new Permissions(await ask() ? 'granted' : 'denied')),
   'openLocal': work($r('app.string.opening_local'), openLocal),
   'startLocal': work($r('app.string.starting_local'), startLocal),
   'setLocalMode': work($r('app.string.switching_local'), setLocalMode),

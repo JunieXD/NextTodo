@@ -83,6 +83,18 @@
     {
       "name": "restoring",
       "value": "恢复"
+    },
+    {
+      "name": "reading_calendar_settings",
+      "value": "读取日历设置"
+    },
+    {
+      "name": "updating_calendar",
+      "value": "更新系统日历"
+    },
+    {
+      "name": "clearing_calendar",
+      "value": "删除写入日历的日程"
     }
   ]
 }

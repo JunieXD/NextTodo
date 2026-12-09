@@ -82,7 +82,12 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 ## 写入系统日历
 
-同 [Android](android.md#写入系统日历)，用 Calendar Kit（`calendarManager`）在系统日历里建一个“NextTodo”日历，写进带截止时间的事项。权限 `READ_CALENDAR`、`WRITE_CALENDAR` 在打开这个设置时请求。
+同 [Android](android.md#写入系统日历)，用 Calendar Kit（`calendarManager`）在系统日历里建一个“NextTodo”日历，写进带截止时间的事项：写哪些、哪些文件夹、写什么、何时更新都一样。不同在于：
+
+- **只写 App 自己的日历**：Calendar Kit 只让 App 读写自己建的日历，没有账号日历可选。设置“系统”里只有“系统日历”一组（没有“自启动和省电”），“写入系统日历”一行只有“关闭”和“NextTodo”。
+- **认出自己写的**：日程的 `identifier` 是事项 ID，按它和交来的比较、增删改，不另记对应关系。日历整个是 App 的，关闭和退出登录时连日历一起删掉；打开时也先删掉以前留下的。
+- 只有日期的是那天的全天日程（`isAllDay`，从当天 0 点到次日 0 点），有具体时间的是截止那一刻；都按手机当时的时区算，改了时区下次更新时改写。不加日历自己的提醒（这个日历关着提醒），Calendar Kit 没有“空闲”“忙碌”可设。
+- **权限**：和[提醒](#提醒)共用读写日历的权限，允许过的打开时不再询问；被拒绝过、系统不再询问的，这一行提示到系统设置里允许。没有权限时不写也不删，已写的留着，再允许后的下一次更新改对。
 
 ## 更新
 
@@ -113,15 +118,15 @@ Capacitor 没有鸿蒙版，外壳自己接：
 1. 外壳：桥、连接服务器、登录、扫码、系统栏和键盘、返回手势、附件、分享、更新提醒、构建和打包。
 2. 提醒和每日汇总。
 3. 本机模式、备份恢复、局域网找回电脑、借网盘同步。
-4. 五个小组件。
-5. 写入系统日历。
+4. 写入系统日历。
+5. 五个小组件。
 
 ## 测试
 
 - 在 Apple 芯片 Mac 上用 DevEco 的模拟器跑（一次只开一个模拟器，见 Android 的约定），`hdc install`、`hdc shell aa start` 启动；页面用 Chrome 的 `devtools` 远程调试（调试版开 `setWebDebuggingAccess`）。
 - 没有鸿蒙 5/6 的真机：真机上的安装和签名请群里的用户试。
 
-已验证的（2026-12-09，模拟器 HarmonyOS 7.0.0、API 26）：服务端编译、链接到 `aarch64-unknown-linux-ohos`（DevEco SDK 26.0.1 的 clang）；N-API 动态库只依赖系统的 `libace_napi.z.so` 和 `libc.so`；ArkWeb 外壳用 hvigor 在命令行构建出 HAP；`setWebSchemeHandler` 接管 `https://localhost`；自动签名的包发代理提醒报“提醒数量超出上限”（1700002），一个都发不出；Calendar Kit 请求读写日历、建日历和写入日程可行，但模拟器上日历自己的提醒也不弹出。本机模式：App 启动时启动服务端，日志进 hilog；页面经 `https://localhost` 跨域连上；添加事项、强制结束后重开数据还在；备份存到“下载”、恢复后回到备份时的数据；从登录页“在本机使用”进入、离开回到登录页；局域网里按编号找到 Mac 上登记的 `_nexttodo._tcp`，找不到的到时返回空。
+已验证的（2026-12-09，模拟器 HarmonyOS 7.0.0、API 26）：服务端编译、链接到 `aarch64-unknown-linux-ohos`（DevEco SDK 26.0.1 的 clang）；N-API 动态库只依赖系统的 `libace_napi.z.so` 和 `libc.so`；ArkWeb 外壳用 hvigor 在命令行构建出 HAP；`setWebSchemeHandler` 接管 `https://localhost`；自动签名的包发代理提醒报“提醒数量超出上限”（1700002），一个都发不出；Calendar Kit 请求读写日历、建日历和写入日程可行，但模拟器上日历自己的提醒也不弹出。本机模式：App 启动时启动服务端，日志进 hilog；页面经 `https://localhost` 跨域连上；添加事项、强制结束后重开数据还在；备份存到“下载”、恢复后回到备份时的数据；从登录页“在本机使用”进入、离开回到登录页；局域网里按编号找到 Mac 上登记的 `_nexttodo._tcp`，找不到的到时返回空。写入系统日历：打开后两个事项写进“NextTodo”日历，只有日期的是那天的全天日程、不跨到第二天，有时间的在那一刻；完成一项后它的日程删掉；关闭后日历连同日程删掉。
 
 还要验证：
 

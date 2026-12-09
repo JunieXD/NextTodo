@@ -79,7 +79,7 @@ function useSections(): SettingsSection[][] {
   const { user } = useSession();
   const { devices } = useView().board.snapshot;
   const inLocal = local.inLocalMode();
-  const apps = app === "android" || app === "desktop";
+  const apps = app === "android" || app === "harmony" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
   const widgets = app === "android" || (app === "desktop" && desktopOs !== "Linux");
   // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's other
@@ -232,7 +232,7 @@ export function SettingsPage({ at: { section, channel }, onSignOut }: { at: Sett
     system: () => (
       <>
         {local.inLocalMode() ? app === "desktop" && <LanCalendarLinks /> : <CalendarLinks />}
-        {app === "android" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
+        {app === "android" || app === "harmony" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),
     ai: () => <AiPage />,

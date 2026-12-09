@@ -557,9 +557,9 @@ export function setCalendarFolders(userId: string, folders: (FolderId | null)[])
   return inTurn(async () => await writeCalendar?.());
 }
 
-/** Keeps the reminders, and on Android the widget and the calendar, in step with the local copy of
- * `user`'s data, also when the app comes back to the front: the time has moved on, and the
- * permissions may have changed.
+/** Keeps the reminders, on Android the widget, and on Android and HarmonyOS the calendar, in step with
+ * the local copy of `user`'s data, also when the app comes back to the front: the time has moved on, and
+ * the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile. An update that fails is reported to
  * `failed`; the next change tries again. Returns how to stop and clear them. */
 export function watch(store: Store, user: string, failed: (e: unknown) => void): () => Promise<void> {
@@ -613,7 +613,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   // The calendar in a turn of its own: failing, it holds back neither the reminders nor the widget.
   const run = () => {
     inTurn(update).catch(failed);
-    if (app === "android") inTurn(calendar).catch(failed);
+    if (app === "android" || app === "harmony") inTurn(calendar).catch(failed);
   };
   const now = () => {
     clearTimeout(timer);
@@ -633,7 +633,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   const unpicked = onFilters(changed);
   const unset = onRemindSettings(changed);
   document.addEventListener("visibilitychange", shown);
-  if (app === "android") writeCalendar = calendar;
+  if (app === "android" || app === "harmony") writeCalendar = calendar;
   updateNow = waiting;
   updateWidgets = changed;
   takeOver().catch(failed);
@@ -655,16 +655,16 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   };
 }
 
-/** Takes away every reminder, those shown already too, and on Android empties the widgets and deletes
- * the events written in the calendar; after the updates under way. The calendar failing goes to
+/** Takes away every reminder, those shown already too, and on Android and HarmonyOS deletes the events
+ * written in the calendar, on Android emptying the widgets too; after the updates under way. The calendar failing goes to
  * `failed` and holds back neither the rest nor the sign-out: what is left there stays noted, and the
  * next session's first update deletes it, reporting should it fail again. Before a session there is no one to tell, and
  * that update alone reports. */
 export const clear = async (failed: (e: unknown) => void = () => {}) => {
-  if (app !== "android") return await inTurn(() => NextTodo.clearReminders());
+  if (app === "ios") return await inTurn(() => NextTodo.clearReminders());
   const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
-    await NextTodo.clearWidgets();
+    if (app === "android") await NextTodo.clearWidgets();
     await NextTodo.clearReminders();
   });
   await calendar;

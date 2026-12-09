@@ -86,14 +86,17 @@ export function NotificationSettings() {
   );
 }
 
-/** The system's section on Android: running in the background, and the system calendar. */
+/** The system's section on Android and HarmonyOS: running in the background on Android, and the system
+ * calendar. */
 export function SystemSettings() {
   const [calendar, check] = useAllowed(calendarAllowed);
   return (
     <>
-      <div className="group">
-        <Row title={tr("自启动和省电")} sub={HYPER_OS} action={[tr("打开设置"), () => NextTodo.openAppSettings()]} />
-      </div>
+      {app === "android" && (
+        <div className="group">
+          <Row title={tr("自启动和省电")} sub={HYPER_OS} action={[tr("打开设置"), () => NextTodo.openAppSettings()]} />
+        </div>
+      )}
       {calendar !== null && <CalendarSettings allowed={calendar} onAllowed={check} />}
     </>
   );

@@ -84,7 +84,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       <span className="tab-ic">
         <Icon of={icon} size={22} />
       </span>
-      {label}
+      <span className="tab-label">{label}</span>
     </button>
   );
   // The keyboard up, or a search going on, has the bottom of the page to itself: what sat on the tab bar,
@@ -110,7 +110,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
             <span className="tab-ic">
               <span className="avatar">{[...user.display_name][0]}</span>
             </span>
-            {tr("设置")}
+            <span className="tab-label">{tr("设置")}</span>
           </button>
         </nav>
       )}

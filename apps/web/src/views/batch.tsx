@@ -338,7 +338,7 @@ export function BatchBar() {
             <span className="tab-ic">
               <Icon of={a.icon} size={22} />
             </span>
-            {a.label}
+            <span className="tab-label">{a.label}</span>
           </button>
         ))}
       </nav>

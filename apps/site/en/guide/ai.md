@@ -1,6 +1,6 @@
 # AI
 
-Hand AI a long passage you jotted down, and it turns it into one task or several: titles, descriptions, start and due times, reminders and dependencies are filled in, as are repeats the text mentions (like "team meeting every Monday") and lunar days (like "the 15th of the 8th lunar month"); tasks with a due time get this device's default reminders when the text doesn't say how to remind, and nothing in the text is lost. Screenshots and photos can go along too. AI can also organize the tasks already in a folder.
+Hand AI a long passage you jotted down, and it turns it into one task or several: titles, descriptions, start and due times, reminders and dependencies are filled in, as are repeats the text mentions (like "team meeting every Monday") and lunar days (like "the 15th of the 8th lunar month"); tasks with a due time get the default reminders when the text doesn't say how to remind, and nothing in the text is lost. Screenshots and photos can go along too. AI can also organize the tasks already in a folder.
 
 NextTodo doesn't provide AI: it uses an API key you get from a model provider, who charges by usage.
 

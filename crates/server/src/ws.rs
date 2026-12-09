@@ -73,8 +73,8 @@ pub enum ServerMessage {
         /// The settings that go with the account, and its devices, in the first answer to `hello`: a
         /// copy may lack them, made while the server was too old to keep them.
         #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        prefs: Option<Prefs>,
+        #[ts(optional, as = "Option<Prefs>")]
+        prefs: Option<Box<Prefs>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         devices: Option<Vec<Device>>,
@@ -342,7 +342,7 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
         Ok((batch, account)) => {
             if first || !batch.changes.is_empty() {
                 let (prefs, devices) = account.unzip();
-                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs, devices }).await?;
+                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs: prefs.map(Box::new), devices }).await?;
             }
             *sent = batch.seq;
             Ok(true)

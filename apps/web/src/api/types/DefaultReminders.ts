@@ -3,7 +3,7 @@ import type { RemindBefore } from "./RemindBefore";
 import type { RemindOn } from "./RemindOn";
 
 /**
- * The reminders a device gives a task as it gets a due date (docs/design/dates.md#提醒): one due at a time
- * those so many minutes before, one due on a date alone those by the day. Sorted, none twice.
+ * The reminders a task gets as it is given a due date or a start (docs/design/dates.md#提醒): by one at a
+ * time those so many minutes before, by one on a date alone those by the day. Sorted, none twice.
  */
-export type DefaultReminders = { timed: Array<RemindBefore>, dated: Array<RemindOn>, };
+export type DefaultReminders = { timed: Array<RemindBefore>, dated: Array<RemindOn>, timed_start?: Array<RemindBefore>, dated_start?: Array<RemindOn>, };

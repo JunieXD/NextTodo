@@ -25,6 +25,7 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments } from "./attachments";
 import { Calendar as DatePicker, DueEditor, StartEditor, TimeRow } from "./due";
+import { followStart } from "../remind-settings";
 import { useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
 import { folderUrl, useSelection } from "./nav";
@@ -269,7 +270,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           due={t.due}
           dueAfter={t.due_after}
           onSave={(s) => {
-            if (!update(s ? { start: s.date, start_time: s.time ?? null } : { start: null }) || !s) return;
+            if (!update(s ? { start: s.date, start_time: s.time ?? null, start_reminders: followStart(board, t, !!s.time) } : { start: null }) || !s) return;
             startTipSeen(board.me);
           }}
           onClose={() => setPanel(null)}

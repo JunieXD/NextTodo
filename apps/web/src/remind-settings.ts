@@ -6,7 +6,9 @@
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
 import type { Due } from "./api/types/Due";
-import { inOrder } from "./domain/dates";
+import { follow, inOrder, startInOrder } from "./domain/dates";
+import type { Task } from "./api/types/Task";
+import type { Remind } from "./api/types/Remind";
 import { keep, onKept } from "./kept";
 import type { Board } from "./domain/board";
 import { prefsOf } from "./prefs";
@@ -31,18 +33,38 @@ function kept<T>(key: string, none: string): () => T {
 
 export const defaultReminders = (board: Board): DefaultReminders => prefsOf(board).reminders ?? { timed: [], dated: [] };
 
+/** The defaults by a due date at a time (`true`) or on a date alone, to `follow` it with. */
+export const dueDefaults =
+  (board: Board) =>
+  (timed: boolean): Remind[] => {
+    const d = defaultReminders(board);
+    return timed ? d.timed : d.dated;
+  };
+
+/** The defaults by a start at a time (`true`) or on a date alone, to `follow` it with. */
+export const startDefaults =
+  (board: Board) =>
+  (timed: boolean): Remind[] => {
+    const d = defaultReminders(board);
+    return (timed ? d.timed_start : d.dated_start) ?? [];
+  };
+
+/** The reminders by the start of `t` once that is at a time (`true`), on a date alone, or cleared
+ * (`null`), following it (docs/design/dates.md#提醒): in the order the server keeps them. */
+export const followStart = (board: Board, t: Pick<Task, "start" | "start_time" | "start_reminders" | "remind_at" | "due" | "due_after">, timed: boolean | null): Remind[] =>
+  startInOrder(follow(t.start_reminders ?? [], t.start ? !!t.start_time : null, timed, startDefaults(board), ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.remind_at?.length ?? 0)));
+
 /** A due date on the calendar with the defaults for a timed or untimed task. */
 export function dueWithDefaults(board: Board, date: string, time?: string): Due {
-  const defaults = defaultReminders(board);
-  const reminders = time === undefined ? inOrder(defaults.dated, undefined) : inOrder(defaults.timed, time);
+  const reminders = inOrder(follow([], null, time !== undefined, dueDefaults(board), 0), time);
   return { date, ...(time !== undefined && { time }), ...(reminders.length > 0 && { reminders }) };
 }
 
-/** Those for AI organizing to give the tasks it makes with a due date and no reminders
+/** Those for AI organizing to give the tasks it makes with a due date or a start and no reminders
  * (docs/ai.md#提示词和结果): none when there are none. */
 export function jobReminders(board: Board): DefaultReminders | undefined {
   const d = defaultReminders(board);
-  return d.timed.length || d.dated.length ? d : undefined;
+  return d.timed.length || d.dated.length || d.timed_start?.length || d.dated_start?.length ? d : undefined;
 }
 
 const hideReminders = () => localStorage.getItem(HIDE) === "1";

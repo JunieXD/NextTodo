@@ -3,11 +3,12 @@
 use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    Date, Due, DueAfter, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat, RepeatFrom, Time,
+    Date, DefaultReminders, Due, DueAfter, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat, RepeatFrom,
+    Time, follow,
 };
 use nexttodo_core::tr;
 
-use super::args::{DueAfterText, Monthly, PeriodText, RepeatText, WhenText};
+use super::args::{DueAfterText, Monthly, PeriodText, RemindText, RepeatText, WhenText};
 use crate::error::ApiError;
 use crate::mutate;
 
@@ -88,6 +89,17 @@ pub(crate) fn new_due(
         (Some(_), Some(_)) => Err(mutate::both_due()),
         (None, Some(_)) if repeat.is_some() => Err(repeating_after()),
         (None, Some(a)) => Ok((None, Some(due_after(a.days, a.time, remind)?))),
+    }
+}
+
+/// The reminders a new task gets with none written, by `defaults` (docs/design/dates.md#提醒): for its due
+/// date and its start, each at a time (`true`) or on a date alone, if it has them.
+pub(crate) fn defaults_for(defaults: Option<&DefaultReminders>, due: Option<bool>, start: Option<bool>) -> RemindText {
+    let Some(d) = defaults else { return RemindText::default() };
+    RemindText {
+        due: follow(&[], None, due, |timed| d.for_due(timed), start.map_or(0, |timed| d.for_start(timed).len())),
+        start: follow(&[], None, start, |timed| d.for_start(timed), due.map_or(0, |timed| d.for_due(timed).len())),
+        at: Vec::new(),
     }
 }
 

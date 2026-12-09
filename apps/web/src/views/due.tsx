@@ -12,10 +12,10 @@ import type { RemindAt } from "../api/types/RemindAt";
 import type { Repeat } from "../api/types/Repeat";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
-import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startLabel, upperFirst, weekdays, yearTitle } from "../domain/dates";
+import { day, follow, formatDue, inOrder, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startLabel, upperFirst, weekdays, yearTitle } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
 import { WORKDAYS, daysBefore, firstPicked, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
-import { defaultReminders } from "../remind-settings";
+import { dueDefaults } from "../remind-settings";
 import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
@@ -41,9 +41,8 @@ const units = (n: number): [RepeatUnit, string][] => [
 /** Sets or clears the due date, its time and how it repeats; a task `endedAs` “已完成” or “已放弃”
  * doesn't repeat. Not before the task's `start`, at `startTime`. Or the due date some days after the
  * task's prerequisites are done, `dueAfter`, of which `due` is then the date given once they were
- * (docs/design/dates.md#前置完成后的截止). Its reminders by the due date keep, those so long before going with
- * the time; a task given one now gets this device's defaults, unless with the `others` it has, by the
- * start and at times of their own, that would be too many (docs/design/dates.md#提醒). For a task being
+ * (docs/design/dates.md#前置完成后的截止). Its reminders by the due date follow it, with the `others` it has,
+ * by the start and at times of their own, counted against too many (docs/design/dates.md#提醒). For a task being
  * `adding`, from the quick add bar, its reminders of every kind are set here too, and it opens on the
  * day and time picked in the calendar (docs/ui/dialogs.md). */
 /** Whether two repeats go by the same rule, wherever this time was moved. */
@@ -90,21 +89,15 @@ export function DueEditor({
   const timing = dueAfter ?? due;
   // The calendar's time for one being added only while it has no due: one set without a time keeps none.
   const [time, setTime] = useState(timing ? (timing.time ?? "") : (adding?.time ?? ""));
-  const defaults = defaultReminders(useView().board);
-  const given = (t: string) => {
-    const list: Remind[] = t ? defaults.timed : defaults.dated;
-    return inOrder(list, t || undefined);
-  };
-  // Adding, by the due date this device's defaults for one with a time or without, as the time comes and
-  // goes, until changed by hand: as they were, should they be other than those.
-  const [reminding, setReminding] = useState(() => ({
-    due: due ? (due.reminders ?? []) : given(time),
-    start: adding?.start_reminders ?? [],
-    at: adding?.remind_at ?? [],
-    own: !!due && JSON.stringify(due.reminders ?? []) !== JSON.stringify(given(due.time ?? "")),
-  }));
+  const given = dueDefaults(useView().board);
+  // Adding, those by the due date follow it as the time comes and goes (docs/design/dates.md#提醒).
+  const [reminding, setReminding] = useState(() => {
+    const [start, at] = [adding?.start_reminders ?? [], adding?.remind_at ?? []];
+    return { due: due ? (due.reminders ?? []) : inOrder(follow([], null, !!time, given, start.length + at.length), time || undefined), start, at };
+  });
   const changeTime = (t: string) => {
-    if (!reminding.own && !t !== !time) setReminding({ ...reminding, due: given(t) });
+    const following = follow(reminding.due, !!time, !!t, given, reminding.start.length + reminding.at.length);
+    if (!t !== !time) setReminding({ ...reminding, due: inOrder(following, t || undefined) });
     setTime(t);
   };
   const was = due?.repeat;
@@ -192,8 +185,7 @@ export function DueEditor({
       });
       return onClose();
     }
-    const fresh = time ? defaults.timed : defaults.dated;
-    const reminders = inOrder(timing ? (timing.reminders ?? []) : fresh.length + others > MAX_REMINDERS ? [] : fresh, time || undefined);
+    const reminders = inOrder(follow(timing?.reminders ?? [], timing ? !!timing.time : null, !!time, given, others), time || undefined);
     const timed = { ...(time && { time }), ...(reminders.length && { reminders }) };
     if (after) saving.onSave({ due_after: { days: afterDays, ...timed } });
     else {
@@ -279,7 +271,6 @@ export function DueEditor({
                 due: f.due === undefined ? reminding.due : (f.due?.reminders ?? []),
                 start: f.start_reminders ?? reminding.start,
                 at: f.remind_at ?? reminding.at,
-                own: true,
               })
             }
           />

@@ -2,7 +2,8 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
 import type { Task } from "../api/types/Task";
 import durations from "../../../../fixtures/duration.json";
-import { deadline, dueIn, duration, dueKind, dueLabel, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid, weekdays, monthDay, monthTitle, localTime } from "./dates";
+import following from "../../../../fixtures/follow-reminders.json";
+import { deadline, dueIn, duration, follow, dueKind, dueLabel, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid, weekdays, monthDay, monthTitle, localTime } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -135,4 +136,12 @@ test("a task done says how long it took from being created, unless given up or r
   expect(took(done(hour, { dropped: true }))).toBeNull();
   expect(took(done(hour, { completions: { count: 3, last: "2026-11-02" } }))).toBeNull();
   expect(took(done(hour, { done_at: null }))).toBeNull();
+});
+
+test("reminders follow their due date or start as it is given, timed, untimed or removed, as fixtures/follow-reminders.json has it", () => {
+  const usual = { timed: [{ before: 15 }], dated: [{ days: 0, time: "09:00" }] };
+  for (const c of following as { why: string; was: boolean | null; now: boolean | null; reminders: Remind[]; defaults?: { timed: Remind[]; dated: Remind[] }; others?: number; expect: Remind[] }[]) {
+    const d = c.defaults ?? usual;
+    expect(follow(c.reminders, c.was, c.now, (timed) => (timed ? d.timed : d.dated), c.others ?? 0), c.why).toEqual(c.expect);
+  }
 });

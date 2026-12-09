@@ -214,7 +214,8 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
             json!({ "remind_timed": ["30m", 0], "remind_dated": "1d", "accent": "blue", "keep_done": 3, "keep_chains": true, "add_to": "/工作" }),
         )
         .await;
-    assert!(text(&set).contains("有具体时间的事项默认提醒：截止时、提前 30 分钟"), "{set}");
+    // The first to come first, as the app lists them.
+    assert!(text(&set).contains("有具体时间的事项默认提醒：提前 30 分钟、截止时"), "{set}");
     assert!(!text(&set).contains("可撤销"));
     let data = t.ok(&s, "prefs", json!({})).await["data"].clone();
     assert_eq!(data["remind_dated"], json!(["1d 09:00"]));
@@ -226,7 +227,7 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
     // Only what is given changes; null takes one back to the default.
     t.ok(&s, "set_prefs", json!({ "remind_dated": null, "add_to": null })).await;
     let data = t.ok(&s, "prefs", json!({})).await["data"].clone();
-    assert_eq!((&data["remind_timed"], &data["remind_dated"], &data["add_to"]), (&json!([0, 30]), &json!([]), &Value::Null));
+    assert_eq!((&data["remind_timed"], &data["remind_dated"], &data["add_to"]), (&json!([30, 0]), &json!([]), &Value::Null));
 
     // Quick instructions: the one the app comes with until the user has their own; [] leaves none.
     let built_in = json!([{ "name": "整理标题和描述", "text": "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。" }]);

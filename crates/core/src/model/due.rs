@@ -77,19 +77,30 @@ pub fn start_reminders(time: Option<&Time>, reminders: Vec<Remind>) -> Result<Ve
     Ok(on.into_iter().map(Remind::On).chain(before).collect())
 }
 
-/// The reminders a device gives a task as it gets a due date (docs/design/dates.md#提醒): one due at a time
-/// those so many minutes before, one due on a date alone those by the day. Sorted, none twice.
+/// The reminders a task gets as it is given a due date or a start (docs/design/dates.md#提醒): by one at a
+/// time those so many minutes before, by one on a date alone those by the day. Sorted, none twice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(try_from = "DefaultRemindersFields")]
 #[ts(export)]
 pub struct DefaultReminders {
     timed: Vec<RemindBefore>,
     dated: Vec<RemindOn>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<RemindBefore>>")]
+    timed_start: Vec<RemindBefore>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[ts(optional, as = "Option<Vec<RemindOn>>")]
+    dated_start: Vec<RemindOn>,
 }
 
 impl DefaultReminders {
-    pub fn new(timed: Vec<RemindBefore>, dated: Vec<RemindOn>) -> Result<Self, String> {
-        DefaultRemindersFields { timed, dated }.try_into()
+    pub fn new(
+        timed: Vec<RemindBefore>,
+        dated: Vec<RemindOn>,
+        timed_start: Vec<RemindBefore>,
+        dated_start: Vec<RemindOn>,
+    ) -> Result<Self, String> {
+        DefaultRemindersFields { timed, dated, timed_start, dated_start }.try_into()
     }
 
     pub fn timed(&self) -> &[RemindBefore] {
@@ -100,10 +111,33 @@ impl DefaultReminders {
         &self.dated
     }
 
+    pub fn timed_start(&self) -> &[RemindBefore] {
+        &self.timed_start
+    }
+
+    pub fn dated_start(&self) -> &[RemindOn] {
+        &self.dated_start
+    }
+
     /// Those for a due date at a time, or else for one on a date alone.
     pub fn for_due(&self, timed: bool) -> Vec<Remind> {
-        if timed { self.timed.iter().cloned().map(Remind::Before).collect() } else { self.dated.iter().cloned().map(Remind::On).collect() }
+        both(&self.timed, &self.dated, timed)
     }
+
+    /// Those for a start at a time, or else for one on a date alone.
+    pub fn for_start(&self, timed: bool) -> Vec<Remind> {
+        both(&self.timed_start, &self.dated_start, timed)
+    }
+}
+
+/// Those of `timed` or of `dated`, the first to come first, as the app lists them.
+fn both(timed: &[RemindBefore], dated: &[RemindOn], at_time: bool) -> Vec<Remind> {
+    if at_time {
+        return timed.iter().rev().cloned().map(Remind::Before).collect();
+    }
+    let mut on = dated.to_vec();
+    on.sort_by(|a, b| b.days.cmp(&a.days).then_with(|| a.time.cmp(&b.time)));
+    on.into_iter().map(Remind::On).collect()
 }
 
 #[derive(Deserialize)]
@@ -111,23 +145,65 @@ impl DefaultReminders {
 struct DefaultRemindersFields {
     timed: Vec<RemindBefore>,
     dated: Vec<RemindOn>,
+    #[serde(default)]
+    timed_start: Vec<RemindBefore>,
+    #[serde(default)]
+    dated_start: Vec<RemindOn>,
 }
 
 impl TryFrom<DefaultRemindersFields> for DefaultReminders {
     type Error = String;
 
-    fn try_from(DefaultRemindersFields { mut timed, mut dated }: DefaultRemindersFields) -> Result<Self, String> {
-        if timed.iter().any(|r| r.before > MAX_REMIND_BEFORE) || dated.iter().any(|r| r.days > MAX_REMIND_DAYS) {
+    fn try_from(DefaultRemindersFields { timed, dated, timed_start, dated_start }: DefaultRemindersFields) -> Result<Self, String> {
+        let before = |mut b: Vec<RemindBefore>| {
+            b.sort_by_key(|r| r.before);
+            b.dedup();
+            b
+        };
+        let on = |mut o: Vec<RemindOn>| {
+            o.sort();
+            o.dedup();
+            o
+        };
+        let (timed, dated, timed_start, dated_start) = (before(timed), on(dated), before(timed_start), on(dated_start));
+        if timed.iter().chain(&timed_start).any(|r| r.before > MAX_REMIND_BEFORE)
+            || dated.iter().chain(&dated_start).any(|r| r.days > MAX_REMIND_DAYS)
+        {
             return Err(tr!("提醒最多提前 30 天"));
         }
-        timed.sort_by_key(|r| r.before);
-        timed.dedup();
-        dated.sort();
-        dated.dedup();
-        if timed.len().max(dated.len()) > MAX_REMINDERS {
+        // Each row of the settings: a task may have its due date and its start both at a time, or both not.
+        if timed.len() + timed_start.len() > MAX_REMINDERS || dated.len() + dated_start.len() > MAX_REMINDERS {
             return Err(tr!("提醒最多 {{MAX_REMINDERS}} 个", MAX_REMINDERS = MAX_REMINDERS));
         }
-        Ok(DefaultReminders { timed, dated })
+        Ok(DefaultReminders { timed, dated, timed_start, dated_start })
+    }
+}
+
+/// The reminders by a due date, or by a start, that it was `was` and is `now`: at a time (`true`), on a
+/// date alone, or not there (docs/design/dates.md#提醒). Given one, it gets the defaults for it, `given`;
+/// going from a time to none or back, those that were the defaults for how it was become those for how
+/// it is, and any others stay, but those some time before when the time goes. None when it goes. The
+/// defaults are left out when with the task's `others` reminders, of the other kinds, they would be too
+/// many.
+pub fn follow(
+    reminders: &[Remind],
+    was: Option<bool>,
+    now: Option<bool>,
+    given: impl Fn(bool) -> Vec<Remind>,
+    others: usize,
+) -> Vec<Remind> {
+    let Some(now) = now else { return Vec::new() };
+    let fresh = Some(given(now)).filter(|d| d.len() + others <= MAX_REMINDERS);
+    match was {
+        None => fresh.unwrap_or_default(),
+        Some(was) if was == now => reminders.to_vec(),
+        Some(was) => {
+            let defaults = given(was);
+            match fresh {
+                Some(fresh) if defaults.len() == reminders.len() && reminders.iter().all(|r| defaults.contains(r)) => fresh,
+                _ => reminders.iter().filter(|r| now || matches!(r, Remind::On(_))).cloned().collect(),
+            }
+        }
     }
 }
 

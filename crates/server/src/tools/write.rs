@@ -10,7 +10,7 @@ use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, DeviceName, Due, DueAfter, Effect, FileName, FileSize,
     Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace,
-    Task, TaskId, Time, Title, Updated,
+    Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -24,7 +24,7 @@ use super::args::{
     MkdirArgs, Monthly, MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs,
     ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
 };
-use super::dates::{RepeatGiven, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
+use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
 use super::text::{self, task_view};
 use super::{Output, WriteFn, find_folder, find_task, person};
@@ -344,7 +344,10 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             None => (None, None),
         };
         let repeat = RepeatGiven { rule: repeat_text, from: repeat_from, until: repeat_until, region: b.prefs().region() };
-        let remind = remind.unwrap_or_default();
+        let remind = remind.unwrap_or_else(|| {
+            let due = due_text.as_ref().map(|d| d.time.is_some()).or(due_after.as_ref().map(|a| a.time.is_some()));
+            defaults_for(b.prefs().reminders.as_ref(), due, start.as_ref().map(|_| start_time.is_some()))
+        });
         let (start_reminders, remind_at) = others(remind.start, remind.at, start.as_ref().map(|s| (s, start_time.as_ref())), b.now())?;
         let (due, due_after) = new_due(due_text, due_after, remind.due, repeat, start.as_ref(), b.now())?;
         ops.push(Op::TaskCreate {
@@ -427,7 +430,7 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         }
     }
     let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign, tag, untag } =
-        edit_fields(w.board, t, a)?;
+        edit_fields(w.board, t, a, w.board.prefs().reminders.as_ref())?;
     // A start date given without a time starts at the start of its day; cleared, its time goes too.
     let (start, start_time) = match start {
         None => (None, None),
@@ -475,8 +478,9 @@ pub(crate) struct Edit {
     pub untag: Vec<Tag>,
 }
 
-/// What `edit` changes in task `t`: also what AI tidying suggests changing in a task.
-pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiError> {
+/// What `edit` changes in task `t`: also what AI tidying suggests changing in a task. Reminders not given
+/// follow the due date and the start, by `defaults` (docs/design/dates.md#提醒).
+pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&DefaultReminders>) -> Result<Edit, ApiError> {
     let revising = !a.replace.is_empty() || a.append.is_some();
     let changes_repeat = a.repeat.is_some() || a.repeat_from.is_some() || a.repeat_until.is_some();
     if a.title.is_none()
@@ -529,7 +533,20 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             let (by_start, at) = others(r.start.clone(), r.at.clone(), starts.map(|s| (s, start_time)), b.now())?;
             ((by_start != t.start_reminders).then_some(by_start), (at != t.remind_at).then_some(at))
         }
-        None => (None, None),
+        None => {
+            let was = t.start.as_ref().map(|_| t.start_time.is_some());
+            let now = starts.map(|_| start_time.is_some());
+            let given = |timed| defaults.map_or_else(Vec::new, |d| d.for_start(timed));
+            let by_start = follow(&t.start_reminders, was, now, given, current_reminders.len() + t.remind_at.len());
+            let by_start = others(by_start, Vec::new(), starts.map(|s| (s, start_time)), b.now())?.0;
+            ((by_start != t.start_reminders).then_some(by_start), None)
+        }
+    };
+    // By the due date, as it was: also one still to come after the prerequisites.
+    let was_due = t.due_after.as_ref().map(|a| a.at.is_some()).or_else(|| current.map(|c| c.at.is_some()));
+    let others_than_due = start_reminders.as_ref().unwrap_or(&t.start_reminders).len() + remind_at.as_ref().unwrap_or(&t.remind_at).len();
+    let follow_due = |timed: bool| {
+        follow(&current_reminders, was_due, Some(timed), |timed| defaults.map_or_else(Vec::new, |d| d.for_due(timed)), others_than_due)
     };
     let remind = given.map(|r| r.due);
     // `Some(None)` stops it repeating.
@@ -565,9 +582,7 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             }
             None => None,
             Some((days, time)) => {
-                let timed = time.is_some();
-                let remind =
-                    remind.unwrap_or_else(|| current_reminders.into_iter().filter(|r| timed || matches!(r, Remind::On(_))).collect());
+                let remind = remind.unwrap_or_else(|| follow_due(time.is_some()));
                 Some(due_after(days, time, remind)?)
             }
         };
@@ -598,10 +613,8 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             Some(None)
         }
         (Some(Some((date, time))), remind) => {
-            // Moving the deadline keeps the reminders, those before its time while it has one, and the
-            // repeat.
-            let timed = time.is_some();
-            let remind = remind.unwrap_or_else(|| current_reminders.into_iter().filter(|r| timed || matches!(r, Remind::On(_))).collect());
+            // Moving the deadline keeps the repeat; the reminders follow it.
+            let remind = remind.unwrap_or_else(|| follow_due(time.is_some()));
             // Moved this time only, it keeps the day it was due before; to another day for good, it
             // repeats from that (docs/design/repeat.md#重复).
             let repeat = new_repeat.unwrap_or_else(|| {
@@ -1040,34 +1053,40 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         None
     } else {
         let now = store::prefs(w.c, w.user)?.reminders;
-        let given =
-            |r: Option<Option<RemindText>>| r.map(|r| r.unwrap_or_default()).map(|r| (r.due, r.start.is_empty() && r.at.is_empty()));
-        let timed = match given(a.remind_timed.clone()) {
-            None => now.as_ref().map_or_else(Vec::new, |d| d.timed().to_vec()),
-            Some((due, true)) => due
-                .into_iter()
+        // By the due date and by the start, as given, or as they are.
+        let given = |r: Option<Option<RemindText>>| match r.map(Option::unwrap_or_default) {
+            Some(r) if !r.at.is_empty() => Err(invalid(tr!("默认提醒不能在某个时刻"))),
+            r => Ok(r.map(|r| (r.due, r.start))),
+        };
+        let before = |rs: Vec<Remind>| {
+            rs.into_iter()
                 .map(|r| match r {
                     Remind::Before(b) => Ok(b),
                     Remind::On(_) => Err(()),
                 })
-                .collect::<Result<_, _>>()
-                .map_err(|_| invalid(tr!("有具体时间的事项默认只能按提前时长提醒，如 \"30m\"、0")))?,
-            Some((_, false)) => return Err(invalid(tr!("默认提醒不能按开始时间或在某个时刻"))),
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| invalid(tr!("有具体时间的事项默认只能按提前时长提醒，如 \"30m\"、0")))
         };
-        let dated = match given(a.remind_dated.clone()) {
-            None => now.as_ref().map_or_else(Vec::new, |d| d.dated().to_vec()),
-            Some((due, true)) => on_days(due, false)
+        let on = |rs: Vec<Remind>| {
+            on_days(rs, false)
                 .into_iter()
                 .map(|r| match r {
                     Remind::On(o) => Ok(o),
                     Remind::Before(_) => Err(()),
                 })
-                .collect::<Result<_, _>>()
-                .map_err(|_| invalid(tr!("仅有日期的事项默认提醒须指定时间，如 \"09:00\"、\"1d 20:00\"，或整天的如 \"1d\"")))?,
-            Some((_, false)) => return Err(invalid(tr!("默认提醒不能按开始时间或在某个时刻"))),
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|_| invalid(tr!("仅有日期的事项默认提醒须指定时间，如 \"09:00\"、\"1d 20:00\"，或整天的如 \"1d\"")))
         };
-        let none = timed.is_empty() && dated.is_empty();
-        Some((!none).then(|| DefaultReminders::new(timed, dated)).transpose().map_err(invalid)?)
+        let (timed, timed_start) = match given(a.remind_timed.clone())? {
+            None => now.as_ref().map_or_else(Default::default, |d| (d.timed().to_vec(), d.timed_start().to_vec())),
+            Some((due, start)) => (before(due)?, before(start)?),
+        };
+        let (dated, dated_start) = match given(a.remind_dated.clone())? {
+            None => now.as_ref().map_or_else(Default::default, |d| (d.dated().to_vec(), d.dated_start().to_vec())),
+            Some((due, start)) => (on(due)?, on(start)?),
+        };
+        let none = timed.is_empty() && dated.is_empty() && timed_start.is_empty() && dated_start.is_empty();
+        Some((!none).then(|| DefaultReminders::new(timed, dated, timed_start, dated_start)).transpose().map_err(invalid)?)
     };
     let add_to = match a.add_to {
         Some(Some(path)) => Some(Some(AddTo { folder: find_folder(w.board, &path)? })),

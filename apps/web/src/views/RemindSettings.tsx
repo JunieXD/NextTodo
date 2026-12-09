@@ -6,41 +6,54 @@ import { useSetPrefs, useView } from "../session";
 import { type ReactNode, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import { app } from "../api/http";
-import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel } from "../domain/dates";
+import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel, startRemindLabel } from "../domain/dates";
 import { AGAIN_MINUTES, setDailyDigest, setHideReminders, setRemindAgain, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindAgain, useRemindNotes } from "../remind-settings";
-import { MultiSelect, Select, Switch } from "../ui/controls";
+import { MultiSelect, Seg, Select, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ChannelRows } from "./Channels";
 import { TimeRow } from "./due";
 import { useRemindBefore, useRemindOn } from "./remind";
 import { tr } from "../i18n";
 
-/** The menu of `presets` and those of `value`, the reminders picked, ordered as for a task due at
- * `time`; “自定义…” opens a dialog of the rows of `custom`, which adds its reminder. */
+/** One row of the defaults: the menu of `presets` and those picked, by the due date and by the start, ordered
+ * as for one at `time`; “自定义…” opens a dialog of which it goes by and the rows of `custom`, adding its
+ * reminder. */
 function Pick<R extends Remind>(p: {
   label: string;
   presets: R[];
-  value: R[];
+  due: R[];
+  start: R[];
   time: string | undefined;
-  onChange(v: R[]): void;
+  onChange(due: R[], start: R[]): void;
   custom: [ReactNode, R];
 }) {
   const [adding, setAdding] = useState(false);
+  const [by, setBy] = useState<"due" | "start">("due");
   const { snack } = useFeedback();
   const key = (r: Remind) => JSON.stringify(r);
-  // A task given a due date gets them all, and can't be saved with more.
-  const set = (v: R[]) => (v.length > MAX_REMINDERS ? snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS })) : p.onChange(v));
-  const value = inOrder(p.value, p.time);
-  // From the due time back.
-  const listed = inOrder([...p.presets, ...value], p.time).reverse();
+  // A task given a due date or a start gets them all, and can't be saved with more.
+  const set = (due: R[], start: R[]) =>
+    due.length + start.length > MAX_REMINDERS ? snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS })) : p.onChange(due, start);
+  const [due, start] = [inOrder(p.due, p.time), inOrder(p.start, p.time)];
+  // From the time back.
+  const listed = (have: R[]) => inOrder([...p.presets, ...have], p.time).reverse();
+  const [dueListed, startListed] = [listed(due), listed(start)];
   return (
     <>
       <MultiSelect
         label={p.label}
-        text={remindersLabel(value.map(remindLabel))}
-        groups={[{ options: listed.map((r) => ({ value: key(r), text: remindLabel(r) })) }]}
-        value={value.map(key)}
-        onChange={(keys) => set(listed.filter((r) => keys.includes(key(r))))}
+        text={remindersLabel([...due.map(remindLabel), ...start.map(startRemindLabel)])}
+        groups={[
+          { label: tr("截止"), options: dueListed.map((r) => ({ value: `due ${key(r)}`, text: remindLabel(r) })) },
+          { label: tr("开始"), options: startListed.map((r) => ({ value: `start ${key(r)}`, text: startRemindLabel(r) })) },
+        ]}
+        value={[...due.map((r) => `due ${key(r)}`), ...start.map((r) => `start ${key(r)}`)]}
+        onChange={(keys) =>
+          set(
+            dueListed.filter((r) => keys.includes(`due ${key(r)}`)),
+            startListed.filter((r) => keys.includes(`start ${key(r)}`)),
+          )
+        }
         none={tr("不提醒")}
         more={[tr("自定义…"), () => setAdding(true)]}
       />
@@ -53,12 +66,26 @@ function Pick<R extends Remind>(p: {
               <button className="text-btn" onClick={() => setAdding(false)}>
                 {tr("取消")}
               </button>
-              <button className="filled-btn" onClick={() => (set(inOrder([...value, p.custom[1]], p.time)), setAdding(false))}>
+              <button
+                className="filled-btn"
+                onClick={() => (by === "due" ? set(inOrder([...due, p.custom[1]], p.time), start) : set(due, inOrder([...start, p.custom[1]], p.time)), setAdding(false))}
+              >
                 {tr("添加")}
               </button>
             </>
           }
         >
+          <div className="due-mode">
+            <Seg<"due" | "start">
+              label={tr("参照时间")}
+              items={[
+                ["due", tr("截止时间")],
+                ["start", tr("开始时间")],
+              ]}
+              value={by}
+              onChange={setBy}
+            />
+          </div>
           <div className="group settings">{p.custom[0]}</div>
         </Modal>
       )}
@@ -83,17 +110,19 @@ export function RemindSettings() {
         <Pick
           label={tr("有时间的事项")}
           presets={REMINDERS.map((before) => ({ before }))}
-          value={defaults.timed}
+          due={defaults.timed}
+          start={defaults.timed_start ?? []}
           time="00:00"
-          onChange={(timed) => setPrefs({ reminders: { ...defaults, timed } })}
+          onChange={(timed, timed_start) => setPrefs({ reminders: { ...defaults, timed, timed_start } })}
           custom={before}
         />
         <Pick
           label={tr("仅有日期的事项")}
           presets={DAY_REMINDERS}
-          value={defaults.dated}
+          due={defaults.dated}
+          start={defaults.dated_start ?? []}
           time={undefined}
-          onChange={(dated) => setPrefs({ reminders: { ...defaults, dated } })}
+          onChange={(dated, dated_start) => setPrefs({ reminders: { ...defaults, dated, dated_start } })}
           custom={on}
         />
       </div>

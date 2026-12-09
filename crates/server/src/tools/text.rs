@@ -3,12 +3,12 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, Date, DefaultReminders, Due, DueAfter, Language, NewTasks, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat,
-    RepeatFrom, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, Date, Due, DueAfter, Language, NewTasks, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag,
+    TagStyle, Task, Theme, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
-use super::args::remind_text;
+use super::args::{remind_text, start_remind_text};
 use serde_json::{Value, json};
 
 /// How much of a title is shown where a task is only mentioned, not listed.
@@ -73,10 +73,16 @@ fn amount(minutes: u32) -> String {
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置), a line each, and as the
 /// `set_prefs` tool takes them, with the defaults of those not set.
 pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
-    let defaults = p.reminders.clone().unwrap_or_else(|| DefaultReminders::new(Vec::new(), Vec::new()).expect("none"));
-    let timed: Vec<Remind> = defaults.timed().iter().cloned().map(Remind::Before).collect();
-    let dated: Vec<Remind> = defaults.dated().iter().cloned().map(Remind::On).collect();
-    let listed = |rs: &[Remind]| if rs.is_empty() { tr!("不提醒") } else { rs.iter().map(remind).collect::<Vec<_>>().join(&tr!("、")) };
+    let defaults = p.reminders.clone();
+    let of = |timed: bool| defaults.as_ref().map_or_else(|| (Vec::new(), Vec::new()), |d| (d.for_due(timed), d.for_start(timed)));
+    let (timed, dated) = (of(true), of(false));
+    let listed = |(due, start): &(Vec<Remind>, Vec<Remind>)| {
+        let all: Vec<String> = due.iter().map(remind).chain(start.iter().map(start_remind)).collect();
+        if all.is_empty() { tr!("不提醒") } else { all.join(&tr!("、")) }
+    };
+    let typed = |(due, start): &(Vec<Remind>, Vec<Remind>)| {
+        due.iter().map(remind_text).chain(start.iter().map(|r| start_remind_text(r).into())).collect::<Vec<Value>>()
+    };
     let accent = p.accent.map_or_else(|| "emerald".to_owned(), String::from);
     let on = |v: Option<bool>| v.unwrap_or(true);
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
@@ -175,8 +181,8 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     ];
     let mut data = json!({
         "language": p.language,
-        "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
-        "remind_dated": dated.iter().map(remind_text).collect::<Vec<_>>(),
+        "remind_timed": typed(&timed),
+        "remind_dated": typed(&dated),
         "accent": accent,
         "theme": p.theme.unwrap_or_default(),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),

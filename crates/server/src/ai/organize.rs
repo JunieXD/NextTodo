@@ -17,7 +17,8 @@ use super::llm::{Picture, Prompt};
 use crate::attachments::showable_image;
 use crate::error::{ApiError, from_value};
 use crate::files::Files;
-use crate::tools::args::{PlanRef, PlanTask, RemindText, due_after_text, task_ref};
+use crate::tools::args::{PlanRef, PlanTask, due_after_text, task_ref};
+use crate::tools::defaults_for;
 
 /// How many of the folder's open tasks the model is shown.
 const SHOWN: usize = 50;
@@ -369,12 +370,11 @@ pub fn plan(
     for (item, f) in answer.iter().zip(at) {
         let mut task = crate::tools::PlannedTask::from(item.fields.clone());
         task.fields.folder = (f != folder).then(|| b.path(f));
-        if let Some(r) = reminders
-            && task.fields.remind.is_none()
-        {
+        // The job's defaults, not the account's: those of the device that asked (docs/ai.md#提示词和结果).
+        if task.fields.remind.is_none() {
             let t = &task.fields;
-            let timed = t.due.as_ref().map(|d| d.time.is_some()).or(t.due_after.as_ref().map(|a| a.time.is_some()));
-            task.fields.remind = timed.map(|timed| RemindText { due: r.for_due(timed), ..RemindText::default() });
+            let due = t.due.as_ref().map(|d| d.time.is_some()).or(t.due_after.as_ref().map(|a| a.time.is_some()));
+            task.fields.remind = Some(defaults_for(reminders, due, t.start.as_ref().map(|s| s.time.is_some())));
         }
         match &item.done {
             None => {}

@@ -30,7 +30,8 @@ use crate::ai::settings::Synced;
 /// 18: a tag's style may put it in a group.
 /// 19: a device may be on the list without the privacy lock on.
 /// 20: the settings that go with the account may keep a chain's finished tasks in place.
-pub(crate) const FORMAT: i64 = 20;
+/// 21: the default reminders may go by the start too.
+pub(crate) const FORMAT: i64 = 21;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

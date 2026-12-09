@@ -10,7 +10,8 @@ import { useLocation } from "wouter";
 import { inPanel } from "../desktop";
 import { lastKey, newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
-import { day, formatDue, inOrder, isoDate, isoTime, minutesOf, monthDay, took, weekdayName } from "../domain/dates";
+import { day, follow, formatDue, inOrder, isoDate, isoTime, minutesOf, monthDay, startInOrder, took, weekdayName } from "../domain/dates";
+import { dueDefaults, startDefaults } from "../remind-settings";
 import { rekey } from "../domain/reorder";
 import { movedOn, nextStart, occurrence, shifted, skipTo, usual } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
@@ -183,7 +184,8 @@ export function useTaskActions(): RowActions & {
         const { moved_from: _, ...rest } = repeat;
         repeat = date === usual(due) ? rest : { ...rest, moved_from: usual(due) };
       }
-      const reminders = inOrder(due.reminders ?? [], at);
+      const others = (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
+      const reminders = inOrder(follow(due.reminders ?? [], !!due.time, !!at, dueDefaults(board()), others), at);
       const moved: Due = { date, ...(at && { time: at }), ...(reminders.length && { reminders }), ...(repeat && { repeat }) };
       // By the days, and by the minutes where both had a time and keep one. Repeating by its due date, it
       // goes along only where the later times still start where they would (docs/design/repeat.md#重复).
@@ -211,12 +213,13 @@ export function useTaskActions(): RowActions & {
       // Due some days after its prerequisites, it is due on that day from now on, as one dragged to another:
       // the days would count from the start otherwise.
       const ends = was.time !== due || !!t.due_after;
-      const reminders = inOrder(was.reminders ?? [], due);
+      const reminders = inOrder(follow(was.reminders ?? [], !!was.time, true, dueDefaults(board()), (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0)), due);
+      const byStart = startInOrder(follow(t.start_reminders ?? [], t.start ? !!t.start_time : null, true, startDefaults(board()), reminders.length + (t.remind_at?.length ?? 0)));
       const r = commit([
         {
           op: "task.update",
           id: t.id,
-          ...(starts && { start: was.date, start_time: start }),
+          ...(starts && { start: was.date, start_time: start, start_reminders: byStart }),
           ...(ends && { due: { date: was.date, time: due, ...(reminders.length && { reminders }), ...(was.repeat && { repeat: was.repeat }) } }),
         },
       ]);

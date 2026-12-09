@@ -272,6 +272,7 @@ local/
 - 格式 18：标签的样式可以有[分组](design/tags.md#分组和顺序) `group`，顺序有了意义。数据库升到版本 50（表不变），理由同上。
 - 格式 19：[设备的列表](design.md#远程锁定和解锁)里也有没开隐私锁的网页和桌面 App（`devices` 的 `pin`）。数据库升到版本 51，会话可以改名（`tokens.renamed`），设备记下登记它的会话（`devices.session_id`）。
 - 格式 20：跟着账号的设置有[一串做完前留在原处](ui/settings.md) `keep_chains`。数据库升到版本 55（表不变），理由同上。
+- 格式 21：[默认提醒](design/dates.md#提醒)多了按开始算的两组 `timed_start`、`dated_start`。数据库升到版本 56（表不变），理由同上。
 
 ## 不做
 

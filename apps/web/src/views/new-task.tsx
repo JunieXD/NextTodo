@@ -14,6 +14,7 @@ import { startLabel, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
 import { checkDescription } from "../domain/text";
 import { useView } from "../session";
+import { followStart } from "../remind-settings";
 import type { Setting, Staged } from "../sync/drafts";
 import { useBack } from "../ui/back";
 import { Check } from "../ui/controls";
@@ -224,8 +225,7 @@ export function NewTaskPage(p: {
               start={set.start ?? null}
               time={set.start_time}
               due={due ?? null}
-              // Those so long before the start go with its time.
-              onSave={(s) => onSet({ ...set, start: s?.date, start_time: s?.time, start_reminders: !s ? undefined : s.time ? set.start_reminders : set.start_reminders?.filter((r) => !("before" in r)) })}
+              onSave={(s) => onSet({ ...set, start: s?.date, start_time: s?.time, start_reminders: s ? followStart(board, t, !!s.time) : undefined })}
               onClose={() => setPanel(null)}
             />
           )}

@@ -287,6 +287,25 @@ export function inOrder<R extends Remind>(reminders: R[], time: string | undefin
   return [...unique.values()].sort(([a], [b]) => a - b).map(([, r]) => r);
 }
 
+const sameRemind = (a: Remind, b: Remind) => ("before" in a ? "before" in b && a.before === b.before : "days" in b && a.days === b.days && a.time === b.time);
+
+/** The reminders by a due date, or by a start, that was `was` and is `now`: at a time (`true`), on a date
+ * alone, or not there (docs/design/dates.md#提醒), as `follow` of the core library has them, by the same
+ * fixtures. Given one, it gets the defaults for it, `given`; going from a time to none or back, those that
+ * were the defaults for how it was become those for how it is, and any others stay, but those some time
+ * before when the time goes. None when it goes. The defaults are left out when with the task's `others`
+ * reminders, of the other kinds, they would be too many. */
+export function follow(reminders: Remind[], was: boolean | null, now: boolean | null, given: (timed: boolean) => Remind[], others: number): Remind[] {
+  if (now === null) return [];
+  const fresh = given(now);
+  const fits = fresh.length + others <= MAX_REMINDERS;
+  if (was === null) return fits ? fresh : [];
+  if (was === now) return reminders;
+  const defaults = given(was);
+  if (fits && defaults.length === reminders.length && reminders.every((r) => defaults.some((d) => sameRemind(d, r)))) return fresh;
+  return reminders.filter((r) => now || "days" in r);
+}
+
 /** Reminders by the start as the server keeps them: each once, those by the day ahead of those so long
  * before, each the first to come first. Not all by when they come, as that moves with the start's time,
  * a field of its own: moving it would change them too, and undoing it what was set since. */

@@ -93,7 +93,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 字段 | 值 | 默认 |
 |---|---|---|
 | `language` | 界面的[语言](design/languages.md#用哪种)：`zh`、`en` | 没有：各台设备跟随系统 |
-| `reminders` | `{timed, dated}`：有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`，写法同事项的[提醒](data-model.md#tasks) | 都不带 |
+| `reminders` | `{timed, dated, timed_start?, dated_start?}`：截止有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`；`timed_start`、`dated_start` 是按开始算的，同样按开始有没有几点分，空的不写；写法同事项的[提醒](data-model.md#tasks)，怎么带上见[默认提醒](design/dates.md#提醒) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
 | `theme` | [主题](ui/themes.md)：`default`、`plain`（简洁）、`paper`（纸张）、`glass`（玻璃） | `default` |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |

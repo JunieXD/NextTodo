@@ -211,11 +211,11 @@ pub struct UsageArgs {
 
 #[derive(Args)]
 pub struct PrefsArgs {
-    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_timed", help = tr!("有具体时间的事项默认带的提醒，如 30m 0"))]
+    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_timed", help = tr!("有具体时间的事项默认带的提醒，如 30m 0 \"start 0\""))]
     pub remind_timed: Option<Vec<String>>,
     #[arg(long, help = tr!("有具体时间的事项默认不带提醒"))]
     pub no_remind_timed: bool,
-    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_dated", help = tr!("仅有日期的事项默认带的提醒，如 09:00 \"1d 20:00\""))]
+    #[arg(long, num_args = 1.., value_name = tr!("提醒"), conflicts_with = "no_remind_dated", help = tr!("仅有日期的事项默认带的提醒，如 09:00 \"1d 20:00\" \"start 1d 20:00\""))]
     pub remind_dated: Option<Vec<String>>,
     #[arg(long, help = tr!("仅有日期的事项默认不带提醒"))]
     pub no_remind_dated: bool,

@@ -11,6 +11,7 @@ import { doneToday } from "../domain/repeat";
 import { keep, onKept } from "../kept";
 import { useCommit, useView } from "../session";
 import { StartEditor } from "./due";
+import { followStart } from "../remind-settings";
 import { tr } from "../i18n";
 
 const PREFIX = "nexttodo.startTipSeen:";
@@ -47,7 +48,7 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
           time={task.start_time}
           due={task.due}
           dueAfter={task.due_after}
-          onSave={(s) => commit([{ op: "task.update", id: task.id, ...(s ? { start: s.date, start_time: s.time ?? null } : { start: null }) }])}
+          onSave={(s) => commit([{ op: "task.update", id: task.id, ...(s ? { start: s.date, start_time: s.time ?? null, start_reminders: followStart(board, task, !!s.time) } : { start: null }) }])}
           onClose={() => setEditing(null)}
         />
       )}

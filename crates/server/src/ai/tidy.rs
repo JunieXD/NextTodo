@@ -8,9 +8,8 @@ use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language,
-    MAX_REMINDERS, MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId,
-    Title, Was,
+    AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language, MAX_TAGS,
+    NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
 };
 use nexttodo_core::ops::MAX_OPS;
 use nexttodo_core::tr;
@@ -26,7 +25,7 @@ use crate::tools::args::{
     EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, due_after_text, remind_text,
     start_remind_text, task_ref,
 };
-use crate::tools::{Edit, RepeatGiven, edit_fields, new_due, others, text, when};
+use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, when};
 
 /// How many of the open tasks in the folder and the folders inside it the model is shown, and of the
 /// done ones, the latest.
@@ -109,15 +108,8 @@ pub struct Shown {
     now: Now,
     folder: Option<FolderId>,
     tasks: HashMap<i64, Seen>,
-    /// The job's, for due dates the model gives with no word on reminders.
+    /// The job's, for due dates and starts the model gives with no word on reminders.
     reminders: Option<DefaultReminders>,
-}
-
-impl Shown {
-    /// The reminders the job's device gives a task due `due`, if any.
-    fn default_reminders(&self, due: Option<&WhenText>) -> Option<RemindText> {
-        Some(RemindText { due: self.reminders.as_ref()?.for_due(due?.time.is_some()), ..RemindText::default() })
-    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -658,7 +650,8 @@ impl Reading<'_> {
                 title = title.as_str()
             ));
         }
-        let remind = s.remind.or_else(|| self.shown.default_reminders(s.due.as_ref())).unwrap_or_default();
+        let timed = |w: &Option<WhenText>| w.as_ref().map(|w| w.time.is_some());
+        let remind = s.remind.unwrap_or_else(|| defaults_for(self.shown.reminders.as_ref(), timed(&s.due), timed(&s.start)));
         let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until, region: self.shown.snap.prefs.region() };
         let failed = |e: ApiError| tr!("新事项“{{title}}”：{{problem}}", title = title.as_str(), problem = e.describe());
         let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
@@ -760,18 +753,12 @@ impl Reading<'_> {
             };
             // One due some days after its prerequisites keeps the reminders by that (docs/ai.md#整理文件夹).
             let kept = |r: RemindText| if t.due_after.is_some() { RemindText { due: t.reminders(), ..r } } else { r };
-            // Given or cleared, they take the place of all three kinds; otherwise, as a new task's when it
-            // first gets a due date, the defaults by that, unless with the others it has they would be
-            // too many (docs/design/dates.md#提醒).
-            let given = s.remind.is_some() || clear(Setting::Remind);
+            // Given or cleared, they take the place of all three kinds; otherwise they follow the due date
+            // and the start, by the job's defaults (docs/design/dates.md#提醒).
             let remind = match s.remind {
                 _ if clear(Setting::Remind) => Some(Some(kept(RemindText::default()))),
                 Some(r) => Some(Some(kept(r))),
-                None => (t.due.is_none() && t.due_after.is_none())
-                    .then(|| self.shown.default_reminders(s.due.as_ref()))
-                    .flatten()
-                    .filter(|r| r.due.len() + t.start_reminders.len() + t.remind_at.len() <= MAX_REMINDERS)
-                    .map(Some),
+                None => None,
             };
             let args = EditArgs {
                 task: TaskRef { user: None, number: n },
@@ -793,9 +780,8 @@ impl Reading<'_> {
                 untag: Vec::new(),
                 done_at: None,
             };
-            let edit =
-                edit_fields(self.board, t, args).map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e.describe()))?;
-            if given { edit } else { Edit { start_reminders: None, remind_at: None, ..edit } }
+            edit_fields(self.board, t, args, self.shown.reminders.as_ref())
+                .map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e.describe()))?
         } else {
             Edit {
                 id: t.id,
@@ -1223,10 +1209,19 @@ mod tests {
         snap.tasks[0] = task(1, "官网", own);
         snap.tasks[2] = task(3, "长的", json!({ "remind_at": full }));
         let mut job = job();
-        job.reminders = Some(serde_json::from_value(json!({ "timed": [{ "before": 60 }], "dated": [] })).unwrap());
+        job.reminders = Some(
+            serde_json::from_value(json!({ "timed": [{ "before": 60 }], "dated": [], "dated_start": [{ "days": 1, "time": "20:00" }] }))
+                .unwrap(),
+        );
         let (_, shown) = prompt(&job, snap, "me", vec![]);
-        let s = parse(r#"{"suggestions": [{"number": 1, "due": "2026-11-20 18:00", "reason": ""}, {"number": 3, "due": "2026-11-20 18:00", "reason": ""}]}"#, &shown).unwrap();
-        let [Suggestion::Edit(a), Suggestion::Edit(c)] = s.as_slice() else { panic!("{s:?}") };
+        let s = parse(
+            r#"{"suggestions": [{"number": 1, "due": "2026-11-20 18:00", "reason": ""}, {"number": 3, "due": "2026-11-20 18:00", "reason": ""}, {"number": 2, "start": "2026-11-13", "reason": ""}]}"#,
+            &shown,
+        )
+        .unwrap();
+        let [Suggestion::Edit(a), Suggestion::Edit(c), Suggestion::Edit(b)] = s.as_slice() else { panic!("{s:?}") };
+        // Given a start, those by a start on a date alone.
+        assert_eq!(b.start_reminders, Some(vec![serde_json::from_value(json!({ "days": 1, "time": "20:00" })).unwrap()]));
         // Those it has by the start and at a time of its own stay.
         assert_eq!(a.due.clone().flatten().unwrap().at.unwrap().remind_before, [60]);
         assert!(a.start_reminders.is_none() && a.remind_at.is_none());

@@ -8,7 +8,7 @@ mod read;
 pub(crate) mod text;
 pub(crate) mod write;
 
-pub(crate) use dates::{RepeatGiven, new_due, others, when};
+pub(crate) use dates::{RepeatGiven, defaults_for, new_due, others, when};
 pub(crate) use write::{Edit, edit_fields};
 pub(crate) use write::{PlannedTask, plan_into};
 

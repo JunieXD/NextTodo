@@ -132,6 +132,47 @@ async fn reminders_go_by_the_due_the_start_or_times_of_their_own() {
 }
 
 #[tokio::test]
+async fn default_reminders_come_with_a_due_date_or_start_and_follow_its_time() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "set_prefs", json!({ "remind_timed": ["15m", "start 0"], "remind_dated": ["09:00", "start 1d 20:00"] })).await;
+    let prefs = t.ok(&s, "prefs", json!({})).await;
+    assert_eq!(
+        (&prefs["data"]["remind_timed"], &prefs["data"]["remind_dated"]),
+        (&json!([15, "start 0"]), &json!(["09:00", "start 1d 20:00"]))
+    );
+    assert!(text(&prefs).contains("有具体时间的事项默认提醒：提前 15 分钟、开始时"), "{}", text(&prefs));
+    assert_eq!(t.tool(&s, "set_prefs", json!({ "remind_timed": "2026-12-05 12:00" })).await.status, StatusCode::BAD_REQUEST);
+    // A new task gets those for its due date and its start, each by whether it has a time; none when
+    // it says none.
+    t.ok(&s, "add", json!({ "title": "开会", "due": "2026-12-10 15:00", "start": "2026-12-08" })).await;
+    let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
+    assert_eq!(
+        (&data["due"]["reminders"], &data["start_reminders"]),
+        (&json!([{ "before": 15 }]), &json!([{ "days": 1, "time": "20:00" }]))
+    );
+    t.ok(&s, "add", json!({ "title": "交表", "due": "2026-12-10", "remind": [] })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 2 })).await["data"]["due"]["reminders"], Value::Null);
+    // The defaults of a timed due date become those of one on a date alone as the time goes, and the
+    // start's the other way round.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-10" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "start": "2026-12-08 10:00" })).await;
+    let data = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
+    assert_eq!(
+        (&data["due"]["reminders"], &data["start_reminders"]),
+        (&json!([{ "days": 0, "time": "09:00" }]), &json!([{ "before": 0 }]))
+    );
+    // Changed by hand, they stay, but those so long before as the time goes.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-10 15:00", "remind": ["30m", "1d 20:00", "start 0"] })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-11" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["reminders"], json!([{ "days": 1, "time": "20:00" }]));
+    // A task given its first due date gets the defaults.
+    t.ok(&s, "add", json!({ "title": "复印" })).await;
+    t.ok(&s, "edit", json!({ "task": 3, "due": "2026-12-12 10:00" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 3 })).await["data"]["due"]["reminders"], json!([{ "before": 15 }]));
+}
+
+#[tokio::test]
 async fn a_task_given_up_ends_and_lets_go_of_those_after_it_or_takes_them_along() {
     let t = TestApp::new();
     let s = t.admin().await;

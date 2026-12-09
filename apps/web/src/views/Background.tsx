@@ -51,7 +51,7 @@ function useAllowed<T>(read: () => Promise<T>): [T | null, () => Promise<void>] 
 }
 
 /** In the reminders' section: notifications, and on Android their sound, exact alarms and the reminder
- * card. */
+ * card; on HarmonyOS, the system calendar. */
 export function NotificationSettings() {
   const [state, check] = useAllowed(reminderSettings);
   if (!state) return null;
@@ -65,6 +65,13 @@ export function NotificationSettings() {
   };
   const notify = <Row title={tr("通知")} sub={state.notify ? tr("已允许") : tr("未允许时不会弹出提醒")} action={state.notify ? undefined : [tr("允许"), () => allowNotifications().then(check)]} />;
   if (app === "ios") return <div className="group">{notify}</div>;
+  // The system calendar shows them: docs/harmonyos.md#提醒.
+  if (app === "harmony")
+    return (
+      <div className="group">
+        <Row title={tr("系统日历")} sub={state.notify ? tr("提醒写入系统日历，由日历弹出") : tr("未允许时不会弹出提醒")} action={state.notify ? undefined : [tr("允许"), () => allowNotifications().then(check)]} />
+      </div>
+    );
   return (
     <>
       <h2 className="group-title">{tr("通知")}</h2>

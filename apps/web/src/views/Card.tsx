@@ -4,15 +4,13 @@
 
 import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation } from "wouter";
-import { aiSetUp, localAiConfig, setAiMode, useLocalRunner } from "../ai";
-import { plan } from "../attach";
-import { NextTodo, settle, takeShared } from "../mobile";
+import { localAiConfig, useLocalRunner } from "../ai";
+import { NextTodo, settle } from "../mobile";
 import { type Session, useConnection, useSession, useView } from "../session";
-import { draft, keepDraft, keepStaged, stagedFiles } from "../sync/drafts";
 import { useBack } from "../ui/back";
 import { forUser, useFeedback } from "../ui/feedback";
 import { choosingFiles, useKeepFiles } from "./attachments";
-import { QuickAdd, type Sent, quickAddPlace } from "./quick-add";
+import { QuickAdd, type Sent, quickAddPlace, takeSharedInto } from "./quick-add";
 import { tr } from "../i18n";
 
 /** Closes the card once what another app shared is in the bar (`shared`), and what was made here is
@@ -63,22 +61,9 @@ export function Card() {
     void close(session, taking.promise, () => told.current).finally(() => (closing.current = false));
   }, [session, taking]);
 
-  // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has: the text, and
-  // the files staged. Such text goes to AI organizing where it is set up, being a passage or a screenshot
-  // more often than a title.
+  // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has.
   useEffect(() => {
-    const user = session.user.id;
-    const take = async () => {
-      const { text, files, errors } = await takeShared();
-      for (const e of errors) snack(e);
-      if (!text && !files.length) return;
-      const ai = await aiSetUp(user);
-      await setAiMode(ai);
-      if (text) keepDraft(user, place, [draft(user, place), ai ? text : text.replace(/\s*\n\s*/g, " ")].filter(Boolean).join(ai ? "\n" : " "));
-      const kept = await keepFiles(plan(files, stagedFiles(user, place).map((f) => f.name), snack));
-      if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
-    };
-    void take()
+    void takeSharedInto(session.user.id, place, keepFiles, snack)
       .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e)))
       .finally(() => {
         setTaken(true);

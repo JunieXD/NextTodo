@@ -1,0 +1,72 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "NextTodo"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "NextTodo"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "NextTodo"
+    },
+    {
+      "name": "setting_reminders",
+      "value": "Setting the reminders"
+    },
+    {
+      "name": "clearing_reminders",
+      "value": "Clearing the reminders"
+    },
+    {
+      "name": "failed_retry",
+      "value": "%s failed. Please try again later"
+    },
+    {
+      "name": "list_separator",
+      "value": ", "
+    },
+    {
+      "name": "reading_calendar_permission",
+      "value": "Reading the calendar permission"
+    },
+    {
+      "name": "asking_calendar",
+      "value": "Asking for the calendar"
+    },
+    {
+      "name": "reminders_calendar",
+      "value": "NextTodo reminders"
+    },
+    {
+      "name": "calendar_reason",
+      "value": "Reminders are written to the system calendar, which shows them"
+    },
+    {
+      "name": "reading_attachment",
+      "value": "Reading the attachment"
+    },
+    {
+      "name": "opening_attachment",
+      "value": "Opening the attachment"
+    },
+    {
+      "name": "saving_attachment",
+      "value": "Saving the attachment"
+    },
+    {
+      "name": "no_app_for_file",
+      "value": "No app can open this kind of file"
+    },
+    {
+      "name": "reading_shared",
+      "value": "Reading what was shared"
+    },
+    {
+      "name": "reading_shared_file",
+      "value": "Reading shared file %d"
+    }
+  ]
+}

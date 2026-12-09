@@ -1,0 +1,124 @@
+# 鸿蒙
+
+HarmonyOS 5 及以后（纯血鸿蒙，HarmonyOS NEXT）的手机和平板：ArkTS 外壳里的 ArkWeb 加载打包在安装包里的网页端，加上提醒、[本机模式](local.md)和桌面小组件，功能对齐 [Android](android.md)，做不到的见[不做](#不做)。不上架华为应用市场：发布不签名的 HAP，用户用侧载工具和自己的华为账号签名安装，同 iOS 的 SideStore。鸿蒙 4 及以前仍装 Android 的 APK。
+
+## 结构
+
+| 位置 | 内容 |
+|---|---|
+| `apps/harmony` | DevEco Studio 工程（Stage 模型，ArkTS）：外壳、给网页调用的桥、提醒、小组件（ArkTS 卡片） |
+| `crates/harmony` | 本机模式的服务端和附件的文件名规则，编译成动态库（N-API，`napi-ohos`）打进 HAP，见[本机模式](#本机模式) |
+
+- 最低支持 HarmonyOS 5.0.0（API 12），第一个纯血鸿蒙的正式版。新版本才有的接口用 `canIUse` 判断，旧版本上不用。
+- 页面跑在系统的 ArkWeb（Chromium 内核，随系统更新）里，高于网页端的[最低要求](web.md#浏览器)。
+- 设备名是“NextTodo App · HarmonyOS”。
+- App 图标是分层图标：背景是图标的绿色渐变，前景是 logo；启动页是 Android 启动页的绿色加 logo。都由 `apps/web/scripts/icons.js` 生成。
+
+## 和网页端的桥
+
+Capacitor 没有鸿蒙版，外壳自己接：
+
+- 页面来自 `https://localhost`：ArkWeb 的 `setWebSchemeHandler` 接管这个地址，从安装包里的网页目录读文件，和 Android 的页面同一个来源，服务端照样允许它跨域（附件、导出，见 [API](api.md#附件)），不用改服务端。
+- 原生用 `javaScriptProxy` 在页面里放一个对象 `NextTodoHarmony`，页面调用它的 `call(编号, 插件, 方法, 参数)`，不等结果；原生做完后用 `runJavaScript` 调页面的 `nextTodoHarmony.settle(编号, 结果或错误)`，页面在这之间重新加载过就不回（新页面的编号从头算），事件用 `nextTodoHarmony.emit`。网页端据此认出鸿蒙：`api/http.ts` 的 `app` 多一个 `"harmony"`，`phoneApp` 也包括它。
+- 网页端用到的 Capacitor 都收进一处，鸿蒙上换成桥：
+  - 插件 `NextTodo` 的接口（`mobile.ts`）照旧，鸿蒙上由桥实现，方法名、参数和返回值不变；用不上的不实现，网页端在鸿蒙上不调用，同 [iOS](ios.md#结构)。
+  - 请求：CapacitorHttp 换成桥的 `request`，由原生 HTTP 发出，不受跨域限制；GET 也走它（Android 上是 CapacitorHttp 接管了全局的 `fetch`）。附件的文件和导出的备份照旧用 ArkWeb 自己的 `fetch`。
+  - 令牌和服务器地址：Capacitor Preferences 换成系统的首选项（`@ohos.data.preferences`，App 私有）。
+  - App 的事件：打开链接（`nexttodo://…`，从小组件点进来；收到分享时是 `nexttodo://shared`）、回到前台、返回手势，由原生交给页面，同 `@capacitor/app` 的 `appUrlOpen`、`appStateChange`、`backButton`。
+  - 键盘：ArkWeb 的 `keyboardAvoidMode` 设为让页面变矮（`RESIZE_CONTENT`），同 Android 的 WebView。
+  - 系统栏：窗口全屏，状态栏和导航条的避让区写进同样的 CSS 变量，同 Android 的 SystemBars；换主题时把页面底色和深浅交给原生，设状态栏文字的颜色。
+- 本机模式下页面连 `http://127.0.0.1`：ArkWeb 允许混合内容（`mixedMode`），同 Android。
+
+## 连接服务器
+
+和 [Android](android.md#连接服务器) 相同。扫码连接用系统的扫码（Scan Kit 的 `startScanForResult`），不用相机权限，不用自己写扫码页。电脑的地址变了时在局域网里找回它（[地址变了](local/lan.md#地址变了)）用系统的 mDNS（`@ohos.net.mdns`），同 Android 的 NSD。
+
+## 提醒
+
+网页算出提醒交给原生，同一份列表（`setReminders`），规则同 [Android](android/reminders.md)。鸿蒙在手机和平板上管控第三方 App 的代理提醒（`reminderAgentManager`）：须在 AppGallery Connect 单独申请，且只对申请者自己签名的包有效，用户侧载时用自己的账号重签就没有了。所以提醒由系统日历弹出（Calendar Kit，`calendarManager`），App 不用运行：
+
+- **写入哪里**：App 新建的“NextTodo 提醒”日历（本机账号，不上传），和[写入系统日历](#写入系统日历)的“NextTodo”日历分开。每个提醒、每次[每日汇总](design/dates.md#提醒)一个日程，开始和结束都是提醒的时间，带一个准时的日历提醒；标题和说明就是通知的标题和内容，[隐藏通知内容](design/dates.md#提醒)时日程里同样不写。
+- **何时更新**：每次交来列表时和已写的比较，按日程的 `identifier`（事项 ID 和时间）认出，只增删改差异：列表里没有了的删掉（事项完成、删除或改了提醒）；新的写入，过了时间才交来的不写，同 Android；已写的内容变了就改写，过了时间的也改（比如之后隐藏了通知内容），过了时间还在列表里的留着。
+- **点通知**：打开的是日历里的这个日程，不是 NextTodo：Calendar Kit 跳转 App 的“一键服务”尚不支持。
+- **稍后提醒、再次提醒**：由日历自己的通知管，设置里不显示“未处理时再次提醒”。通知上不能直接完成。
+- **权限**：读写日历（`READ_CALENDAR`、`WRITE_CALENDAR`，只能读写 App 自己建的日历），第一次交来不为空的列表时请求。设置“提醒”里通知的一行在鸿蒙上换成“系统日历”，未允许时点“允许”再请求，系统不再弹窗的打开 App 的系统设置。NextTodo 自己不发通知，不要通知权限。
+- **退出登录**：删掉“NextTodo 提醒”日历和其中的日程。未允许读写日历时删不掉，下次登录后的第一次更新删掉不再需要的。
+
+## 小组件
+
+五个小组件和 Android 的一样（[小组件](android/widgets.md)），用 ArkTS 卡片（Form Kit）写。日子的写法、颜色、外观和筛选由 App 算好交来，同 Android。不同在于：
+
+- App 开着时，本地副本变了就按每张卡片的筛选把列表交给它（`formProvider.updateForm`）。卡片自己刷新由系统定时叫醒卡片的扩展（`FormExtensionAbility` 的 `onUpdateForm`，最短 30 分钟一次，Android 是 15 分钟），用令牌调用 `POST /tools/next`。
+- 点圆圈完成：卡片发 `call` 事件，在后台叫起 App（不显示界面），按[原生发出的改动](android.md#原生发出的改动)提交；本机模式下服务端就在 App 的进程里，这时没启动的先启动。
+- 右上角 `+` 打开 App 的快速添加栏：鸿蒙没有[快速添加小窗](android.md#快速添加小窗)，见[不做](#不做)。
+- 圆角、尺寸和每格大小按鸿蒙桌面的卡片规格（1×2、2×2、2×4、4×4）重新排，内容的取舍同 Android。
+
+## 本机模式
+
+服务端在 App 的进程里运行，只监听 `127.0.0.1`，同 [Android](local.md#android)。鸿蒙上不同的地方：
+
+- `crates/harmony` 编译成 `aarch64-unknown-linux-ohos` 的动态库（Rust 的二级支持目标，用 DevEco SDK 里的 clang 链接），经 N-API 给 ArkTS 调用，接口对应 Android 的 `LocalServer`：启动、会话、拉取、同步状态、备份、准备恢复、提交恢复、文件名。只出 arm64：模拟器在 Apple 芯片的 Mac 上也是 arm64。
+- 日志写进系统日志（`hilog`），`hdc hilog` 里看得到。
+- 数据目录是 App 的文件目录（`filesDir`）下的 `local/`，结构同[启动](local.md#启动)。
+- **重启**：进入、离开本机模式，恢复备份，换成网盘里的数据时，同 Android 重启整个 App（`restartApp`）。
+- **回到前台**：App 在后台被系统冻结，服务端随之停住，回来接着运行，同 Android 被冻结。回到前台时马上看一次网盘（[借网盘同步](local/drive.md#运行)）；切到后台时申请短时任务（`requestSuspendDelay`），把已经交给服务端的改动写进网盘。
+- 网页只用安装包自带的，设置里不显示令牌一组，同 Android。
+
+## 附件
+
+- 上传、下载用 ArkWeb 自己的 `fetch`，同 [Android](android.md#附件)；页面的来源同 Android，服务端不用改。
+- 打开：分段写进缓存目录后交给系统打开（`startAbility`，`ohos.want.action.viewData`），没有能打开的 App 时提示。保存：系统的文件选择器（`DocumentViewPicker`）。文件名按服务端的规则（`crates/harmony` 的 `fileName`）。
+- 选文件、拍照：页面的 `<input type="file">` 由 ArkWeb 自己弹出系统的选择（图库、拍照或录像、文件），不用原生代码。
+
+## 分享到 NextTodo
+
+在别的 App 里分享文字、图片、文件给 NextTodo：`module.json5` 里声明接收 `ohos.want.action.sendData`（任何类型，一次最多 9 个文件），App 打开“接下来”，展开快速添加栏，把内容放进去：文字接在栏里已有的后面，文件复制进缓存后添加进栏里，同 Android 的快速添加小窗（`takeShared`，网页端共用 `takeSharedInto`）。配置了 AI 整理的交给 AI 添加，同 Android。
+
+## 写入系统日历
+
+同 [Android](android.md#写入系统日历)，用 Calendar Kit（`calendarManager`）在系统日历里建一个“NextTodo”日历，写进带截止时间的事项。权限 `READ_CALENDAR`、`WRITE_CALENDAR` 在打开这个设置时请求。
+
+## 更新
+
+- 网页打包在 App 里，随整包更新，不热更新，同 iOS。
+- 版本：`versionName` 是 `0.1.<提交数>`，`versionCode` 是提交数，构建时写入。
+- App 不能自己安装新版本，只提醒：同 [iOS](ios.md#更新)，从 GitHub 最新 Release 取版本，比已装的新时设置“关于”里显示“有新版本”，下面写“0.1.N，用侧载工具重新安装”，打开 App 时用提示条提醒一次。用同一个证书重新安装的，数据还在。
+
+## 构建和发布
+
+- 需要 DevEco Studio（里面带着 HarmonyOS SDK、hvigor 和 ohpm；路径默认 `/Applications/DevEco-Studio.app`，可以用 `DEVECO_HOME` 另指）和 `rustup target add aarch64-unknown-linux-ohos`。
+- `pnpm harmony:build`（在 `apps/web` 下）：构建网页端，复制进 `apps/harmony` 的资源目录，编译 `crates/harmony`，再用 hvigor 构建不签名的正式版 `NextTodo-harmony.hap`。
+- `pnpm harmony:install`：构建调试版，装到 `hdc` 连着的设备或模拟器上并启动。用 DevEco 的自动签名：开发者自己的华为账号，在 DevEco 里打开工程签一次，签名文件在 `apps/harmony/.sign/`，不进仓库。
+- `deploy/build.sh` 把它和 `harmony.json`（版本，App 查新版本用）放进 Release 的文件，见[部署](deploy.md#构建发布)。
+- **安装**：用户用侧载工具（小白调试助手、轻启安装器等）登录自己的华为开发者账号，在手机上打开开发者模式和无线调试，选下载的 HAP 安装；工具用用户的调试证书重新签名。调试证书没实名认证的 14 天、实名后 180 天到期，到期前用同一个证书重签，数据还在。步骤写进官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
+- 不上架华为应用市场：要软著、APP 备案，个人开发者也难申请。
+
+## 不做
+
+- 快速添加小窗：在别的 App 上层弹出的全局悬浮窗要受限权限（`SYSTEM_FLOAT_WINDOW`），侧载的 App 申请不到。分享和小组件的 `+` 改为打开 App 的快速添加栏。
+- 通知上直接完成、自己的稍后提醒和再次提醒、弹窗提醒、点提醒打开事项：提醒由系统日历弹出，见[提醒](#提醒)。
+- 换 App 图标：鸿蒙换图标的接口属于华为应用市场的服务（AppGallery Kit 的 `appInfoManager`），侧载的 App 不在应用市场里。
+- 网页热更新、App 自己安装新版本、agent 接入、推送通知：同 iOS。
+
+## 分步做
+
+每一步做完都能装上用，按顺序：
+
+1. 外壳：桥、连接服务器、登录、扫码、系统栏和键盘、返回手势、附件、分享、更新提醒、构建和打包。
+2. 提醒和每日汇总。
+3. 本机模式、备份恢复、局域网找回电脑、借网盘同步。
+4. 五个小组件。
+5. 写入系统日历。
+
+## 测试
+
+- 在 Apple 芯片 Mac 上用 DevEco 的模拟器跑（一次只开一个模拟器，见 Android 的约定），`hdc install`、`hdc shell aa start` 启动；页面用 Chrome 的 `devtools` 远程调试（调试版开 `setWebDebuggingAccess`）。
+- 没有鸿蒙 5/6 的真机：真机上的安装和签名请群里的用户试。
+
+已验证的（2026-12-09，模拟器 HarmonyOS 7.0.0、API 26）：服务端编译、链接到 `aarch64-unknown-linux-ohos`（DevEco SDK 26.0.1 的 clang）；N-API 动态库只依赖系统的 `libace_napi.z.so` 和 `libc.so`；ArkWeb 外壳用 hvigor 在命令行构建出 HAP；`setWebSchemeHandler` 接管 `https://localhost`；自动签名的包发代理提醒报“提醒数量超出上限”（1700002），一个都发不出；Calendar Kit 请求读写日历、建日历和写入日程可行，但模拟器上日历自己的提醒也不弹出。
+
+还要验证：
+
+- 日历日程的提醒到时弹出（真机）。
+- 卡片的 `call` 事件在 App 没运行时能在后台叫起 App 并完成。
+- 侧载工具能装不签名的 HAP（要等第一步做完，请群里的用户试）。

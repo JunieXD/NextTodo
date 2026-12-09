@@ -171,6 +171,7 @@ function Updates() {
     if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可供安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), news: true });
     if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), news: true });
     if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，请在 SideStore 中更新", { version: pending.version }), news: true });
+    if (pending?.kind === "sideload") snack({ text: tr("NextTodo {{version}} 已发布，请用侧载工具重新安装", { version: pending.version }), news: true });
   }, [pending, snack]);
   // In a browser: it loads once downloaded, which would otherwise come out of the blue; nor is the user
   // left waiting for that when the download fails.

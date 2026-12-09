@@ -1,7 +1,7 @@
 // AI organizing on this device: the settings kept here when the user keeps them off the server, and
 // handing them over for the jobs waiting. See docs/ai.md.
 
-import { Preferences } from "@capacitor/preferences";
+import { Preferences } from "./capacitor";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { ApiError, OFFLINE, api } from "./api/http";
 import type { AiConfig } from "./api/types/AiConfig";

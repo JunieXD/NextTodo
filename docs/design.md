@@ -4,7 +4,7 @@
 
 ## 定位
 
-待办应用，核心是事项之间的先后关系：事项和依赖组成一张有向无环图，首页随时列出“现在能做的事”。文件夹可以无限嵌套，用来分开不同的项目。手机优先，网页、Android、iOS、macOS、Windows、Linux 实时同步，离线也能用。agent 通过 API、命令行和 MCP 管理整个待办。支持多个账号，朋友凭邀请码注册；文件夹可以共享给同一台服务器上的其他人，几个人分工做一个项目，见[共享](design/sharing.md)。不想部署服务器的，App 可以只在本机使用，见[本机模式](local.md)。
+待办应用，核心是事项之间的先后关系：事项和依赖组成一张有向无环图，首页随时列出“现在能做的事”。文件夹可以无限嵌套，用来分开不同的项目。手机优先，网页、Android、iOS、鸿蒙、macOS、Windows、Linux 实时同步，离线也能用。agent 通过 API、命令行和 MCP 管理整个待办。支持多个账号，朋友凭邀请码注册；文件夹可以共享给同一台服务器上的其他人，几个人分工做一个项目，见[共享](design/sharing.md)。不想部署服务器的，App 可以只在本机使用，见[本机模式](local.md)。
 
 ## 概念和规则
 
@@ -331,6 +331,12 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 - 没有小组件、弹窗提醒和写入系统日历。
 - 不上架 App Store：发布不签名的 IPA，用户用 SideStore 和自己的 Apple ID 安装、更新。
 
+### 鸿蒙
+
+- HarmonyOS 5 及以后的手机和平板：ArkTS 外壳里的 ArkWeb 加载打包在安装包里的前端，有提醒、[本机模式](local.md)和桌面小组件，见[鸿蒙](harmonyos.md)。
+- 提醒写入系统日历，由日历到时弹出：鸿蒙管控第三方 App 的代理提醒，侧载的 App 用不了。
+- 不上架华为应用市场：发布不签名的 HAP，用户用侧载工具和自己的华为账号签名安装。
+
 ### 桌面（macOS、Windows 和 Linux）
 
 - Tauri 2 外壳加载打包在安装包里的前端，macOS、Windows 和 Linux 版是同一套代码。Linux 版只发 x86_64 的 AppImage 和 deb。
@@ -347,10 +353,12 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 | 命令行 `crates/cli` | Rust：clap、ureq（HTTP）、serde-saphyr（读 YAML 计划）、chrono（本机的日期，完成重复的事项时用） |
 | Android 本机模式 `crates/android` | Rust：jni，把服务端编译成 App 里的动态库，见[本机模式](local.md#android) |
 | iOS 本机模式 `crates/ios` | Rust：把服务端编译成静态库链接进 App，经 C 接口调用，见 [iOS](ios.md#本机模式) |
+| 鸿蒙本机模式 `crates/harmony` | Rust：napi-ohos，把服务端编译成 App 里的动态库，经 N-API 调用，见[鸿蒙](harmonyos.md#本机模式) |
 | 网页端的本机模式 `crates/web` | Rust：wasm-bindgen，把服务端编译成 WebAssembly 在 Worker 里运行；sqlite-wasm-rs 编译的 SQLite，用它的 sahpool 存在 OPFS，见[网页端的本机模式](local/web.md#做法) |
 | 前端 `apps/web` | React、Vite、TypeScript、Tailwind CSS、Radix、React Flow + elkjs、react-markdown + remark-gfm、vite-plugin-pwa、Lucide（图标）；动效用 CSS 动画 |
 | Android `apps/android` | Capacitor，小组件用 Kotlin + Jetpack Glance |
 | iOS `apps/ios` | Capacitor，原生部分用 Swift |
+| 鸿蒙 `apps/harmony` | ArkTS（Stage 模型），页面用 ArkWeb |
 | 桌面 `apps/desktop` | Tauri 2（macOS、Windows、Linux） |
 | 官网 `apps/site` | VitePress，发布到 GitHub Pages，见[官网](deploy.md#官网) |
 | 类型共享 | ts-rs 从 Rust 类型生成 TypeScript 类型 |
@@ -390,6 +398,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 - **Android**：
   - 网络安全配置允许明文。
   - 页面来自 `https://localhost`，同步的 `ws://` 和附件的 `http://` 都算混合内容，所以 WebView 允许混合内容（Capacitor 的 `allowMixedContent`）。
+- **鸿蒙**：页面来自 `https://localhost`，ArkWeb 允许混合内容（`mixedMode`），同 Android。
 - **iOS**：
   - App Transport Security 允许任意地址（`NSAllowsArbitraryLoads`）。
   - 连局域网的地址时，系统会请用户允许访问本地网络（`NSLocalNetworkUsageDescription`）。

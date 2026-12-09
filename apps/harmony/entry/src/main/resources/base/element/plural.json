@@ -1,0 +1,17 @@
+{
+  "plural": [
+    {
+      "name": "digest_title",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d task still open today"
+        },
+        {
+          "quantity": "other",
+          "value": "%d tasks still open today"
+        }
+      ]
+    }
+  ]
+}

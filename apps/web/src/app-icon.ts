@@ -2,8 +2,8 @@
 // following it. On a phone the system knows the icon there is, on a computer the app's native part
 // (docs/desktop.md#app-图标); only following is kept here, on this device.
 
-import { App } from "@capacitor/app";
-import { app, desktopOs, phoneApp } from "./api/http";
+import { App } from "./capacitor";
+import { app, desktopOs } from "./api/http";
 import { appIcon } from "./desktop";
 import { nearestPreset } from "./domain/accent";
 import { type AppIcon, type IconBase, NextTodo } from "./mobile";
@@ -14,8 +14,9 @@ const KEY = "nexttodo.app-icon";
  * changes it many times, and each change of icon comes with the system's alert. */
 const SETTLE_MS = 1000;
 
-/** Whether the app can change its icon: the phone apps can, and the desktop app but not on Linux. */
-export const iconChanges = phoneApp || (app === "desktop" && desktopOs !== "Linux");
+/** Whether the app can change its icon: the Android and iOS apps can, and the desktop app but not on Linux
+ * (docs/harmonyos.md#不做). */
+export const iconChanges = app === "android" || app === "ios" || (app === "desktop" && desktopOs !== "Linux");
 
 /** The icon there is. */
 export const currentIcon = (): Promise<AppIcon> => (app === "desktop" ? appIcon.get() : NextTodo.appIcon().then(({ icon }) => icon));

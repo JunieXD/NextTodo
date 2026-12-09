@@ -112,16 +112,21 @@ export function RemindSettings() {
             />
             {digest.on && <TimeRow value={digest.time} onChange={(time) => setDailyDigest({ ...digest, time })} />}
           </div>
-          <div className="group settings">
-            <Select
-              look="row"
-              label={tr("未处理时再次提醒")}
-              items={[["off", tr("关")], ...AGAIN_MINUTES.map((m): [string, string] => [String(m), tr("每 {{count}} 分钟", { count: m })])]}
-              value={again === null ? "off" : String(again)}
-              onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
-            />
-          </div>
-          {again !== null && <p className="group-note">{tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}</p>}
+          {/* The system calendar's own on HarmonyOS. */}
+          {app !== "harmony" && (
+            <>
+              <div className="group settings">
+                <Select
+                  look="row"
+                  label={tr("未处理时再次提醒")}
+                  items={[["off", tr("关")], ...AGAIN_MINUTES.map((m): [string, string] => [String(m), tr("每 {{count}} 分钟", { count: m })])]}
+                  value={again === null ? "off" : String(again)}
+                  onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
+                />
+              </div>
+              {again !== null && <p className="group-note">{tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}</p>}
+            </>
+          )}
         </>
       )}
       <ChannelRows />

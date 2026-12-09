@@ -24,7 +24,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { App } from "@capacitor/app";
+import { App } from "../capacitor";
 import { Dialog } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { NextTodo, writeAttachment } from "../mobile";

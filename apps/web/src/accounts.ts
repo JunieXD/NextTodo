@@ -1,7 +1,7 @@
 // The accounts the app is signed in to, kept to switch between (docs/design/accounts.md). Beside the
 // current one's server and token (api/http.ts), which are all the native side reads.
 
-import { Preferences } from "@capacitor/preferences";
+import { Preferences } from "./capacitor";
 import { useSyncExternalStore } from "react";
 import { ApiError, api, connectedLocally, native, pairedComputer, serverUrl, syncToken } from "./api/http";
 import type { User } from "./api/types/User";

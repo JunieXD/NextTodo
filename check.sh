@@ -16,7 +16,7 @@ rust() {
   cargo clippy --locked --all-features --all-targets -- -D warnings
   # And each crate that ships as it is built on its own (deploy/build.sh, apps/desktop/cli.sh, the
   # phones' builds), where code that only a feature uses is left out with it.
-  for crate in server cli android ios; do
+  for crate in server cli android ios harmony; do
     cargo clippy --locked -p nexttodo-$crate -- -D warnings
   done
   # The server built for the browser, with LLVM's clang for SQLite, as apps/web/scripts/wasm.sh builds it.

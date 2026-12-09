@@ -1,0 +1,13 @@
+{
+  "plural": [
+    {
+      "name": "digest_title",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "今天仍有 %d 项未完成"
+        }
+      ]
+    }
+  ]
+}

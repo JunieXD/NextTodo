@@ -147,7 +147,7 @@ export function applyTheme() {
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
   if (app === "ios") void SystemBars.setStyle({ style: night ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   // The quick add card leaves the bars to the app it is over.
-  else if (app === "android" && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
+  else if ((app === "android" || app === "harmony") && !inCard) void NextTodo.setSystemBars({ color: surface, dark: night });
 }
 
 // Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the

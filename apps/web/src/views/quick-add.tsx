@@ -6,7 +6,7 @@ import { Dialog } from "radix-ui";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation, useSearchParams } from "wouter";
-import { NextTodo, inCard } from "../mobile";
+import { NextTodo, inCard, takeShared } from "../mobile";
 import { app } from "../api/http";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { FolderId } from "../api/types/FolderId";
@@ -14,7 +14,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
 import { type TaskFields, newTaskKeys } from "../domain/apply";
-import { aiReady, setAiMode, useAiMode, useAiVision } from "../ai";
+import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
 import { tagsIn, takeTags } from "../domain/tags";
@@ -28,7 +28,7 @@ import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, 
 import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
-import { RootContext, Tip, useFeedback, useFloor } from "../ui/feedback";
+import { RootContext, Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
@@ -51,6 +51,20 @@ export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId |
 /** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
  * for what is next, which adds to a folder picked beside it. */
 export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
+
+/** Puts what another app shared (`takeShared`) into the add box at `place`: the text after what it has,
+ * and the files staged. Such text goes to AI organizing where it is set up, being a passage or a
+ * screenshot more often than a title. */
+export async function takeSharedInto(user: string, place: string, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
+  const { text, files, errors } = await takeShared();
+  for (const e of errors) snack(e);
+  if (!text && !files.length) return;
+  const ai = await aiSetUp(user);
+  await setAiMode(ai);
+  if (text) keepDraft(user, place, [draft(user, place), ai ? text : text.replace(/\s*\n\s*/g, " ")].filter(Boolean).join(ai ? "\n" : " "));
+  const kept = await keepFiles(plan(files, stagedFiles(user, place).map((f) => f.name), snack));
+  if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
+}
 
 /** Task `id`'s row or block, out of sight on the page, above the list's top or `under` the bar floating
  * over it: scrolled into the middle and flashed. */
@@ -321,16 +335,27 @@ export function QuickAdd({
   }, [active, folds]);
   // Android's quick add card opens with `?add` to type a new task straight away, and so does the
   // desktop app's panel each time it opens: on Android with the keyboard up, which focusing alone does
-  // not bring.
+  // not bring. The HarmonyOS app opens what is next with `?add&shared` to take what another app shared
+  // (docs/harmonyos.md#分享到-nexttodo).
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
   const asked = params.has("add");
+  const sharing = params.has("shared");
+  const take = useEffectEvent(() =>
+    takeSharedInto(user.id, place, keepFiles, snack)
+      .then(() => {
+        setTitle(draft(user.id, place));
+        setStaged(stagedFiles(user.id, place));
+      })
+      .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e))),
+  );
   useEffect(() => {
     if (!asked) return;
     focus();
     if (app === "android") void NextTodo.showKeyboard();
+    if (sharing) void take();
     navigate(location, { replace: true });
-  }, [asked, location, navigate]);
+  }, [asked, sharing, location, navigate]);
   // As tall as the text, up to the height the style allows, and then it scrolls; past three lines
   // AI organizing's can be expanded. Again when its width changes, as on turning the phone, which
   // moves where the lines break.

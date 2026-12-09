@@ -5,7 +5,7 @@
 #                           arm64, the web app, under its `/app/` the apps' updates, and under `/cli/`
 #                           the command line
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
-#                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
+#                           it, the HarmonyOS HAP and its version, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
 #                           AppImage, deb and rpm (deb and rpm for ARM too), the command line for macOS,
 #                           Linux and Windows, the
 #                           server for Linux without Docker, and the apps' updates for local mode
@@ -13,7 +13,8 @@
 # The apps are signed with keys given in the environment, never in the repository:
 # NEXTTODO_KEYSTORE and NEXTTODO_KEYSTORE_PASSWORD (docs/android.md#构建和签名),
 # TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (docs/desktop.md#更新). The iOS app
-# is not: SideStore signs it on the phone (docs/ios.md#构建和发布).
+# is not: SideStore signs it on the phone (docs/ios.md#构建和发布); nor the HarmonyOS app, which the user's
+# sideloading tool signs (docs/harmonyos.md#构建和发布).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -82,6 +83,7 @@ fi
 (cd apps/android && ./gradlew --no-daemon --quiet assembleRelease)
 (cd apps/web && pnpm exec cap sync ios)
 apps/ios/build.sh
+apps/harmony/build.sh
 # CI keeps the dmg script from laying out the window in Finder, which needs a desktop session.
 (cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
 (cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
@@ -142,6 +144,9 @@ jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg
 # Without the version in their names, so that `releases/latest/download/<name>` always finds them.
 cp "$apk" "$assets/NextTodo-android.apk"
 cp apps/ios/build/NextTodo.ipa "$assets/NextTodo-ios.ipa"
+cp apps/harmony/build/NextTodo-harmony.hap "$assets/NextTodo-harmony.hap"
+# What the HarmonyOS app checks the latest release for (docs/harmonyos.md#更新).
+jq -n --arg version "$version" --argjson code "${version##*.}" '{version: $version, versionCode: $code}' > "$assets/harmony.json"
 cp "$bundle/dmg/NextTodo_${version}_aarch64.dmg" "$assets/NextTodo-macos-arm64.dmg"
 cp "$intel/dmg/NextTodo_${version}_x64.dmg" "$assets/NextTodo-macos-x64.dmg"
 cp "$windows" "$assets/NextTodo-windows-x64-setup.exe"

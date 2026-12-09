@@ -1,7 +1,8 @@
 // The apps' updates, from the server they are signed in to (docs/design/updates.md), or in local mode
 // and connected to a desktop in it from GitHub (docs/local.md#更新): on Android, newer builds of the web app downloaded for the next
 // start and newer APKs offered to install; on the desktop, newer versions downloaded for the next
-// start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新).
+// start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新); on
+// HarmonyOS the same, to install again with a sideloading tool (docs/harmonyos.md#更新).
 // In a browser, the service worker's new version of the web app, which the page loads once downloaded.
 
 import { getVersion } from "@tauri-apps/api/app";
@@ -9,12 +10,13 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
+import { CapacitorHttp } from "./capacitor";
 import { NextTodo } from "./mobile";
 import { tr } from "./i18n";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
- * update to in SideStore. */
-export type Pending = { kind: "apk"; version: string; url: string } | { kind: "restart"; version: string } | { kind: "sidestore"; version: string } | null;
+ * update to in SideStore, or to install again with a sideloading tool. */
+export type Pending = { kind: "apk"; version: string; url: string } | { kind: "restart"; version: string } | { kind: "sidestore"; version: string } | { kind: "sideload"; version: string } | null;
 
 /** Why updates could not be had, as the apps say (`Failure` in apps/desktop/src-tauri/src/updates.rs,
  * `kind` in apps/android): the place they come from out of reach, nothing to be had there for now, or
@@ -123,8 +125,8 @@ const GITHUB = "https://github.com/JunieXD/NextTodo/releases/latest/download";
 let local = false;
 
 /** Where updates come from: the server signed in to, or GitHub. A server has no iOS app, and SideStore
- * knows one source only; nor a Linux one, too big for its image (docs/design/updates.md). */
-const source = () => (local || app === "ios" || (app === "desktop" && desktopOs === "Linux") ? GITHUB : serverUrl());
+ * knows one source only; nor a HarmonyOS one, nor a Linux one, too big for its image (docs/design/updates.md). */
+const source = () => (local || app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux") ? GITHUB : serverUrl());
 
 /** The manifest `name` of `from`: the server has them under `/app/`. */
 const manifest = (from: string, name: string) => (from === GITHUB ? `${GITHUB}/${name}` : `${from}/app/${name}`);
@@ -167,7 +169,7 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   // local mode the web app comes with the APK only.
   const web = () => (from === GITHUB ? [] : [NextTodo.updateWeb({ server: from }).then((r) => (staged ||= !!r.staged))]);
   const jobs: Promise<unknown>[] =
-    app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : app === "desktop" ? [checkDesktop(from)] : [checkWorker(worker!)];
+    app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : app === "harmony" ? [checkHarmony()] : app === "desktop" ? [checkDesktop(from)] : [checkWorker(worker!)];
   const failed = (await Promise.allSettled(jobs)).filter((r) => r.status === "rejected");
   checking = false;
   for (const f of failed) console.warn("update check failed", f.reason);
@@ -202,6 +204,16 @@ async function checkSideStore() {
   const listed: { apps: { versions: { version: string; buildVersion: string }[] }[] } = await res.json();
   const [{ version, buildVersion }] = listed.apps[0].versions;
   set(Number(buildVersion) > (await NextTodo.appInfo()).native ? { kind: "sidestore", version } : null);
+}
+
+/** Tells of the HarmonyOS app's version in the latest release on GitHub when it is newer. By native HTTP:
+ * GitHub's downloads allow no other origin, and there no plugin takes the page's `fetch` over. */
+async function checkHarmony() {
+  const url = `${GITHUB}/harmony.json`;
+  const res = await CapacitorHttp.request({ url, method: "GET" }).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
+  if (res.status !== 200) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
+  const { version, versionCode }: { version: string; versionCode: number } = JSON.parse(res.data);
+  set(versionCode > (await NextTodo.appInfo()).native ? { kind: "sideload", version } : null);
 }
 
 /** Downloads the web app's new version when the service worker `r` has one, which takes over once

@@ -1,0 +1,136 @@
+import { bundleManager, Want } from '@kit.AbilityKit';
+import { BusinessError } from '@kit.BasicServicesKit';
+import { scanBarcode, scanCore } from '@kit.ScanKit';
+import { Shell } from '../shell/Shell';
+import { openAttachment, saveAttachment, writeAttachment } from './Attachments';
+import { Args, Plugin, work } from './Plugin';
+import { prefs } from './Preferences';
+import { allowed, ask, clearReminders, setReminders } from './Reminders';
+import { speak } from './Server';
+import { takeShared } from './Shared';
+
+class Info {
+  version: string;
+  native: number;
+
+  constructor(version: string, native: number) {
+    this.version = version;
+    this.native = native;
+  }
+}
+
+class Changes {
+  changes: string;
+
+  constructor(changes: string) {
+    this.changes = changes;
+  }
+}
+
+class Allowed {
+  notify: boolean;
+
+  constructor(notify: boolean) {
+    this.notify = notify;
+  }
+}
+
+/** As `ReminderSettings` in `apps/web/src/mobile.ts`: on HarmonyOS, `notify` is whether the reminders can be
+ * written in the calendar, which shows them (docs/harmonyos.md#提醒). */
+class ReminderSettings extends Allowed {
+  exact = true;
+  card = false;
+  overlay = false;
+}
+
+class Scanned {
+  text?: string;
+
+  constructor(text?: string) {
+    this.text = text;
+  }
+}
+
+/** Scan Kit's code for the user leaving the scanner. */
+const SCAN_CANCELLED = 1000500002;
+
+/** Scans until a QR code starts with `prefix`, others passed over, as on Android: the system's scanner
+ * gives the first code it sees, so it opens again. Nothing when the user went back. */
+async function scan(prefix: string): Promise<Scanned> {
+  for (;;) {
+    try {
+      const found = await scanBarcode.startScanForResult(Shell.context, {
+        scanTypes: [scanCore.ScanType.QR_CODE],
+        enableMultiMode: false,
+        enableAlbum: true,
+      });
+      if (found.originalValue.startsWith(prefix)) {
+        return new Scanned(found.originalValue);
+      }
+    } catch (e) {
+      if ((e as BusinessError).code === SCAN_CANCELLED) {
+        return new Scanned();
+      }
+      throw e as Error;
+    }
+  }
+}
+
+/** The app's own plugin, `NextTodoPlugin` in `apps/web/src/mobile.ts`: what HarmonyOS has of it
+ * (docs/harmonyos.md#和网页端的桥). */
+export const nextTodoPlugin: Plugin = {
+  'appInfo': async () => {
+    const bundle = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT);
+    return new Info(bundle.versionName, bundle.versionCode);
+  },
+  'webReady': async () => undefined,
+  'setLanguage': async (args: Args) => {
+    speak(args['language'] as string);
+    prefs().putSync('language', args['language'] as string);
+    await prefs().flush();
+    return undefined;
+  },
+  'setSystemBars': async (args: Args) => {
+    // Dark page, light icons.
+    const icons = args['dark'] as boolean ? '#FFFFFF' : '#000000';
+    await Shell.window.setWindowSystemBarProperties({ statusBarContentColor: icons, navigationBarContentColor: icons });
+    Shell.window.setWindowBackgroundColor(args['color'] as string);
+    return undefined;
+  },
+  'openAppSettings': async () => {
+    const want: Want = {
+      bundleName: 'com.huawei.hmos.settings',
+      abilityName: 'com.huawei.hmos.settings.MainAbility',
+      uri: 'application_info_entry',
+      parameters: { 'pushParams': Shell.context.abilityInfo.bundleName },
+    };
+    await Shell.context.startAbility(want);
+    return undefined;
+  },
+  'scanQr': async (args: Args) => scan(args['prefix'] as string),
+  'setReminders': work($r('app.string.setting_reminders'), async (args: Args) => {
+    await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string));
+    return undefined;
+  }),
+  'clearReminders': work($r('app.string.clearing_reminders'), async () => {
+    await clearReminders();
+    return undefined;
+  }),
+  'reminderSettings': work($r('app.string.reading_calendar_permission'), async () => new ReminderSettings(allowed())),
+  'writeAttachment': work($r('app.string.reading_attachment'), async (args: Args) => {
+    writeAttachment(args);
+    return undefined;
+  }),
+  'openAttachment': work($r('app.string.opening_attachment'), async (args: Args) => {
+    await openAttachment(args);
+    return undefined;
+  }),
+  'saveAttachment': work($r('app.string.saving_attachment'), saveAttachment),
+  'takeShared': work($r('app.string.reading_shared'), takeShared),
+  'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
+  // Changes made natively (docs/android.md#原生发出的改动) come from the widgets alone, as a reminder cannot
+  // complete anything here (docs/harmonyos.md#提醒): until there are widgets, there are none.
+  'signIn': async () => undefined,
+  'takeChanges': async () => new Changes('[]'),
+  'forgetChanges': async () => undefined,
+};

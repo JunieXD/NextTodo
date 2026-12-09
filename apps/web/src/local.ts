@@ -3,7 +3,7 @@
 // apps the native side does both, and the page asks for what it got. Where it listens and the
 // session's token are kept by the page nowhere.
 
-import { Preferences } from "@capacitor/preferences";
+import { Preferences } from "./capacitor";
 import { keptUsers } from "./accounts";
 import { NextTodo } from "./mobile";
 import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken, webLocal } from "./api/http";

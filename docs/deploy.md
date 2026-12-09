@@ -1,6 +1,6 @@
 # 部署
 
-NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、macOS、Windows 和 Linux 就都能连上；不用 Docker 的，见[不用 Docker](#不用-docker)。决策见[总体设计](design.md#部署)。
+NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、鸿蒙、macOS、Windows 和 Linux 就都能连上；不用 Docker 的，见[不用 Docker](#不用-docker)。决策见[总体设计](design.md#部署)。
 
 ## 用 Docker 部署
 
@@ -109,7 +109,7 @@ server {
   docker compose pull && docker compose up -d
   ```
 
-数据库在新版本启动时自动迁移。Android 和桌面 App 不用手动升级：它们从登录的服务器取更新，服务端升级后，Android 的网页部分下次打开时生效，需要换安装包时会提示；桌面 App 在后台下载，重启后生效。iOS App 从 GitHub 查新版本，在 SideStore 里更新，见 [iOS](ios.md#更新)。见[总体设计](design/updates.md)。
+数据库在新版本启动时自动迁移。Android 和桌面 App 不用手动升级：它们从登录的服务器取更新，服务端升级后，Android 的网页部分下次打开时生效，需要换安装包时会提示；桌面 App 在后台下载，重启后生效。iOS App 从 GitHub 查新版本，在 SideStore 里更新，见 [iOS](ios.md#更新)；鸿蒙 App 也从 GitHub 查，用侧载工具重新安装，见[鸿蒙](harmonyos.md#更新)。见[总体设计](design/updates.md)。
 
 ### 在设置里升级
 
@@ -195,6 +195,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 | 官网下的应用页 | `rustup target add wasm32-unknown-unknown`，LLVM（`brew install llvm`，编译 SQLite），和 `Cargo.lock` 同版本的 `wasm-bindgen-cli`，见[网页端的本机模式](local/web.md#做法) |
 | Android | JDK 21、Android SDK 和 NDK，`rustup target add aarch64-linux-android`，`cargo-ndk`，见 [Android](android.md#构建和签名) |
 | iOS | Xcode，`rustup target add aarch64-apple-ios`，见 [iOS](ios.md#构建和发布)；不签名，不要密钥 |
+| 鸿蒙 | DevEco Studio，`rustup target add aarch64-unknown-linux-ohos`，见[鸿蒙](harmonyos.md#构建和发布)；不签名，不要密钥 |
 | macOS、Windows 和 Linux | 见[桌面 App](desktop.md#构建)；Linux 版在 Docker 里编译，`deploy/build.sh` 要先开着 Docker Desktop |
 | 镜像 | Docker（推多架构镜像要 buildx），`jq` |
 
@@ -211,13 +212,13 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
 | `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），安装包传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）并登录 `gh` |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。
 - `release.sh` 推送镜像失败时停下，不发 Release；已经推上去的标签不撤回，修好后在同一个提交上重跑。
-- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-harmony.hap`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`NextTodo-linux-arm64.deb`、`NextTodo-linux-arm64.rpm`、`nexttodo-<平台>`、`nexttodo-server-linux-<架构>.tar.gz`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ## 官网
 

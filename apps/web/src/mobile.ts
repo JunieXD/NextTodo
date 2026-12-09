@@ -2,8 +2,8 @@
 // and on Android the list the home-screen widget shows, the changes it made and the tasks written into
 // the system calendar. See docs/android.md and docs/ios.md.
 
-import { App } from "@capacitor/app";
-import { Capacitor, type PermissionState, registerPlugin } from "@capacitor/core";
+import type { PermissionState } from "@capacitor/core";
+import { App, convertFileSrc, registerPlugin, webFetch } from "./capacitor";
 import { navigate } from "wouter/use-browser-location";
 import { api, app, connectedLocally, keepComputer, moveServer, pairedComputer, serverUrl, syncToken } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
@@ -65,8 +65,8 @@ export type IconBase = "dark" | "white";
 export type AppIcon = `${IconColour}-${IconBase}`;
 export type IconColour = "emerald" | Preset | "mono";
 
-/** The app's own plugin, in `apps/android` and `apps/ios`; iOS has what it needs only
- * (docs/ios.md#结构). */
+/** The app's own plugin, in `apps/android`, `apps/ios` and `apps/harmony`; iOS and HarmonyOS have what they need
+ * only (docs/ios.md#结构, docs/harmonyos.md#和网页端的桥). */
 interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
@@ -196,7 +196,7 @@ interface NextTodoPlugin {
 
 const plugin = registerPlugin<NextTodoPlugin>("NextTodo");
 
-/** The app's native part (`NextTodoPlugin` in `apps/android` and `apps/ios`), its failures as `NativeError`.
+/** The app's native part (`NextTodoPlugin` in `apps/android`, `apps/ios` and `apps/harmony`), its failures as `NativeError`.
  * Only what returns a promise: Capacitor's plugin has methods of its own, as `toJSON`. */
 export const NextTodo = new Proxy(plugin, {
   get(target, name) {
@@ -257,7 +257,7 @@ export async function takeShared(): Promise<{ text: string; files: File[]; error
     else if ("tooLarge" in f) errors.push(tooLarge(f.name));
     else {
       try {
-        const r = await window.CapacitorWebFetch(Capacitor.convertFileSrc(f.path));
+        const r = await webFetch(convertFileSrc(f.path));
         if (!r.ok) throw new Error(`${r.status}`);
         fetched.push(new File([await r.blob()], f.name, { type: f.type }));
       } catch (e) {
@@ -676,11 +676,13 @@ export const forget = () => NextTodo.forgetChanges();
 
 /** Opens what a notification or a widget points at: `nexttodo://task/<id>`, `nexttodo://home`,
  * `nexttodo://calendar`, or its month or time grid on a day, `nexttodo://calendar/time/2026-11-26`; or
- * the quick add card, `nexttodo://page/<path>`, another page. */
+ * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
+ * share, `nexttodo://shared`, into what is next's add box. */
 function open(url: string) {
-  const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page)\/?(.*)$/.exec(url) ?? [];
+  const [, kind, id] = /^nexttodo:\/\/(task|home|calendar|page|shared)\/?(.*)$/.exec(url) ?? [];
   if (kind === "task") navigate(`/?open=${id}`);
   else if (kind === "home") navigate("/");
+  else if (kind === "shared") navigate("/?add&shared");
   else if (kind === "calendar") {
     const [, view, on] = /^(time|month)?\/?(\d{4}-\d{2}-\d{2})?$/.exec(id) ?? [];
     // A day there is, from another app too.

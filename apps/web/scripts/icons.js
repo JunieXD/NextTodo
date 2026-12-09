@@ -1,5 +1,5 @@
-// Draws the logo (docs/ui.md#产品图标) and writes every icon made from it: the web's, Android's, iOS's
-// and the desktop app's, and the apps' other icons in the accents' colours (docs/ui.md#换图标). Run
+// Draws the logo (docs/ui.md#产品图标) and writes every icon made from it: the web's, Android's, iOS's,
+// HarmonyOS's and the desktop app's, and the apps' other icons in the accents' colours (docs/ui.md#换图标). Run
 // it from apps/web with `node scripts/icons.js` after changing the logo; it needs rsvg-convert (librsvg)
 // and macOS's iconutil.
 //
@@ -15,6 +15,7 @@ import { createServer } from "vite";
 const ANDROID = "../android/app/src/main/res";
 const DESKTOP = "../desktop/src-tauri/icons";
 const IOS = "../ios/App/App/Assets.xcassets";
+const HARMONY = "../harmony";
 
 // ---------- the drawing, on a 1024 tile ----------
 
@@ -277,6 +278,12 @@ for (const [name, icon] of others) {
 }
 png(glyphSvg(176, 0, COLOUR), 176, `${IOS}/Splash.imageset/splash@2x.png`);
 png(glyphSvg(264, 0, COLOUR), 264, `${IOS}/Splash.imageset/splash@3x.png`);
+
+// HarmonyOS: the layered icon's tile and logo, each the full square the system rounds, as on iOS; and the
+// logo for the launch window, on Android's splash green there (docs/harmonyos.md#结构).
+png(svg(1024, `<defs>${gradient(APP.tile)}</defs><rect width="1024" height="1024" fill="url(#g)"/>`), 1024, `${HARMONY}/AppScope/resources/base/media/background.png`);
+png(svg(1024, svgShapes(APP.logo)), 1024, `${HARMONY}/AppScope/resources/base/media/foreground.png`);
+png(glyphSvg(144, 0, COLOUR), 144, `${HARMONY}/AppScope/resources/base/media/startIcon.png`);
 
 // macOS: the tile inset with a shadow as macOS draws app icons, and a template image for the menu bar.
 const mac = tileSvg({ inset: 100, radius: 185, shadow: true });

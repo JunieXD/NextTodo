@@ -3,8 +3,7 @@
 // sign in with a token, both kept in Capacitor Preferences (`localStorage` outside Capacitor), where
 // the native side reads them too. See docs/android.md, docs/ios.md and docs/desktop.md.
 
-import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { Preferences } from "@capacitor/preferences";
+import { CapacitorHttp, Preferences, phone, webFetch } from "../capacitor";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 import { workerFetch } from "../browser/link";
@@ -12,10 +11,10 @@ import { UserError, language, tr } from "../i18n";
 import { invoke } from "../native";
 
 /** The app this runs in, if any. */
-export const app = Capacitor.isNativePlatform() ? (Capacitor.getPlatform() as "android" | "ios") : "__TAURI_INTERNALS__" in globalThis ? "desktop" : null;
+export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : null);
 
-/** Running in the Android or iOS app, whose native side is the same plugin (mobile.ts). */
-export const phoneApp = app === "android" || app === "ios";
+/** Running in the Android, iOS or HarmonyOS app, whose native side is the same plugin (mobile.ts). */
+export const phoneApp = app === "android" || app === "ios" || app === "harmony";
 
 /** Running in an app rather than a browser. */
 export const native = app !== null;
@@ -178,13 +177,6 @@ const unreachable = () =>
 /** The code of an answer that is not the server's: a proxy's page, or something else at that address. */
 export const FOREIGN = "foreign";
 
-declare global {
-  interface Window {
-    /** The WebView's own `fetch`, which Capacitor keeps before it sends `fetch` through CapacitorHttp. */
-    CapacitorWebFetch: typeof fetch;
-  }
-}
-
 /** For the app's own server: straight to it. The HTTP plugin goes through the system's proxy, or
  * the one the environment gives, even to 127.0.0.1, and the proxy would get the token and the data.
  * A proxy given here replaces both, and `noProxy` sends 127.0.0.1 past it; `*` would match domain
@@ -214,9 +206,10 @@ export async function fetchServer(path: string, init: Sent, timeoutMs: number): 
   await reachable(init.signal);
   const url = `${server.url}${path}`;
   if (app === "desktop") return tauriFetch(url, { ...init, ...(await route(init.signal)) });
-  if (server.local) return (webLocal ? workerFetch : window.CapacitorWebFetch)(url, init);
+  if (server.local) return (webLocal ? workerFetch : webFetch)(url, init);
   const { method = "GET" } = init;
-  return phoneApp && method !== "GET" ? phoneSend(url, method, init, timeoutMs) : fetch(url, init);
+  // In the HarmonyOS app no plugin takes `fetch` over: all go by native HTTP.
+  return phoneApp && (method !== "GET" || app === "harmony") ? phoneSend(url, method, init, timeoutMs) : fetch(url, init);
 }
 
 /** A request to the server: JSON, if anything, is sent. */
@@ -263,7 +256,7 @@ export async function fetchExport(today: string): Promise<{ name: string; file: 
 async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body && { "Content-Type": body.type }) };
   if (server.token) headers.Authorization = `Bearer ${server.token}`;
-  const send = app === "desktop" ? tauriFetch : phoneApp ? window.CapacitorWebFetch : webLocal ? workerFetch : fetch;
+  const send = app === "desktop" ? tauriFetch : phoneApp ? webFetch : webLocal ? workerFetch : fetch;
   const abort = new AbortController();
   const stopped = () => abort.abort();
   stop.addEventListener("abort", stopped);
@@ -335,7 +328,7 @@ function parseError(text: string): Partial<ErrorBody> {
 
 /** How this browser shows up among the user's devices, such as `Chrome · macOS`. */
 export function deviceName(): string {
-  if (app) return `NextTodo App · ${app === "android" ? "Android" : app === "ios" ? "iOS" : desktopOs}`;
+  if (app) return `NextTodo App · ${app === "android" ? "Android" : app === "ios" ? "iOS" : app === "harmony" ? "HarmonyOS" : desktopOs}`;
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : tr("浏览器");
   const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";

@@ -63,6 +63,12 @@ export function label(due: DueBy, now: Date, countdown: boolean, say: resourceMa
   return written.format(date) + at;
 }
 
+/** As `label`, short, for a narrow card (docs/android/widgets.md#小组件): today's time alone, `18:00`, and no
+ * other day's. */
+export function shortLabel(due: DueBy, now: Date, countdown: boolean, say: resourceManager.ResourceManager, language: string): string {
+  return due.time !== undefined && today(due, now) ? due.time : label({ date: due.date }, now, countdown, say, language);
+}
+
 /** `this` with its first letter in capitals, for a label standing alone: English writes today, tomorrow and
  * the like in lowercase within a sentence. */
 export const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

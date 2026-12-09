@@ -35,6 +35,11 @@ data class Due(val date: LocalDate, val time: LocalTime?) {
         }
     }
 
+    /** As `label`, short, for a narrow widget (docs/android/widgets.md#小组件): today's time alone, `18:00`, and
+     * no other day's. */
+    fun shortLabel(context: Context, now: LocalDateTime, countdown: Boolean = false): String =
+        if (time != null && today(now)) time.hhmm() else copy(time = null).label(context, now, countdown)
+
     companion object {
         /** From the web app's `Due`, as JSON. */
         fun from(d: JSONObject) = Due(LocalDate.parse(d.getString("date")), d.optString("time").takeIf { it.isNotEmpty() }?.let(LocalTime::parse))

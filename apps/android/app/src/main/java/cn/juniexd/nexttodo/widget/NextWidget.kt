@@ -193,6 +193,9 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
             // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
             val due = item.due?.label(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.label(context, now, countdown)) }
             val meta = listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), doneToday, due).joinToString(" · ")
+            // Narrow, in a line, the deadline alone and short; too narrow, the title alone.
+            val short = if (tiny) null else item.due?.shortLabel(context, now, countdown)?.upperFirst()
+                ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.shortLabel(context, now, countdown)) }
             val color = when {
                 (item.due ?: item.dueBy)?.overdue(now) == true -> colors.overdue
                 (item.due ?: item.dueBy)?.today(now) == true -> colors.today
@@ -206,7 +209,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 Row(GlanceModifier.fillMaxWidth().padding(start = indent, top = 7.dp * scale, bottom = 7.dp * scale), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
                     if (item.step != null && !narrow) Text(item.step, GlanceModifier.padding(start = 6.dp), style = stepStyle, maxLines = 1)
-                    if (meta.isNotEmpty() && !narrow) Text(meta, GlanceModifier.padding(start = 8.dp), style = metaStyle, maxLines = 1)
+                    (if (narrow) short else meta.ifEmpty { null })?.let { Text(it, GlanceModifier.padding(start = 8.dp), style = metaStyle, maxLines = 1) }
                     if (late && !narrow) Text(context.getString(R.string.later_than_follow_up), GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
                 }
             } else {

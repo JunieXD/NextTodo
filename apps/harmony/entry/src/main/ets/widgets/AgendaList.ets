@@ -1,7 +1,7 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { day, deadline, isoDay, label, overdue, startOf, upperFirst } from './Due';
+import { day, deadline, isoDay, label, overdue, shortLabel, startOf, upperFirst } from './Due';
 import { countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, hidden, Listed, listOf, occurrence } from './Kept';
 import { same } from './NextList';
@@ -124,7 +124,8 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
     task: e.id,
     title: e.title,
     later: e.later === true ? say.getStringSync($r('app.string.a_later_time').id) : undefined,
-    time: late ? upperFirst(label(e.due, now, counting, say, language)) : e.due.time,
+    // Narrow, the day short.
+    time: !late ? e.due.time : upperFirst(narrow(card) ? shortLabel(e.due, now, counting, say, language) : label(e.due, now, counting, say, language)),
     folder: oneLine || e.folder === '/' ? undefined : folderName(e.folder),
     light: tones(e, false),
     dark: tones(e, true),

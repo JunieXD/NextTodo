@@ -73,6 +73,7 @@ private fun AgendaContent(context: Context, shown: Agendas) {
     val look = shown.look
     val compact = look.oneLine(LocalSize.current.height < COMPACT_BELOW)
     val narrow = LocalSize.current.width < NARROW_BELOW
+    val tiny = LocalSize.current.width < TINY_BELOW
     val calendar = open(context, "nexttodo://calendar")
     Card {
         Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
@@ -85,7 +86,7 @@ private fun AgendaContent(context: Context, shown: Agendas) {
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
                     for (day in shown.days) {
                         item { DayTitle(context, day.date, now.toLocalDate(), look.scale) }
-                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown, compact, narrow, look.scale) }
+                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown, compact, narrow, tiny, look.scale) }
                     }
                     if (shown.more > 0) item { AgendaMore(context, shown.more, look.scale) }
                 }
@@ -113,10 +114,10 @@ internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scal
     )
 }
 
-/** A task due on its day, and when; an `overdue` one says which day. It opens the task, the line above
- * it too. */
+/** A task due on its day, and when; an `overdue` one says which day, short when `narrow`, and none `tiny`.
+ * It opens the task, the line above it too. */
 @Composable
-private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, scale: Float) {
+private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, scale: Float) {
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
         if (!first) Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider))
@@ -124,13 +125,17 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
         val title = TextStyle(color = ink.text, fontSize = 15.sp * scale)
         val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale)
         // A later time is due when the one now is done: it is late only by that one, which is not its own.
-        val time = if (overdue) entry.due.label(context, now, countdown).upperFirst() else entry.due.time?.hhmm()
+        val time = when {
+            tiny -> null
+            overdue -> (if (narrow) entry.due.shortLabel(context, now, countdown) else entry.due.label(context, now, countdown)).upperFirst()
+            else -> entry.due.time?.hhmm()
+        }
         val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
                 if (entry.later && !narrow) Text(context.getString(R.string.a_later_time), GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
-                if (time != null && !narrow) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
+                if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
             }
             if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
         }

@@ -279,7 +279,7 @@ struct Card {
             if (row.step !== undefined && !v.narrow) {
               Text(row.step).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1).margin({ left: 6 })
             }
-            if (v.oneLine && !v.narrow && row.meta !== '') {
+            if (v.oneLine && row.meta !== '') {
               Text(row.meta).fontSize(12 * v.scale).fontColor(r.meta).maxLines(1).margin({ left: 8 })
             }
             if (v.oneLine && !v.narrow && row.late !== undefined) {
@@ -295,7 +295,7 @@ struct Card {
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
-              if (row.late !== undefined && !v.narrow) {
+              if (row.late !== undefined) {
                 Text(row.late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
               }
             }
@@ -416,7 +416,7 @@ struct Card {
             if (row.later !== undefined && !v.narrow) {
               Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
             }
-            if (row.time !== undefined && !v.narrow) {
+            if (row.time !== undefined) {
               Text(row.time).fontSize(12 * v.scale).fontColor(r.time).maxLines(1).margin({ left: 8 })
             }
           }

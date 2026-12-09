@@ -8,7 +8,7 @@ import type { FolderId } from "../api/types/FolderId";
 import { desktopWidget, hidePanel, inWidget, openMain, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
-import { useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
@@ -37,7 +37,13 @@ export const PAGES = [
   { path: "/calendar/time", name: tr("时间轴"), icon: CalendarClock, view: "time" },
 ] as const;
 
-const availablePath = (path: string, grid: boolean) => (path === "/calendar/time" && !grid ? "/calendar/week" : path);
+/** Where the page at `path` is shown: the week's in place of the time grid's while that is off, and “接下来”
+ * in place of the calendar's while the calendar plugin is off here (docs/design/plugins.md#内置插件). */
+function useAvailable(): (path: string) => string {
+  const grid = useTimeGridOn();
+  const calendar = useBuiltIn("calendar");
+  return (path) => (!calendar && (path.startsWith("/calendar") || path === "/agenda") ? "/" : path === "/calendar/time" && !grid ? "/calendar/week" : path);
+}
 
 function folderPage(path: string) {
   return path.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
@@ -62,8 +68,8 @@ export function restorePage() {
 /** The icon of the page at `path`, as the menu of pages has it. */
 export function PanelPageIcon({ path }: { path: string }) {
   const { board } = useView();
-  const grid = useTimeGridOn();
-  const p = PAGES.find((p) => p.path === availablePath(path, grid));
+  const available = useAvailable();
+  const p = PAGES.find((p) => p.path === available(path));
   if (p) return <Icon of={p.icon} size={18} />;
   const folder = folderPage(path);
   return <FolderGlyph board={board} id={folder && board.folder(folder) ? folder : null} />;
@@ -71,8 +77,8 @@ export function PanelPageIcon({ path }: { path: string }) {
 
 export function PanelPageName({ path }: { path: string }) {
   const { board } = useView();
-  const grid = useTimeGridOn();
-  const p = PAGES.find((p) => p.path === availablePath(path, grid));
+  const available = useAvailable();
+  const p = PAGES.find((p) => p.path === available(path));
   if (p) return p.name;
   const folder = folderPage(path);
   return path === "/folders" || (folder && board.folder(folder)) ? <FolderName board={board} id={folder} /> : PAGES[0].name;
@@ -84,8 +90,7 @@ export function Panel() {
   const connection = useConnection();
   const batch = useBatch();
   const now = useNow();
-  const grid = useTimeGridOn();
-  const path = availablePath(location, grid);
+  const path = useAvailable()(location);
   const page = PAGES.find((p) => p.path === path);
   const folder = folderPage(path);
   const next = path === "/";
@@ -186,7 +191,7 @@ function Pages({ path }: { path: string }) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const { snack } = useFeedback();
-  const grid = useTimeGridOn();
+  const available = useAvailable();
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
   const item = (to: string, icon: ReactNode, name: ReactNode, depth = 0) => (
@@ -223,7 +228,7 @@ function Pages({ path }: { path: string }) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
-          {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
+          {PAGES.filter((p) => available(p.path) === p.path).map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
           <DropdownMenu.Separator className="menu-sep" />
           {tree(null, 0)}
           {theirs.length > 0 && (

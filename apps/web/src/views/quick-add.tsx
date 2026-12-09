@@ -21,7 +21,7 @@ import { tagsIn } from "../domain/tags";
 import { type Span, blank, checkJobText, checkTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
-import { useCommit, useConnection, useSession, useView, useWeekStart } from "../session";
+import { useBuiltIn, useCommit, useConnection, useSession, useView, useWeekStart } from "../session";
 import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
@@ -53,13 +53,13 @@ export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId |
 export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
 
 /** Puts what another app shared (`takeShared`) into the add box at `place`: the text after what it has,
- * and the files staged. Such text goes to AI organizing where it is set up, being a passage or a
- * screenshot more often than a title. */
-export async function takeSharedInto(user: string, place: string, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
+ * and the files staged. Such text goes to AI organizing where it is on (`aiOn`) and set up, being a passage
+ * or a screenshot more often than a title. */
+export async function takeSharedInto(user: string, place: string, aiOn: boolean, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
   const { text, files, errors } = await takeShared();
   for (const e of errors) snack(e);
   if (!text && !files.length) return;
-  const ai = await aiSetUp(user);
+  const ai = aiOn && (await aiSetUp(user));
   await setAiMode(ai);
   if (text) keepDraft(user, place, [draft(user, place), ai ? text : text.replace(/\s*\n\s*/g, " ")].filter(Boolean).join(ai ? "\n" : " "));
   const kept = await keepFiles(plan(files, stagedFiles(user, place).map((f) => f.name), snack));
@@ -228,7 +228,8 @@ export function QuickAdd({
     return !refused;
   };
   // The device remembers the mode last used.
-  const ai = useAiMode();
+  const [aiMode, aiOn] = [useAiMode(), useBuiltIn("ai")];
+  const ai = aiMode && aiOn;
   const now = useNow();
   const weekStart = useWeekStart();
   // AI organizing reads the time itself (docs/design/dates.md#写在标题里的时间).
@@ -371,7 +372,7 @@ export function QuickAdd({
   // A calendar link's view and day, which the calendar takes first, leaving `add`.
   const linking = params.has("view");
   const take = useEffectEvent(() =>
-    takeSharedInto(user.id, place, keepFiles, snack)
+    takeSharedInto(user.id, place, aiOn, keepFiles, snack)
       .then(() => {
         setTitle(draft(user.id, place));
         setStaged(stagedFiles(user.id, place));
@@ -662,7 +663,7 @@ export function QuickAdd({
             <div className="qa-row-in">
               <div className="qa-btns">
                 {clip}
-                {spark}
+                {aiOn && spark}
                 {dated}
                 {unfold}
                 {expand}
@@ -678,7 +679,7 @@ export function QuickAdd({
             {expand}
             <div className="qa-btns">
               {clip}
-              {spark}
+              {aiOn && spark}
               {dated}
               {unfold}
               {pick}

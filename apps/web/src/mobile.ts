@@ -23,7 +23,7 @@ import { agenda, endedBetween, showsAll } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
 import { deviceDigests, deviceReminders } from "./domain/reminders";
-import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
@@ -34,7 +34,8 @@ import { markedTags } from "./domain/tags";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, type WidgetFilter, chosenFilter, madeWithin, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
-import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
+import { prefsOf, weekStartOf } from "./prefs";
+import { builtInHere, digestTime, markedRegion } from "./builtins";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
 
@@ -566,7 +567,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       const widgets = await placedWidgets(board);
       await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets)), seq, nextStart });
       const prefs = prefsOf(board);
-      const calendars: Calendars = { region: markedRegionOf(prefs), lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
+      const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
       const marks = markedTags(prefs.tag_styles ?? []);
       const days = JSON.stringify({ from, ...calendars, marks });
@@ -580,7 +581,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
         await NextTodo.updateColors({ colors });
         painted = colors;
       }
-      const countdown = prefs.countdown === true;
+      const countdown = builtInHere(board, "countdown") && prefs.countdown_all === true;
       if (!inCard && countdown !== counted) {
         await NextTodo.updateCountdown({ on: countdown });
         counted = countdown;
@@ -588,9 +589,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     }
     const says = telling(false);
     const again = remindAgain() ?? undefined;
-    const { on, time } = dailyDigest();
-    const digestTime = on ? time : null;
-    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, digestTime, says === "hidden")), seq, again, telling: says, digestTime });
+    const time = digestTime(board);
+    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, time, says === "hidden")), seq, again, telling: says, digestTime: time });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {

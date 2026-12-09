@@ -32,27 +32,20 @@ reminders?: DefaultReminders, accent?: Accent, theme?: Theme, week_start?: WeekS
  */
 time_grid?: boolean, 
 /**
- * Whether calendars mark days off and made-up working days.
- */
-holidays?: boolean, 
-/**
- * Whose days off calendars mark while `holidays` is on (docs/design/repeat.md#其他地区); mainland
- * China's unless set.
+ * Whose days off calendars mark while the holidays plugin is on (docs/design/repeat.md#其他地区);
+ * mainland China's unless set.
  */
 holiday_region?: Region, 
-/**
- * Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
- */
-lunar?: boolean, 
 /**
  * Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
  */
 task_colors?: boolean, 
 /**
- * Whether task rows write how many days are left till they are due, rather than the date
- * (docs/ui.md#事项行); off by default.
+ * Whether, while the countdown plugin is on, every task row writes how many days are left till it is
+ * due rather than the date, not only those of tags that do (docs/design/plugins.md#内置插件); off by
+ * default.
  */
-countdown?: boolean, 
+countdown_all?: boolean, 
 /**
  * How many of a folder's most recently completed tasks stay in its list.
  */

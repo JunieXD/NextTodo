@@ -1,28 +1,28 @@
 // What calendars write with a day (docs/design/repeat.md#节日和放假): under its number the tag a task due
 // then is marked for (docs/design/tags.md#颜色和日历标记), its holiday, festival or solar term, or else its lunar
 // day; in a corner 休 or 班 where the region set has a day off or a made-up working day (#其他地区). The
-// settings, going with the account (`prefs.ts`), may leave out the region's days, and the lunar days and
-// solar terms.
+// holidays and lunar plugins, off on this device (`builtins.ts`), leave out the region's days, and the lunar
+// days and solar terms.
 
 import type { Region } from "../api/types/Region";
 import { dayLabel, festival, holidayIn, holidayName, shownTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
-import { markedRegionOf } from "../prefs";
-import { usePrefs } from "../session";
+import { builtInHere, markedRegion } from "../builtins";
+import { useView } from "../session";
 import { tint } from "../ui/tint";
 import type { Mark } from "./tags";
 import { tr } from "../i18n";
 
-/** Whose days off calendars mark, unless they mark none. */
-export const useMarkedRegion = () => markedRegionOf(usePrefs());
+/** Whose days off calendars mark, unless the holidays plugin is off here. */
+export const useMarkedRegion = () => markedRegion(useView().board);
 
-/** What the settings have calendars write with a day: the days off of `region`, and the lunar days and
+/** What the plugins have calendars write with a day: the days off of `region`, and the lunar days and
  * solar terms. */
 export type DayShown = { region: Region | undefined; lunar: boolean };
 
 export function useDayShown(): DayShown {
-  const p = usePrefs();
-  return { region: markedRegionOf(p), lunar: p.lunar !== false };
+  const { board } = useView();
+  return { region: markedRegion(board), lunar: builtInHere(board, "lunar") };
 }
 
 /** A day's holiday where `region` has one, and its festival, solar term and 放假 or 补班, as headings and

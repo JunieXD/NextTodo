@@ -6,7 +6,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::calendar::{due_between, ended_between, ending_record};
-use nexttodo_core::model::{Completion, Date, Task};
+use nexttodo_core::model::{BuiltIn, Completion, Date, Enabled, Task};
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
@@ -25,7 +25,11 @@ pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Resul
         .db
         .call(move |c| {
             let snap = store::snapshot(c, &user)?;
-            Ok(calendar(&Board::new(&snap, Now::utc(now), &user), now))
+            let b = Board::new(&snap, Now::utc(now), &user);
+            if b.built_in(BuiltIn::Ical) == Enabled::OFF {
+                return Err(ApiError::not_found(tr!("日历订阅已停用")));
+            }
+            Ok(calendar(&b, now))
         })
         .await?;
     Ok(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], body))

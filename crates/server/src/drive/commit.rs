@@ -1,8 +1,9 @@
 //! A commit as it is kept in the drive: `<generation>/log/<number>.json` (docs/local/drive.md#网盘里的文件).
 
-use nexttodo_core::model::{Change, Effect, FileId, FileSize, FolderId, MediaType, MutationId, NoteText};
+use nexttodo_core::model::{BuiltIn, Change, Effect, Enabled, EnabledKind, FileId, FileSize, FolderId, MediaType, MutationId, NoteText};
 use nexttodo_core::ops::Op;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use uuid::Uuid;
 
 use crate::ai::settings::Synced;
@@ -32,7 +33,8 @@ use crate::ai::settings::Synced;
 /// 20: the settings that go with the account may keep a chain's finished tasks in place.
 /// 21: the default reminders may go by the start too.
 /// 22: an attachment may have a file other than its first, saved back from a computer; every app and
-/// browser is on the list of devices, saying which it is and whether a phone or a computer.
+/// browser is on the list of devices, saying which it is and whether a phone or a computer; some
+/// switches of the settings are built-in plugins, turned on by device.
 pub(crate) const FORMAT: i64 = 22;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -91,6 +93,35 @@ pub(crate) struct Made {
     pub via: Option<String>,
     pub ops: Vec<Op>,
     pub effects: Vec<Effect>,
+    /// What it did to the switches built-in plugins are now, made by a version before them: the settings
+    /// it changed kept them (`older_switches`).
+    #[serde(skip)]
+    pub older: Vec<(BuiltIn, Enabled)>,
+}
+
+/// The first format whose changes to the settings leave out the switches that built-in plugins are now.
+pub(crate) const PLUGINS: i64 = 22;
+
+/// What a change made before format `PLUGINS` did to those switches, from its `effects` as written: the
+/// lunar days and the days off turned on or off, and counting down, for every task or by a tag, turned on;
+/// as migration 059 has them (docs/design/plugins.md#内置插件).
+pub(crate) fn older_switches(effects: &[Value]) -> Vec<(BuiltIn, Enabled)> {
+    let all = Enabled::Kind(EnabledKind::All);
+    let counting =
+        |p: &Value| p["countdown"] == true || p["tag_styles"].as_array().is_some_and(|s| s.iter().any(|t| t["countdown"] == true));
+    let mut switches = Vec::new();
+    for e in effects.iter().filter(|e| e["kind"] == "prefs") {
+        let (before, after) = (&e["before"], &e["after"]);
+        for (b, key) in [(BuiltIn::Lunar, "lunar"), (BuiltIn::Holidays, "holidays")] {
+            if before.get(key) != after.get(key) {
+                switches.push((b, if after[key] == false { Enabled::OFF } else { all.clone() }));
+            }
+        }
+        if counting(after) && !counting(before) {
+            switches.push((BuiltIn::Countdown, all.clone()));
+        }
+    }
+    switches
 }
 
 /// A note for AI organizing, put in place of the one for its folder (docs/ai.md#说明).

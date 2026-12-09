@@ -108,6 +108,7 @@ async fn an_english_accounts_tools_write_no_chinese() {
         ("log", json!({ "batch": 5 })),
         ("tags", json!({})),
         ("prefs", json!({})),
+        ("plugins", json!({})),
         ("jobs", json!({})),
         ("ai_usage", json!({})),
     ] {

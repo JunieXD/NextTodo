@@ -81,6 +81,7 @@ function given(c: Case): Data {
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
     devices: [],
+    plugins: [],
   });
 }
 
@@ -108,6 +109,7 @@ const seen = (d: Data) => ({
   devices: Object.fromEntries(
     [...d.devices!.values()].map((v) => [v.id, { app: v.app, kind: v.kind, locked: v.locked, request: v.request ? { lock: v.request.lock, by: v.request.by } : null }]),
   ),
+  plugins: Object.fromEntries([...d.plugins.values()].map((p) => [p.id, Array.isArray(p.on) ? p.on.toSorted() : p.on])),
 });
 
 test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {

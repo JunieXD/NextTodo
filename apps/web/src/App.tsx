@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { app, webLocal } from "./api/http";
+import { watchOldDigest } from "./builtins";
 import { watchDevices } from "./devices";
 import * as local from "./local";
 import { Session } from "./session";
@@ -76,6 +77,7 @@ export function App() {
   const session = state.kind === "in" ? state.session : null;
   // The phone apps too, for plugins turned on by device; not the panel's nor the Android quick add card's.
   useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
+  useEffect(() => (session && app && !inPanel && !inCard ? watchOldDigest(session) : undefined), [session]);
   // Only the main window asks GitHub.
   useEffect(
     () => (session && (session.user.is_admin || app) && !local.inLocalMode() ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),

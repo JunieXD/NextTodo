@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    AiJob, Attachment, Completion, Date, Dependency, Device, Due, Folder, FolderId, Holder, Person, Prefs, Share, SortKey, Task, TaskId,
-    Time,
+    AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, Prefs, Share,
+    SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -39,6 +39,9 @@ pub struct Snapshot {
     /// The user's apps and browsers: to turn plugins on for, and the web and desktop apps to lock and unlock.
     #[serde(default)]
     pub devices: Vec<Device>,
+    /// The user's plugins whose being on is set: a built-in one not here is where it is by default.
+    #[serde(default)]
+    pub plugins: Vec<Plugin>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,6 +138,7 @@ pub struct Board<'a> {
     completions: &'a [Completion],
     /// The shared folders whose others' tasks the user keeps off their calendars.
     prefs: &'a Prefs,
+    plugins: &'a [Plugin],
     only_mine: &'a [FolderId],
 }
 
@@ -207,6 +211,7 @@ impl<'a> Board<'a> {
             rank,
             completions: &s.completions,
             prefs: &s.prefs,
+            plugins: &s.plugins,
             only_mine: s.prefs.calendar_only_mine.as_deref().unwrap_or_default(),
         }
     }
@@ -219,6 +224,11 @@ impl<'a> Board<'a> {
     /// The user's settings that go with the account.
     pub fn prefs(&self) -> &'a Prefs {
         self.prefs
+    }
+
+    /// Where built-in plugin `b` is turned on.
+    pub fn built_in(&self, b: BuiltIn) -> Enabled {
+        b.on(self.plugins)
     }
 
     pub fn now(&self) -> &Now {

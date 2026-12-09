@@ -18,7 +18,7 @@ import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
-import { useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
@@ -239,7 +239,8 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
   );
 }
 
-type FolderActions = { editing: { create: MenuItem; tidy: MenuItem; note: MenuItem } | null; rest: MenuItem[]; panel: ReactNode };
+/** `ai` is null while the AI plugin is off here. */
+type FolderActions = { editing: { create: MenuItem; ai: { tidy: MenuItem; note: MenuItem } | null } | null; rest: MenuItem[]; panel: ReactNode };
 
 /** The actions on `folder`, and the panel that moving, tidying or sharing it opens: making a folder in
  * it and the two of AI, unless it is shared with the user only to view, and the rest; in the root, no
@@ -262,10 +263,12 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const { user } = useSession();
   const hidden = usePrefs().hidden_from_next ?? [];
   const setPrefs = useSetPrefs();
-  const ai = {
-    tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
-    note: { icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start },
-  };
+  const ai = useBuiltIn("ai")
+    ? {
+        tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
+        note: { icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start },
+      }
+    : null;
   if (folder === null) {
     const panel = (
       <>
@@ -273,7 +276,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {note.panel}
       </>
     );
-    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ...ai }, rest: [], panel };
+    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ai }, rest: [], panel };
   }
   const f = board.folder(folder);
   if (!f) return null;
@@ -314,7 +317,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     setStyling(false);
   }
   return {
-    editing: viewing ? null : { create: { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) }, ...ai },
+    editing: viewing ? null : { create: { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) }, ai },
     rest: [
       ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
       ...(theirs
@@ -353,13 +356,14 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   if (!actions) return null;
   const { editing, rest, panel } = actions;
   const choose = () => (board.contents(folder).length ? batch.start() : snack(tr("此处暂无事项")));
-  const items = [...(editing ? [editing.create, editing.note, { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
+  const items = [...(editing ? [editing.create, ...(editing.ai ? [editing.ai.note] : []), { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
+  const tidy = editing?.ai?.tidy;
   return (
     <>
-      {editing && (
-        <Tip label={editing.tidy.label}>
-          <button className="icon-btn" onClick={editing.tidy.onSelect}>
-            <Icon of={editing.tidy.icon} />
+      {tidy && (
+        <Tip label={tidy.label}>
+          <button className="icon-btn" onClick={tidy.onSelect}>
+            <Icon of={tidy.icon} />
           </button>
         </Tip>
       )}
@@ -372,7 +376,8 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
 /** Right-clicking `children`, a row standing for the folder (`null` for the root), opens its menu. */
 export function FolderContextMenu({ folder, children }: { folder: FolderId | null; children: ReactElement }) {
   const actions = useFolderActions(folder);
-  const items = actions ? [...(actions.editing ? [actions.editing.create, actions.editing.tidy, actions.editing.note] : []), ...actions.rest] : [];
+  const editing = actions?.editing;
+  const items = actions ? [...(editing ? [editing.create, ...(editing.ai ? [editing.ai.tidy, editing.ai.note] : [])] : []), ...actions.rest] : [];
   return (
     <>
       <ContextMenu items={items}>{children}</ContextMenu>

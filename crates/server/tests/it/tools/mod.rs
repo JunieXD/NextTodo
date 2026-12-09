@@ -6,6 +6,7 @@ mod folders;
 mod lists;
 mod log;
 mod plans;
+mod plugins;
 mod repeat;
 mod tags;
 mod tasks;

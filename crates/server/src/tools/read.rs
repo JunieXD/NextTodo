@@ -7,7 +7,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
-use nexttodo_core::model::{Attachment, Completion, Date, Effect, FolderId, Holder, JobState, Share, Tag, Task, TaskId, UNLOCK_WITHIN_MS};
+use nexttodo_core::model::{
+    Attachment, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Share, Tag, Task, TaskId, UNLOCK_WITHIN_MS,
+};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags::{Query, Uses, used};
 use nexttodo_core::tr;
@@ -290,7 +292,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     // The days asked for, which stop at the last date there is.
     let mut dates: Vec<Date> = (0..days).map(|i| from.plus(i)).collect();
     dates.dedup();
-    let region = b.prefs().marked_region();
+    let region = (b.built_in(BuiltIn::Holidays) != Enabled::OFF).then(|| b.prefs().region());
     let marks: Vec<Mark> = dates
         .iter()
         .cloned()
@@ -682,6 +684,20 @@ pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     Ok(Output { text: lines.collect::<Vec<_>>().join("\n"), data: serde_json::to_value(&devices)? })
 }
 
+/// The built-in plugins and where each is turned on (docs/design/plugins.md#内置插件).
+pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
+    let plugins = store::plugins(c, cx.user)?;
+    let devices = store::devices(c, cx.user)?;
+    let (mut lines, mut data) = (Vec::new(), Vec::new());
+    for &b in BuiltIn::ALL {
+        let on = b.on(&plugins);
+        lines.push(text::plugin(b, &on, &devices));
+        data.push(json!({ "id": b, "name": b.name(), "on": on }));
+    }
+    lines.push(tr!("隐私锁、写入系统日历：只能在那台设备上开关"));
+    Ok(Output { text: lines.join("\n"), data: json!(data) })
+}
+
 /// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
 pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiError> {
     let u = usage::usage(c, cx.user, cx.now, &a)?;
@@ -793,7 +809,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
          FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
          WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5)
-           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove')))
+           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove', 'plugin.enable')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null'))

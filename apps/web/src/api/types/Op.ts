@@ -13,6 +13,7 @@ import type { DeviceKind } from "./DeviceKind";
 import type { DeviceName } from "./DeviceName";
 import type { Due } from "./Due";
 import type { DueAfter } from "./DueAfter";
+import type { Enabled } from "./Enabled";
 import type { FileId } from "./FileId";
 import type { FileName } from "./FileName";
 import type { FileSize } from "./FileSize";
@@ -30,6 +31,7 @@ import type { MutationId } from "./MutationId";
 import type { Name } from "./Name";
 import type { NewTasks } from "./NewTasks";
 import type { Occurrence } from "./Occurrence";
+import type { PluginId } from "./PluginId";
 import type { Region } from "./Region";
 import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
@@ -147,7 +149,19 @@ if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: 
 /**
  * Edit when not given.
  */
-role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, language?: Language | null, accent?: Accent | null, theme?: Theme | null, week_start?: WeekStart | null, time_grid?: boolean | null, holidays?: boolean | null, holiday_region?: Region | null, lunar?: boolean | null, task_colors?: boolean | null, countdown?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, language?: Language | null, accent?: Accent | null, theme?: Theme | null, week_start?: WeekStart | null, time_grid?: boolean | null, 
+/**
+ * Older apps': the holidays plugin on all devices (`true`, `null`) or none.
+ */
+holidays?: boolean | null, holiday_region?: Region | null, 
+/**
+ * Older apps': the lunar plugin on all devices (`true`, `null`) or none.
+ */
+lunar?: boolean | null, task_colors?: boolean | null, 
+/**
+ * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
+ */
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).
@@ -164,4 +178,4 @@ desktop?: boolean,
 /**
  * Left out with the privacy lock on, for an older server, which knows no other, to take it.
  */
-pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "undo", mutation: MutationId, };
+pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "plugin.enable", plugin: PluginId, on: Enabled, } | { "op": "undo", mutation: MutationId, };

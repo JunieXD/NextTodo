@@ -1,8 +1,9 @@
 // The settings of reminders every device has (docs/ui/settings.md): the reminders a task gets as it is given
 // a due date, and in the apps, which remind, whether reminders hide what they are of, and the daily
-// digest; the ways the server also sends them by, where it does.
+// digest's time; the ways the server also sends them by, where it does.
 
-import { useSetPrefs, useView } from "../session";
+import { digestTime } from "../builtins";
+import { useBuiltIn, useSetPrefs, useView } from "../session";
 import { type ReactNode, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import { app } from "../api/http";
@@ -94,7 +95,8 @@ function Pick<R extends Remind>(p: {
 }
 
 export function RemindSettings() {
-  const defaults = defaultReminders(useView().board);
+  const { board } = useView();
+  const defaults = defaultReminders(board);
   const setPrefs = useSetPrefs();
   const before = useRemindBefore();
   const on = useRemindOn();
@@ -102,6 +104,7 @@ export function RemindSettings() {
   const notes = useRemindNotes();
   const digest = useDailyDigest();
   const again = useRemindAgain();
+  const pushed = useBuiltIn("push");
   return (
     <>
       <div className="group settings">
@@ -132,15 +135,11 @@ export function RemindSettings() {
             <Switch label={tr("显示描述")} sub={tr("通知中显示事项描述的第一行")} on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
             <Switch label={tr("隐藏通知内容")} sub={tr("通知中不显示事项的标题和文件夹")} on={hidden} onChange={setHideReminders} />
           </div>
-          <div className="group settings">
-            <Switch
-              label={tr("每日汇总")}
-              sub={tr("每天定时通知今天截止和已逾期的未完成事项")}
-              on={digest.on}
-              onChange={(on) => setDailyDigest({ ...digest, on })}
-            />
-            {digest.on && <TimeRow value={digest.time} onChange={(time) => setDailyDigest({ ...digest, time })} />}
-          </div>
+          {digestTime(board) && (
+            <div className="group settings">
+              <TimeRow label={tr("每日汇总时间")} value={digest.time} onChange={(time) => setDailyDigest({ ...digest, time })} />
+            </div>
+          )}
           {/* The system calendar's own on HarmonyOS. */}
           {app !== "harmony" && (
             <>
@@ -158,7 +157,7 @@ export function RemindSettings() {
           )}
         </>
       )}
-      <ChannelRows />
+      {pushed && <ChannelRows />}
     </>
   );
 }

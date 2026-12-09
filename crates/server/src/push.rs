@@ -175,13 +175,15 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Path(kind): Path<Chann
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// The ways turned on of the users with somewhere for them to go and a time zone: email only where the
-/// server `mails`, QQ where it has a bot. Clears what was sent a day ago and before, which counts no more.
+/// The ways turned on of the users with somewhere for them to go and a time zone, who have not turned the
+/// plugin off: email only where the server `mails`, QQ where it has a bot. Clears what was sent a day ago and
+/// before, which counts no more.
 fn turned_on(c: &Connection, now: i64, mails: bool, bot: bool) -> rusqlite::Result<Vec<On>> {
     c.execute("DELETE FROM pushed WHERE sent_at <= ?1", [now - DAY])?;
     let sql = format!(
         "SELECT {}, digested, u.id, u.email, u.qq, u.prefs ->> 'time_zone' FROM channels JOIN users u ON u.id = user_id
          WHERE enabled AND u.prefs ->> 'time_zone' IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM plugins p WHERE p.owner_id = u.id AND p.id = 'push' AND p.\"on\" = '\"none\"')
            AND CASE kind WHEN 'email' THEN ?1 AND u.email IS NOT NULL WHEN 'qq' THEN ?2 AND u.qq IS NOT NULL
                ELSE target IS NOT NULL END",
         channels::COLUMNS

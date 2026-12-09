@@ -5,8 +5,8 @@ use std::iter::successors;
 
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Device, DeviceId, Effect, FileId, FileSize, Folder, FolderId,
-    Holder, JobKind, Link, MediaType, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId, FileSize,
+    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -470,6 +470,16 @@ impl Cx<'_> {
     pub(super) fn delete_device(&mut self, d: Device) -> Result<(), ApiError> {
         store::delete_device(self.c, d.id)?;
         self.push(Effect::Device(Change::Deleted(d)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Turns built-in plugin `b` on where `on` says.
+    pub(super) fn set_plugin(&mut self, b: BuiltIn, on: Enabled) -> Result<(), ApiError> {
+        if let Some(change) = store::set_plugin(self.c, self.user, b, on)? {
+            let me = Side::of(vec![self.user.to_owned()]);
+            let was = if matches!(change, Change::Updated { .. }) { me.clone() } else { Side::default() };
+            self.push(Effect::Plugin(change), was, me, false);
+        }
         Ok(())
     }
 

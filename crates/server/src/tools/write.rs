@@ -8,9 +8,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
-    AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, DeviceName, Due, DueAfter, Effect, FileName, FileSize,
-    Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace,
-    Task, TaskId, Time, Title, Updated, follow,
+    AddTo, Attachment, AttachmentId, BuiltIn, Change, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due, DueAfter,
+    Effect, Enabled, EnabledKind, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Plugin,
+    Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -20,9 +20,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, FilterArg, LockArgs,
-    MkdirArgs, Monthly, MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs,
-    ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
+    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, EnableArgs,
+    FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText,
+    Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -154,11 +154,11 @@ fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Opt
     let after = store::snapshot(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
     let names = Names::new(&after, user, store::people(c, log::strangers(&after, effects))?);
-    Ok(report(&b, names, batch, effects))
+    Ok(report(&b, names, &after.devices, batch, effects))
 }
 
 /// What a change did, read with the `names` from after it.
-fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -> Output {
+fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, effects: &[Effect]) -> Output {
     let mut lines = Vec::new();
     if batch.is_none() {
         lines.push(tr!("预览（未保存）："));
@@ -180,6 +180,18 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
             tr!("已请求解锁 {{device}}，该设备须在 2 分钟内联网才会解锁，超时作废", device = after.name.as_str())
         });
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
+    }
+    // Where plugins are on, which is not undone either: as it is now.
+    if !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_))) {
+        let now: Vec<&Plugin> = effects
+            .iter()
+            .filter_map(|e| match e {
+                Effect::Plugin(Change::Created(p) | Change::Updated { after: p, .. }) => Some(p),
+                _ => None,
+            })
+            .collect();
+        lines.extend(now.iter().filter_map(|p| Some(text::plugin(p.id.built_in()?, &p.on, devices))));
+        return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }
     if effects.is_empty() {
         lines.push(tr!("无变化"));
@@ -1002,6 +1014,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             lunar: None,
             task_colors: None,
             countdown: None,
+            countdown_all: None,
             keep_done: None,
             keep_chains: None,
             add_to: None,
@@ -1031,11 +1044,9 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.theme.is_some(),
         a.week_start.is_some(),
         a.time_grid.is_some(),
-        a.holidays.is_some(),
         a.holiday_region.is_some(),
-        a.lunar.is_some(),
         a.task_colors.is_some(),
-        a.countdown.is_some(),
+        a.countdown_all.is_some(),
         a.keep_done.is_some(),
         a.keep_chains.is_some(),
         a.add_to.is_some(),
@@ -1123,11 +1134,12 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         theme: a.theme.map(Some),
         week_start: a.week_start.map(Some),
         time_grid: a.time_grid.map(Some),
-        holidays: a.holidays.map(Some),
+        holidays: None,
         holiday_region: a.holiday_region,
-        lunar: a.lunar.map(Some),
+        lunar: None,
         task_colors: a.task_colors.map(Some),
-        countdown: a.countdown.map(Some),
+        countdown: None,
+        countdown_all: a.countdown_all.map(Some),
         keep_done: a.keep_done.map(Some),
         keep_chains: a.keep_chains.map(Some),
         add_to,
@@ -1384,21 +1396,41 @@ pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {
 /// Asks a device of the user's to lock or unlock, from the agent by its token's name, or from the
 /// command line with the user's own sign-in, as in local mode.
 pub fn lock(w: &WriteCx, a: LockArgs) -> Result<Write, ApiError> {
-    let devices = store::devices(w.c, w.user)?;
-    let named: Vec<_> =
-        devices.iter().filter(|d| d.id.to_string() == a.device || d.alias.as_ref().unwrap_or(&d.name).as_str() == a.device).collect();
-    let id = match named.as_slice() {
-        [d] => d.id,
-        [] => return Err(ApiError::not_found(tr!("没有名为“{{device}}”的设备，见 devices", device = a.device))),
-        _ => {
-            return Err(ApiError::invalid(
-                tr!("有多台设备均名为“{{device}}”，请使用 ID，见 devices", device = a.device),
-                Some("device".into()),
-            ));
-        }
-    };
+    let id = device_named(&store::devices(w.c, w.user)?, &a.device, "device")?;
     let by = DeviceName::try_from(w.via.map_or_else(|| tr!("命令行"), str::to_owned)).map_err(|e| ApiError::invalid(e, None))?;
     Ok(vec![Op::DeviceRequest { id, lock: !a.unlock, by, at: w.now }].into())
+}
+
+/// The one of `devices` named `name`, as the user named it or as it calls itself, or with that ID, said as
+/// argument `field`.
+fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId, ApiError> {
+    let named: Vec<_> =
+        devices.iter().filter(|d| d.id.to_string() == name || d.alias.as_ref().unwrap_or(&d.name).as_str() == name).collect();
+    match named.as_slice() {
+        [d] => Ok(d.id),
+        [] => Err(ApiError::not_found(tr!("没有名为“{{device}}”的设备，见 devices", device = name))),
+        _ => Err(ApiError::invalid(tr!("有多台设备均名为“{{device}}”，请使用 ID，见 devices", device = name), Some(field.into()))),
+    }
+}
+
+/// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
+pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
+    let b = BuiltIn::ALL
+        .iter()
+        .copied()
+        .find(|b| b.as_str() == a.plugin || b.name() == a.plugin)
+        .ok_or_else(|| ApiError::not_found(tr!("没有名为“{{plugin}}”的插件，见 plugins", plugin = a.plugin)))?;
+    let names = match a.on {
+        OnArg::One(s) => match EnabledKind::ALL.iter().find(|k| k.as_str() == s) {
+            Some(&k) => return Ok(vec![Op::PluginEnable { plugin: b.into(), on: Enabled::Kind(k) }].into()),
+            None => vec![s],
+        },
+        OnArg::Some(names) => names,
+    };
+    let devices = store::devices(w.c, w.user)?;
+    let ids = names.iter().map(|n| device_named(&devices, n, "on")).collect::<Result<Vec<_>, _>>()?;
+    let on = Enabled::devices(ids).map_err(|e| ApiError::invalid(e, Some("on".into())))?;
+    Ok(vec![Op::PluginEnable { plugin: b.into(), on }].into())
 }
 
 pub fn undo(w: &WriteCx, a: UndoArgs) -> Result<Write, ApiError> {

@@ -25,22 +25,22 @@ const fixedAddTo = (user: string) => `nexttodo.addToFixed:${user}`;
 /** Set once this device's own have gone into an account: from then on it has the account's. */
 const MOVED = "nexttodo.prefsMoved";
 
+const on = (key: string) => {
+  const kept = localStorage.getItem(key);
+  return kept === null ? undefined : kept !== "off";
+};
+
 /** This device's own, those it has. */
 function devicePrefs(user: string): Prefs {
   const read = (key: string) => {
     const kept = localStorage.getItem(key);
     return kept === null ? undefined : JSON.parse(kept);
   };
-  const on = (key: string) => {
-    const kept = localStorage.getItem(key);
-    return kept === null ? undefined : kept !== "off";
-  };
   const fixed = localStorage.getItem(fixedAddTo(user));
   return {
     reminders: read(DEFAULT_REMINDERS),
     accent: localStorage.getItem(ACCENT) ?? undefined,
     time_grid: on(TIME_GRID),
-    holidays: on(HOLIDAY_MARKS),
     keep_done: read(KEEP_DONE),
     add_to: fixed === null ? undefined : { folder: JSON.parse(fixed) },
   };
@@ -54,9 +54,6 @@ export const weekStartOf = (p: Prefs): WeekStart => p.week_start ?? "monday";
 
 /** Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区). */
 export const regionOf = (p: Prefs): Region => p.holiday_region ?? "CN";
-
-/** Whose days off calendars mark, unless they mark none. */
-export const markedRegionOf = (p: Prefs): Region | undefined => (p.holidays === false ? undefined : regionOf(p));
 
 type Following = Pick<Session, "store" | "user">;
 
@@ -109,7 +106,8 @@ export function followPrefs({ store, user }: Following): () => void {
     if (!store.getView().board.snapshot.prefs) return;
     if (!moving && localStorage.getItem(MOVED) === null) {
       moving = true;
-      const mine = devicePrefs(user.id);
+      // Its days off marked or not, the holidays plugin's on all devices or none now.
+      const mine = { ...devicePrefs(user.id), holidays: on(HOLIDAY_MARKS) };
       // Only into what is not set when the server makes it, which may know more than this copy: another
       // device's may have gone in first. Tried again on the next change, should saving it here fail.
       if (Object.values(mine).some((v) => v !== undefined)) store.commit([{ op: "prefs.set", ...mine, if_unset: true }]);

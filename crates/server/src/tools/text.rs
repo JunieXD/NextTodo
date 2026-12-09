@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, Date, Due, DueAfter, Language, NewTasks, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag,
-    TagStyle, Task, Theme, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, NewTasks, Period, Prefs, Remind, RemindBefore,
+    RemindOn, Repeat, RepeatFrom, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -72,6 +72,22 @@ fn amount(minutes: u32) -> String {
 
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置), a line each, and as the
 /// `set_prefs` tool takes them, with the defaults of those not set.
+/// Built-in plugin `b`, on where `on` says, of the user's `devices`: “农历（lunar）：所有设备”.
+pub fn plugin(b: BuiltIn, on: &Enabled, devices: &[Device]) -> String {
+    let named = |id| {
+        devices.iter().find(|d| d.id == id).map_or_else(|| id.to_string(), |d| d.alias.as_ref().unwrap_or(&d.name).as_str().to_owned())
+    };
+    let said = match on {
+        Enabled::Kind(EnabledKind::All) if b.on_server() => tr!("已启用"),
+        Enabled::Kind(EnabledKind::All) => tr!("所有设备"),
+        Enabled::Kind(EnabledKind::Phones) => tr!("所有手机"),
+        Enabled::Kind(EnabledKind::Computers) => tr!("所有电脑"),
+        Enabled::Kind(EnabledKind::None) => tr!("未启用"),
+        Enabled::Devices(ids) => ids.iter().map(|&id| named(id)).collect::<Vec<_>>().join(&tr!("、")),
+    };
+    tr!("{{name}}（{{id}}）：{{on}}", name = b.name(), id = b.as_str(), on = said)
+}
+
 pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let defaults = p.reminders.clone();
     let of = |timed: bool| defaults.as_ref().map_or_else(|| (Vec::new(), Vec::new()), |d| (d.for_due(timed), d.for_start(timed)));
@@ -151,10 +167,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("主题色：{{accent}}", accent = accent),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
         tr!("时间轴视图：{{on}}", on = words(on(p.time_grid))),
-        tr!("节假日：{{region}}", region = p.marked_region().map_or_else(|| tr!("不标"), Region::name)),
-        tr!("农历：{{on}}", on = words(on(p.lunar))),
+        tr!("节假日的地区：{{region}}", region = p.region().name()),
         tr!("事项用文件夹的颜色：{{on}}", on = words(on(p.task_colors))),
-        tr!("倒数日：{{on}}", on = words(p.countdown == Some(true))),
+        tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
         tr!("一串做完前留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
         tr!("快速添加到：{{folder}}", folder = adding),
@@ -187,11 +202,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "theme": p.theme.unwrap_or_default(),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
         "time_grid": on(p.time_grid),
-        "holidays": on(p.holidays),
         "holiday_region": p.region(),
-        "lunar": on(p.lunar),
         "task_colors": on(p.task_colors),
-        "countdown": p.countdown == Some(true),
+        "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
         "keep_chains": p.keep_chains == Some(true),
         "add_to": add_to,

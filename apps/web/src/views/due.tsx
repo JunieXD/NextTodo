@@ -16,7 +16,7 @@ import { day, follow, formatDue, inOrder, isoDate, monthDay, monthGrid, monthNam
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
 import { WORKDAYS, daysBefore, firstPicked, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
 import { dueDefaults } from "../remind-settings";
-import { useView, useWeekStart } from "../session";
+import { useBuiltIn, useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
 import { Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
@@ -149,6 +149,8 @@ export function DueEditor({
   // Offered where the days off are marked, or kept as the task has it (docs/design/repeat.md#节日和放假).
   const marked = useMarkedRegion();
   const legalRegion = legal ?? marked;
+  // Likewise by the lunar calendar (docs/design/plugins.md#内置插件).
+  const lunarOffered = useBuiltIn("lunar") || !!was?.lunar;
   // Said once saving is tried, until it is put right.
   const [tried, setTried] = useState(false);
   const early = Boolean(startTime && time && (after ? afterDays === 0 : date === start) && time < startTime);
@@ -322,7 +324,7 @@ export function DueEditor({
             <Days label={tr("周几")} texts={WEEKDAYS.map(nthWeekdayCircle)} name={(_, i) => nthWeekdayLong(i)} value={shownDays} onChange={(d) => pick(d, true)} />
           </Controls>
         )}
-        {monthly && (
+        {monthly && lunarOffered && (
           <Switch
             label={tr("按农历")}
             sub={lunarDay ? tr("截止日期是农历{{v1}}", { v1: lunarText(lunarDay) }) : tr("截止日期超出农历的范围")}

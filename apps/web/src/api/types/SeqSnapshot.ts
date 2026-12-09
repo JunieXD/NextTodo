@@ -6,6 +6,7 @@ import type { Dependency } from "./Dependency";
 import type { Device } from "./Device";
 import type { Folder } from "./Folder";
 import type { Person } from "./Person";
+import type { Plugin } from "./Plugin";
 import type { Prefs } from "./Prefs";
 import type { Share } from "./Share";
 import type { Task } from "./Task";
@@ -39,4 +40,8 @@ prefs: Prefs,
 /**
  * The user's apps and browsers: to turn plugins on for, and the web and desktop apps to lock and unlock.
  */
-devices: Array<Device>, };
+devices: Array<Device>, 
+/**
+ * The user's plugins whose being on is set: a built-in one not here is where it is by default.
+ */
+plugins: Array<Plugin>, };

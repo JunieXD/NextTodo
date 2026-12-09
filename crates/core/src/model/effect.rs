@@ -1,6 +1,6 @@
 //! What a change did, entity by entity, before and after.
 
-use super::{AiJob, Attachment, Completion, Dependency, Device, Folder, Person, Prefs, Share, Task};
+use super::{AiJob, Attachment, Completion, Dependency, Device, Folder, Person, Plugin, Prefs, Share, Task};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -23,6 +23,8 @@ pub enum Effect {
     Prefs(Updated<Box<Prefs>>),
     /// One of the user's apps and browsers, seen by the user alone.
     Device(Change<Device>),
+    /// Where one of the user's plugins is turned on, seen by the user alone.
+    Plugin(Change<Plugin>),
 }
 
 impl Effect {

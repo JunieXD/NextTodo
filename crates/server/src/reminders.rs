@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::State;
 use jiff::{Timestamp, civil, tz};
 use nexttodo_core::board::{Board, Now};
-use nexttodo_core::model::{Date, Time};
+use nexttodo_core::model::{BuiltIn, Date, Time};
 use nexttodo_core::reminders::{self, DeviceDigests, DeviceReminder, Telling, Zone};
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
@@ -63,7 +63,8 @@ pub struct Asked {
     /// Milliseconds since 1970-01-01.
     now: i64,
     telling: Telling,
-    /// When the daily digest comes; none while it is off.
+    /// When the daily digest comes; none while it is off. As it was when the device asked for it to come,
+    /// which the daily summary plugin may have turned off for it since.
     digest: Option<Time>,
 }
 
@@ -86,9 +87,13 @@ pub async fn device(State(st): State<AppState>, auth: Auth, Json(asked): Json<As
             let seq = store::latest_seq(&c, &auth.user_id)?;
             let snap = store::snapshot(&c, &auth.user_id)?;
             let board = Board::new(&snap, now, &auth.user_id);
+            // Of a device on the list: the daily summary plugin on for it (docs/design/plugins.md#内置插件).
+            let devices = store::session_devices(&c, &auth.token_id)?;
+            let summary = BuiltIn::DailySummary.on(&snap.plugins);
+            let digest = asked.digest.filter(|_| devices.is_empty() || devices.iter().any(|d| summary.covers(d.id, d.kind)));
             Ok(Fetched {
                 reminders: reminders::device_reminders(&board, &zone, asked.telling, asked.now),
-                digest: reminders::device_digests(&board, &zone, asked.digest.as_ref(), asked.telling == Telling::Hidden),
+                digest: reminders::device_digests(&board, &zone, digest.as_ref(), asked.telling == Telling::Hidden),
                 seq,
             })
         })

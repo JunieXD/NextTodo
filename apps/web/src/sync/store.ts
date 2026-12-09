@@ -11,6 +11,7 @@ import type { Mutation } from "../api/types/Mutation";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Device } from "../api/types/Device";
+import type { Plugin } from "../api/types/Plugin";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { TaskId } from "../api/types/TaskId";
@@ -101,7 +102,7 @@ export class Store {
   }
 
   static empty(): Saved {
-    return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [] }, outbox: [], log: [] };
+    return { seq: 0, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [] }, outbox: [], log: [] };
   }
 
   subscribe = (listener: () => void) => {
@@ -248,9 +249,9 @@ export class Store {
   /** What a change did, as far as this copy knows. */
   effectsOf = (id: MutationId): Effect[] | undefined => this.log.get(id) ?? this.local.get(id);
 
-  /** Changes from the server, in order, up to `seq`, and on connecting the account's settings and
-   * devices as of it. */
-  receive(entries: LogEntry[], seq: number, { prefs, devices }: { prefs?: Prefs; devices?: Device[] } = {}) {
+  /** Changes from the server, in order, up to `seq`, and on connecting the account's settings, devices
+   * and plugins as of it. */
+  receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}) {
     const mine = new Set(this.outbox.map((p) => p.mutation.id));
     const arrived = new Set(entries.map((e) => e.id));
     for (const e of entries) {
@@ -259,6 +260,7 @@ export class Store {
     }
     if (prefs) this.base.prefs = prefs;
     if (devices) this.base.devices = new Map(devices.map((d) => [d.id, d]));
+    if (plugins) this.base.plugins = new Map(plugins.map((p) => [p.id, p]));
     this.seq = seq;
     const confirmed = this.outbox.filter((p) => arrived.has(p.mutation.id)).map((p) => p.mutation);
     this.outbox = this.outbox.filter((p) => !arrived.has(p.mutation.id));

@@ -3,7 +3,7 @@
 
 use std::sync::LazyLock;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
 use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
@@ -12,7 +12,7 @@ use crate::{i18n, tr};
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
+#[serde(remote = "Self", deny_unknown_fields)]
 #[ts(export)]
 pub struct Prefs {
     /// The interface's language (docs/design/languages.md#用哪种); each device's system's unless set.
@@ -36,28 +36,21 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_grid: Option<bool>,
-    /// Whether calendars mark days off and made-up working days.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub holidays: Option<bool>,
-    /// Whose days off calendars mark while `holidays` is on (docs/design/repeat.md#其他地区); mainland
-    /// China's unless set.
+    /// Whose days off calendars mark while the holidays plugin is on (docs/design/repeat.md#其他地区);
+    /// mainland China's unless set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub holiday_region: Option<Region>,
-    /// Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub lunar: Option<bool>,
     /// Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub task_colors: Option<bool>,
-    /// Whether task rows write how many days are left till they are due, rather than the date
-    /// (docs/ui.md#事项行); off by default.
+    /// Whether, while the countdown plugin is on, every task row writes how many days are left till it is
+    /// due rather than the date, not only those of tags that do (docs/design/plugins.md#内置插件); off by
+    /// default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub countdown: Option<bool>,
+    pub countdown_all: Option<bool>,
     /// How many of a folder's most recently completed tasks stay in its list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -112,6 +105,27 @@ pub struct Prefs {
     pub system_language: Option<Language>,
 }
 
+/// Read as older versions kept them too: their switches for the lunar days and the days off are the
+/// plugins' now, and theirs for every task's countdown is the countdown plugin's “所有事项”
+/// (docs/design/plugins.md#内置插件).
+impl<'de> Deserialize<'de> for Prefs {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut kept = serde_json::Map::deserialize(d)?;
+        kept.remove("lunar");
+        kept.remove("holidays");
+        if let Some(all) = kept.remove("countdown") {
+            kept.insert("countdown_all".into(), all);
+        }
+        Prefs::deserialize(serde_json::Value::Object(kept)).map_err(serde::de::Error::custom)
+    }
+}
+
+impl Serialize for Prefs {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Prefs::serialize(self, s)
+    }
+}
+
 impl Prefs {
     /// These, with what a change from `before` to `after` did to the tag styles and kept filters put back,
     /// one by one where still as it left them (docs/design/tags.md#颜色和日历标记); as undoing renaming or
@@ -131,11 +145,6 @@ impl Prefs {
     /// Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区).
     pub fn region(&self) -> Region {
         self.holiday_region.unwrap_or(Region::CHINA)
-    }
-
-    /// Whose days off calendars mark, unless they mark none.
-    pub fn marked_region(&self) -> Option<Region> {
-        (self.holidays != Some(false)).then(|| self.region())
     }
 
     /// The user's quick instructions, or until they change them, the one the app comes with, in the

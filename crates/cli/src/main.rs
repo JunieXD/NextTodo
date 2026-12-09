@@ -215,6 +215,11 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::Jobs => read("jobs", json!({}), j),
         Command::Devices => read("devices", json!({}), j),
+        Command::Plugins => read("plugins", json!({}), j),
+        Command::Enable(EnableArgs { plugin, mut on }) => {
+            let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
+            write("enable", json!({ "plugin": plugin, "on": on }), j)
+        }
         Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
         Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
@@ -231,11 +236,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             theme,
             week_start,
             time_grid,
-            holidays,
             holiday_region,
-            lunar,
             task_colors,
-            countdown,
+            countdown_all,
             keep_done,
             keep_chains,
             add_to,
@@ -289,11 +292,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("theme", theme.map(Value::from)),
                 ("week_start", week_start.map(Value::from)),
                 ("time_grid", time_grid.map(Value::from)),
-                ("holidays", holidays.map(Value::from)),
                 ("holiday_region", holiday_region.map(Value::from)),
-                ("lunar", lunar.map(Value::from)),
                 ("task_colors", task_colors.map(Value::from)),
-                ("countdown", countdown.map(Value::from)),
+                ("countdown_all", countdown_all.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
                 ("keep_chains", keep_chains.map(Value::from)),
                 ("new_tasks", new_tasks.map(Value::from)),

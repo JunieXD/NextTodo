@@ -3,12 +3,14 @@ import type { Device } from "./Device";
 import type { ErrorBody } from "./ErrorBody";
 import type { LogEntry } from "./LogEntry";
 import type { MutationId } from "./MutationId";
+import type { Plugin } from "./Plugin";
 import type { Prefs } from "./Prefs";
 import type { JsonValue } from "./serde_json/JsonValue";
 
 export type ServerMessage = { "type": "changes", seq: number, changes: Array<LogEntry>, 
 /**
- * The settings that go with the account, and its devices, in the first answer to `hello`: a
- * copy may lack them, made while the server was too old to keep them.
+ * The settings that go with the account, its devices and plugins, in the first answer to `hello`:
+ * a copy may lack them, made while the server was too old to keep them, or before an upgrade set
+ * some (docs/design/plugins.md#内置插件).
  */
-prefs?: Prefs, devices?: Array<Device>, } | { "type": "resync" } | { "type": "ack", id: MutationId, seq: number, } | { "type": "reject", id: MutationId, code: string, message: string, details?: JsonValue, } | { "type": "error" } & ErrorBody;
+prefs?: Prefs, devices?: Array<Device>, plugins?: Array<Plugin>, } | { "type": "resync" } | { "type": "ack", id: MutationId, seq: number, } | { "type": "reject", id: MutationId, code: string, message: string, details?: JsonValue, } | { "type": "error" } & ErrorBody;

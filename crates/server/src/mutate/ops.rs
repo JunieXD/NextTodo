@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Filter, Folder, Holder, JobKind,
-    JobState, JobText, LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    AiJob, Attachment, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind, Filter,
+    Folder, Holder, JobKind, JobState, JobText, LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -537,6 +537,7 @@ impl Cx<'_> {
                 lunar,
                 task_colors,
                 countdown,
+                countdown_all,
                 keep_done,
                 keep_chains,
                 add_to,
@@ -559,11 +560,10 @@ impl Cx<'_> {
                 set(&mut p.theme, theme, *if_unset);
                 set(&mut p.week_start, week_start, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
-                set(&mut p.holidays, holidays, *if_unset);
                 set(&mut p.holiday_region, holiday_region, *if_unset);
-                set(&mut p.lunar, lunar, *if_unset);
                 set(&mut p.task_colors, task_colors, *if_unset);
-                set(&mut p.countdown, countdown, *if_unset);
+                set(&mut p.countdown_all, countdown, *if_unset);
+                set(&mut p.countdown_all, countdown_all, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.keep_chains, keep_chains, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
@@ -576,7 +576,22 @@ impl Cx<'_> {
                 set(&mut p.filters, filters, *if_unset);
                 set(&mut p.time_zone, time_zone, *if_unset);
                 set(&mut p.system_language, system_language, *if_unset);
-                self.set_prefs(before, p)
+                self.set_prefs(before, p)?;
+                // Older apps' switches, now the built-in plugins' (docs/design/plugins.md#内置插件).
+                let all = |on: bool| if on { Enabled::Kind(EnabledKind::All) } else { Enabled::OFF };
+                let older = [
+                    (BuiltIn::Lunar, lunar.map(|on| all(on != Some(false)))),
+                    (BuiltIn::Holidays, holidays.map(|on| all(on != Some(false)))),
+                    (BuiltIn::Countdown, (*countdown == Some(Some(true))).then(|| all(true))),
+                ];
+                for (b, on) in older {
+                    if let Some(on) = on
+                        && !(*if_unset && store::load_plugin(self.c, self.user, &b.into())?.is_some())
+                    {
+                        self.set_plugin(b, on)?;
+                    }
+                }
+                Ok(())
             }
             Op::DeviceSet { id, name, app, kind, desktop, pin, locked, answered } => {
                 let before = self.device(*id)?;
@@ -621,6 +636,20 @@ impl Cx<'_> {
                 Some(d) => self.delete_device(d),
                 None => Ok(()),
             },
+            Op::PluginEnable { plugin, on } => {
+                let b = plugin.built_in().ok_or_else(|| ApiError::not_found(tr!("没有安装这个插件")))?;
+                if b.on_server() && !matches!(on, Enabled::Kind(EnabledKind::All | EnabledKind::None)) {
+                    return Err(ApiError::invalid(tr!("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"), None));
+                }
+                if let Enabled::Devices(ids) = on {
+                    for &id in ids {
+                        if store::load_device(self.c, self.user, id)?.is_none() {
+                            return Err(ApiError::not_found(tr!("设备 {{id}} 不在设备列表中", id = id)));
+                        }
+                    }
+                }
+                self.set_plugin(b, on.clone())
+            }
             Op::Undo { mutation } => self.undo(*mutation),
         }
     }

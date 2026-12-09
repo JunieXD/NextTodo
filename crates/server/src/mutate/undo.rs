@@ -164,7 +164,7 @@ impl Cx<'_> {
         let shared = |list: &[Effect]| -> Vec<Effect> {
             list.iter()
                 .filter(|e| match e {
-                    Effect::AiJob(_) | Effect::Person(_) | Effect::Prefs(_) | Effect::Device(_) => false,
+                    Effect::AiJob(_) | Effect::Person(_) | Effect::Prefs(_) | Effect::Device(_) | Effect::Plugin(_) => false,
                     Effect::Attachment(Change::Created(a) | Change::Deleted(a) | Change::Updated { before: a, .. }) => {
                         !jobs.contains(&a.id)
                     }
@@ -413,7 +413,7 @@ impl Cx<'_> {
                 }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names, the
                 // other settings (docs/ui/settings.md#跟着账号的设置) and devices (docs/design.md#远程锁定和解锁).
-                Effect::AiJob(Change::Updated { .. }) | Effect::Person(_) | Effect::Prefs(_) | Effect::Device(_) => {}
+                Effect::AiJob(Change::Updated { .. }) | Effect::Person(_) | Effect::Prefs(_) | Effect::Device(_) | Effect::Plugin(_) => {}
                 Effect::Share(change) => {
                     let unshared = |s: &Share| Share { members: Vec::new(), viewers: Vec::new(), ..s.clone() };
                     let (b, a) = match change {

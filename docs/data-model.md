@@ -324,6 +324,16 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | locked | INTEGER | 现在锁着没有 |
 | request | TEXT（JSON），可空 | 别的设备的请求，还没回应：`{lock, by, at}`，锁定还是解锁、请求方的名称、点的时间（毫秒） |
 
+### plugins
+
+用户的[插件](design/plugins.md)在哪里启用。内置插件没有这一行的，按它的默认启用，见[内置插件](design/plugins.md#内置插件)。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| owner_id | TEXT → users | |
+| id | TEXT | 插件 ID，和 `owner_id` 一起是主键。内置插件是 `calendar`、`lunar`、`holidays`、`countdown`、`ai`、`daily_summary`、`ical`、`push` |
+| on | TEXT（JSON） | `"all"`、`"phones"`、`"computers"`、`"none"`，或[设备](#devices) ID 的列表（排好序、不重复、至少一台）。迁移 059 把原来设置里关掉的农历、节假日记为 `"none"`，原来所有事项或某个标签开着倒数日的，倒数日记为 `"all"` |
+
 ### mutations
 
 改动日志，用于幂等、增量同步和撤销。

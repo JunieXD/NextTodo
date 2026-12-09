@@ -123,7 +123,8 @@ impl Names {
             | Effect::Share(_)
             | Effect::Person(_)
             | Effect::Prefs(_)
-            | Effect::Device(_) => {}
+            | Effect::Device(_)
+            | Effect::Plugin(_) => {}
         }
     }
 
@@ -573,7 +574,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         )],
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
-        Effect::Person(_) | Effect::Completion(_) | Effect::Prefs(_) | Effect::Device(_) => Vec::new(),
+        Effect::Person(_) | Effect::Completion(_) | Effect::Prefs(_) | Effect::Device(_) | Effect::Plugin(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
         Effect::AiJob(Change::Updated { after: j, .. }) => vec![match j.state {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
@@ -591,7 +592,13 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
 /// The task to list a change by.
 fn number(e: &Effect, n: &Names) -> Option<i64> {
     match e {
-        Effect::Folder(_) | Effect::AiJob(_) | Effect::Share(_) | Effect::Person(_) | Effect::Prefs(_) | Effect::Device(_) => None,
+        Effect::Folder(_)
+        | Effect::AiJob(_)
+        | Effect::Share(_)
+        | Effect::Person(_)
+        | Effect::Prefs(_)
+        | Effect::Device(_)
+        | Effect::Plugin(_) => None,
         Effect::Completion(Link::Added(r) | Link::Removed(r)) => n.tasks.get(&r.task_id).map(|(number, _)| *number),
         Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)) => Some(t.number),
         Effect::Dependency(Link::Added(d) | Link::Removed(d)) => n.tasks.get(&d.before).map(|(number, _)| *number),
@@ -942,7 +949,13 @@ fn detail(e: &Effect, n: &Names) -> Vec<LogItem> {
         }
         Effect::Dependency(Link::Added(d) | Link::Removed(d)) => format!("{} → {}", n.mention(d.before), n.mention(d.after)),
         // What their lines say is all there is to them.
-        Effect::AiJob(_) | Effect::Share(_) | Effect::Person(_) | Effect::Completion(_) | Effect::Prefs(_) | Effect::Device(_) => {
+        Effect::AiJob(_)
+        | Effect::Share(_)
+        | Effect::Person(_)
+        | Effect::Completion(_)
+        | Effect::Prefs(_)
+        | Effect::Device(_)
+        | Effect::Plugin(_) => {
             return found
                 .into_iter()
                 .map(|(kind, text, _)| LogItem {

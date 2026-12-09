@@ -35,6 +35,15 @@ async fn the_app_fetches_its_reminders_and_digests_as_they_are_now_by_its_own_cl
     assert_eq!(got["digest"], json!({ "hide": false, "list": days }));
     let seq = got["seq"].as_i64().unwrap();
 
+    // On the list, it gets the digests while the daily summary plugin is on for it, though asking for them.
+    let phone = uuid::Uuid::now_v7().to_string();
+    let set = json!([{ "op": "device.set", "id": phone, "name": "Android", "app": "android", "kind": "phone", "locked": false }]);
+    assert_eq!(t.mutate(&alice, set).await.status, StatusCode::OK);
+    assert_eq!(fetch("brief", Some("21:00")).await["digest"]["list"], json!([]));
+    let on = json!([{ "op": "plugin.enable", "plugin": "daily_summary", "on": [phone] }]);
+    assert_eq!(t.mutate(&alice, on).await.status, StatusCode::OK);
+    assert_eq!(fetch("brief", Some("21:00")).await["digest"]["list"].as_array().unwrap().len(), 6);
+
     // Hidden, they say no more than that something is due.
     let got = fetch("hidden", None).await;
     assert_eq!((&got["reminders"][0]["title"], &got["reminders"][0]["body"]), (&json!("有事项提醒"), &json!("")));

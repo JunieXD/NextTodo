@@ -185,7 +185,7 @@ async fn agenda_says_the_festivals_and_the_days_off() {
     t.ok(&s, "set_prefs", json!({ "holiday_region": "HK" })).await;
     let hk = t.ok(&s, "agenda", json!({ "today": "2027-02-06", "days": 2 })).await;
     assert_eq!(hk["data"]["marks"], json!([{ "date": "2027-02-06", "name": "春节", "holiday": "off" }]), "no 补班 nor days off around it");
-    t.ok(&s, "set_prefs", json!({ "holidays": false })).await;
+    t.ok(&s, "enable", json!({ "plugin": "节假日", "on": "none" })).await;
     let off = t.ok(&s, "agenda", json!({ "today": "2027-02-06", "days": 1 })).await;
     assert_eq!(off["data"]["marks"], json!([{ "date": "2027-02-06", "festival": "春节" }]));
 }

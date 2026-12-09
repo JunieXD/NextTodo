@@ -1443,6 +1443,37 @@ fn a_folder_or_commit_of_a_newer_format_asks_for_an_update_whatever_else_changed
     assert!(matches!(super::worker::parse(newer.as_bytes()), Err(Trouble::NewerVersion)));
 }
 
+/// Commits of versions before the built-in plugins: what they did to the settings' switches that are
+/// plugins now turns them on and off; not what they asked for and did not change.
+#[test]
+fn an_older_versions_switches_turn_the_built_in_plugins_on_and_off() {
+    let (db, user) = (own(), "019a0000-0000-7000-8000-00000000a11c");
+    db.hold(|c| {
+        c.execute_batch(&format!("UPDATE users SET id = '{user}'; INSERT INTO sync_state (id, generation, applied) VALUES (1, 'g', 0);"))
+            .unwrap()
+    });
+    let made = |ops: serde_json::Value, effects: serde_json::Value| json!({ "id": id(), "format": 14, "items": [{ "mutation": { "id": id(), "at": 1, "via": null, "ops": ops, "effects": effects } }] });
+    let prefs = |before: serde_json::Value, after: serde_json::Value| json!([{ "kind": "prefs", "before": before, "after": after }]);
+    let birthday = json!([{ "name": "生日", "countdown": true }]);
+    let commits = [
+        // Set before: the older server changed nothing.
+        made(json!([{ "op": "prefs.set", "lunar": false, "if_unset": true }]), json!([])),
+        made(json!([{ "op": "prefs.set", "holidays": false }]), prefs(json!({}), json!({ "holidays": false }))),
+        made(json!([{ "op": "prefs.set", "tag_styles": birthday }]), prefs(json!({}), json!({ "tag_styles": birthday }))),
+    ];
+    for (n, commit) in (1..).zip(&commits) {
+        let commit = super::worker::parse(commit.to_string().as_bytes()).unwrap();
+        db.hold(|c| super::worker::read_in(c, user, commit, n, &HashMap::new(), &HashMap::new()).unwrap());
+    }
+    let text = |s: &str| Value::Text(s.into());
+    assert_eq!(
+        dump(&db, r#"SELECT id, "on" FROM plugins ORDER BY id"#),
+        [[text("countdown"), text(r#""all""#)], [text("holidays"), text(r#""none""#)]]
+    );
+    // Said as the changes read in, for the devices to have them.
+    assert_eq!(dump(&db, r#"SELECT count(*) FROM mutations WHERE effects LIKE '%"kind":"plugin"%'"#), [[Value::Integer(2)]]);
+}
+
 /// Commits of format 1 as this version wrote them, one of each kind of item and of most operations:
 /// every later version reads them in, so a change to what commits hold that this would not read gets
 /// a format of its own (docs/local.md#格式版本).

@@ -867,15 +867,15 @@ async fn settings_go_with_the_account_and_only_to_it() {
     let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
     let set = |ops: Value| t.mutate(&admin, json!([ops]));
 
-    let r = set(json!({ "op": "prefs.set", "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "countdown": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] }))
+    let r = set(json!({ "op": "prefs.set", "accent": "blue", "week_start": "sunday", "time_grid": false, "countdown_all": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] }))
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(
         t.snapshot(&admin).await["prefs"],
-        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "countdown": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
+        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "countdown_all": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
     );
     // Null takes a setting back to the default; what is left out stays.
-    set(json!({ "op": "prefs.set", "accent": "#336699", "week_start": null, "lunar": null, "countdown": null, "keep_done": null, "tidy_prompts": null }))
+    set(json!({ "op": "prefs.set", "accent": "#336699", "week_start": null, "countdown_all": null, "keep_done": null, "tidy_prompts": null }))
         .await;
     assert_eq!(t.snapshot(&admin).await["prefs"], json!({ "accent": "#336699", "time_grid": false, "add_to": { "folder": null } }));
 
@@ -898,10 +898,65 @@ async fn settings_go_with_the_account_and_only_to_it() {
     let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
     assert_eq!(changes["changes"], json!([]), "Bob does not see Alice's settings");
     // A device's own going in only fills in what is not set.
-    set(json!({ "op": "prefs.set", "accent": "pink", "holidays": false, "if_unset": true })).await;
+    set(json!({ "op": "prefs.set", "accent": "pink", "holiday_region": "HK", "if_unset": true })).await;
     assert_eq!(t.snapshot(&admin).await["prefs"]["accent"], "#336699");
-    assert_eq!(t.snapshot(&admin).await["prefs"]["holidays"], false);
-    // Settings are not changes to the todos: the history leaves them out, those that changed nothing too.
-    set(json!({ "op": "prefs.set", "holidays": false })).await;
+    assert_eq!(t.snapshot(&admin).await["prefs"]["holiday_region"], "HK");
+    // Settings are not changes to the todos: the history leaves them out, those that changed nothing too,
+    // and where plugins are on.
+    set(json!({ "op": "prefs.set", "holiday_region": "HK" })).await;
+    set(json!({ "op": "plugin.enable", "plugin": "lunar", "on": "none" })).await;
     assert_eq!(t.ok(&admin, "log", json!({})).await["data"], json!([]));
+}
+
+#[tokio::test]
+async fn plugins_are_turned_on_by_device_and_older_apps_switches_turn_the_built_in_ones_on_and_off() {
+    let t = TestApp::new();
+    let admin = t.admin().await;
+    let bob = t.user(&admin, "bob").await;
+    let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
+    let set = |ops: Value| t.mutate(&admin, json!([ops]));
+    let (phone, gone) = (id(), id());
+    set(json!({ "op": "device.set", "id": phone, "name": "iPhone", "app": "ios", "kind": "phone", "locked": false })).await;
+
+    let on = |plugin: &str, on: Value| json!({ "op": "plugin.enable", "plugin": plugin, "on": on });
+    assert_eq!(set(on("daily_summary", json!([phone, phone]))).await.status, StatusCode::OK);
+    assert_eq!(set(on("ai", json!("phones"))).await.status, StatusCode::OK);
+    for (bad, status) in [
+        (on("daily_summary", json!([])), StatusCode::BAD_REQUEST),
+        (on("ai", json!("tablets")), StatusCode::BAD_REQUEST),
+        (on("ai", json!([gone])), StatusCode::NOT_FOUND),
+        (on("ical", json!("phones")), StatusCode::BAD_REQUEST),
+        (on("JunieXD/pomodoro", json!("all")), StatusCode::NOT_FOUND),
+        (on("privacy_lock", json!("all")), StatusCode::BAD_REQUEST),
+    ] {
+        assert_eq!(set(bad.clone()).await.status, status, "{bad}");
+    }
+    // Older apps' switches, said through the settings.
+    set(json!({ "op": "prefs.set", "lunar": false, "holidays": true, "countdown": true })).await;
+    let snap = t.snapshot(&admin).await;
+    assert_eq!(snap["prefs"], json!({ "countdown_all": true }));
+    assert_eq!(
+        snap["plugins"],
+        json!([
+            { "id": "ai", "on": "phones" },
+            { "id": "countdown", "on": "all" },
+            { "id": "daily_summary", "on": [phone] },
+            { "id": "holidays", "on": "all" },
+            { "id": "lunar", "on": "none" },
+        ])
+    );
+    // Off for every task is the countdown for tags alone, and what is set already a device's own leaves be.
+    set(json!({ "op": "prefs.set", "countdown": false, "lunar": true, "if_unset": true })).await;
+    let snap = t.snapshot(&admin).await;
+    assert_eq!(snap["prefs"], json!({ "countdown_all": true }), "only those not set");
+    set(json!({ "op": "prefs.set", "countdown": false, "lunar": null })).await;
+    let snap = t.snapshot(&admin).await;
+    assert_eq!(
+        (&snap["prefs"], &snap["plugins"][1], &snap["plugins"][4]),
+        (&json!({ "countdown_all": false }), &json!({ "id": "countdown", "on": "all" }), &json!({ "id": "lunar", "on": "all" }))
+    );
+
+    assert_eq!(t.snapshot(&bob).await["plugins"], json!([]));
+    let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
+    assert_eq!(changes["changes"], json!([]), "Bob does not see Alice's plugins");
 }

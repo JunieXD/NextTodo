@@ -2,7 +2,7 @@
 //! device that made it, without doing its operations again. That device worked on the same data, so
 //! every device ends up with the same, whatever version of the app each runs.
 
-use nexttodo_core::model::{AiJob, Attachment, Change, Effect, JobState, Link, MutationId, Updated};
+use nexttodo_core::model::{AiJob, Attachment, BuiltIn, Change, Effect, Enabled, JobState, Link, MutationId, Updated};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
@@ -25,17 +25,27 @@ pub(crate) fn purge(c: &Connection, user: &str, cleared: &[Cleared]) -> rusqlite
     Ok(())
 }
 
-/// Writes what mutation `id`, made at `at`, did, and logs it as made by `actor`.
+/// Writes what mutation `id`, made at `at`, did, and logs it as made by `actor`; with what it did to the
+/// `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
 pub(crate) fn mutation(
     c: &Connection,
     actor: &Actor,
     id: MutationId,
     at: i64,
+    older: &[(BuiltIn, Enabled)],
     ops: &[Op],
-    effects: Vec<Effect>,
+    mut effects: Vec<Effect>,
 ) -> Result<Recorded, ApiError> {
     for effect in &effects {
         write(c, actor.user, id, at, effect)?;
+    }
+    for (b, on) in older {
+        let now = store::load_plugin(c, actor.user, &(*b).into())?.map_or_else(|| b.default_on(), |p| p.on);
+        if (*on == Enabled::OFF || now == Enabled::OFF)
+            && let Some(change) = store::set_plugin(c, actor.user, *b, on.clone())?
+        {
+            effects.push(Effect::Plugin(change));
+        }
     }
     // Made here, by a session here: the trial that linked them was rolled back.
     for op in ops {
@@ -86,6 +96,8 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::Prefs(Updated { after, .. }) => store::set_prefs(c, user, after)?,
         Effect::Device(Change::Created(d) | Change::Updated { after: d, .. }) => store::put_device(c, user, d)?,
         Effect::Device(Change::Deleted(d)) => store::delete_device(c, d.id)?,
+        Effect::Plugin(Change::Created(p) | Change::Updated { after: p, .. }) => store::put_plugin(c, user, p)?,
+        Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, &p.id)?,
         Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())
@@ -174,7 +186,8 @@ mod tests {
                 let (ops, effects): (Vec<Op>, Vec<Effect>) = (serde_json::from_str(&ops).unwrap(), serde_json::from_str(&effects).unwrap());
                 self.b.hold(|c| {
                     let tx = c.transaction().unwrap();
-                    mutation(&tx, &Actor { user: &self.user, token_id: "", via: via.as_deref() }, id, at, &ops, effects).unwrap();
+                    let actor = Actor { user: &self.user, token_id: "", via: via.as_deref() };
+                    mutation(&tx, &actor, id, at, &[], &ops, effects).unwrap();
                     tx.commit().unwrap();
                 });
                 self.read = seq;

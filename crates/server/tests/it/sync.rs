@@ -72,7 +72,7 @@ async fn every_connection_gets_every_change() {
     let mut web = Client::connect(addr, Some(&s)).await;
     assert_eq!(
         web.hello(&me, None, 0).await,
-        json!({ "type": "changes", "seq": 0, "changes": [], "prefs": {}, "devices": [] }),
+        json!({ "type": "changes", "seq": 0, "changes": [], "prefs": {}, "devices": [], "plugins": [] }),
         "synced, nothing new"
     );
     let mut app = Client::connect(addr, None).await;

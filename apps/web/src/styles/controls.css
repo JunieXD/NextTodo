@@ -178,6 +178,10 @@
 .row-value.long { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Rows that only hold controls don't light up as clickable rows do. */
 .desk .settings > div.row:hover > .row-inner { background: var(--group-bg); }
+/* A row that opens a page of its own and holds a switch: the page from anywhere but the switch. */
+.row-open { position: absolute; inset: 0; z-index: 1; }
+.row.opens .switch { position: relative; z-index: 2; }
+.desk .settings > div.row.opens:hover > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 .row.pick:disabled { cursor: default; }
 /* A switch that does nothing while another is on. */
 label.row.off { cursor: default; }

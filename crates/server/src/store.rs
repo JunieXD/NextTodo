@@ -6,9 +6,9 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName, Due, Every, FileId,
-    FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom,
-    RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName,
+    Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Plugin,
+    PluginId, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -760,6 +760,52 @@ pub fn delete_device(c: &Connection, id: DeviceId) -> rusqlite::Result<()> {
     Ok(())
 }
 
+fn plugin_row(r: &Row) -> rusqlite::Result<Plugin> {
+    let on: String = r.get(1)?;
+    Ok(Plugin {
+        id: r.get(0)?,
+        on: serde_json::from_str(&on)
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e)))?,
+    })
+}
+
+/// The user's plugins whose being on is set.
+pub fn plugins(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin>> {
+    all(c, r#"SELECT id, "on" FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
+}
+
+pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<Plugin>> {
+    c.query_row(r#"SELECT id, "on" FROM plugins WHERE owner_id = ?1 AND id = ?2"#, params![owner, id], plugin_row).optional()
+}
+
+/// Turns built-in plugin `b` on where `on` says, unless it is so: the change, if any.
+pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusqlite::Result<Option<Change<Plugin>>> {
+    let id = PluginId::from(b);
+    let before = load_plugin(c, owner, &id)?;
+    let after = Plugin { id, on };
+    if before.as_ref() == Some(&after) {
+        return Ok(None);
+    }
+    put_plugin(c, owner, &after)?;
+    Ok(Some(match before {
+        Some(before) => Change::Updated { before, after },
+        None => Change::Created(after),
+    }))
+}
+
+pub fn put_plugin(c: &Connection, owner: &str, p: &Plugin) -> rusqlite::Result<()> {
+    c.execute(
+        r#"INSERT INTO plugins (owner_id, id, "on") VALUES (?1, ?2, ?3) ON CONFLICT (owner_id, id) DO UPDATE SET "on" = ?3"#,
+        params![owner, p.id, serde_json::to_string(&p.on).expect("plain data")],
+    )?;
+    Ok(())
+}
+
+pub fn delete_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, id])?;
+    Ok(())
+}
+
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
@@ -1096,6 +1142,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         people,
         prefs: prefs(c, user)?,
         devices: devices(c, user)?,
+        plugins: plugins(c, user)?,
     })
 }
 

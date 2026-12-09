@@ -6,7 +6,7 @@ import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { useLocation } from "wouter";
 import { localAiConfig, useLocalRunner } from "../ai";
 import { NextTodo, settle } from "../mobile";
-import { type Session, useConnection, useSession, useView } from "../session";
+import { type Session, useBuiltIn, useConnection, useSession, useView } from "../session";
 import { useBack } from "../ui/back";
 import { forUser, useFeedback } from "../ui/feedback";
 import { choosingFiles, useKeepFiles } from "./attachments";
@@ -29,6 +29,7 @@ export function Card() {
   const session = useSession();
   const { store } = session;
   const { board, pending } = useView();
+  const aiOn = useBuiltIn("ai");
   const connection = useConnection();
   const { snack } = useFeedback();
   const keepFiles = useKeepFiles();
@@ -63,7 +64,7 @@ export function Card() {
 
   // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has.
   useEffect(() => {
-    void takeSharedInto(session.user.id, place, keepFiles, snack)
+    void takeSharedInto(session.user.id, place, aiOn, keepFiles, snack)
       .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e)))
       .finally(() => {
         setTaken(true);

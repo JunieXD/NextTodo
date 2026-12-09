@@ -142,7 +142,7 @@ export class Socket {
         this.store.receive(
           msg.changes.map((e) => ({ ...e, effects: older.effects(e.effects) })),
           msg.seq,
-          { prefs: msg.prefs, devices: msg.devices?.map(older.device) },
+          { prefs: msg.prefs, devices: msg.devices?.map(older.device), plugins: msg.plugins },
         );
         if (!this.synced) {
           // Caught up: everything still unconfirmed goes again, in order. The server knows the

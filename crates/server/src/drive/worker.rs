@@ -755,7 +755,24 @@ pub(super) fn parse(body: &[u8]) -> Result<Commit, Trouble> {
     if head.format > commit::FORMAT {
         return Err(Trouble::NewerVersion);
     }
-    serde_json::from_slice(body).map_err(|e| Trouble::Unreadable(e.to_string()))
+    let unreadable = |e: serde_json::Error| Trouble::Unreadable(e.to_string());
+    if head.format >= commit::PLUGINS {
+        return serde_json::from_slice(body).map_err(unreadable);
+    }
+    let written: serde_json::Value = serde_json::from_slice(body).map_err(unreadable)?;
+    let older: Vec<_> = written["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|item| item["mutation"]["effects"].as_array().map_or_else(Vec::new, |e| commit::older_switches(e)))
+        .collect();
+    let mut read: Commit = serde_json::from_value(written).map_err(unreadable)?;
+    for (item, older) in read.items.iter_mut().zip(older) {
+        if let Item::Mutation(m) = item {
+            m.older = older;
+        }
+    }
+    Ok(read)
 }
 
 /// Writes `commit`, number `number`, here in one transaction, as docs/local/drive.md#读入 has it, for `user`:
@@ -777,7 +794,7 @@ pub(super) fn read_in(
             Item::Mutation(m) => {
                 let actor = Actor { user, token_id: tokens.get(&m.id).map_or("", String::as_str), via: m.via.as_deref() };
                 let reply = tools.get(&m.id).map(|(local, language)| (local.clone(), *language, m.effects.clone()));
-                let seq = replay::mutation(&tx, &actor, m.id, m.at, &m.ops, m.effects)?.seq;
+                let seq = replay::mutation(&tx, &actor, m.id, m.at, &m.older, &m.ops, m.effects)?.seq;
                 if let Some((local, language, effects)) = reply {
                     i18n::answering_blocking(language, || write::reported(&tx, user, m.at, local, seq, &effects))?;
                 }
@@ -852,7 +869,7 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
     };
     mutate::record(&point, &actor, id, &ops, &done, now)?;
     point.commit()?;
-    Ok(Tried::Made(Item::Mutation(Made { id, at: now, via: r.maker.via.clone(), ops, effects: done.effects() })))
+    Ok(Tried::Made(Item::Mutation(Made { id, at: now, via: r.maker.via.clone(), ops, effects: done.effects(), older: Vec::new() })))
 }
 
 /// The files no attachment has used since before `before`, and those uploaded then and never

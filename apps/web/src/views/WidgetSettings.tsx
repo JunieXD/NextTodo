@@ -13,7 +13,7 @@ import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSiz
 import { NextTodo, type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
 import { type WidgetFilter, chosenFilter, readyIn, setFilter, setWithin, useFilter, useWithin, widgetFilter, widgetFilterName } from "../next-filter";
 import { useKept } from "../kept";
-import { useCountdown, usePrefs, useView, useWeekStart } from "../session";
+import { useBuiltIn, useCountdown, usePrefs, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
@@ -407,7 +407,7 @@ function Rows<F extends WidgetFolders>({
           onChange={(d) => change({ due: d })}
         />
       </div>
-      <p className="group-note">{tr("跟随时与 App 一致，按“外观”中的“倒数日”显示。")}</p>
+      <p className="group-note">{tr("跟随时与 App 一致，按倒数日插件显示。")}</p>
     </>
   );
 }
@@ -449,7 +449,8 @@ function Preview({
   const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
-  const followed = usePrefs().countdown === true;
+  const [counting, prefs] = [useBuiltIn("countdown"), usePrefs()];
+  const followed = counting && prefs.countdown_all === true;
   const counts = useCountdown();
   const countdown = (t: Task) => (written === "follow" ? (tags ? counts(t) : followed) : written === "countdown");
   const now = new Date();

@@ -14,7 +14,7 @@ import { checkTag, checkTagGroup } from "../domain/text";
 import { retagFilter } from "../next-filter";
 import { retagWidgets } from "../mobile";
 import { prefsOf } from "../prefs";
-import { useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
+import { useBuiltIn, useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { ColorPicker } from "../ui/color-picker";
 import { Box, Select, Swatch, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
@@ -303,6 +303,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
   const commit = useCommit();
   const undo = useUndo();
   const { prompt, confirm, snack } = useFeedback();
+  const counting = useBuiltIn("countdown");
   const styles = usePrefs().tag_styles ?? [];
   const setPrefs = useSetPrefs();
   const style = styles.find((s) => s.name === name);
@@ -415,7 +416,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
       )}
       <div className="group tag-mark">
         <Switch label={tr("在月历上标出")} sub={tr("带该标签的事项截止当天，日期下方显示标签名")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
-        <Switch label={tr("倒数日")} sub={tr("截止显示剩余天数")} on={!!style?.countdown} onChange={(on) => restyle(undefined, undefined, on)} />
+        {counting && <Switch label={tr("倒数日")} sub={tr("截止显示剩余天数")} on={!!style?.countdown} onChange={(on) => restyle(undefined, undefined, on)} />}
       </div>
       <div className="group tag-delete">
         <button className="row danger" onClick={() => void remove()}>

@@ -10,7 +10,8 @@ import type { Language } from "./api/types/Language";
 import type { AppIcon } from "./mobile";
 import { digestText, digests, reminders } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
-import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { digestTime } from "./builtins";
+import { onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 import type { Scheme } from "./theme";
@@ -50,10 +51,10 @@ export function watch(
     const { board } = store.getView();
     // Locked, they say no more than that something is due (docs/design.md#隐私锁).
     const says = telling(isLocked());
-    const { on, time } = dailyDigest();
+    const time = digestTime(board);
     const list = [
       ...reminders(board, says).map((r) => ({ title: r.title, body: [r.body, r.note].filter(Boolean).join("\n"), at: r.at, task: r.task.id })),
-      ...(on ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
+      ...(time ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
     return hand(
       list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after),

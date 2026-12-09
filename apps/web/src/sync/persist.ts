@@ -157,8 +157,8 @@ type SavedEffect =
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices"> &
-  Partial<Pick<Copy["base"], "ai_jobs">> & {
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins"> &
+  Partial<Pick<Copy["base"], "ai_jobs" | "plugins">> & {
     devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
@@ -190,7 +190,8 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * suggestions, in the log too, are as they are now. Before members could only view a shared folder,
  * none could, in the log too; before attachments could be saved back from a computer, each had the
  * file it was added with, in the log too; and before every app and browser was on the list of devices,
- * those on it said only whether they were the desktop app, in the log too. */
+ * those on it said only whether they were the desktop app, in the log too; and before plugins, there were
+ * none, those the server's upgrade set coming as it is connected to. */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
@@ -200,6 +201,7 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     completions: (saved.base.completions ?? []).map(recorded),
     ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf),
     devices: saved.base.devices?.map(device),
+    plugins: saved.base.plugins ?? [],
   };
   if (!saved.base.people) {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));

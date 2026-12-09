@@ -16,7 +16,7 @@ use axum::http::{HeaderMap, header};
 #[cfg(not(target_family = "wasm"))]
 use axum::response::Response;
 use nexttodo_core::i18n;
-use nexttodo_core::model::{Device, Language, MutationId, Prefs};
+use nexttodo_core::model::{Device, Language, MutationId, Plugin, Prefs};
 use nexttodo_core::ops::Mutation;
 use nexttodo_core::tr;
 use rusqlite::params;
@@ -70,14 +70,18 @@ pub enum ServerMessage {
     Changes {
         seq: i64,
         changes: Vec<LogEntry>,
-        /// The settings that go with the account, and its devices, in the first answer to `hello`: a
-        /// copy may lack them, made while the server was too old to keep them.
+        /// The settings that go with the account, its devices and plugins, in the first answer to `hello`:
+        /// a copy may lack them, made while the server was too old to keep them, or before an upgrade set
+        /// some (docs/design/plugins.md#内置插件).
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional, as = "Option<Prefs>")]
         prefs: Option<Box<Prefs>>,
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         devices: Option<Vec<Device>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        plugins: Option<Vec<Plugin>>,
     },
     Resync,
     Ack {
@@ -336,13 +340,17 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
             return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
         }
         let batch = changes_since(c, &owner, since)?;
-        Ok((batch, if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?)) } else { None }))
+        let account = if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?, store::plugins(c, &owner)?)) } else { None };
+        Ok((batch, account))
     });
     match read.await {
         Ok((batch, account)) => {
             if first || !batch.changes.is_empty() {
-                let (prefs, devices) = account.unzip();
-                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs: prefs.map(Box::new), devices }).await?;
+                let (prefs, devices, plugins) = match account {
+                    Some((prefs, devices, plugins)) => (Some(Box::new(prefs)), Some(devices), Some(plugins)),
+                    None => (None, None, None),
+                };
+                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs, devices, plugins }).await?;
             }
             *sent = batch.seq;
             Ok(true)

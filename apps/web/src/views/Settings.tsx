@@ -1,15 +1,17 @@
 // The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
+import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Puzzle, Server, Sparkles, Tag } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
+import type { BuiltIn } from "../api/types/BuiltIn";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
+import { builtInHere } from "../builtins";
 import { lockable, thisDevice } from "../devices";
-import { useSession, useView } from "../session";
+import { useBuiltIn, useSession, useView } from "../session";
 import { Icon } from "../ui/icons";
 import { newer, usePending } from "../updates";
 import { About } from "./About";
@@ -35,6 +37,7 @@ import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
+import { PluginPage, PluginsPage, pluginTitle, usePluginAt } from "./PluginSettings";
 import { tr } from "../i18n";
 
 const TITLES: Record<SettingsSection, string> = {
@@ -48,6 +51,7 @@ const TITLES: Record<SettingsSection, string> = {
   reminders: tr("提醒"),
   widget: tr("小组件"),
   system: tr("系统"),
+  plugins: tr("插件"),
   ai: tr("AI 整理"),
   agent: tr("agent 接入"),
   server: tr("服务器"),
@@ -64,6 +68,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
   reminders: Bell,
   widget: LayoutGrid,
   system: MonitorSmartphone,
+  plugins: Puzzle,
   ai: Sparkles,
   agent: KeyRound,
   server: Server,
@@ -79,7 +84,8 @@ const icon = (section: Exclude<SettingsSection, "account">) => (section === "ser
  * listens on the phone alone, which has no command line. */
 function useSections(): SettingsSection[][] {
   const { user } = useSession();
-  const { devices } = useView().board.snapshot;
+  const { board } = useView();
+  const { devices } = board.snapshot;
   const me = thisDevice(user.id);
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "harmony" || app === "desktop";
@@ -94,33 +100,39 @@ function useSections(): SettingsSection[][] {
     // calendar to subscribe to everywhere (docs/design/ical.md).
     ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
   ];
-  groups.push(!inLocal || app === "desktop" ? ["ai", "agent"] : ["ai"]);
+  groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
   if (user.is_admin || inLocal) groups.push(["server"]);
   groups.push(["about"]);
   return groups;
 }
 
-/** A page of the settings: the home page, with no section; a section; or a way's page in “提醒”. */
+/** A page of the settings: the home page, with no section; a section; a way's page in “提醒”; or a plugin's
+ * page in “插件”. */
 export interface SettingsAt {
   section: SettingsSection | null;
   channel: ChannelKind | null;
+  plugin: BuiltIn | null;
 }
 
 /** The page at `location`; undefined for one not here, such as the invites for someone not an admin. A
  * way's page where the server sends nothing, an app's own, finds so itself. */
 export function useSettingsAt(location: string): SettingsAt | undefined {
   const sections = useSections().flat();
+  const plugin = usePluginAt(location);
   const channel = channelAt(location);
-  if (channel) return { section: "reminders", channel };
-  if (location === settingsUrl()) return { section: null, channel: null };
+  const pushed = useBuiltIn("push");
+  if (channel) return pushed ? { section: "reminders", channel, plugin: null } : undefined;
+  if (plugin) return { section: "plugins", channel: null, plugin };
+  if (location === settingsUrl()) return { section: null, channel: null, plugin: null };
   const section = sections.find((s) => location === settingsUrl(s));
-  return section && { section, channel: null };
+  return section && { section, channel: null, plugin: null };
 }
 
 /** The title of page `at`, and the address and title of the page above it, for going back to. */
-export function settingsHead({ section, channel }: SettingsAt): { title: string; up: [string, string] | null } {
+export function settingsHead({ section, channel, plugin }: SettingsAt): { title: string; up: [string, string] | null } {
   if (channel) return { title: channelTitle(channel), up: [settingsUrl("reminders"), settingsTitle("reminders")] };
+  if (plugin) return { title: pluginTitle(plugin), up: [settingsUrl("plugins"), settingsTitle("plugins")] };
   return section ? { title: settingsTitle(section), up: [settingsUrl(), tr("设置")] } : { title: tr("设置"), up: null };
 }
 
@@ -209,7 +221,15 @@ function Entry({ onClick, children }: { onClick(): void; children: ReactNode }) 
   );
 }
 
-export function SettingsPage({ at: { section, channel }, onSignOut }: { at: SettingsAt; onSignOut(): void }) {
+export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { at: SettingsAt; onSignOut(): void }) {
+  const { board } = useView();
+  if (plugin) {
+    return (
+      <div className="settings-page">
+        <PluginPage b={plugin} />
+      </div>
+    );
+  }
   if (channel) {
     return (
       <div className="settings-page">
@@ -235,10 +255,11 @@ export function SettingsPage({ at: { section, channel }, onSignOut }: { at: Sett
     widget: () => <WidgetSettings />,
     system: () => (
       <>
-        {local.inLocalMode() ? app === "desktop" && <LanCalendarLinks /> : <CalendarLinks />}
+        {builtInHere(board, "ical") && (local.inLocalMode() ? app === "desktop" && <LanCalendarLinks /> : <CalendarLinks />)}
         {app === "android" || app === "harmony" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),
+    plugins: () => <PluginsPage />,
     ai: () => <AiPage />,
     agent: () => <Agent />,
     server: () => <ServerPage />,

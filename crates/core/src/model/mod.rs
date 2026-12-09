@@ -9,6 +9,7 @@ mod device;
 mod due;
 mod effect;
 mod entity;
+mod plugin;
 mod prefs;
 mod repeat;
 
@@ -18,6 +19,7 @@ pub use self::device::*;
 pub use self::due::*;
 pub use self::effect::*;
 pub use self::entity::*;
+pub use self::plugin::*;
 pub use self::prefs::*;
 pub use self::repeat::*;
 pub use crate::sort_key::SortKey;
@@ -283,5 +285,29 @@ mod tests {
         assert!(from_value::<TaskId>(json!("00000000-0000-0000-0000-000000000000")).is_err());
         assert!(from_value::<TaskId>(json!("9b2e5f7a-3c1d-4e8f-9a6b-2d4c8e1f3a5b")).is_err());
         assert!(from_value::<TaskId>(json!("019a4b2c-0000-7000-0000-000000000001")).is_err(), "wrong variant");
+    }
+
+    #[test]
+    fn reads_where_plugins_are_on() {
+        let (a, b) = ("019a4b2c-0000-7000-8000-000000000001", "019a4b2c-0000-7000-8000-000000000002");
+        assert_eq!(from_value::<Enabled>(json!("none")).unwrap(), Enabled::OFF);
+        let Enabled::Devices(ids) = from_value::<Enabled>(json!([b, a, b])).unwrap() else { panic!() };
+        assert_eq!(ids.iter().map(ToString::to_string).collect::<Vec<_>>(), [a, b]);
+        assert!(from_value::<Enabled>(json!([])).is_err(), "off is none");
+        assert!(from_value::<Enabled>(json!("tablets")).is_err());
+        for ok in ["lunar", "JunieXD/nexttodo-pomodoro", "file/my-timer"] {
+            assert!(from_value::<PluginId>(json!(ok)).is_ok(), "{ok}");
+        }
+        for bad in ["privacy_lock", "a/b/c", "-a/b", "a/..", "file/My Timer", "file/"] {
+            assert!(from_value::<PluginId>(json!(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_the_settings_older_versions_kept() {
+        let p: Prefs = from_value(json!({ "lunar": false, "holidays": false, "countdown": true, "week_start": "sunday" })).unwrap();
+        assert_eq!((p.countdown_all, p.week_start), (Some(true), Some(WeekStart::Sunday)));
+        assert_eq!(serde_json::to_value(&p).unwrap(), json!({ "countdown_all": true, "week_start": "sunday" }));
+        assert!(from_value::<Prefs>(json!({ "lunr": false })).is_err());
     }
 }

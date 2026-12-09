@@ -101,7 +101,12 @@ impl World {
     fn op(&mut self, op: &Value) -> Value {
         let mut op = op.clone();
         for (key, value) in op.as_object_mut().unwrap() {
-            if THINGS.contains(&key.as_str()) || USERS.contains(&key.as_str()) {
+            // The devices a plugin is on, not where it is on all of them or none.
+            if key == "on"
+                && let Value::Array(names) = value
+            {
+                *value = names.iter().map(|n| json!(self.id(n.as_str().unwrap()))).collect();
+            } else if THINGS.contains(&key.as_str()) || USERS.contains(&key.as_str()) {
                 match value {
                     Value::String(name) => *value = json!(self.id(name)),
                     Value::Array(names) => *value = names.iter().map(|n| json!(self.id(n.as_str().unwrap()))).collect(),
@@ -216,6 +221,21 @@ impl World {
             "devices".into(),
             by("devices", &|d| json!({ "app": d["app"], "kind": d["kind"], "locked": d["locked"], "request": request(&d["request"]) })),
         );
+        let plugins: Map<String, Value> = all("plugins")
+            .iter()
+            .map(|p| {
+                let on = match &p["on"] {
+                    Value::Array(ids) => {
+                        let mut names: Vec<Value> = ids.iter().map(|id| self.name(id)).collect();
+                        names.sort_by_key(Value::to_string);
+                        names.into()
+                    }
+                    on => on.clone(),
+                };
+                (p["id"].as_str().unwrap().to_owned(), on)
+            })
+            .collect();
+        seen.insert("plugins".into(), plugins.into());
         seen
     }
 }

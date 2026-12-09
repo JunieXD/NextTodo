@@ -484,20 +484,18 @@ pub struct SetPrefsArgs {
     pub week_start: Option<WeekStart>,
     #[schemars(description = "日历中是否提供时间轴视图，默认 true")]
     pub time_grid: Option<bool>,
-    #[schemars(description = "日历中是否标出节假日（放假，中国大陆还包括补班），默认 true")]
-    pub holidays: Option<bool>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
-        description = "标出哪个地区的节假日，“每个法定工作日”重复也按该地区的放假计算：地区代码 CN（中国大陆，默认）、HK、MO、TW、SG、MY、JP、KR、TH、VN、ID、PH、IN、AE、US、CA、MX、BR、GB、IE、FR、DE、IT、ES、NL、CH、SE、RU、AU、NZ；null 恢复默认；未提供则不修改"
+        description = "节假日插件标出哪个地区的节假日，“每个法定工作日”重复也按该地区的放假计算：地区代码 CN（中国大陆，默认）、HK、MO、TW、SG、MY、JP、KR、TH、VN、ID、PH、IN、AE、US、CA、MX、BR、GB、IE、FR、DE、IT、ES、NL、CH、SE、RU、AU、NZ；null 恢复默认；未提供则不修改"
     )]
     pub holiday_region: Option<Option<Region>>,
-    #[schemars(description = "日历中是否显示农历日期和节气（节日照常显示），默认 true")]
-    pub lunar: Option<bool>,
     #[schemars(description = "事项的勾选圆圈和日历中的事项块是否使用所在文件夹的颜色，默认 true")]
     pub task_colors: Option<bool>,
-    #[schemars(description = "倒数日：事项行的截止时间显示为剩余天数（“剩余 20 天”“逾期 3 天”），不显示日期，默认 false")]
-    pub countdown: Option<bool>,
+    #[schemars(
+        description = "倒数日插件启用时，所有事项行的截止时间都显示为剩余天数（“剩余 20 天”“逾期 3 天”），不只是开了倒数日的标签的，默认 false"
+    )]
+    pub countdown_all: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0")]
     pub keep_done: Option<KeepDone>,
     #[schemars(description = "有先后关系的一串事项全部结束前，文件夹中做完的保留在原处，默认 false")]
@@ -723,6 +721,24 @@ pub struct LockArgs {
     #[serde(default)]
     #[schemars(description = "true 时解锁，未提供时锁定")]
     pub unlock: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EnableArgs {
+    #[schemars(description = "插件的 ID 或名称，见 plugins，如 lunar 或“农历”")]
+    pub plugin: String,
+    #[schemars(
+        description = "在哪些设备上启用：all 所有设备、phones 所有手机、computers 所有电脑、none 停用，或一台设备的名称或 ID、几台的列表（见 devices）；all、phones、computers 包括以后登录的设备"
+    )]
+    pub on: OnArg,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum OnArg {
+    One(String),
+    Some(Vec<String>),
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

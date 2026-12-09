@@ -5,7 +5,8 @@ import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
 import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
-import { usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
+import { regionOf } from "../prefs";
+import { useBuiltIn, usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
 import { useEffect, useRef, useState } from "react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
@@ -20,7 +21,6 @@ import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
 import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { useTimeGridOn } from "./calendar";
-import { useMarkedRegion } from "./daynote";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
@@ -46,10 +46,7 @@ const WEEK_STARTS: [WeekStart, string][] = [
 ];
 
 /** Whose days off calendars mark, or none (docs/design/repeat.md#其他地区), a line before each area's. */
-const HOLIDAYS: ([Region | "none", string] | null)[] = [
-  ["none", tr("不标")],
-  ...REGIONS.flatMap((r): ([Region, string] | null)[] => [...(["CN", "HK", "SG", "US", "GB", "AU"].includes(r) ? [null] : []), [r, regionName(r)]]),
-];
+const HOLIDAYS: ([Region, string] | null)[] = REGIONS.flatMap((r): ([Region, string] | null)[] => [...(["HK", "SG", "US", "GB", "AU"].includes(r) ? [null] : []), [r, regionName(r)]]);
 
 const ACCENTS: ["emerald" | Preset, string][] = [
   ["emerald", tr("翡翠绿")],
@@ -70,12 +67,11 @@ export function Appearance() {
   const scheme = useScheme();
   const theme = useTheme();
   const grid = useTimeGridOn();
-  const region = useMarkedRegion();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
   const taskColors = prefs.task_colors !== false;
-  const countdown = prefs.countdown === true;
-  const lunar = prefs.lunar !== false;
+  // Each plugin's settings, while it is on here (docs/design/plugins.md#内置插件).
+  const [countdown, holidays, calendar] = [useBuiltIn("countdown"), useBuiltIn("holidays"), useBuiltIn("calendar")];
   const setPrefs = useSetPrefs();
   const setAccent = (accent: string) => {
     clearTimeout(resting);
@@ -158,7 +154,9 @@ export function Appearance() {
       <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
         <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
-        <Switch label={tr("倒数日")} sub={tr("截止时间显示为剩余天数，如“剩余 20 天”")} on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
+        {countdown && (
+          <Switch label={tr("所有事项显示倒数日")} sub={tr("关闭时仅开启倒数日的标签生效")} on={prefs.countdown_all === true} onChange={(on) => setPrefs({ countdown_all: on })} />
+        )}
       </div>
       {iconChanges && <AppIcons />}
       {app === "desktop" && <Zooms />}
@@ -172,15 +170,10 @@ export function Appearance() {
             </span>
           </div>
         </div>
-        <Switch label={tr("农历")} sub={tr("在日历中显示农历日期和节气")} on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
-        <Select<Region | "none">
-          look="row"
-          label={tr("节假日")}
-          items={HOLIDAYS}
-          value={region ?? "none"}
-          onChange={(r) => setPrefs(r === "none" ? { holidays: false } : { holidays: null, holiday_region: r === "CN" ? null : r })}
-        />
-        <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
+        {holidays && (
+          <Select<Region> look="row" label={tr("节假日")} items={HOLIDAYS} value={regionOf(prefs)} onChange={(r) => setPrefs({ holiday_region: r === "CN" ? null : r })} />
+        )}
+        {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setPrefs({ time_grid: on })} />}
       </div>
     </>
   );

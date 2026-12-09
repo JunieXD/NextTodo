@@ -21,6 +21,10 @@ import type { Mutation } from "../api/types/Mutation";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Person } from "../api/types/Person";
+import type { BuiltIn } from "../api/types/BuiltIn";
+import type { Enabled } from "../api/types/Enabled";
+import type { Plugin } from "../api/types/Plugin";
+import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
 import type { Remind } from "../api/types/Remind";
 import type { Repeat } from "../api/types/Repeat";
@@ -34,6 +38,7 @@ import { type Board, type Now, cmp, compareCompletion, comesRound, holdsUp } fro
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
+import { BUILT_INS, builtIn } from "./plugins";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
@@ -57,6 +62,7 @@ export interface Data {
   people: Map<string, Person>;
   prefs?: Prefs;
   devices?: Map<DeviceId, Device>;
+  plugins: Map<PluginId, Plugin>;
 }
 
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
@@ -82,6 +88,7 @@ export function fromSnapshot(s: Base): Data {
     people: new Map(s.people.map((p) => [p.id, p])),
     prefs: s.prefs,
     devices: s.devices && new Map(s.devices.map((d) => [d.id, d])),
+    plugins: new Map(s.plugins.map((p) => [p.id, p])),
   };
 }
 
@@ -97,6 +104,7 @@ export function toSnapshot(d: Data): Base {
     people: [...d.people.values()],
     prefs: d.prefs,
     devices: d.devices && [...d.devices.values()],
+    plugins: [...d.plugins.values()],
   };
 }
 
@@ -112,6 +120,7 @@ export function copy(d: Data): Data {
     people: new Map(d.people),
     prefs: d.prefs,
     devices: d.devices && new Map(d.devices),
+    plugins: new Map(d.plugins),
   };
 }
 
@@ -183,6 +192,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [id, v] = [(e.before ?? e.after)!.id, e[side]];
       if (v) (d.devices ??= new Map()).set(id, v);
       else d.devices?.delete(id);
+      return;
+    }
+    case "plugin": {
+      const [id, v] = [(e.before ?? e.after)!.id, e[side]];
+      if (v) d.plugins.set(id, v);
+      else d.plugins.delete(id);
     }
   }
 }
@@ -586,11 +601,9 @@ class Applier {
           theme: to(was.theme, op.theme),
           week_start: to(was.week_start, op.week_start),
           time_grid: to(was.time_grid, op.time_grid),
-          holidays: to(was.holidays, op.holidays),
           holiday_region: to(was.holiday_region, op.holiday_region),
-          lunar: to(was.lunar, op.lunar),
           task_colors: to(was.task_colors, op.task_colors),
-          countdown: to(was.countdown, op.countdown),
+          countdown_all: to(to(was.countdown_all, op.countdown), op.countdown_all),
           keep_done: to(was.keep_done, op.keep_done),
           keep_chains: to(was.keep_chains, op.keep_chains),
           add_to: to(was.add_to, op.add_to),
@@ -606,6 +619,14 @@ class Applier {
         } satisfies Record<keyof Prefs, unknown>;
         checkStyles(prefs, "invalid");
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
+        // Older apps' switches, now the built-in plugins' (docs/design/plugins.md#内置插件).
+        const all = (on: boolean): Enabled => (on ? "all" : "none");
+        const older: [BuiltIn, Enabled | undefined][] = [
+          ["lunar", op.lunar === undefined ? undefined : all(op.lunar !== false)],
+          ["holidays", op.holidays === undefined ? undefined : all(op.holidays !== false)],
+          ["countdown", op.countdown === true ? "all" : undefined],
+        ];
+        for (const [b, on] of older) if (on && !(op.if_unset && this.d.plugins.has(b))) this.setPlugin(b, on);
         return;
       }
       case "tag.rename":
@@ -641,10 +662,33 @@ class Applier {
         if (was) this.push({ kind: "device", before: was, after: null });
         return;
       }
+      case "plugin.enable": {
+        const b = builtIn(op.plugin);
+        if (!b) throw new Rejected("not_found", tr("没有安装这个插件"));
+        if (BUILT_INS[b].server && op.on !== "all" && op.on !== "none") {
+          throw new Rejected("invalid", tr("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"));
+        }
+        if (!Array.isArray(op.on)) {
+          this.setPlugin(b, op.on);
+          return;
+        }
+        // As `Enabled::devices`: in order, each once.
+        if (op.on.length === 0) throw new Rejected("invalid", tr("设备 ID 的列表不能为空，不在任何设备上启用用 none"));
+        for (const id of op.on) {
+          if (!this.d.devices?.has(id)) throw new Rejected("not_found", tr("设备 {{id}} 不在设备列表中", { id }));
+        }
+        this.setPlugin(b, [...new Set(op.on)].sort());
+        return;
+      }
       case "undo":
         this.undo(op.mutation);
         return;
     }
+  }
+
+  private setPlugin(b: BuiltIn, on: Enabled) {
+    const [was, p] = [this.d.plugins.get(b), { id: b, on }];
+    if (!same(was, p)) this.push({ kind: "plugin", before: was ?? null, after: p });
   }
 
   private devices() {
@@ -1222,7 +1266,7 @@ class Applier {
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person" || e.kind === "device") {
+      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));

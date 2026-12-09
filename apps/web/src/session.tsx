@@ -17,11 +17,13 @@ import type { Mutation } from "./api/types/Mutation";
 import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
+import type { BuiltIn } from "./api/types/BuiltIn";
 import type { Task } from "./api/types/Task";
 import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
 import { Rejected } from "./domain/apply";
 import { prefsOf, weekStartOf } from "./prefs";
+import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
 import { forgetWidgetFilter, splitWidgetFilters } from "./next-filter";
@@ -552,10 +554,10 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices } = await download(user.id);
+  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins } = await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices } });
+    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins } });
   });
 }
 
@@ -595,8 +597,8 @@ async function finishSignOut(out: SignOut) {
  * members could only view, shares without viewers; one from before remote locking, no devices, as it
  * keeps none. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
+  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins"> &
+    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
   return {
@@ -605,6 +607,7 @@ async function download(user: string) {
     completions: snapshot.completions ?? [],
     shares: snapshot.shares.map(older.share),
     devices: snapshot.devices?.map(older.device),
+    plugins: snapshot.plugins ?? [],
   };
 }
 
@@ -667,13 +670,18 @@ export const usePrefs = () => prefsOf(useView().board);
 
 export const useWeekStart = () => weekStartOf(usePrefs());
 
-/** Whether a task's due date is written as the days left: as “倒数日” says, or one of its tags does
- * (docs/design/tags.md#颜色和日历标记); in a desktop widget as its own look does (docs/desktop.md#桌面小组件). */
+/** Whether built-in plugin `b` is on on this device (docs/design/plugins.md#内置插件). */
+export const useBuiltIn = (b: BuiltIn) => builtInHere(useView().board, b);
+
+/** Whether a task's due date is written as the days left: while the countdown plugin is on here, for every
+ * task as its “所有事项” says, or as one of the task's tags does (docs/design/tags.md#颜色和日历标记); in a
+ * desktop widget as its own look says, which may follow that (docs/desktop.md#桌面小组件). */
 export function useCountdown(): (t: Task) => boolean {
   const prefs = usePrefs();
   const due = useWidgetDue();
+  const on = useBuiltIn("countdown");
   const counted = new Set(prefs.tag_styles?.filter((s) => s.countdown).map((s) => s.name));
-  return (t) => (due === "follow" ? prefs.countdown === true || !!t.tags?.some((g) => counted.has(g)) : due === "countdown");
+  return (t) => (due === "follow" ? on && (prefs.countdown_all === true || !!t.tags?.some((g) => counted.has(g))) : due === "countdown");
 }
 
 /** Changes settings that go with the account; `null` takes one back to the default. Not in the history,

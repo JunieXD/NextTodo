@@ -396,6 +396,7 @@ impl Done {
                     Effect::Person(change) => sided(change, b, a, s.kept).map(Effect::Person),
                     Effect::Prefs(u) => (b && a && !s.kept).then(|| Effect::Prefs(u.clone())),
                     Effect::Device(change) => sided(change, b, a, s.kept).map(Effect::Device),
+                    Effect::Plugin(change) => sided(change, b, a, s.kept).map(Effect::Plugin),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
                     Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),
                 }

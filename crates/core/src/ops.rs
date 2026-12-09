@@ -6,9 +6,9 @@ use ts_rs::TS;
 use crate::holidays::Region;
 use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind, DeviceName,
-    Due, DueAfter, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime,
-    MediaType, MutationId, Name, NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time,
-    TimeZone, Title, WeekStart, nullable, with_pin,
+    Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language,
+    LocalTime, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme,
+    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
 };
 use crate::tr;
 
@@ -373,21 +373,27 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         time_grid: Option<Option<bool>>,
+        /// Older apps': the holidays plugin on all devices (`true`, `null`) or none.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         holidays: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         holiday_region: Option<Option<Region>>,
+        /// Older apps': the lunar plugin on all devices (`true`, `null`) or none.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         lunar: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         task_colors: Option<Option<bool>>,
+        /// Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         countdown: Option<Option<bool>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        countdown_all: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         keep_done: Option<Option<KeepDone>>,
@@ -467,6 +473,9 @@ pub enum Op {
     /// Takes a device off the list, should it be there: signed out, or the device gone.
     #[serde(rename = "device.remove")]
     DeviceRemove { id: DeviceId },
+    /// Turns a plugin on where `on` says, off with `none` (docs/design/plugins.md#启用和设备).
+    #[serde(rename = "plugin.enable")]
+    PluginEnable { plugin: PluginId, on: Enabled },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

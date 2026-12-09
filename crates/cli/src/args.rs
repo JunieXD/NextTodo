@@ -47,6 +47,10 @@ pub enum Command {
     Devices,
     #[command(about = tr!("远程锁定或解锁一台设备"))]
     Lock(LockArgs),
+    #[command(about = tr!("插件在哪些设备上启用"))]
+    Plugins,
+    #[command(about = tr!("设置插件在哪些设备上启用，none 为停用"))]
+    Enable(EnableArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
     #[command(about = tr!("跟着账号的设置：不指定选项时列出，指定时修改指定项，各设备随之变化"))]
@@ -233,16 +237,12 @@ pub struct PrefsArgs {
     pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("日历中是否有时间轴视图"))]
     pub time_grid: Option<bool>,
-    #[arg(long, value_name = "true|false", help = tr!("日历中是否标出节假日"))]
-    pub holidays: Option<bool>,
-    #[arg(long, value_name = tr!("地区代码"), help = tr!("标出哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
+    #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标出哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
     pub holiday_region: Option<String>,
-    #[arg(long, value_name = "true|false", help = tr!("日历中是否显示农历日期和节气"))]
-    pub lunar: Option<bool>,
     #[arg(long, value_name = "true|false", help = tr!("事项的勾选圆圈和日历中的事项块是否使用所在文件夹的颜色"))]
     pub task_colors: Option<bool>,
-    #[arg(long, value_name = "true|false", help = tr!("倒数日：事项行的截止时间显示为剩余天数"))]
-    pub countdown: Option<bool>,
+    #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止都显示为剩余天数"))]
+    pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
     #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹中做完的保留在原处"))]
@@ -587,6 +587,17 @@ pub struct UnshareArgs {
     pub folder: String,
     #[arg(value_name = tr!("用户名"))]
     pub users: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct EnableArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+    #[arg(
+        required = true,
+        help = tr!("all 所有设备、phones 所有手机、computers 所有电脑、none 停用，或一台或几台设备的名称或 ID，见 nexttodo devices")
+    )]
+    pub on: Vec<String>,
 }
 
 #[derive(Args)]

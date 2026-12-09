@@ -7,7 +7,7 @@ import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
 import { lockNow, usePrivacyLock } from "../lock";
-import { useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
@@ -84,10 +84,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const [view] = useFolderView();
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
   const settings = useSettingsAt(location);
+  const calendar = useBuiltIn("calendar");
   const at =
     location === "/done"
       ? "done"
-      : location === "/calendar"
+      : location === "/calendar" && calendar
         ? "calendar"
         : location.startsWith("/folders")
           ? (folder ?? "root")
@@ -206,7 +207,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           </Tip>
         </div>
         {/* Each place a page of its own, which fades in. */}
-        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${view}`}>{main}</Fragment>
+        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${settings?.plugin} ${view}`}>{main}</Fragment>
       </main>
       <aside className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>
@@ -297,6 +298,7 @@ function Page(p: {
 
 function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void }) {
   const { board } = useView();
+  const calendar = useBuiltIn("calendar");
   const listed = useFilter(board, "next");
   const [, navigate] = useLocation();
   const collapsed = useClosedFolders(board.me);
@@ -380,11 +382,13 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
             <Icon of={History} size={18} />
             <span>{tr("已完成")}</span>
           </button>
-          <button className={`sb-item${at === "calendar" ? " on" : ""}`} onClick={() => go("/calendar")}>
-            <span className="tw" />
-            <Icon of={CalendarDays} size={18} />
-            <span>{tr("日历")}</span>
-          </button>
+          {calendar && (
+            <button className={`sb-item${at === "calendar" ? " on" : ""}`} onClick={() => go("/calendar")}>
+              <span className="tw" />
+              <Icon of={CalendarDays} size={18} />
+              <span>{tr("日历")}</span>
+            </button>
+          )}
           <div className="sb-label">
             {tr("文件夹")}
             {nested.length > 0 && (

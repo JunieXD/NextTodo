@@ -7,7 +7,7 @@ import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
 import { keep, useKept } from "../kept";
-import { usePrefs, useSetPrefs, useView } from "../session";
+import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { DONE_SOUND, isSound, play, type Sound } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
@@ -28,6 +28,7 @@ export function Lists() {
   const [sound] = useKept(DONE_SOUND);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
+  const ai = useBuiltIn("ai");
   return (
     <>
       <h2 className="group-title">{tr("已完成的事项")}</h2>
@@ -88,7 +89,7 @@ export function Lists() {
         <Switch label={tr("提示条")} sub={tr("关闭后，可在“改动记录”中撤销")} on={undoSnacks !== "off"} onChange={(on) => keepUndoSnacks(on ? "on" : "off")} />
       </div>
       {touch && <Swipes />}
-      {!phoneApp && <SendKeys />}
+      {!phoneApp && ai && <SendKeys />}
     </>
   );
 }

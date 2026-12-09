@@ -5,7 +5,7 @@ import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useStat
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
-import { useConnection, useSession, useView } from "../session";
+import { useBuiltIn, useConnection, useSession, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
@@ -47,17 +47,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [searching, setSearching] = useState(false);
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
   const settings = useSettingsAt(location);
+  const calendar = useBuiltIn("calendar");
+  const tabs = calendar ? TABS : TABS.filter((t) => t !== "calendar");
   const tab = location.startsWith("/folders")
     ? "folders"
     : location.startsWith("/settings")
       ? "settings"
-      : location === "/calendar"
+      : location === "/calendar" && calendar
         ? "calendar"
         : "next";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done") : tab === "settings" ? (settings?.channel ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done") : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, anim: "" });
   if (page.tab !== tab || page.depth !== depth) {
     const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
@@ -73,7 +75,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       settings === undefined ? (
         <Redirect to={settingsUrl()} replace />
       ) : (
-        <SettingsScreen key={settings.channel ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
+        <SettingsScreen key={settings.channel ?? settings.plugin ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
       );
   } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
   else if (folder && !board.folder(folder)) screen = <Redirect to="/folders" replace />;
@@ -102,9 +104,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className="tabbar" ref={lens} style={{ "--n": 4, "--i": TABS.indexOf(tab) }}>
+        <nav className="tabbar" ref={lens} style={{ "--n": tabs.length, "--i": tabs.indexOf(tab) }}>
           {tabButton("next", tr("接下来"), CircleCheck, "/")}
-          {tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
+          {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
           <button className={`tab${tab === "settings" ? " on" : ""}`} onClick={() => navigate(settingsUrl())}>
             <span className="tab-ic">

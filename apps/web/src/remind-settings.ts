@@ -79,10 +79,12 @@ export const setRemindNotes = (on: boolean) => keep(NOTES, on ? "1" : null);
 /** How much reminders say here; `hide`, as when the app is locked, only that something is due. */
 export const telling = (hide: boolean): Telling => (hide || hideReminders() ? "hidden" : remindNotes() ? "described" : "brief");
 
-/** The daily digest: whether on, and at what time of the day. */
+/** The daily digest's time of the day; `on`, that an older version turned it on here, for the daily summary
+ * plugin of each account to take in: of those `moved`, it has (`watchOldDigest`). */
 export interface Digest {
   on: boolean;
   time: string;
+  moved?: string[];
 }
 
 const DIGEST = "nexttodo.digest";

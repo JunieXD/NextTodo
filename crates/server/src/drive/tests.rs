@@ -799,17 +799,20 @@ async fn only_the_device_that_writes_the_start_organizes_a_job() {
     let job = id();
     a.made(job_create(&job)).await.unwrap();
     caught_up(&store, &devices).await;
-    // Both start it on the data they have; `b` is about to write its start as `a` writes its own.
-    let gate = b.view.gate_next_write();
-    let (from_a, from_b) = tokio::join!(a.run(&job), async {
-        let started = b.run(&job);
-        let opened = async {
-            arrived(gate.arrived).await;
-            until(|| !a.job(&job).is_some_and(|(state, _)| state == "waiting")).await;
-            gate.open.send(()).unwrap();
+    // Both start it on the data they have, each held as it writes its start; `a`'s goes in first. Not held,
+    // `b` may read `a`'s in before it writes, and so write none.
+    let (gate_a, gate_b) = (a.view.gate_next_write(), b.view.gate_next_write());
+    let a_first = async {
+        let held = async {
+            arrived(gate_a.arrived).await;
+            arrived(gate_b.arrived).await;
+            gate_a.open.send(()).unwrap();
         };
-        tokio::join!(started, opened).0
-    });
+        let (from_a, ()) = tokio::join!(a.run(&job), held);
+        gate_b.open.send(()).unwrap();
+        from_a
+    };
+    let (from_a, from_b) = tokio::join!(a_first, b.run(&job));
     assert_eq!(from_a.unwrap(), StatusCode::ACCEPTED);
     assert_eq!(from_b.unwrap_err().code(), "conflict");
     until(|| a.job(&job).is_none()).await;

@@ -60,10 +60,10 @@
 .add-home p.note { font-size: 13px; color: var(--outline); }
 .add-home > :last-child { margin-bottom: 0; }
 .login .add-home .filled-btn, .add-home .filled-btn { display: flex; width: 100%; margin: 4px 0 8px; }
-.add-home .note .text-btn { height: auto; padding: 0 0 0 6px; font-size: 13px; }
+.add-home .note .text-btn { min-height: 0; padding: 0 0 0 6px; font-size: 13px; }
 .add-url { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--surface); }
 .add-url span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--on-surface); user-select: text; }
-.add-url .text-btn { flex: none; height: 32px; padding: 0 10px; }
+.add-url .text-btn { flex: none; min-height: 32px; padding: 0 10px; }
 .login-local { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 16px 16px 0; text-align: center; }
 .login-local p { margin: 0; font-size: 13px; color: var(--outline); }
 /* The two ways to use the app, asked when it first opens. */
@@ -145,14 +145,14 @@
 .menu-note { font-size: 12px; }
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }
 .menu.suggest { min-width: 0; width: var(--radix-popover-trigger-width); max-height: min(280px, var(--radix-popover-content-available-height)); overflow-y: auto; font-weight: 400; }
-.menu.suggest .menu-item { display: block; height: 40px; line-height: 40px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu.suggest .menu-item { display: block; height: auto; padding-block: 10px; line-height: 20px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Sized for a finger above; with a mouse, as compact as the system's menus. Before the time menu, which
    keeps its own room. */
 @media (pointer: fine) {
   .menu { min-width: 180px; padding: 4px; border-radius: 12px; }
   .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
   .menu-item svg { width: 16px; height: 16px; }
-  .menu.suggest .menu-item { height: 32px; line-height: 32px; }
+  .menu.suggest .menu-item { padding-block: 6px; }
   .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }
 

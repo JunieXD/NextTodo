@@ -33,7 +33,7 @@
 :root[data-theme="plain"] .large-title { font-size: 34px; font-weight: 800; letter-spacing: -.03em; }
 :root[data-theme="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
 :root[data-theme="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
-:root[data-theme="plain"] .rail-list .check { top: 21px; margin-left: 1px; }
+:root[data-theme="plain"] .rail-list .check { top: calc(32px * var(--text-scale) - 11px); margin-left: 1px; }
 :root[data-theme="plain"] .tabbar { background: var(--bar-bg); box-shadow: 0 -.5px 0 var(--outline-variant); }
 :root[data-theme="plain"] .tab { gap: 1px; font-size: 11px; }
 :root[data-theme="plain"] .tab.on { color: var(--primary); }
@@ -99,7 +99,7 @@
 :root[data-theme="paper"] .rail-list .row.task::after { left: calc(var(--gutter) - 2px); }
 :root[data-theme="paper"] .rail-list .row-inner { padding-left: calc(var(--gutter) + 12px); }
 /* Its middle where the round one's is, on the rail. */
-:root[data-theme="paper"] .rail-list .row.task .check { top: 23.5px; margin: 0 0 0 3.5px; }
+:root[data-theme="paper"] .rail-list .row.task .check { top: calc(32px * var(--text-scale) - 8.5px); margin: 0 0 0 3.5px; }
 /* Small boxes in a fine line of ink; the tick written over the box, larger than it. */
 :root[data-theme="paper"] .check { width: 17px; height: 17px; margin: 0 2px 0 3px; border-width: 1.3px; border-radius: 2.5px; background: transparent;
   border-color: color-mix(in oklab, var(--primary) 42%, var(--ink)); }
@@ -176,8 +176,8 @@
 :root[data-theme="glass"] .tab.on { color: var(--primary); }
 :root[data-theme="glass"] .tab.on .tab-ic { background: none; color: var(--primary); }
 /* The tab bar floating, a capsule, the quick add over it. */
-:root[data-theme="glass"][data-floating] { --tabbar-h: calc(76px + var(--safe-bottom)); }
-:root[data-theme="glass"][data-floating] .tabbar { left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); height: 64px; padding: 4px; border-radius: 32px; }
+:root[data-theme="glass"][data-floating] { --tabbar-h: calc(76px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
+:root[data-theme="glass"][data-floating] .tabbar { left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding: 4px; border-radius: 32px; }
 /* The list fades out as it goes under the bars. */
 :root[data-theme="glass"] .screen::after { content: ""; position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: calc(var(--tabbar-h) + 90px);
   background: linear-gradient(to bottom, transparent, var(--edge-fade) 62%); pointer-events: none; }

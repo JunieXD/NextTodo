@@ -14,6 +14,7 @@ import { tint } from "../ui/tint";
 import { useTaskColor } from "./folder-look";
 import { MAX_LANES, type RowActions, dueClass } from "./rows";
 import { tr } from "../i18n";
+import { textScale } from "../text-scale";
 
 /** How many are listed before “还有 N 项”. */
 const MOST = 8;
@@ -47,8 +48,9 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
   const after = board.order([t, ...board.openAfter(t)], () => false).slice(1);
   const shown = all ? after : after.slice(0, MOST);
   // The task's own row is above; its lines leave from the top, bending within the first item's height.
+  const item = ITEM * textScale();
   const row = (i: number): RailRow =>
-    i === 0 ? { top: 0, mid: 0, bottom: 12, clear: 0 } : { top: (i - 1) * ITEM, mid: (i - 1) * ITEM + ITEM / 2, bottom: i * ITEM, clear: 8 };
+    i === 0 ? { top: 0, mid: 0, bottom: 12, clear: 0 } : { top: (i - 1) * item, mid: (i - 0.5) * item, bottom: i * item, clear: 8 };
   const layout = railLayout([t, ...shown], board, MAX_LANES[wide ? "wide" : "narrow"], row);
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const chained = new Set(after.map((a) => a.id));
@@ -64,16 +66,16 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
   };
   return (
     <div className="chain" style={{ "--gutter": `${rail.gutter}px` }}>
-      <svg className="rail" width={rail.gutter} height={shown.length * ITEM}>
+      <svg className="rail" width={rail.gutter} height={shown.length * item}>
         {layout ? (
           layout.paths.map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
         ) : (
           // Without the lines, still on from the row, ready as all in “接下来” are, to the first, which
           // always follows it directly.
-          <path d={`M${plainRail.x} 0 V${ITEM / 2}`} className="live" />
+          <path d={`M${plainRail.x} 0 V${item / 2}`} className="live" />
         )}
         {shown.map((a, i) => (
-          <circle key={a.id} cx={rail.x(a)} cy={i * ITEM + ITEM / 2} r={6} {...tint(board.status(a), color(a))} />
+          <circle key={a.id} cx={rail.x(a)} cy={(i + 0.5) * item} r={6} {...tint(board.status(a), color(a))} />
         ))}
       </svg>
       {shown.map((a) => (

@@ -22,9 +22,11 @@ import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
 import { Occurrence, type RowActions, TaskRow, useTaskMenu } from "./rows";
+import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
-/** How narrow a block may be beside others, and the room around each. */
+/** How narrow a block may be beside others before the system's font size enlarges its text, and the room
+ * around each. */
 const MIN_BLOCK = 50;
 const AROUND = 4;
 
@@ -83,7 +85,7 @@ export function TimeGrid({
   const [room, setRoom] = useState(1);
   useLayoutEffect(() => {
     const el = cols.current!;
-    const measured = new ResizeObserver(() => setRoom(Math.max(1, Math.floor(el.clientWidth / 7 / (MIN_BLOCK + AROUND)))));
+    const measured = new ResizeObserver(() => setRoom(Math.max(1, Math.floor(el.clientWidth / 7 / (MIN_BLOCK * textScale() + AROUND)))));
     measured.observe(el);
     return () => measured.disconnect();
   }, []);

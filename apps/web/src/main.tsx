@@ -24,6 +24,7 @@ import "./index.css";
 import { applyTheme } from "./theme";
 import { language } from "./i18n";
 import { paintWidget } from "./paint-widget";
+import { measureTextScale } from "./text-scale";
 import { applyZoom } from "./zoom";
 
 // What fails to load from here on, the app shows, not index.html.
@@ -33,6 +34,7 @@ arrive();
 if (phoneApp) void mobile.NextTodo.setLanguage({ language });
 if (app === "desktop") void desktop.setLanguage(language);
 applyTheme();
+measureTextScale();
 limitBrowserMenu();
 refuseStrayDrops();
 // The macOS app draws under the title bar, around the window's buttons.

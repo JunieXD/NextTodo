@@ -5,14 +5,14 @@
 @keyframes pop-in { from { transform: translateX(-28%); opacity: .6; } }
 
 /* The bar's height: lower on the pages with no way back, where nothing is in it until scrolled. */
-.screen { --nav-h: 44px; }
-.screen.top { --nav-h: 32px; }
+.screen { --nav-h: calc(44px * var(--text-scale)); }
+.screen.top { --nav-h: calc(32px * var(--text-scale)); }
 .nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 8px 0;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; transition: background .2s, box-shadow .2s; }
 .screen.scrolled .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
 .nav-title { font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
 .screen.scrolled .nav-title { opacity: 1; }
-.back-btn { display: inline-flex; align-items: center; gap: 2px; height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
+.back-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
 .icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--on-surface-variant); transition: background-color .15s; }
 .icon-btn:active { background: var(--press); }
 .icon-btn.sm { width: 32px; height: 32px; }
@@ -48,12 +48,15 @@
 .tab .avatar { width: 26px; height: 26px; font-size: 12px; margin: 0; }
 
 /* ---------- tab bar ---------- */
-.tabbar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: var(--tabbar-h); padding-bottom: var(--safe-bottom);
+.tabbar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; min-height: var(--tabbar-h); padding-bottom: var(--safe-bottom);
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
 .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: var(--on-surface-variant); }
 .tab-ic { width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background .25s; }
 .tab.on { color: var(--on-surface); }
 .tab.on .tab-ic { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* On one line, as `--tabbar-h` has room for under the quick add, the largest text on a narrow phone too;
+   the batch actions wrap, the quick add hidden then. */
+.tabbar:not(.batch-bar) .tab { white-space: nowrap; }
 .batch-bar .tab { color: var(--on-surface); }
 .batch-bar .tab.danger { color: var(--error); }
 .batch-bar .tab:disabled { opacity: .38; }
@@ -80,4 +83,4 @@
 .banner.warn { padding-right: 12px; background: var(--warn); color: var(--on-warn); font-weight: 600; }
 .banner.warn:active { opacity: .9; }
 .banner.remind { background: var(--secondary-container); color: var(--on-surface); }
-.banner .text-btn { height: 32px; padding: 0 10px; }
+.banner .text-btn { min-height: 32px; padding: 0 10px; }

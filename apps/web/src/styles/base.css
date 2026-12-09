@@ -1,4 +1,6 @@
 :root {
+  /* How much the system enlarges text, measured as the app starts (text-scale.ts). */
+  --text-scale: 1;
   /* The default accent's primary, which its swatch shows too; the others are made in theme.ts. Each
      theme makes its primary of the accent's (styles/themes.css). */
   --accent-emerald: #1B6B51; --accent: var(--accent-emerald);
@@ -27,7 +29,7 @@
      none, and a rule written twice, in `vh` first, loses its first value when the CSS is minified
      (docs/web.md#浏览器). */
   --dvh: 1dvh;
-  --tabbar-h: calc(64px + var(--safe-bottom));
+  --tabbar-h: calc(64px + 16px * (var(--text-scale) - 1) + var(--safe-bottom));
   --ease: cubic-bezier(.2, .9, .25, 1);
   /* Leaving: slow at first, then away. */
   --ease-exit: cubic-bezier(.3, 0, .8, .15);

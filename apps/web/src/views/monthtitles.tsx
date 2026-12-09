@@ -15,10 +15,11 @@ import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
 import { DayBlock, keyOf } from "./timegrid";
+import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
-/** A title's line, `.tg-label`'s with the gap above it. */
-const TITLE_LINE = 20;
+/** A title's line: `.tg-label`'s, as the system's font size makes it, and the gap above it. */
+const titleLine = () => 18 * textScale() + 2;
 
 /** `days`, whole weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
  * the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
@@ -64,7 +65,7 @@ export function MonthTitles({
     const watch = new ResizeObserver(() => {
       const day = g.firstElementChild!;
       const under = day.getBoundingClientRect().bottom - day.querySelector(".cal-titled-day")!.getBoundingClientRect().bottom;
-      setFits({ weeks, lines: Math.max(1, Math.floor(under / TITLE_LINE)) });
+      setFits({ weeks, lines: Math.max(1, Math.floor(under / titleLine())) });
     });
     watch.observe(g);
     return () => watch.disconnect();

@@ -18,7 +18,10 @@ export interface RailRow {
   clear: number;
 }
 
-const folderRow = (i: number): RailRow => ({ top: i * ROW, mid: i * ROW + 32, bottom: (i + 1) * ROW, clear: 12 });
+/** A folder's rows, 64 high, grown as much as the system enlarges text by `scale` (docs/ui.md#轨道). */
+export const folderRows =
+  (scale: number) =>
+  (i: number): RailRow => ({ top: i * ROW * scale, mid: (i + 0.5) * ROW * scale, bottom: (i + 1) * ROW * scale, clear: 12 });
 
 /** A line bending from lane `x0` to `x1` between heights `y0` and `y1`. */
 const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + (3 * (y1 - y0)) / 5} ${x1} ${y0 + (2 * (y1 - y0)) / 5} ${x1} ${y1}`;
@@ -28,7 +31,7 @@ const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + 
  * of a task with several after it, branching off to each, and those into a task from tasks with one
  * after them, merging. Of sharing both ways, one, or neither, the layout with the fewest crossings
  * is taken, then the one with the fewest lanes. */
-export function railLayout(list: Task[], board: Board, max: number, row = folderRow) {
+export function railLayout(list: Task[], board: Board, max: number, row = folderRows(1)) {
   const index = new Map(list.map((t, i) => [t.id, i]));
   const edges = edgesAmong(board, list);
   const outs = new Map<TaskId, number>();

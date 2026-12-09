@@ -9,7 +9,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
 import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
-import { plainRail, railLayout } from "../domain/rail";
+import { folderRows, plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
 import { moves } from "../domain/reorder";
 import { inPanel } from "../desktop";
@@ -32,6 +32,7 @@ import { Avatars, FolderName } from "./share";
 import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
+import { textScale } from "../text-scale";
 
 export interface RowActions {
   open(t: Task): void;
@@ -460,7 +461,7 @@ export function RailList({
   actions: RowActions;
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
-  const layout = railLayout(tasks, board, MAX_LANES[useWide() ? "wide" : "narrow"]);
+  const layout = railLayout(tasks, board, MAX_LANES[useWide() ? "wide" : "narrow"], folderRows(textScale()));
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const [, setView] = useFolderView();
   const commit = useCommit();

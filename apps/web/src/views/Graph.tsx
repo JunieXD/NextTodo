@@ -40,6 +40,7 @@ import { useMarking, useMarks } from "./marks";
 import { useSelection, useShowing } from "./nav";
 import { dueClass } from "./rows";
 import { Avatars } from "./share";
+import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
 const NODE_HEIGHT = 60;
@@ -97,7 +98,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const ids = s.tasks.map((t) => t.id).sort();
   const sorted = [...s.edges].sort((a, b) => (edgeKey(a) < edgeKey(b) ? -1 : 1));
   const n = widest(ids, sorted);
-  const node: Size = { width: across ? 184 : Math.floor(Math.max(104, Math.min(146, (innerWidth - 48 - (n - 1) * 12) / n))), height: NODE_HEIGHT };
+  const node: Size = { width: across ? 184 : Math.floor(Math.max(104, Math.min(146, (innerWidth - 48 - (n - 1) * 12) / n))), height: NODE_HEIGHT * textScale() };
 
   // Lay out again only when the shape changes, not when a title, a status or the list order does.
   const shape = JSON.stringify([ids, sorted, node]);

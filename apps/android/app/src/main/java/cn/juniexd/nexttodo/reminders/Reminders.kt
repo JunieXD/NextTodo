@@ -150,6 +150,15 @@ object Reminders {
     /** Whether the app has asked for notifications, which it does once. */
     private const val ASKED = "asked"
 
+    /** How the reminders handed over say what they are of, and when the daily digest comes, none while
+     * off: what fetching the reminders asks for (docs/android/reminders.md#弹出前先取最新的). None from a
+     * build of the web app before it. */
+    private const val TELLING = "telling"
+    private const val DIGEST_TIME = "digestTime"
+
+    /** How many lists the app has handed over, or taken away: one fetched meanwhile is behind them. */
+    private const val HANDED = "handed"
+
     /** Notification extras: which task and reminder time a notification is of, and when that time of
      * the task is due. */
     private const val TASK = "nexttodo.task"
@@ -248,9 +257,47 @@ object Reminders {
     /** Keeps `list` and `digest`, as JSON of the app's copy as of change `seq`, from now on, and shows
      * what came due of what was scheduled already: the alarm may have come late, or been held back. One
      * just set in the app, already past, is not shown. The times done here that the copy may not have
-     * yet, sent after `seq` or not sent, are left out. Returns the reminders for the card, as `show` does. */
+     * yet, sent after `seq` or not sent, are left out. Returns the reminders for the card, as `show` does.
+     * `telling`, how they say what they are of, and `digestTime`, when the digest comes, are for fetching
+     * them; no `telling` from an older web app, and then none are fetched. */
     @Synchronized
-    fun update(context: Context, list: String, digest: String, seq: Long?, every: Int?): List<Reminder> {
+    fun update(context: Context, list: String, digest: String, seq: Long?, every: Int?, telling: String?, digestTime: String?): List<Reminder> {
+        prefs(context).edit().putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1)
+            .putString(TELLING, telling).putString(DIGEST_TIME, digestTime).commit()
+        return take(context, list, digest, seq, every, fetched = false)
+    }
+
+    /** How the reminders handed over say what they are of and when the digest comes, and how many lists
+     * have been handed over by now; none before a web app that tells. */
+    class Asking(val telling: String, val digest: String?, val handed: Long)
+
+    @Synchronized
+    fun asking(context: Context): Asking? {
+        val prefs = prefs(context)
+        return prefs.getString(TELLING, null)?.let { Asking(it, prefs.getString(DIGEST_TIME, null), prefs.getLong(HANDED, 0)) }
+    }
+
+    /** Takes the reminders fetched from the server, `{reminders, digest, seq}`, as a list handed over,
+     * unless the app handed one over, signed out or another fetched was taken since `asking`
+     * (docs/android/reminders.md#弹出前先取最新的): what `update` returns, or none. The times done here
+     * stay kept: the app may hand over a list behind this one yet. */
+    @Synchronized
+    fun fetched(context: Context, got: JSONObject, asking: Asking): List<Reminder>? {
+        if (prefs(context).getLong(HANDED, 0) != asking.handed) return null
+        prefs(context).edit().putLong(HANDED, asking.handed + 1).commit()
+        val every = prefs(context).getInt(EVERY, 0).takeIf { it > 0 }
+        return take(context, got.getJSONArray("reminders").toString(), got.getJSONObject("digest").toString(), got.getLong("seq"), every, fetched = true)
+    }
+
+    /** Whether a reminder or a digest comes due now, the alarm having gone off. */
+    @Synchronized
+    fun due(context: Context): Boolean {
+        val now = System.currentTimeMillis()
+        val mark = mark(context, now)
+        return (times(context).map { it.second } + digests(context).map { it.at }).any { it in (mark + 1)..now }
+    }
+
+    private fun take(context: Context, list: String, digest: String, seq: Long?, every: Int?, fetched: Boolean): List<Reminder> {
         // Which reminder, and when it was to show: by its time, put off, or again.
         val scheduled = times(context).map { (r, at) -> Triple(r.task, r.at, at) }.toSet()
         // Off or another interval: those coming again stop, counting afresh from the next shown.
@@ -263,7 +310,7 @@ object Reminders {
         // Without `seq`, from a build of the web app before it, the copy may have any sent: only those
         // not sent are left out, lest one reopened since stay hidden.
         val ahead = marks(context).filter { !it.has("seq") || (seq != null && it.getLong("seq") > seq) }
-        mark(context, ahead)
+        if (!fetched) mark(context, ahead)
         val done = ahead.map { it.getString("task") to Occurrence.from(it.optJSONObject("occurrence")) }
         val left = { task: String, o: Occurrence? -> done.none { (t, d) -> t == task && d.covers(o) } }
         prefs(context).edit().putString(DIGEST, digest).commit()
@@ -429,7 +476,8 @@ object Reminders {
     /** Signed out, or the data is gone: no reminders, none put off, none shown. */
     @Synchronized
     fun clear(context: Context) {
-        prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).commit()
+        prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE)
+            .remove(TELLING).remove(DIGEST_TIME).putLong(HANDED, prefs(context).getLong(HANDED, 0) + 1).commit()
         schedule(context)
         withdraw(context) { true }
         context.getSystemService(NotificationManager::class.java).cancel(DIGEST_TAG, 0)

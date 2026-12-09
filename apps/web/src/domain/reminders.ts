@@ -1,12 +1,16 @@
 // When to remind of tasks (docs/design/dates.md#提醒): each reminder of a task, at the time it says, by its
 // due date, its start, or at a time of its own. The phone apps hand these to the device; the desktop app
-// shows them while it runs.
+// shows them while it runs. The server says the same of them as the device takes them
+// (crates/core/src/reminders.rs), for the Android app to fetch before it shows one.
 
+import type { DeviceDigests } from "../api/types/DeviceDigests";
+import type { DeviceReminder } from "../api/types/DeviceReminder";
+import type { DigestTask } from "../api/types/DigestTask";
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
 import type { Task } from "../api/types/Task";
-import type { TaskId } from "../api/types/TaskId";
-import type { Board } from "./board";
+import type { Telling } from "../api/types/Telling";
+import { type Board, nowOf } from "./board";
 import { day, formatDue, isoDate, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel, upperFirst } from "./dates";
 import { occurrence } from "./repeat";
 import { tr } from "../i18n";
@@ -26,10 +30,6 @@ export interface Reminder {
   note?: string;
   task: Task;
 }
-
-/** How much reminders say (docs/design/dates.md#提醒): only that something is due, what and when, or
- * also the first line of what the task's description says. */
-export type Telling = "hidden" | "brief" | "described";
 
 /** What a reminder says when its content is hidden. */
 export const HIDDEN = tr("有事项提醒");
@@ -57,12 +57,14 @@ export function noteOf(description: string): string | undefined {
       fenced = !fenced;
       continue;
     }
-    // Code in the line kept aside as it is, and put back once the marks around it are gone.
+    // Code in the line kept aside as it is, and put back once the marks around it are gone; what
+    // leaves it there is not the line's.
     const code: string[] = [];
     const line = fenced
       ? raw.trim()
       : unmarked(
           raw
+            .replace(/[\uE000\uE001]/g, "")
             .replace(/^\s*(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/, "")
             .replace(/(`+)(.+?)\1/g, (_, _ticks, c: string) => `\uE000${code.push(c) - 1}\uE001`),
         )
@@ -138,7 +140,7 @@ export function reminders(board: Board, telling: Telling): Reminder[] {
  * time, as reminders have it, for the device to take out one done there. */
 export interface DailyDigest {
   at: Date;
-  tasks: { task: TaskId; occurrence?: Occurrence; title: string }[];
+  tasks: DigestTask[];
 }
 
 /** How many days from today the digests are reckoned for: the app may not run in between. */
@@ -161,4 +163,29 @@ export function digests(board: Board, time: string): DailyDigest[] {
 
 /** What a digest of the tasks titled `titles` says: how many, and unless `hide`, which. The phone apps say it
  * alike of what is left once some are done there. */
+/** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
+ * time should the task repeat, whether the task waits for prerequisites as the reminder comes (a repeating one may
+ * hold it up again by then), and for its start, which the device reads by its own clock. */
+export const deviceReminders = (board: Board, says: Telling, now = Date.now()): DeviceReminder[] =>
+  reminders(board, says).map((r) => ({
+    task: r.task.id,
+    at: r.at.getTime(),
+    occurrence: r.occurrence,
+    completable: r.completable,
+    title: r.title,
+    body: r.body,
+    note: r.note,
+    // By the clock, not the board's moment, which may lag behind it.
+    waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
+    start: r.task.start,
+    start_time: r.task.start_time,
+  }));
+
+/** The daily digests at `time` the device shows (docs/android/reminders.md), none for none, and whether
+ * they hide what they are of: the device says them, as `digestText` does, of what is left by then. */
+export const deviceDigests = (board: Board, time: string | null, hide: boolean): DeviceDigests => ({
+  hide,
+  list: time ? digests(board, time).map((d) => ({ at: d.at.getTime(), tasks: d.tasks })) : [],
+});
+
 export const digestText = (titles: string[], hide: boolean) => ({ title: tr("今天仍有 {{count}} 项未完成", { count: titles.length }), body: hide ? "" : titles.join(tr("、")) });

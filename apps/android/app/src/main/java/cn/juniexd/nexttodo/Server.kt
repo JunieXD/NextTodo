@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import java.security.SecureRandom
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +56,14 @@ object Server {
         args.put("today", now.toLocalDate().toString()).put("time", now.toLocalTime().toString())
         val reply = JSONObject(post(context, token, "/tools/$tool", args))
         return reply.getJSONObject("data") to reply.getLong("seq")
+    }
+
+    /** The user's reminders and daily digests as the app hands them over, and the change they are as of,
+     * `{reminders, digest, seq}`: of the device's zone and time now, said as `telling` says, the digests
+     * at `digest`, none for none (docs/api.md#端点). */
+    suspend fun reminders(context: Context, token: String, telling: String, digest: String?): JSONObject {
+        val asked = JSONObject().put("zone", ZoneId.systemDefault().id).put("now", System.currentTimeMillis()).put("telling", telling).put("digest", digest ?: JSONObject.NULL)
+        return JSONObject(post(context, token, "/reminders", asked))
     }
 
     /** Submits the change `id`, made of `ops`; one submitted before gives what it did then. Returns

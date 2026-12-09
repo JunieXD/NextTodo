@@ -22,18 +22,27 @@ const SETTLE_MS = 2000;
 const CATCH_UP_MS = 72 * 3600 * 1000;
 
 /** Hands the reminders to come to the app (`apps/desktop/src-tauri/src/reminders.rs`): the daily
- * digests too, of no task; and how often one not handled comes again. */
-const hand = (list: { title: string; body: string; at: number; task?: string }[]) => invoke("set_reminders", { reminders: list, again: remindAgain() });
+ * digests too, of no task; and how often one not handled comes again. `fresh`, the time the app asked for
+ * them anew that this answers, caught up. */
+const hand = (list: { title: string; body: string; at: number; task?: string }[], fresh?: number) =>
+  invoke("set_reminders", { reminders: list, again: remindAgain(), fresh });
 
 /** Keeps the app's reminders in step with the local copy, also when the window comes back: the time
  * has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
- * those missed meanwhile (docs/desktop.md#提醒). A handover that fails is reported to `failed`; the next
- * change tries again. Returns how to stop and clear them. */
-export function watch(store: Store, settled: Promise<void>, failed: (e: unknown) => void, widgetRemoved: (label: string) => void): () => Promise<void> {
+ * those missed meanwhile (docs/desktop.md#提醒). Asked anew as one comes due, hands them over once it has
+ * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Returns how
+ * to stop and clear them. */
+export function watch(
+  store: Store,
+  settled: Promise<void>,
+  caughtUp: () => Promise<void>,
+  failed: (e: unknown) => void,
+  widgetRemoved: (label: string) => void,
+): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let handing = false;
-  const update = () => {
+  const update = (fresh?: number) => {
     // Those due in the last `CATCH_UP_MS` too, which the app may not have shown yet, as while it was not
     // running: it tells which it has, and shows those still wanted.
     const after = Date.now() - CATCH_UP_MS;
@@ -45,7 +54,10 @@ export function watch(store: Store, settled: Promise<void>, failed: (e: unknown)
       ...reminders(board, says).map((r) => ({ title: r.title, body: [r.body, r.note].filter(Boolean).join("\n"), at: r.at, task: r.task.id })),
       ...(on ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
-    return hand(list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after));
+    return hand(
+      list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after),
+      fresh,
+    );
   };
   const changed = () => {
     if (!handing) return;
@@ -71,6 +83,17 @@ export function watch(store: Store, settled: Promise<void>, failed: (e: unknown)
     failed(e);
     start();
   });
+  // Before showing one, as a connection may have died unseen while the computer slept.
+  const asked = getCurrentWindow()
+    .listen<number>("reminders-due", ({ payload }) => {
+      if (!handing) return;
+      const fresh = () => void (handing && update(payload).catch(failed));
+      caughtUp().then(fresh, (e: unknown) => {
+        failed(e);
+        fresh();
+      });
+    })
+    .catch(failed);
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -88,6 +111,7 @@ export function watch(store: Store, settled: Promise<void>, failed: (e: unknown)
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
     (await unlisten)?.();
+    (await asked)?.();
     // Those due but not shown yet go too.
     await invoke("clear_reminders");
   };

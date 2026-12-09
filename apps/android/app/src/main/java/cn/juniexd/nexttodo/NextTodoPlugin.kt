@@ -82,14 +82,15 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
-    /** Hands over the reminders, as JSON in the shape `apps/web/src/mobile.ts` gives
+    /** Hands over the reminders and the daily digests, as JSON in the shapes `apps/web/src/domain/reminders.ts`
+     * gives, with how they say what they are of and when the digest comes, to fetch them anew with
      * (docs/android/reminders.md#提醒). The first time there are some, asks for notifications. */
     @PluginMethod
     fun setReminders(call: PluginCall) {
         val reminders = call.getString("reminders")!!
         val digest = call.getString("digest")!!
         // None from a build of the web app before it, which an older server has.
-        val card = Reminders.update(context, reminders, digest, call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"))
+        val card = Reminders.update(context, reminders, digest, call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"), call.getString("telling"), call.getString("digestTime"))
         Handler(Looper.getMainLooper()).post { Card.show(context, card) }
         if ((reminders != "[]" || JSONObject(digest).getJSONArray("list").length() > 0) && mayAsk() && Reminders.ask(context)) requestPermissionForAlias("notifications", call, "asked") else call.resolve()
     }

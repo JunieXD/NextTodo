@@ -1,6 +1,7 @@
 //! Reminders, and the daily digests, while the app runs. The web app hands over the ones to
-//! come whenever they change (`apps/web/src/desktop.ts`); a thread waits for the earliest and shows it.
-//! Those not shown yet are kept on disk, for the ones that come due while the app is not running.
+//! come whenever they change (`apps/web/src/desktop.ts`); a thread waits for the earliest, has the web
+//! app catch up and hand them over anew, and shows it. Those not shown yet are kept on disk, for the ones
+//! that come due while the app is not running.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 #[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
 
@@ -22,6 +23,13 @@ const CATCH_UP_MS: i64 = 72 * 3600 * 1000;
 
 /// How many times a reminder not handled comes again at most.
 const MOST_AGAIN: u32 = 5;
+
+/// What asks the page to catch up and hand the reminders over anew, before they are shown: what changed
+/// elsewhere counts, as while the computer slept (docs/desktop.md#提醒). And how long they wait for it,
+/// in local mode for the drive too.
+const FRESH: &str = "reminders-due";
+const FRESH_WAIT: Duration = Duration::from_secs(5);
+const FRESH_WAIT_LOCAL: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Reminder {
@@ -53,6 +61,9 @@ struct Queue {
     every: Option<u32>,
     /// The reminders shown and not handled, one a task, to come again (docs/desktop.md#提醒).
     again: Vec<Again>,
+    /// How many times the page has been asked to hand them over anew, and the last it answered.
+    asked: u64,
+    answered: u64,
 }
 
 struct Again {
@@ -217,11 +228,13 @@ pub fn tell_started_hidden(app: &AppHandle) {
 }
 
 /// Takes over the reminders to come, and those due since the last handover that are still wanted. Not
-/// written down, they are shown all the same while the app runs.
+/// written down, they are shown all the same while the app runs. `fresh`, the time the page was asked to
+/// hand them over anew that this answers, caught up.
 #[tauri::command]
-pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>, again: Option<u32>) -> Result<(), String> {
+pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>, again: Option<u32>, fresh: Option<u64>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.hand(reminders, again, now_ms());
+    queue.answered = queue.answered.max(fresh.unwrap_or(0));
     state.changed.notify_one();
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("保存提醒"), &e))
 }
@@ -275,10 +288,22 @@ pub fn load(app: &AppHandle) {
 /// Shows each reminder when its time comes, once the web app has handed them over: of those kept from
 /// before, the ones it still wants.
 pub fn start(app: AppHandle) {
+    // Local mode is switched on or off as the app restarts.
+    let fresh_wait = if matches!(crate::local::local_mode(app.clone()), Ok(true)) { FRESH_WAIT_LOCAL } else { FRESH_WAIT };
     std::thread::spawn(move || {
         let state = app.state::<Reminders>();
         let mut queue = state.changed.wait_while(state.queue.lock().expect("never poisoned"), |q| !q.handed).expect("never poisoned");
         loop {
+            let now = now_ms();
+            let due = |at: i64| at <= now && at > now - CATCH_UP_MS;
+            if queue.list.iter().any(|r| due(r.at)) || queue.again.iter().any(|a| due(a.at)) {
+                queue.asked += 1;
+                let asked = queue.asked;
+                // Handovers meanwhile may be of the page's copy before it caught up.
+                if app.emit_to("main", FRESH, asked).is_ok() {
+                    queue = state.changed.wait_timeout_while(queue, fresh_wait, |q| q.answered < asked).expect("never poisoned").0;
+                }
+            }
             let now = now_ms();
             let (due, rest): (Vec<_>, Vec<_>) = queue.list.drain(..).partition(|r| r.at <= now);
             queue.list = rest;

@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use jiff::{Timestamp, civil, tz};
 use lettre::Address;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::i18n;
@@ -22,6 +21,7 @@ use crate::channels::{self, Channel, ChannelKind, Note, Quiet, Target};
 use crate::error::ApiError;
 use crate::mail::{self, Mail};
 use crate::qq::{self, Bound};
+use crate::reminders::Local;
 use crate::{AppState, hooks, store};
 
 const MINUTE: i64 = 60_000;
@@ -77,9 +77,9 @@ pub async fn send_due(st: &AppState) {
     // A failure is already logged by the error conversion, here and below.
     let Ok(on) = st.db.call(move |c| Ok(turned_on(c, now, mails, bot)?)).await else { return };
     'users: for On { user, zone, channel, to, digested } in on {
-        let zone = match tz::TimeZone::get(&zone) {
-            Ok(zone) => Local(zone),
-            Err(_) => {
+        let zone = match Local::named(&zone) {
+            Some(zone) => zone,
+            None => {
                 if mail.first_unknown(&user, &zone) {
                     tracing::warn!(user, zone, "unknown time zone, no reminders sent");
                 }
@@ -300,17 +300,7 @@ fn signed(body: String) -> String {
     if body.is_empty() { off } else { format!("{body}\n\n{off}") }
 }
 
-/// A time zone of the database here.
-struct Local(tz::TimeZone);
-
 impl Local {
-    /// The date and time it is at moment `ms`; none before the first date there is.
-    fn clock(&self, ms: i64) -> Option<(Date, Time)> {
-        let at = self.0.to_datetime(Timestamp::from_millisecond(ms).ok()?);
-        let date = Date::try_from(format!("{:04}-{:02}-{:02}", at.year(), at.month(), at.day())).ok()?;
-        Some((date, Time::try_from(format!("{:02}:{:02}", at.hour(), at.minute())).expect("HH:MM")))
-    }
-
     /// The quiet hours `q` that end on `day`, as the moments they begin and end: a time the clocks skip
     /// as long after it as they skip, as reminders have it.
     fn quiet(&self, q: &Quiet, day: &Date) -> Option<(i64, i64)> {
@@ -338,18 +328,6 @@ impl Local {
     }
 }
 
-impl Zone for Local {
-    fn moment(&self, date: &Date, time: &Time) -> Option<i64> {
-        let date: civil::Date = date.as_str().parse().expect("YYYY-MM-DD");
-        let time: civil::Time = time.as_str().parse().expect("HH:MM");
-        self.0.to_timestamp(date.to_datetime(time)).ok().map(Timestamp::as_millisecond)
-    }
-
-    fn date(&self, ms: i64) -> Option<Date> {
-        self.clock(ms).map(|(date, _)| date)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,7 +337,7 @@ mod tests {
         let time = |t: &str| Time::try_from(t.to_owned()).unwrap();
         let date = |d: &str| Date::try_from(d.to_owned()).unwrap();
         let quiet = |from: &str, to: &str| Quiet { from: time(from), to: time(to) };
-        let shanghai = Local(tz::TimeZone::get("Asia/Shanghai").unwrap());
+        let shanghai = Local::named("Asia/Shanghai").unwrap();
         let at = |zone: &Local, d: &str, t: &str| zone.moment(&date(d), &time(t)).unwrap();
         let night = quiet("22:00", "07:00");
         let held = |d: &str, t: &str| shanghai.holds(&night, at(&shanghai, d, t));
@@ -375,7 +353,7 @@ mod tests {
 
         // In New York the clocks skip 02:00–03:00 on 2026-03-08: 02:30 comes as 03:30 does. A reminder at
         // 03:15 is held by hours ending at 02:30, to go out at 03:30, and not by hours starting then.
-        let new_york = Local(tz::TimeZone::get("America/New_York").unwrap());
+        let new_york = Local::named("America/New_York").unwrap();
         let (three_fifteen, three_thirty) = (at(&new_york, "2026-03-08", "03:15"), at(&new_york, "2026-03-08", "03:30"));
         let (ending, starting) = (quiet("23:00", "02:30"), quiet("02:30", "07:00"));
         assert!(new_york.holds(&ending, three_fifteen) && !new_york.holds(&ending, three_thirty));

@@ -17,6 +17,7 @@ mod local;
 mod mail;
 #[cfg(feature = "mail")]
 mod qq;
+mod reminders;
 mod share;
 mod snapshot;
 mod sync;

@@ -35,7 +35,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 ## 提醒
 
-网页算出提醒交给原生，同一份列表（`setReminders`），规则同 [Android](android/reminders.md)。鸿蒙在手机和平板上管控第三方 App 的代理提醒（`reminderAgentManager`）：须在 AppGallery Connect 单独申请，且只对申请者自己签名的包有效，用户侧载时用自己的账号重签就没有了。所以提醒由系统日历弹出（Calendar Kit，`calendarManager`），App 不用运行：
+网页算出提醒交给原生，同一份列表（`setReminders`），规则同 [Android](android/reminders.md)。鸿蒙在手机和平板上管控第三方 App 的代理提醒（`reminderAgentManager`）：须在 AppGallery Connect 单独申请，且只对申请者自己签名的包有效，用户侧载时用自己的账号重签就没有了。所以提醒由系统日历弹出（Calendar Kit，`calendarManager`），App 不用运行，也不能[弹出前先看最新的](design/dates.md#提醒)：
 
 - **写入哪里**：App 新建的“NextTodo 提醒”日历（本机账号，不上传），和[写入系统日历](#写入系统日历)的“NextTodo”日历分开。每个提醒、每次[每日汇总](design/dates.md#提醒)一个日程，开始和结束都是提醒的时间，带一个准时的日历提醒；标题和说明就是通知的标题和内容，[隐藏通知内容](design/dates.md#提醒)时日程里同样不写。
 - **何时更新**：每次交来列表时和已写的比较，按日程的 `identifier`（事项 ID、重复事项的哪一次和时间）认出，只增删改差异：列表里没有了的删掉（事项完成、删除或改了提醒）；新的写入，过了时间才交来的不写，同 Android；已写的内容变了就改写，过了时间的也改（比如之后隐藏了通知内容），过了时间还在列表里的留着。

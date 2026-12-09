@@ -705,5 +705,48 @@
       "next": ["loose", "report", "form", "note", "idea"],
       "in_next": { "/": ["loose", "report"], "work": ["report"], "memo": ["note", "idea"], "ideas": ["idea"], "kept": ["form"] }
     }
+  },
+  {
+    "name": "交给设备的提醒：重复事项指定时间的提醒不能直接完成，也不说是哪一次，同一时刻有按截止算的也一样；别的说是哪一次；等的前置数按提醒时刻算，已经过了的按现在，重复的前置到那时开始了新的一次也算。每日汇总从昨天到 6 天后，没有要做的那天没有",
+    "time": "23:59",
+    "folders": [],
+    "tasks": [
+      { "id": "words", "key": "a0", "due": { "date": "2026-11-13", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 1, "last": "2026-11-12" } },
+      { "id": "read", "key": "a1", "due": { "date": "2026-11-13", "time": "00:00", "reminders": [{ "before": 0 }] }, "remind_at": [{ "date": "2026-11-12", "time": "08:00" }] },
+      {
+        "id": "water",
+        "key": "a2",
+        "due": { "date": "2026-11-14", "time": "08:00", "reminders": [{ "before": 60 }, { "before": 0 }], "repeat": { "every": 1, "unit": "day", "from": "due" } },
+        "remind_at": [{ "date": "2026-11-14", "time": "08:00" }, { "date": "2026-11-15", "time": "12:00" }],
+        "completions": { "count": 2, "last": "2026-11-13" }
+      }
+    ],
+    "deps": [["words", "read"]],
+    "expect": {
+      "next": ["read", "words", "water"],
+      "next_start": "2026-11-13",
+      "reminders": [
+        ["read", "2026-11-12 08:00", "明天 00:00 截止"],
+        ["read", "2026-11-13 00:00", "今天 00:00 截止"],
+        ["water", "2026-11-14 07:00", "今天 08:00 截止 · 已完成 2 次"],
+        ["water", "2026-11-14 08:00", "今天 08:00 截止 · 已完成 2 次"],
+        ["water", "2026-11-15 12:00", "昨天 08:00 截止 · 已完成 2 次"]
+      ],
+      "device": [
+        ["read", "2026-11-12 08:00", true, null, 0],
+        ["read", "2026-11-13 00:00", true, null, 1],
+        ["water", "2026-11-14 07:00", true, "2026-11-14 #2", 0],
+        ["water", "2026-11-14 08:00", false, null, 0],
+        ["water", "2026-11-15 12:00", false, null, 0]
+      ],
+      "digests": [
+        ["2026-11-13 21:00", ["read", "words"]],
+        ["2026-11-14 21:00", ["read", "words", "water"]],
+        ["2026-11-15 21:00", ["read", "words", "water"]],
+        ["2026-11-16 21:00", ["read", "words", "water"]],
+        ["2026-11-17 21:00", ["read", "words", "water"]],
+        ["2026-11-18 21:00", ["read", "words", "water"]]
+      ]
+    }
   }
 ]

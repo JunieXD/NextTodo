@@ -56,6 +56,7 @@
 | GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是能远程锁定的设备（网页和桌面 App），见[远程锁定和解锁](design.md#远程锁定和解锁)。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
 | GET | `/changes?since=<seq>` | 增量：`{seq, changes}`；`since` 早于保留期时返回 410 |
 | POST | `/mutations` | 提交一个改动，见下文 |
+| POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的，文字用请求的语言。`zone` 是 IANA 时区名，`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
 | GET | `/sync` | WebSocket，见[同步协议](#同步协议) |
 | PUT | `/files/{id}` | 上传附件的文件，见[附件](#附件) |
 | GET | `/files/{id}` | 下载附件的文件 |

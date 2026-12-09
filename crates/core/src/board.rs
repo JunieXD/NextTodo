@@ -322,13 +322,18 @@ impl<'a> Board<'a> {
         if t.done_at.is_some() {
             return if t.dropped { Status::Dropped } else { Status::Done };
         }
-        let on = self.before.get(&t.id).into_iter().flatten().filter(|id| self.holds_up(self.tasks[*id])).count();
+        let on = self.waiting_on(t, &self.now);
         let not_started = t.start.as_ref().is_some_and(|s| self.now.before(s, t.start_time.as_ref()));
         if on == 0 && !not_started { Status::Ready } else { Status::Waiting { on, not_started } }
     }
 
     pub fn holds_up(&self, t: &Task) -> bool {
         holds_up(t, &self.now)
+    }
+
+    /// How many prerequisites `t` waits for as of `at`.
+    pub fn waiting_on(&self, t: &Task, at: &Now) -> usize {
+        self.before.get(&t.id).into_iter().flatten().filter(|id| holds_up(self.tasks[*id], at)).count()
     }
 
     /// Whether a repeating task done now would still hold up the tasks after it: its next time has

@@ -13,16 +13,17 @@ import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
+import type { Telling } from "./api/types/Telling";
 import type { Region } from "./api/types/Region";
 import type { SetupNeeded } from "./api/types/SetupNeeded";
 import type { User } from "./api/types/User";
 import type { WeekStart } from "./api/types/WeekStart";
-import { type Board, nowOf } from "./domain/board";
+import type { Board } from "./domain/board";
 import { agenda, endedBetween, showsAll } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn, holidayName } from "./domain/holidays";
-import { type Telling, digests, reminders } from "./domain/reminders";
-import { type Digest, dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { deviceDigests, deviceReminders } from "./domain/reminders";
+import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
@@ -72,8 +73,10 @@ interface NextTodoPlugin {
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
    * done on it that the copy may not have yet (docs/android/reminders.md). The first time there are
    * some, asks for notifications. */
-  /** `again`, minutes after which a reminder not handled comes again; none for never. */
-  setReminders(o: { reminders: string; digest: string; seq: number; again?: number }): Promise<void>;
+  /** `again`, minutes after which a reminder not handled comes again; none for never. `telling` and
+   * `digestTime`, how they say what they are of and when the digest comes, none while off: Android
+   * fetches them anew with these (docs/android/reminders.md#弹出前先取最新的). */
+  setReminders(o: { reminders: string; digest: string; seq: number; again?: number; telling: Telling; digestTime: string | null }): Promise<void>;
   /** Takes every reminder away, those put off and those shown too. */
   clearReminders(): Promise<void>;
   reminderSettings(): Promise<ReminderSettings>;
@@ -494,31 +497,6 @@ function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   return { from, week_start, days };
 }
 
-/** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
- * time should the task repeat, whether the task waits for prerequisites as the reminder comes (a repeating one may
- * hold it up again by then), and for its start, which the device reads by its own clock. */
-export const deviceReminders = (board: Board, says: Telling, now = Date.now()) =>
-  reminders(board, says).map((r) => ({
-    task: r.task.id,
-    at: r.at.getTime(),
-    occurrence: r.occurrence,
-    completable: r.completable,
-    title: r.title,
-    body: r.body,
-    note: r.note,
-    // By the clock, not the board's moment, which may lag behind it.
-    waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
-    start: r.task.start,
-    start_time: r.task.start_time,
-  }));
-
-/** The daily digests the device shows (docs/android/reminders.md), none while off, and whether they
- * hide what they are of: the device says them, as `digestText` does, of what is left by then. */
-const deviceDigests = (board: Board, { on, time }: Digest, hide: boolean) => ({
-  hide,
-  list: on ? digests(board, time).map((d) => ({ at: d.at.getTime(), tasks: d.tasks })) : [],
-});
-
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
  * (the root is all of them), and where each is. */
 const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
@@ -610,7 +588,9 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     }
     const says = telling(false);
     const again = remindAgain() ?? undefined;
-    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, dailyDigest(), says === "hidden")), seq, again });
+    const { on, time } = dailyDigest();
+    const digestTime = on ? time : null;
+    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, digestTime, says === "hidden")), seq, again, telling: says, digestTime });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {

@@ -217,7 +217,11 @@ export class Session {
     // The main window hands the desktop app the reminders, not the panel too.
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
     else if (app === "desktop" && !desktop.inPanel) {
-      this.unwatch = desktop.watch(this.store, this.settled(), failed, (label) => {
+      const caughtUp = () => {
+        this.socket.reconnect();
+        return this.settled();
+      };
+      this.unwatch = desktop.watch(this.store, this.settled(), caughtUp, failed, (label) => {
         forgetWidgetFilter(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));
       });

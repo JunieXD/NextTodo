@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use nexttodo_core::board::{Board, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::model::{Date, FolderId, Task, Time};
-use nexttodo_core::reminders::{self, Zone};
+use nexttodo_core::reminders::{self, Telling, Zone};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -68,7 +68,15 @@ struct Expect {
     reminders: Vec<(String, String, String)>,
     /// What a daily digest of today lists.
     digest: Option<Vec<String>>,
+    /// Each reminder as the device takes it, by when it comes, as of today at `time`.
+    device: Option<Vec<DeviceWant>>,
+    /// The daily digests at 21:00 the device takes: when, and what each lists.
+    digests: Option<Vec<(String, Vec<String>)>>,
 }
+
+/// A reminder as the device takes it: `[task, "2026-11-12 20:00", completable, "2026-11-12 #3" of the time
+/// of a repeating task, prerequisites waited for]`.
+type DeviceWant = (String, String, bool, Option<String>, usize);
 
 #[derive(Deserialize)]
 struct AgendaWant {
@@ -255,6 +263,31 @@ fn board_matches_fixtures() {
             let got: Vec<String> = reminders::digest(&board, &board.now().today).into_iter().map(|t| names.name(t)).collect();
             assert_eq!(&got, want, "{c}: digest");
         }
+        let minute = |ms: i64| {
+            let at = Now::utc(ms);
+            format!("{} {}", at.today.as_str(), at.time.unwrap().as_str())
+        };
+        if let Some(want) = &case.expect.device {
+            let now = Utc.moment(&board.now().today, board.now().time.as_ref().unwrap()).unwrap();
+            let mut got: Vec<_> = reminders::device_reminders(&board, &Utc, Telling::Brief, now)
+                .into_iter()
+                .map(|r| {
+                    let occurrence = r.occurrence.map(|o| format!("{} #{}", o.due.as_str(), o.completions));
+                    (names.name(board.task(r.task).unwrap()), minute(r.at), r.completable, occurrence, r.waiting)
+                })
+                .collect();
+            got.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+            assert_eq!(&got, want, "{c}: device reminders");
+        }
+        if let Some(want) = &case.expect.digests {
+            let got: Vec<(String, Vec<String>)> =
+                reminders::device_digests(&board, &Utc, Some(&Time::try_from("21:00".to_owned()).unwrap()), false)
+                    .list
+                    .into_iter()
+                    .map(|d| (minute(d.at), d.tasks.iter().map(|t| names.name(board.task(t.task).unwrap())).collect()))
+                    .collect();
+            assert_eq!(&got, want, "{c}: device digests");
+        }
         for (f, want) in &case.expect.within {
             let f = folder(&mut names, f);
             let mut got = list(&names, board.within(f));
@@ -280,8 +313,8 @@ impl Zone for Utc {
         Some(minutes * 60_000)
     }
 
-    fn date(&self, ms: i64) -> Option<Date> {
-        Some(Date::utc(ms))
+    fn now(&self, ms: i64) -> Option<Now> {
+        Some(Now::utc(ms))
     }
 }
 

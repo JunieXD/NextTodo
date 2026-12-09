@@ -60,6 +60,18 @@ export class Socket {
     this.ws?.close();
   }
 
+  /** Connects anew now, but while connecting already: one connected may have died unseen, as while the
+   * computer slept. */
+  reconnect() {
+    if (this.waiting || this.resyncing || this.stopped) return;
+    clearTimeout(this.timer);
+    const ws = this.ws;
+    this.ws = null;
+    this.synced = false;
+    ws?.close();
+    this.connect();
+  }
+
   /** Sends a change now if connected; otherwise it goes out with the rest after reconnecting. */
   send(m: Mutation) {
     if (this.synced) this.write({ type: "mutate", mutation: m });

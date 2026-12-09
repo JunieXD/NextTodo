@@ -30,6 +30,7 @@ pub mod pairing;
 pub mod push;
 #[cfg(feature = "mail")]
 pub mod qq;
+pub mod reminders;
 pub mod rt;
 pub mod settings;
 #[cfg(not(target_family = "wasm"))]
@@ -267,6 +268,7 @@ pub fn app(state: AppState) -> Router {
         .route("/snapshot", get(sync::snapshot))
         .route("/changes", get(sync::changes))
         .route("/mutations", post(sync::mutate))
+        .route("/reminders", post(reminders::device))
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))

@@ -16,7 +16,7 @@ required-features = ["mail"]
 [features]
 default = ["mail"]
 # Reminders by email, QQ, bots and Webhooks (src/push.rs), only on a server: the apps' own servers have none.
-mail = ["dep:futures-util", "dep:jiff", "dep:lettre", "dep:tokio-tungstenite", "dep:url"]
+mail = ["dep:futures-util", "jiff/tzdb-bundle-always", "dep:lettre", "dep:tokio-tungstenite", "dep:url"]
 # Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls"]
 # Local mode's port for other devices, on the desktop (src/lan.rs).
@@ -38,7 +38,7 @@ hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"
 # With its own time zone database: the image has none.
 # Talking with QQ's gateway (src/qq.rs).
 futures-util = { version = "0.3.34", default-features = false, features = ["sink"], optional = true }
-jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"], optional = true }
+jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 # With ring, as tokio-rustls. Its own roots, which it won't build without, go unused: it is given the
 # server's (src/tls.rs).
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
@@ -93,6 +93,11 @@ webpki-roots = "1.0.11"
 # The roots the system trusts, but on the phones (src/tls.rs).
 [target.'cfg(not(any(target_family = "wasm", target_os = "android", target_os = "ios")))'.dependencies]
 rustls-native-certs = "0.8.5"
+
+# The time zones Android has, in a file of its own, for the reminders the app fetches (src/reminders.rs):
+# a server has its own copy, with `mail`.
+[target.'cfg(target_os = "android")'.dependencies]
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-concatenated"] }
 
 # In the browser (docs/local/web.md#做法): randomness and time from JavaScript, tasks on its event loop.
 [target.'cfg(target_family = "wasm")'.dependencies]

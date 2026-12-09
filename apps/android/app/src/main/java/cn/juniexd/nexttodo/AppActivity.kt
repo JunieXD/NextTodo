@@ -73,10 +73,16 @@ class AppActivity : BridgeActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        visible = true
+    }
+
     /** Left: the icon chosen meanwhile shows, which closes this task should it have come by the entry turned off.
      * Covered by what it opened, it waits until it is left from here. */
     override fun onStop() {
         super.onStop()
+        visible = false
         if (!covered) AppIcon.show(this)
     }
 
@@ -85,8 +91,12 @@ class AppActivity : BridgeActivity() {
         super.onDestroy()
     }
 
-    private companion object {
+    companion object {
         /** How long a build tried has to show its first page. */
-        const val READY_MS = 30_000L
+        private const val READY_MS = 30_000L
+
+        /** Whether the app is on the screen: the page hands over the reminders as they change. */
+        @Volatile var visible = false
+            private set
     }
 }

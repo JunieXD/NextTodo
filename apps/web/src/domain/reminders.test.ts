@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
+import notes from "../../../../fixtures/notes.json";
 import { HIDDEN, digestText, digests, noteOf, reminders } from "./reminders";
 
 /** The user whose data it is. */
@@ -148,16 +149,7 @@ test("a daily digest each day from yesterday to a week on lists the open tasks d
   expect(digests(board([tasks[2], tasks[3], tasks[4]]), "21:00").map((d) => d.at.getDate())).toEqual([5, 6, 7, 8, 9]);
 });
 
-test("a reminder shows the first line of the description with words on it, without its Markdown marks", () => {
-  expect(noteOf("")).toBeUndefined();
-  expect(noteOf("\n---\n```\n")).toBeUndefined();
-  expect(noteOf("\n\n## 带上**身份证**和`复印件`\n第二行")).toBe("带上身份证和复印件");
-  expect(noteOf("- [ ] 订[酒店](https://example.com)，*早点*订")).toBe("订酒店，早点订");
-  expect(noteOf("> 1. ![合同](attachment:019a) 签字")).toBe("合同 签字");
-  expect(noteOf("2*3=6，a_b_c")).toBe("2*3=6，a_b_c");
-  expect(noteOf("带上 `__init__.py`，算 `2**3`，改 a__b__c 和 __粗__")).toBe("带上 __init__.py，算 2**3，改 a__b__c 和 粗");
-  expect(noteOf("```bash\nrm -rf **/dist\n```\n正文")).toBe("rm -rf **/dist");
-  expect(noteOf("```bash\n```\n提醒正文")).toBe("提醒正文");
-  expect(noteOf("**带上 `身份证`**，[查看 `__init__.py`](https://example.com)")).toBe("带上 身份证，查看 __init__.py");
-  expect(noteOf("字".repeat(120))).toBe(`${"字".repeat(100)}…`);
+// The server says the same of the description for the device to show (crates/core/tests/notes.rs).
+test.each(notes)("a reminder shows the first line of the description with words on it, without its Markdown marks: $name", ({ description, note }) => {
+  expect(noteOf(description)).toBe(note ?? undefined);
 });

@@ -10,7 +10,7 @@ import { inOrder } from "./domain/dates";
 import { keep, onKept } from "./kept";
 import type { Board } from "./domain/board";
 import { prefsOf } from "./prefs";
-import type { Telling } from "./domain/reminders";
+import type { Telling } from "./api/types/Telling";
 const HIDE = "nexttodo.hideReminders";
 const NOTES = "nexttodo.remindNotes";
 

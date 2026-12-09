@@ -5,7 +5,7 @@ import type { Task } from "../api/types/Task";
 import { Board, keptEnded } from "./board";
 import { agenda, endedBetween } from "./calendar";
 import { day, isoDate, isoTime } from "./dates";
-import { digests, reminders } from "./reminders";
+import { deviceDigests, deviceReminders, digests, reminders } from "./reminders";
 
 interface Case {
   name: string;
@@ -45,6 +45,11 @@ interface Case {
     reminders?: [string, string, string][];
     /** What a daily digest of today lists. */
     digest?: string[];
+    /** Each reminder as the device takes it, by when it comes: `[task, "2026-11-12 20:00", completable,
+     * "2026-11-12 #3" of the time of a repeating task, prerequisites waited for]`, as of today at `time`. */
+    device?: [string, string, boolean, string | null, number][];
+    /** The daily digests at 21:00 the device takes: when, and what each lists. */
+    digests?: [string, string[]][];
   };
 }
 
@@ -151,6 +156,22 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   test.runIf(c.expect.digest)("digest", () => {
     const today = digests(board, "21:00").find((d) => isoDate(d.at) === board.now.today);
     expect(today?.tasks.map((t) => t.title) ?? []).toEqual(c.expect.digest);
+  });
+  const minute = (ms: number) => `${isoDate(new Date(ms))} ${isoTime(new Date(ms))}`;
+  test.runIf(c.expect.device)("device reminders", () => {
+    const now = new Date(`${board.now.today}T${board.now.time}`).getTime();
+    const got = deviceReminders(board, "brief", now).map((r) => [
+      board.task(r.task)!.title,
+      minute(r.at),
+      r.completable,
+      r.occurrence ? `${r.occurrence.due} #${r.occurrence.completions}` : null,
+      r.waiting,
+    ]);
+    expect(got).toEqual(c.expect.device);
+  });
+  test.runIf(c.expect.digests)("device digests", () => {
+    const got = deviceDigests(board, "21:00", false).list.map((d) => [minute(d.at), d.tasks.map((t) => t.title)]);
+    expect(got).toEqual(c.expect.digests);
   });
   test("within", () => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);

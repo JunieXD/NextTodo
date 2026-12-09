@@ -1,4 +1,4 @@
-// Which groups are folded away, of “接下来” (docs/design.md#接下来), of the panel its filter is picked
+// Which groups are folded away, of “接下来” by when due or by folder (docs/design.md#接下来), of the panel its filter is picked
 // in (docs/ui/next.md#接下来的筛选), of the change log and of the tags in the settings, kept on this
 // device for each user. The menu bar panel and other tabs hear changes by `storage`.
 
@@ -9,6 +9,9 @@ import { keep, onKept } from "../kept";
 /** A group of “接下来”: by when its tasks are due, or with none. */
 export type DueGroup = DueKind | "none";
 
+/** A group of “接下来” by folder: by its ID, `root` for the root. */
+export type FolderGroup = `folder:${string}`;
+
 /** A group of the filter's panel. */
 export type FilterGroup = "tags" | "folders" | "shared";
 
@@ -18,7 +21,7 @@ export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
 /** A group of the user's tags in the settings, by its name; none for those in none. */
 export type TagsGroup = `tag:${string}`;
 
-type Group = DueGroup | FilterGroup | LogGroup | TagsGroup;
+type Group = DueGroup | FolderGroup | FilterGroup | LogGroup | TagsGroup;
 
 const PREFIX = "nexttodo.closedGroups:";
 

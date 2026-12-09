@@ -22,7 +22,7 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
-import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
@@ -189,6 +189,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
             </button>
           </Tip>
           <FilterButton page="next" />
+          <ByFolderButton />
           <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
               <Icon of={History} />

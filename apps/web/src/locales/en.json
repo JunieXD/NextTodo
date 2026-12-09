@@ -1060,6 +1060,7 @@
   "按农历重复的截止日期应在 1900 年 1 月 31 日到 2101 年 1 月 28 日之间": "A lunar repeat's due date must be between January 31, 1900 and January 28, 2101",
   "按原文添加": "Add as written",
   "按开始时间算的提醒需要开始时间": "Reminders by the start need a start date",
+  "按文件夹分组": "Group by folder",
   "按日子": "By day",
   "按日期": "By date",
   "按时": "on time",

@@ -62,6 +62,7 @@ export function TaskRow({
   board,
   now,
   path,
+  underFolder,
   step,
   dueBy,
   dueTimeOnly,
@@ -78,6 +79,8 @@ export function TaskRow({
   now: Date;
   /** Show the folder, in lists that mix folders. */
   path?: boolean;
+  /** Under a group titled with its folder, as in “接下来” by folder: the folder not written again. */
+  underFolder?: boolean;
   /** Show which step it is, in “接下来”, which has no rail to show it (docs/design.md#关联进度). */
   step?: boolean;
   /** In “接下来”, the deadline of a task after it that it is to make (docs/design/dates.md#后续的截止). */
@@ -105,7 +108,7 @@ export function TaskRow({
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
-  if (path && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
+  if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
   if (t.done_at === null && doneToday(t, isoDate(now))) {
     meta.push(
       <span key="today" className="m-done-today">

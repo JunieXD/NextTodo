@@ -22,7 +22,7 @@ import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
-import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
@@ -110,6 +110,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         actions={
           <div className="head-actions">
             <FilterButton page="next" />
+            <ByFolderButton />
           </div>
         }
         add={<QuickAdd key="next" />}

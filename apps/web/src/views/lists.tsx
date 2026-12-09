@@ -1,28 +1,33 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronRight, FolderPlus, List, Workflow } from "lucide-react";
+import { ChevronRight, FolderPlus, Folders, List, Workflow } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
+import type { Board } from "../domain/board";
 import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
+import { widgetLabel } from "../desktop";
+import { useKept } from "../kept";
 import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Seg } from "../ui/controls";
+import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
 import { useListed } from "./batch";
 import { Chain, useChains } from "./chain";
-import { type DueGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { useMarking, useMarks } from "./marks";
 import { folderUrl, useFolderView, useSelection, useShowing } from "./nav";
 import { JobRows } from "./jobs";
+import { folderGroups } from "./pickers";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
@@ -35,7 +40,37 @@ const GROUPS: [DueGroup, string, string][] = [
   ["none", tr("无截止时间"), ""],
 ];
 
-/** Tasks that can be done now, grouped by when they are due. */
+const BY_FOLDER = "nexttodo.nextByFolder";
+
+/** Whether “接下来” is grouped by folder rather than by when due, as picked on this device; not in a
+ * desktop widget, which has no such choice. */
+function useByFolder(): [boolean, (on: boolean) => void] {
+  const [on, keep] = useKept(BY_FOLDER);
+  return [on === "on" && widgetLabel === null, (v) => keep(v ? "on" : "off")];
+}
+
+/** The button in “接下来”'s title row grouping it by folder, pressed while it does. */
+export function ByFolderButton() {
+  const [on, set] = useByFolder();
+  return (
+    <Tip label={tr("按文件夹分组")}>
+      <button type="button" className="icon-btn" aria-pressed={on} onClick={() => set(!on)}>
+        <Icon of={Folders} />
+      </button>
+    </Tip>
+  );
+}
+
+/** `tasks`, in their order, by folder: in the order of the folder tree, those others share with the user
+ * last. */
+function inFolders(board: Board, tasks: Task[]): [FolderGroup, string, string, Task[]][] {
+  const of = new Map<FolderId | null, Task[]>();
+  for (const t of tasks) of.set(t.folder_id, [...(of.get(t.folder_id) ?? []), t]);
+  const { mine, theirs } = folderGroups(board);
+  return [...mine, ...theirs].filter((f) => of.has(f)).map((f) => [`folder:${f ?? "root"}`, board.place(f), "", of.get(f)!]);
+}
+
+/** Tasks that can be done now, grouped by when they are due, or by folder. */
 export function NextBody({ now }: { now: Date }) {
   const { board } = useView();
   const { linger, leaving } = useMarks();
@@ -49,14 +84,17 @@ export function NextBody({ now }: { now: Date }) {
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by.
   const by = (t: Task) => (t.done_at === null ? board.dueBy().get(t.id) : linger.get(t.id));
-  const groups = new Map<DueGroup, Task[]>();
+  const [byFolder] = useByFolder();
   const closed = useClosedGroups(board.me);
   const chains = useChains(board);
-  for (const t of board.byDue([...ready, ...lingering], (t) => by(t) ?? t)) {
+  const listed = board.byDue([...ready, ...lingering], (t) => by(t) ?? t);
+  const kind = (t: Task): DueGroup => {
     const due = (by(t) ?? t).due;
-    const g = due ? dueKind(due, now) : "none";
-    groups.set(g, [...(groups.get(g) ?? []), t]);
-  }
+    return due ? dueKind(due, now) : "none";
+  };
+  const groups = byFolder
+    ? inFolders(board, listed)
+    : GROUPS.map(([g, label, cls]): [DueGroup, string, string, Task[]] => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0);
   // Every job not done yet, wherever it was submitted.
   const jobs = board.snapshot.ai_jobs;
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
@@ -71,10 +109,10 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {!groups.size && !jobs.length && !narrows(filter) && (
+      {!groups.length && !jobs.length && !narrows(filter) && (
         <p className="empty">{none ?? tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>
       )}
-      {!groups.size && narrows(filter) && (
+      {!groups.length && narrows(filter) && (
         <div className="empty">
           <p>{none ?? (filter.tags.length ? tr("暂无符合筛选的可做事项") : tr("这些文件夹中暂无可做的事项"))}</p>
           <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [] })}>
@@ -82,8 +120,7 @@ export function NextBody({ now }: { now: Date }) {
           </button>
         </div>
       )}
-      {GROUPS.filter(([g]) => groups.has(g)).map(([g, label, cls]) => {
-        const tasks = groups.get(g)!;
+      {groups.map(([g, label, cls, tasks]) => {
         const open = !closed.has(g);
         return (
           <section key={g}>
@@ -100,6 +137,7 @@ export function NextBody({ now }: { now: Date }) {
                         board={board}
                         now={now}
                         path
+                        underFolder={byFolder}
                         step
                         dueBy={by(t)}
                         leaving={leaving.has(t.id) && t.done_at !== null}

@@ -2,10 +2,11 @@
 .group-title.overdue { color: var(--error); }
 .group-title.today { color: var(--warn); }
 /* “接下来”'s groups fold away by their titles (docs/design.md#接下来): taller than the text to take a tap. */
-.fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; }
-.fold-title .chev { display: inline-flex; margin-left: auto; transition: transform .2s, color .15s; }
+/* A long folder's path, as “接下来” by folder has, breaks anywhere, leaving the count and the arrow. */
+.fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; overflow-wrap: anywhere; }
+.fold-title .chev { display: inline-flex; flex-shrink: 0; margin-left: auto; transition: transform .2s, color .15s; }
 .fold-title[aria-expanded="false"] .chev { transform: rotate(-90deg); }
-.fold-count { font-weight: 400; }
+.fold-count { flex-shrink: 0; white-space: nowrap; font-weight: 400; }
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
 .row { position: relative; display: block; width: 100%; }

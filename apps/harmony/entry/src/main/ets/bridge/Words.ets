@@ -14,3 +14,6 @@ export function words(): resourceManager.ResourceManager {
   config.locale = code;
   return system.getOverrideResourceManager(config);
 }
+
+/** The app's language, as `words` speaks it. */
+export const language = (): string => words().getStringSync($r('app.string.language').id);

@@ -55,10 +55,11 @@ export async function takeShared(args: Args): Promise<Taken> {
     fs.rmdirSync(sharedFiles());
   }
   const files: SharedFile[] = [];
-  records.filter((r) => r.uri !== undefined).forEach((r, i) => {
+  const shared = records.filter((r) => r.uri !== undefined);
+  for (let i = 0; i < shared.length; i++) {
     // Another app's file, gone or not to be read: the rest, and the text, still come.
     try {
-      files.push(copy(r.uri as string, r.utd, `${sharedFiles()}/${i}`, args['max'] as number, args['shrunk'] as string | undefined));
+      files.push(await copy(shared[i].uri as string, shared[i].utd, `${sharedFiles()}/${i}`, args['max'] as number, args['shrunk'] as string | undefined));
     } catch (e) {
       const cause = e as BusinessError;
       hilog.error(0, 'NextTodo', '%{public}d %{public}s', cause.code, cause.message);
@@ -67,7 +68,7 @@ export async function takeShared(args: Args): Promise<Taken> {
       error.error = say.getStringSync($r('app.string.failed_retry').id, say.getStringSync($r('app.string.reading_shared_file').id, i + 1));
       files.push(error);
     }
-  });
+  }
   const taken = new Taken();
   taken.text = text.join('\n');
   taken.files = files;
@@ -75,7 +76,7 @@ export async function takeShared(args: Args): Promise<Taken> {
 }
 
 /** Copies the file at `uri` into `dir`, up to `max` bytes unless it is of the type `shrunk`. */
-function copy(uri: string, utd: string, dir: string, max: number, shrunk?: string): SharedFile {
+async function copy(uri: string, utd: string, dir: string, max: number, shrunk?: string): Promise<SharedFile> {
   const name = decodeURIComponent(uri.substring(uri.lastIndexOf('/') + 1));
   const type = uniformTypeDescriptor.getTypeDescriptor(utd)?.mimeTypes[0] ?? '';
   const file = new SharedFile();
@@ -88,7 +89,7 @@ function copy(uri: string, utd: string, dir: string, max: number, shrunk?: strin
     }
     fs.mkdirSync(dir, true);
     file.path = `${dir}/${name}`;
-    fs.copyFileSync(from.fd, file.path);
+    await fs.copyFile(from.fd, file.path);
   } finally {
     fs.closeSync(from);
   }

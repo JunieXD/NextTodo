@@ -55,6 +55,34 @@
     {
       "name": "reading_shared_file",
       "value": "读取分享的第 %d 个文件"
+    },
+    {
+      "name": "language",
+      "value": "zh"
+    },
+    {
+      "name": "opening_local",
+      "value": "打开本机模式"
+    },
+    {
+      "name": "starting_local",
+      "value": "启动本机模式"
+    },
+    {
+      "name": "switching_local",
+      "value": "切换本机模式"
+    },
+    {
+      "name": "backing_up",
+      "value": "备份"
+    },
+    {
+      "name": "reading_backup",
+      "value": "读取备份"
+    },
+    {
+      "name": "restoring",
+      "value": "恢复"
     }
   ]
 }

@@ -67,8 +67,8 @@ impl Local {
         #[cfg(feature = "agent-port")]
         let agent_port = crate::agent_port::listen(dir).await?;
         let (state, router) = (started.state.clone(), app(started.state.clone()));
-        // In the phone apps the page is at another origin (docs/local.md#页面直连).
-        #[cfg(any(target_os = "android", target_os = "ios"))]
+        // In the phone apps the page is at another origin (docs/local.md#页面直连). HarmonyOS is a Linux to Rust.
+        #[cfg(any(target_os = "android", target_os = "ios", target_env = "ohos"))]
         let router = router.layer(crate::page_cors());
         #[cfg(feature = "agent-port")]
         agent_port.serve(router.clone());

@@ -95,7 +95,7 @@ export async function saveAttachment(args: Args): Promise<Saved> {
   const to = picked[0];
   const out = fs.openSync(to, fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
   try {
-    fs.copyFileSync(file, out.fd);
+    await fs.copyFile(file, out.fd);
   } finally {
     fs.closeSync(out);
   }

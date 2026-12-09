@@ -1,6 +1,9 @@
 import { UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { forgetAttachments } from '../bridge/Attachments';
+import { localOn, openLocal, writeOut } from '../bridge/Local';
+import { pull } from '../bridge/Server';
 import { keepShared } from '../bridge/Shared';
 import { Shell } from '../shell/Shell';
 
@@ -24,6 +27,10 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want): void {
     Shell.context = this.context;
     forgetAttachments();
+    if (localOn()) {
+      // The page asks again, and says why it failed.
+      openLocal().catch((e: Error) => hilog.warn(0, 'NextTodo', 'local mode did not start: %{public}s', e.message));
+    }
     this.opened(want);
   }
 
@@ -42,12 +49,19 @@ export default class EntryAbility extends UIAbility {
     Shell.active = true;
     Shell.emit('appStateChange', new State(true));
     Shell.emit('resume');
+    if (localOn()) {
+      // Syncing through a drive, what other devices did comes now, not within half a minute.
+      pull(0);
+    }
   }
 
   onBackground(): void {
     Shell.active = false;
     Shell.emit('appStateChange', new State(false));
     Shell.emit('pause');
+    if (localOn()) {
+      writeOut();
+    }
   }
 
   /** A link the app was opened at, `nexttodo://…`; or another app's share, which the page takes into the

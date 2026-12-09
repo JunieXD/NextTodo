@@ -57,11 +57,17 @@ Capacitor 没有鸿蒙版，外壳自己接：
 
 服务端在 App 的进程里运行，只监听 `127.0.0.1`，同 [Android](local.md#android)。鸿蒙上不同的地方：
 
-- `crates/harmony` 编译成 `aarch64-unknown-linux-ohos` 的动态库（Rust 的二级支持目标，用 DevEco SDK 里的 clang 链接），经 N-API 给 ArkTS 调用，接口对应 Android 的 `LocalServer`：启动、会话、拉取、同步状态、备份、准备恢复、提交恢复、文件名。只出 arm64：模拟器在 Apple 芯片的 Mac 上也是 arm64。
-- 日志写进系统日志（`hilog`），`hdc hilog` 里看得到。
+- `crates/harmony` 编译成 `aarch64-unknown-linux-ohos` 的动态库（Rust 的二级支持目标，用 DevEco SDK 里的 clang 链接），经 N-API（napi-ohos）给 ArkTS 调用，接口对应 Android 的 `LocalServer`：启动、会话、拉取、备份、准备恢复、提交恢复、文件名。只出 arm64：模拟器在 Apple 芯片的 Mac 上也是 arm64。
+  - 要等的（启动、会话、拉取、备份、准备恢复）返回 Promise，在 napi-ohos 随进程保留的 tokio 运行时上执行，服务端的后台任务也在这个运行时上，不卡界面；Android 是在插件的线程里同步执行。
+  - 启动的结果是带 `kind` 的对象：启动了的有地址、用户 ID 和[数据代号](local.md#数据代号)，没启动的有原因和是否拿不到锁；拿不到锁时插件的 `openLocal` 带错误码 `locked`，页面显示“重试”，同 Android。
+  - 调用前先让服务端说 App 的语言（`Words.ets` 的 `language`：页面交来的，没有就按系统的，App 没有的语言用英文），出错时的原因用这个语言写。
+  - 对 Rust 来说鸿蒙是 Linux（`target_os = "linux"`、`target_env = "ohos"`）：服务端按 `target_env` 认出它，本机模式照 Android 允许页面的来源 `https://localhost` 跨域，见[页面直连](local.md#页面直连)。
+- 日志经 `ohos-hilog-binding` 写进系统日志（`hilog`），标签 `NextTodo`，`hdc hilog` 里看得到。hilog 把内容当格式串，内容里的 `%` 换成全角的 `％`：转义成 `%%` 的，长消息被日志库切段时可能被拆开。
+- **何时启动**：`EntryAbility.onCreate` 里读到本机模式就开始启动，按 Android 的 `Local.open` 的顺序：清掉旧的 `server`、`token`，启动，按[数据代号](local.md#数据代号)决定是否清掉提醒（删掉“NextTodo 提醒”日历），签发会话，写入新的 `server`、`token`。页面向原生要地址时（`openLocal`）等同一次启动；失败了只记日志，页面要时再试一次。
 - 数据目录是 App 的文件目录（`filesDir`）下的 `local/`，结构同[启动](local.md#启动)。
-- **重启**：进入、离开本机模式，恢复备份，换成网盘里的数据时，同 Android 重启整个 App（`restartApp`）。
-- **回到前台**：App 在后台被系统冻结，服务端随之停住，回来接着运行，同 Android 被冻结。回到前台时马上看一次网盘（[借网盘同步](local/drive.md#运行)）；切到后台时申请短时任务（`requestSuspendDelay`），把已经交给服务端的改动写进网盘。
+- **重启**：进入、离开本机模式，恢复备份，换成网盘里的数据时，同 Android 重启整个 App（`ApplicationContext.restartApp`，系统结束进程后重新打开）。
+- **备份和恢复**：备份用系统的保存对话框（`DocumentViewPicker.save`）选位置，服务端先写到缓存里的文件再复制过去；恢复用系统的文件选择（`DocumentViewPicker.select`），复制到缓存里交给服务端准备，同 Android 经缓存中转。
+- **回到前台**：App 在后台被系统冻结，服务端随之停住，回来接着运行，同 Android 被冻结。回到前台时马上看一次网盘（[借网盘同步](local/drive.md#运行)）；切到后台时申请短时任务（`requestSuspendDelay`），同 iOS 最多等 15 秒，把已经交给服务端的改动写进网盘；当天的短时任务额度用完、申请不到的，回到前台后再写。
 - 网页只用安装包自带的，设置里不显示令牌一组，同 Android。
 
 ## 附件
@@ -115,7 +121,7 @@ Capacitor 没有鸿蒙版，外壳自己接：
 - 在 Apple 芯片 Mac 上用 DevEco 的模拟器跑（一次只开一个模拟器，见 Android 的约定），`hdc install`、`hdc shell aa start` 启动；页面用 Chrome 的 `devtools` 远程调试（调试版开 `setWebDebuggingAccess`）。
 - 没有鸿蒙 5/6 的真机：真机上的安装和签名请群里的用户试。
 
-已验证的（2026-12-09，模拟器 HarmonyOS 7.0.0、API 26）：服务端编译、链接到 `aarch64-unknown-linux-ohos`（DevEco SDK 26.0.1 的 clang）；N-API 动态库只依赖系统的 `libace_napi.z.so` 和 `libc.so`；ArkWeb 外壳用 hvigor 在命令行构建出 HAP；`setWebSchemeHandler` 接管 `https://localhost`；自动签名的包发代理提醒报“提醒数量超出上限”（1700002），一个都发不出；Calendar Kit 请求读写日历、建日历和写入日程可行，但模拟器上日历自己的提醒也不弹出。
+已验证的（2026-12-09，模拟器 HarmonyOS 7.0.0、API 26）：服务端编译、链接到 `aarch64-unknown-linux-ohos`（DevEco SDK 26.0.1 的 clang）；N-API 动态库只依赖系统的 `libace_napi.z.so` 和 `libc.so`；ArkWeb 外壳用 hvigor 在命令行构建出 HAP；`setWebSchemeHandler` 接管 `https://localhost`；自动签名的包发代理提醒报“提醒数量超出上限”（1700002），一个都发不出；Calendar Kit 请求读写日历、建日历和写入日程可行，但模拟器上日历自己的提醒也不弹出。本机模式：App 启动时启动服务端，日志进 hilog；页面经 `https://localhost` 跨域连上；添加事项、强制结束后重开数据还在；备份存到“下载”、恢复后回到备份时的数据；从登录页“在本机使用”进入、离开回到登录页；局域网里按编号找到 Mac 上登记的 `_nexttodo._tcp`，找不到的到时返回空。
 
 还要验证：
 

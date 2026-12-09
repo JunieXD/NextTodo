@@ -339,11 +339,11 @@ pub(crate) async fn in_language(req: Request, next: Next) -> Response {
     i18n::answering(auth::asked(req.headers()).unwrap_or(Language::Zh), next.run(req)).await
 }
 
-/// Lets the apps' pages, at `https://localhost` on Android and `capacitor://localhost` on iOS, call the
-/// server: in local mode everything, otherwise the files and the export, which are too large for the
-/// bridge to native HTTP, the export's name read too. They send the token in `Authorization`; no
-/// cookie (docs/api.md#附件). Nested, as in local mode, the inner layer's headers take the outer's
-/// place.
+/// Lets the apps' pages, at `https://localhost` on Android and HarmonyOS and `capacitor://localhost` on
+/// iOS, call the server: in local mode everything, otherwise the files and the export, which are too
+/// large for the bridge to native HTTP, the export's name read too. They send the token in
+/// `Authorization`; no cookie (docs/api.md#附件). Nested, as in local mode, the inner layer's headers take
+/// the outer's place.
 pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
     use axum::http::{Method, header};
     tower_http::cors::CorsLayer::new()

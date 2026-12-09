@@ -3,10 +3,11 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { scanBarcode, scanCore } from '@kit.ScanKit';
 import { Shell } from '../shell/Shell';
 import { openAttachment, saveAttachment, writeAttachment } from './Attachments';
+import { findComputer } from './Computers';
+import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
 import { allowed, ask, clearReminders, setReminders } from './Reminders';
-import { speak } from './Server';
 import { takeShared } from './Shared';
 
 class Info {
@@ -85,7 +86,6 @@ export const nextTodoPlugin: Plugin = {
   },
   'webReady': async () => undefined,
   'setLanguage': async (args: Args) => {
-    speak(args['language'] as string);
     prefs().putSync('language', args['language'] as string);
     await prefs().flush();
     return undefined;
@@ -128,6 +128,14 @@ export const nextTodoPlugin: Plugin = {
   'saveAttachment': work($r('app.string.saving_attachment'), saveAttachment),
   'takeShared': work($r('app.string.reading_shared'), takeShared),
   'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
+  'openLocal': work($r('app.string.opening_local'), openLocal),
+  'startLocal': work($r('app.string.starting_local'), startLocal),
+  'setLocalMode': work($r('app.string.switching_local'), setLocalMode),
+  'restart': restart,
+  'findComputer': findComputer,
+  'backupLocal': work($r('app.string.backing_up'), backupLocal),
+  'prepareRestore': work($r('app.string.reading_backup'), prepareRestore),
+  'commitRestore': work($r('app.string.restoring'), commitRestore),
   // Changes made natively (docs/android.md#原生发出的改动) come from the widgets alone, as a reminder cannot
   // complete anything here (docs/harmonyos.md#提醒): until there are widgets, there are none.
   'signIn': async () => undefined,

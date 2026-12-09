@@ -60,7 +60,7 @@ export interface Started {
 }
 
 /** What the app's native part does for local mode: `apps/desktop/src-tauri/src/local.rs`, and
- * `NextTodoPlugin` in `apps/android` and `apps/ios`. On the app page, the server's worker. */
+ * `NextTodoPlugin` in `apps/android`, `apps/ios` and `apps/harmony`. On the app page, the server's worker. */
 const shell = phoneApp
     ? {
         // Capacitor's, which the app reads as it starts.

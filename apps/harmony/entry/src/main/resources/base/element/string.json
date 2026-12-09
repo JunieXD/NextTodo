@@ -67,6 +67,34 @@
     {
       "name": "reading_shared_file",
       "value": "Reading shared file %d"
+    },
+    {
+      "name": "language",
+      "value": "en"
+    },
+    {
+      "name": "opening_local",
+      "value": "Opening local mode"
+    },
+    {
+      "name": "starting_local",
+      "value": "Starting local mode"
+    },
+    {
+      "name": "switching_local",
+      "value": "Switching local mode"
+    },
+    {
+      "name": "backing_up",
+      "value": "Backing up"
+    },
+    {
+      "name": "reading_backup",
+      "value": "Reading the backup"
+    },
+    {
+      "name": "restoring",
+      "value": "Restoring"
     }
   ]
 }

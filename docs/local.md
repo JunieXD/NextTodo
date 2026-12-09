@@ -1,6 +1,6 @@
 # 本机模式
 
-不部署服务器也能用：macOS、Windows、Linux、Android 和 iOS App 可以选“在本机使用”，服务端随 App 运行在这台设备上，不用注册登录，数据存在本机；可以[借网盘同步](local/drive.md)，不开就不和其他设备同步。浏览器里也能用，见[网页端的本机模式](local/web.md)。总体设计见[总体设计](design.md)，各 App 自己的部分见 [Android](android.md)、[iOS](ios.md#本机模式) 和[桌面 App](desktop.md)。
+不部署服务器也能用：macOS、Windows、Linux、Android、iOS 和鸿蒙 App 可以选“在本机使用”，服务端随 App 运行在这台设备上，不用注册登录，数据存在本机；可以[借网盘同步](local/drive.md)，不开就不和其他设备同步。浏览器里也能用，见[网页端的本机模式](local/web.md)。总体设计见[总体设计](design.md)，各 App 自己的部分见 [Android](android.md)、[iOS](ios.md#本机模式)、[鸿蒙](harmonyos.md#本机模式)和[桌面 App](desktop.md)。
 
 下面这些另有单独的一篇：[备份和搬迁](local/backup.md)、[借网盘同步](local/drive.md)、[让其他设备连接](local/lan.md)、[网页端的本机模式](local/web.md)。
 
@@ -84,6 +84,7 @@ local/
 | Linux | `~/.local/share/cn.juniexd.nexttodo/local`（设了 `XDG_DATA_HOME` 的在它下面） |
 | Android | App 内部存储的 `files/local` |
 | iOS | App 沙盒里的 `Library/Application Support/local` |
+| 鸿蒙 | App 的文件目录（`filesDir`）下的 `local` |
 
 - 启动失败时不签发会话。页面显示原因，附“恢复备份”和“改用服务器”（拿不到数据目录锁时还有“重试”），最下面是“到 QQ 群反馈问题”的链接（README 里的加群链接）；Android 的小组件显示“打开 NextTodo”。
 - 打开 App 时服务端启动了、页面却打不开本机用户的数据（比如页面连不上服务端），也显示这一页，原因写成“打开本机数据失败：{原因}”，并且总有“重试”。不回登录页：那里的服务器地址和账号密码在本机模式下都用不上，只会让人以为要登录。
@@ -126,13 +127,13 @@ local/
 - 会话令牌只在 App 的进程和私有存储里，API 令牌只在用户自己配置的 agent 那里。agent 只在核对过证书的 HTTPS 连接上发令牌。
 - 本机模式下没有人用密码登录，这个地址下不会有会话 Cookie，浏览器替网页带不上任何凭据。
 
-**不在防护范围内的**：以同一用户身份运行的不可信程序。它们本来就能读 App 的数据文件和私有存储。桌面本机模式假定这台电脑上没有这种程序；Android 上每个 App 互相隔离，不存在这个问题。
+**不在防护范围内的**：以同一用户身份运行的不可信程序。它们本来就能读 App 的数据文件和私有存储。桌面本机模式假定这台电脑上没有这种程序；Android 和鸿蒙上每个 App 互相隔离，不存在这个问题。
 
 ### 可靠性
 
 - SQLite 是 WAL 模式（`synchronous=NORMAL`）。进程被杀不丢已确认的改动；断电或系统崩溃时，可能丢失最后一刻的改动。
 - 快照和改动日志的保留和服务器一样：启动时和之后每天快照一次，保留 7 份；改动日志保留 90 天。快照和数据在同一台设备上，只防数据库损坏，不防设备丢失，所以另有[备份](local/backup.md#备份和恢复)。恢复前的旧数据（`before-restore-*`）不算快照，不自动删除。
-- 日志不写用户内容，级别和服务器一样默认是 info。桌面写标准错误，连同插件的日志和检查更新失败的原因，`RUST_LOG` 可以调；从终端启动 App 才看得到。Android 经 `android_logger` 写 logcat，标签是 `NextTodo`。iOS 写系统日志（子系统 `cn.juniexd.nexttodo`）。
+- 日志不写用户内容，级别和服务器一样默认是 info。桌面写标准错误，连同插件的日志和检查更新失败的原因，`RUST_LOG` 可以调；从终端启动 App 才看得到。Android 经 `android_logger` 写 logcat，标签是 `NextTodo`。iOS 写系统日志（子系统 `cn.juniexd.nexttodo`）。鸿蒙写 hilog，标签是 `NextTodo`。
 
 ## 桌面
 
@@ -151,7 +152,7 @@ local/
 - WebSocket 走 WebView 自己的网络。macOS 的 WebKit 和 Windows 的 WebView2 上实测，连 `127.0.0.1` 都不走代理，给 WebView 单独设了代理也一样。
 - Android：系统设了代理（Wi-Fi 代理或全局代理）时，`HttpURLConnection` 默认连 `127.0.0.1` 也走代理。CapacitorHttp 和小组件都用它发请求，而 CapacitorHttp 不能按请求关掉代理。所以本机模式下：
   - 页面的 HTTP 改用 WebView 自己的 `fetch`。Capacitor 给 `fetch` 打补丁之前，把原来的存在了 `window.CapacitorWebFetch`。WebView 连 `127.0.0.1` 不走代理，也不算混合内容。
-  - 本机的服务端在手机上允许来源跨域（Android 的 `https://localhost`，iOS 的 `capacitor://localhost`），请求头 `Authorization` 和 `Content-Type`。
+  - 本机的服务端在手机上允许来源跨域（Android 和鸿蒙的 `https://localhost`，iOS 的 `capacitor://localhost`），请求头 `Authorization` 和 `Content-Type`。
   - 顺带，写请求也能按时取消了：CapacitorHttp 不转发 `AbortSignal`。
   - 小组件的请求用 `Proxy.NO_PROXY`。
   - Android 16、17 的模拟器上已实测。

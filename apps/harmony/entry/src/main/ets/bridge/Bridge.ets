@@ -4,6 +4,7 @@ import { httpPlugin } from './Http';
 import { nextTodoPlugin } from './NextTodo';
 import { Args, Plugin } from './Plugin';
 import { preferencesPlugin } from './Preferences';
+import { Said } from './Server';
 
 const PLUGINS: Record<string, Plugin> = {
   'App': appPlugin,
@@ -16,6 +17,7 @@ const PLUGINS: Record<string, Plugin> = {
 class Answer {
   value?: Object;
   error?: string;
+  code?: string;
 }
 
 /** Answers the call `id` of the `page`: if loaded again since, its calls are gone and a new one's may have
@@ -40,6 +42,9 @@ export class Bridge {
     }, (e: Error) => {
       const answer = new Answer();
       answer.error = e.message;
+      if (e instanceof Said) {
+        answer.code = e.code;
+      }
       settle(page, id, answer);
     });
   }

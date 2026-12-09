@@ -11,7 +11,6 @@ import {
   IDLE,
   MAX_TRIES,
   type PrivacyLock,
-  canLock,
   checkPin,
   isCode,
   isCurrent,
@@ -330,27 +329,29 @@ function checkMinutes(s: string): Checked {
   return Number.isInteger(m) && m >= 1 && m <= 1440 ? { ok: true, value: String(m) } : { ok: false, error: tr("分钟数须在 1–1440 之间") };
 }
 
+/** The privacy lock's switch, as the 插件 page has it (docs/ui/settings.md#插件): turning it on or off opens
+ * the dialog that does it, `dialog`. */
+export function useLockSwitch(): { on: boolean; turn(on: boolean): void; dialog: ReactNode } {
+  const lock = usePrivacyLock();
+  const [open, setOpen] = useState<"on" | "off" | null>(null);
+  const close = () => setOpen(null);
+  // Turned on or off in another tab, say: its dialog goes. Turned on here, it closes anyway.
+  if ((!lock && open === "off") || (lock && open === "on")) setOpen(null);
+  const dialog = open === "on" ? <TurnOn onClose={close} /> : open === "off" && lock ? <TurnOff lock={lock} onClose={close} /> : null;
+  return { on: lock !== null, turn: (on) => setOpen(on ? "on" : "off"), dialog };
+}
+
+/** This device's lock while it is on; and on any device, the others to lock and unlock. */
 export function LockPage() {
   const lock = usePrivacyLock();
-  const [open, setOpen] = useState<"on" | "off" | "pin" | "code" | null>(null);
+  const [open, setOpen] = useState<"pin" | "code" | null>(null);
   const close = () => setOpen(null);
   // Turned off in another tab, say: what was open for that lock goes, not to come back with another.
-  if (!lock && open !== null && open !== "on") setOpen(null);
-  // Phones have a lock screen of their own: here they lock and unlock the user's other devices.
-  if (phoneApp) {
-    return (
-      <>
-        <p className="group-note">{tr("手机使用系统锁屏。此处可锁定或解锁其他设备")}</p>
-        <OtherDevices />
-      </>
-    );
-  }
-  if (!canLock()) return <p className="group-note">{tr("经 HTTP 打开时无法使用隐私锁，请改用 HTTPS")}</p>;
+  if (!lock && open !== null) setOpen(null);
   return (
     <>
-      <div className="group">
-        <Switch label={tr("隐私锁")} sub={tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")} on={lock !== null} onChange={(on) => setOpen(on ? "on" : "off")} />
-      </div>
+      {/* Phones have a lock screen of their own. */}
+      {phoneApp && <p className="group-note">{tr("手机使用系统锁屏。此处可锁定或解锁其他设备")}</p>}
       {lock && (
         <>
           <div className="group">
@@ -370,8 +371,6 @@ export function LockPage() {
         </>
       )}
       <OtherDevices />
-      {open === "on" && <TurnOn onClose={close} />}
-      {open === "off" && lock && <TurnOff lock={lock} onClose={close} />}
       {open === "pin" && lock && <ChangePin lock={lock} onClose={close} />}
       {open === "code" && lock && <ChangeCode lock={lock} onClose={close} />}
     </>

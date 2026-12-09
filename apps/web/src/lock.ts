@@ -107,6 +107,7 @@ const plain = (code: string) => code.toUpperCase().replace(/[\s-]/g, "");
 export async function turnOn(pin: string, code: string) {
   const salt = base64(crypto.getRandomValues(new Uint8Array(16)));
   const [p, c] = await Promise.all([derive(pin, salt), derive(plain(code), salt)]);
+  if (stored()) throw new UserError(tr("隐私锁已在别的窗口修改，请重新操作"));
   localStorage.setItem(ACTIVE, String(Date.now()));
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);

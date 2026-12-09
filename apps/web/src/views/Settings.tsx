@@ -4,13 +4,13 @@ import { ArrowLeftRight, Bell, ChevronRight, HardDrive, History, Info, KeyRound,
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
-import type { BuiltIn } from "../api/types/BuiltIn";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
 import { lockable, thisDevice } from "../devices";
+import { usePrivacyLock } from "../lock";
 import { useBuiltIn, useSession, useView } from "../session";
 import { Icon } from "../ui/icons";
 import { newer, usePending } from "../updates";
@@ -37,7 +37,7 @@ import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
-import { PluginPage, PluginsPage, pluginTitle, usePluginAt } from "./PluginSettings";
+import { type BuiltInPlugin, PluginPage, PluginsPage, pluginTitle, usePluginAt } from "./PluginSettings";
 import { tr } from "../i18n";
 
 const TITLES: Record<SettingsSection, string> = {
@@ -91,11 +91,11 @@ function useSections(): SettingsSection[][] {
   const apps = app === "android" || app === "harmony" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
   const widgets = widgetsHere || (app === "desktop" && desktopOs !== "Linux");
-  // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's web and
-  // desktop apps, once there are some.
-  const locks = devices?.some((d) => d.id !== me && lockable(d, user.local));
+  // The privacy lock's settings while it is on here, and the user's web and desktop apps to lock
+  // (docs/ui/lock.md).
+  const locks = usePrivacyLock() !== null || devices?.some((d) => d.id !== me && lockable(d, user.local));
   const groups: SettingsSection[][] = [
-    [inLocal ? "local" : "account", "log", ...(!phoneApp || locks ? (["lock"] as const) : [])],
+    [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
     // calendar to subscribe to everywhere (docs/design/ical.md).
     ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
@@ -112,7 +112,7 @@ function useSections(): SettingsSection[][] {
 export interface SettingsAt {
   section: SettingsSection | null;
   channel: ChannelKind | null;
-  plugin: BuiltIn | null;
+  plugin: BuiltInPlugin | null;
 }
 
 /** The page at `location`; undefined for one not here, such as the invites for someone not an admin. A
@@ -226,7 +226,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
   if (plugin) {
     return (
       <div className="settings-page">
-        <PluginPage b={plugin} />
+        <PluginPage p={plugin} />
       </div>
     );
   }

@@ -524,6 +524,11 @@ export async function settle() {
   await queue;
 }
 
+/** Where the tasks with a deadline are written, as of the changes asked before; with `calendars`, the
+ * calendars on the phone they could be written into too, read along. */
+export const calendarState = (calendars: boolean) =>
+  inTurn(async () => ({ target: (await NextTodo.calendar()).target, calendars: calendars ? (await NextTodo.calendars()).calendars : null }));
+
 /** Writes the tasks with a deadline to `target` from now on, or nowhere without one. */
 export const setCalendar = (target: CalendarTarget | undefined) =>
   inTurn(async () => {

@@ -2,8 +2,8 @@
 // and where to grant it.
 
 import { ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { type CalendarTarget, type DeviceCalendar, NextTodo, type ReminderSettings, calendarFolders, setCalendar, setCalendarFolders } from "../mobile";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { type CalendarTarget, NextTodo, type ReminderSettings, calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile";
 import { app } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import { useSession, useView } from "../session";
@@ -89,7 +89,7 @@ export function NotificationSettings() {
 /** The system's section on Android and HarmonyOS: running in the background on Android, and the system
  * calendar. */
 export function SystemSettings() {
-  const [calendar, check] = useAllowed(calendarAllowed);
+  const [calendar] = useAllowed(calendarAllowed);
   return (
     <>
       {app === "android" && (
@@ -97,7 +97,7 @@ export function SystemSettings() {
           <Row title={tr("自启动和省电")} sub={HYPER_OS} action={[tr("打开设置"), () => NextTodo.openAppSettings()]} />
         </div>
       )}
-      {calendar !== null && <CalendarSettings allowed={calendar} onAllowed={check} />}
+      {calendar !== null && <CalendarSettings allowed={calendar} />}
     </>
   );
 }
@@ -123,47 +123,70 @@ function Row({ title, sub, action }: { title: string; sub: string; action?: [str
   );
 }
 
-/** Which calendar the tasks with a deadline are written into, if any (docs/android.md#写入系统日历). */
-function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(): void }) {
+/** Whether the tasks with a deadline are written into a system calendar here, as last read or set: one for
+ * every switch showing it. */
+let calendarOn: boolean | null = null;
+const calendarWatchers = new Set<() => void>();
+const watchCalendar = (f: () => void) => {
+  calendarWatchers.add(f);
+  return () => calendarWatchers.delete(f);
+};
+const tellCalendar = (on: boolean) => {
+  calendarOn = on;
+  for (const f of calendarWatchers) f();
+};
+
+/** Whether the tasks with a deadline are written into a system calendar here (docs/android.md#写入系统日历),
+ * unknown until read, and read again on coming back to the app: the account calendar written to may have
+ * gone meanwhile, and writing with it. Turning it on writes into a calendar of its own once allowed. As
+ * the 插件 page has it (docs/ui/settings.md#插件). */
+export function useSystemCalendar(): [on: boolean | null, turn: (on: boolean) => Promise<void>] {
   const { snack } = useFeedback();
-  const [target, setTarget] = useState<CalendarTarget | "off" | null>(null);
-  const [calendars, setCalendars] = useState<DeviceCalendar[] | null>(null);
-  const [denied, setDenied] = useState(false);
+  const on = useSyncExternalStore(watchCalendar, () => calendarOn);
   useEffect(() => {
-    // Read again once allowed: the calendar written to may have gone, and writing with it.
-    NextTodo.calendar().then(
-      (r) => setTarget(r.target ?? "off"),
-      (e) => snack(forUser(tr("读取日历设置"), e)),
-    );
-    if (allowed)
-      NextTodo.calendars().then(
-        (r) => setCalendars(r.calendars),
-        (e) => snack(forUser(tr("读取手机上的日历"), e)),
+    const read = () =>
+      calendarState(false).then(
+        (r) => tellCalendar(r.target !== undefined),
+        (e) => snack(forUser(tr("读取日历设置"), e)),
       );
-  }, [allowed, snack]);
-  if (target === null) return null;
-  const change = (to: CalendarTarget | "off") =>
-    setCalendar(to === "off" ? undefined : to).then(
-      () => setTarget(to),
+    const shown = () => document.visibilityState === "visible" && read();
+    void read();
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, [snack]);
+  const turn = async (to: boolean) => {
+    if (to && (await NextTodo.requestPermissions({ permissions: ["calendar"] })).calendar !== "granted") {
+      return snack({ text: tr("未允许读写日历，需在系统设置中允许"), action: tr("前往设置"), onAction: () => void NextTodo.openAppSettings() });
+    }
+    await setCalendar(to ? "own" : undefined).then(
+      () => tellCalendar(to),
       (e) => snack(forUser(tr("设置写入的日历"), e)),
     );
-  const turnOn = async () => {
-    if ((await NextTodo.requestPermissions({ permissions: ["calendar"] })).calendar !== "granted") return setDenied(true);
-    onAllowed();
-    await change("own");
   };
-  const settings: [string, () => unknown] = [tr("前往设置"), () => NextTodo.openAppSettings()];
+  return [on, turn];
+}
+
+/** Which calendar the tasks with a deadline are written into, while they are (docs/android.md#写入系统日历). */
+function CalendarSettings({ allowed }: { allowed: boolean }) {
+  const { snack } = useFeedback();
+  // Read again on coming back to the app: the calendar written to may have gone, and writing with it, or
+  // others come.
+  const read = useCallback(() => calendarState(allowed), [allowed]);
+  const [state, check] = useAllowed(read);
+  // Off, as the 插件 page turns it.
+  if (state?.target === undefined) return null;
+  const { target, calendars } = state;
+  const change = (to: CalendarTarget) => setCalendar(to).then(check, (e) => snack(forUser(tr("设置写入的日历"), e)));
   const chosen = typeof target === "number" ? calendars?.find((c) => c.id === target) : undefined;
   let body;
-  if (target === "off") {
-    body = denied && !allowed ? <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，需在系统设置中允许")} action={settings} /> : <Row title={tr("写入系统日历")} sub={tr("在系统日历中查看带截止时间的事项")} action={[tr("打开"), turnOn]} />;
-  } else if (!allowed) {
-    body = <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，日程暂停更新")} action={settings} />;
+  if (!allowed) {
+    body = <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，日程暂停更新")} action={[tr("前往设置"), () => NextTodo.openAppSettings()]} />;
   } else if (calendars) {
-    const items: [string, string][] = [["off", tr("关闭", { context: "off" })], ["own", "NextTodo"], ...calendars.map((c): [string, string] => [`${c.id}`, c.name === c.account ? c.name : tr("{{name}}（{{account}}）", { name: c.name, account: c.account })])];
+    const items: [string, string][] = [["own", "NextTodo"], ...calendars.map((c): [string, string] => [`${c.id}`, c.name === c.account ? c.name : tr("{{name}}（{{account}}）", { name: c.name, account: c.account })])];
     body = (
       <>
-        <Select look="row" label={tr("写入系统日历")} items={items} value={`${target}`} onChange={(v) => change(v === "off" || v === "own" ? v : Number(v))} />
+        {/* None but its own on HarmonyOS. */}
+        {calendars.length > 0 && <Select look="row" label={tr("写入的日历")} items={items} value={`${target}`} onChange={(v) => change(v === "own" ? v : Number(v))} />}
         <CalendarFolders />
       </>
     );
@@ -173,7 +196,7 @@ function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>
       <div className="group">{body}</div>
-      {target !== "off" && allowed && calendars && <p className="group-note">{tr("{{where}}日程不带提醒，提醒仍由 NextTodo 发出。", { where })}</p>}
+      {allowed && calendars && <p className="group-note">{tr("{{where}}日程不带提醒，提醒仍由 NextTodo 发出。", { where })}</p>}
     </>
   );
 }

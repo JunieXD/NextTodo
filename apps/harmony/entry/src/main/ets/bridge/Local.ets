@@ -5,22 +5,15 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Shell } from '../shell/Shell';
 import { Args } from './Plugin';
-import { prefs } from './Preferences';
+import { updateApp } from '../widgets/Kept';
+import { forget as forgetChanges } from './Changes';
+import { EPOCH, LOCAL, localOn, MODE, prefs } from './Preferences';
 import { clearReminders } from './Reminders';
 import { backup, commit, prepare, pull, session, start } from './Server';
-
-/** The page's `mode`: `local` while the app is in local mode. Writing or removing it is the switch. */
-const MODE = 'mode';
-const LOCAL = 'local';
-
-/** The epoch of the database the reminders are of (docs/local.md#数据代号). */
-const EPOCH = 'localEpoch';
 
 /** How long the server may take to write into the drive what it has as the app goes to the background, as
  * on iOS. */
 const WRITING_MS = 15_000;
-
-export const localOn = (): boolean => prefs().getSync(MODE, '') === LOCAL;
 
 const dir = (): string => `${Shell.context.filesDir}/local`;
 
@@ -60,8 +53,12 @@ async function open(): Promise<Opened> {
   await prefs().flush();
   const started = await start(dir());
   if (prefs().getSync(EPOCH, '') !== started.epoch) {
-    // The reminders are of data that is not there any more.
+    // The reminders, the changes the cards made and the tasks done there are of data that is not there any more.
     await clearReminders();
+    await forgetChanges();
+    updateApp((k) => {
+      k.done = {};
+    });
     prefs().putSync(EPOCH, started.epoch);
   }
   const token = await session();

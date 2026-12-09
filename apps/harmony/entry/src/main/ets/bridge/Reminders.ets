@@ -1,5 +1,6 @@
 import { calendarManager } from '@kit.CalendarKit';
-import { allowed, ask, deleteCalendar, makeCalendar, ownCalendar, writeEvents } from './Calendars';
+import { Occurrence } from '../widgets/Kept';
+import { allowed, ask, deleteCalendar, deleteEvents, makeCalendar, ownCalendar, writeEvents } from './Calendars';
 import { words } from './Words';
 
 /** A reminder as `deviceReminders` in `apps/web/src/mobile.ts` gives it, `at` in ms. The rest of it is
@@ -7,6 +8,7 @@ import { words } from './Words';
 interface Reminder {
   task: string;
   at: number;
+  occurrence?: Occurrence;
   title: string;
   body: string;
   note?: string;
@@ -53,7 +55,7 @@ export async function setReminders(list: Reminder[], digests: Digests): Promise<
   const say = words();
   const wanted = new Map<string, calendarManager.Event>();
   for (const r of list) {
-    const id = `${r.task} ${r.at}`;
+    const id = `${of(r.task, r.occurrence)}${r.at}`;
     wanted.set(id, event(id, r.at, r.title, r.note === undefined ? r.body : `${r.body}\n${r.note}`));
   }
   for (const d of digests.list) {
@@ -78,6 +80,19 @@ export async function setReminders(list: Reminder[], digests: Digests): Promise<
   // hidden since, say.
   const now = Date.now();
   await writeEvents(calendar, Array.from(wanted.values()), (w) => w.startTime > now);
+}
+
+/** How the identifiers of the reminders of `task` start, of its time `at` should it repeat: those of its
+ * next time differ, though they may come at the same time. */
+const of = (task: string, at?: Occurrence): string => at === undefined ? `${task} ` : `${task} ${at.due} ${at.completions} `;
+
+/** Takes away the reminders of `task` done from a card (docs/android.md#原生发出的改动), of its time `at`
+ * should it repeat: not those of its next time, which the app may have written meanwhile. */
+export async function forgetReminders(task: string, at?: Occurrence): Promise<void> {
+  const calendar = allowed() ? await ownCalendar(ACCOUNT) : undefined;
+  if (calendar !== undefined) {
+    await deleteEvents(calendar, (e) => e.identifier?.startsWith(of(task, at)) === true);
+  }
 }
 
 /** Takes away the reminders' calendar and every reminder in it; while the calendar is not allowed, the

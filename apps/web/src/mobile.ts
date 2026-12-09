@@ -1,6 +1,6 @@
 // What only the phone apps do: reminders shown by the device, the changes the reminders made,
-// and on Android the list the home-screen widget shows, the changes it made and the tasks written into
-// the system calendar. See docs/android.md and docs/ios.md.
+// and on Android and HarmonyOS the lists the home-screen widgets show, the changes they made and the tasks
+// written into the system calendar. See docs/android.md, docs/ios.md and docs/harmonyos.md.
 
 import type { PermissionState } from "@capacitor/core";
 import { App, convertFileSrc, registerPlugin, webFetch } from "./capacitor";
@@ -102,7 +102,7 @@ interface NextTodoPlugin {
   widgets(): Promise<{ widgets: PlacedWidget[] }>;
   /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
    * asking for it as `serverFilter` does. */
-  setWidgetFilter(o: { id: number; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
+  setWidgetFilter(o: { id: PlacedWidget["id"]; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
   /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
    * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
   updateWidgets(o: { lists: string; seq?: number; nextStart?: string }): Promise<void>;
@@ -311,10 +311,14 @@ function inTurn<T>(f: () => Promise<T>) {
   return done;
 }
 
+/** Whether the app has home-screen widgets: Android's, and HarmonyOS's cards. */
+export const widgetsHere = app === "android" || app === "harmony";
+
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month";
 
 export interface PlacedWidget {
-  id: number;
+  /** As the system numbers it: on HarmonyOS a 64-bit number, as a string. */
+  id: number | string;
   kind: WidgetKind;
   filter?: string;
   /** There as the version with one list for all of them was left: it is to list what “接下来” did. */
@@ -343,7 +347,7 @@ function widgetLists(board: Board, widgets: PlacedWidget[]) {
 }
 
 /** Has the widget `id` list what `filter` lets through, and hands it its list. */
-export async function setWidgetFilter(board: Board, id: number, filter: NextFilter) {
+export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], filter: NextFilter) {
   await NextTodo.setWidgetFilter({ id, filter: chosenFilter(filter), ...serverFilter(board, filter) });
   updateWidgets?.();
 }
@@ -352,7 +356,7 @@ export async function setWidgetFilter(board: Board, id: number, filter: NextFilt
  * Returns how to put them back as they were, as the renaming is undone, each unless changed since. A
  * failure goes to `failed`. */
 export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unknown) => void): () => void {
-  if (app !== "android") return () => {};
+  if (!widgetsHere) return () => {};
   const retag = (f: NextFilter, a: Tag, b: Tag) => ({ ...f, tags: [...new Set(f.tags.map((g) => (g === a ? b : g)))] });
   // In turn, as another renaming may follow before this one is through.
   const done = inTurn(async () => {
@@ -557,7 +561,7 @@ export function setCalendarFolders(userId: string, folders: (FolderId | null)[])
   return inTurn(async () => await writeCalendar?.());
 }
 
-/** Keeps the reminders, on Android the widget, and on Android and HarmonyOS the calendar, in step with
+/** Keeps the reminders, and on Android and HarmonyOS the widgets and the calendar, in step with
  * the local copy of `user`'s data, also when the app comes back to the front: the time has moved on, and
  * the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile. An update that fails is reported to
@@ -577,7 +581,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     const seq = store.since;
     const start = board.nextStart();
     const nextStart = start ? [start.date, start.time].filter(Boolean).join(" ") : undefined;
-    if (app === "android") {
+    if (widgetsHere) {
       const widgets = await placedWidgets(board);
       await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets)), seq, nextStart });
       const prefs = prefsOf(board);
@@ -656,7 +660,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
 }
 
 /** Takes away every reminder, those shown already too, and on Android and HarmonyOS deletes the events
- * written in the calendar, on Android emptying the widgets too; after the updates under way. The calendar failing goes to
+ * written in the calendar, emptying the widgets too; after the updates under way. The calendar failing goes to
  * `failed` and holds back neither the rest nor the sign-out: what is left there stays noted, and the
  * next session's first update deletes it, reporting should it fail again. Before a session there is no one to tell, and
  * that update alone reports. */
@@ -664,7 +668,7 @@ export const clear = async (failed: (e: unknown) => void = () => {}) => {
   if (app === "ios") return await inTurn(() => NextTodo.clearReminders());
   const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
-    if (app === "android") await NextTodo.clearWidgets();
+    if (widgetsHere) await NextTodo.clearWidgets();
     await NextTodo.clearReminders();
   });
   await calendar;

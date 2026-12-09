@@ -8,6 +8,24 @@
           "value": "今天仍有 %d 项未完成"
         }
       ]
+    },
+    {
+      "name": "days",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "%d 天"
+        }
+      ]
+    },
+    {
+      "name": "more",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "另有 %d 项"
+        }
+      ]
     }
   ]
 }

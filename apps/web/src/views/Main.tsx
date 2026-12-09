@@ -13,7 +13,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { inPanel } from "../desktop";
-import { inCard } from "../mobile";
+import { inCard, widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
 import { type Session, SessionContext, useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
@@ -102,7 +102,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       rejected: (_, e) => snack(tr("保存失败：{{message}}", { message: e.message })),
       unsaved: () => snack(tr("无法保存到本机，关闭页面前请保持联网")),
       told: (text) => snack(text),
-      appFailed: (e) => snack(forUser(app === "android" ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
+      appFailed: (e) => snack(forUser(widgetsHere ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
       arrived(entries) {
         const board = session.store.getView().board;
         // Not a job starting or failing: its row shows that; nor settings, which show as they are.

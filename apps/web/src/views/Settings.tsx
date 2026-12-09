@@ -17,6 +17,7 @@ import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
 import { ChannelPage, channelAt, channelTitle } from "./Channels";
 import { CalendarLinks } from "./ical";
+import { widgetsHere } from "../mobile";
 import { LanCalendarLinks } from "./lan";
 import { RemindSettings } from "./RemindSettings";
 import { syncLine, useDriveSync } from "./DriveSync";
@@ -81,7 +82,7 @@ function useSections(): SettingsSection[][] {
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "harmony" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
-  const widgets = app === "android" || (app === "desktop" && desktopOs !== "Linux");
+  const widgets = widgetsHere || (app === "desktop" && desktopOs !== "Linux");
   // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's other
   // devices, once there are some.
   const groups: SettingsSection[][] = [

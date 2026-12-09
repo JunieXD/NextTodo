@@ -12,6 +12,32 @@
           "value": "%d tasks still open today"
         }
       ]
+    },
+    {
+      "name": "days",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d day"
+        },
+        {
+          "quantity": "other",
+          "value": "%d days"
+        }
+      ]
+    },
+    {
+      "name": "more",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d more"
+        },
+        {
+          "quantity": "other",
+          "value": "%d more"
+        }
+      ]
     }
   ]
 }

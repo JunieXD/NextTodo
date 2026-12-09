@@ -5,12 +5,16 @@ import { Shell } from '../shell/Shell';
 import { openAttachment, saveAttachment, writeAttachment } from './Attachments';
 import { calendarTarget, clearCalendar, deviceCalendars, setCalendar, updateCalendar } from './Calendar';
 import { allowed, ask } from './Calendars';
+import { forget, signIn } from './Changes';
 import { findComputer } from './Computers';
 import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
 import { clearReminders, setReminders } from './Reminders';
 import { takeShared } from './Shared';
+import {
+  clearWidgets, setWidgetFilter, setWidgetLook, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
+} from './Widgets';
 
 class Info {
   version: string;
@@ -19,14 +23,6 @@ class Info {
   constructor(version: string, native: number) {
     this.version = version;
     this.native = native;
-  }
-}
-
-class Changes {
-  changes: string;
-
-  constructor(changes: string) {
-    this.changes = changes;
   }
 }
 
@@ -96,11 +92,12 @@ export const nextTodoPlugin: Plugin = {
     return new Info(bundle.versionName, bundle.versionCode);
   },
   'webReady': async () => undefined,
-  'setLanguage': async (args: Args) => {
+  'setLanguage': work($r('app.string.setting_language'), async (args: Args) => {
     prefs().putSync('language', args['language'] as string);
     await prefs().flush();
+    await speak(args['language'] as string);
     return undefined;
-  },
+  }),
   'setSystemBars': async (args: Args) => {
     // Dark page, light icons.
     const icons = args['dark'] as boolean ? '#FFFFFF' : '#000000';
@@ -154,9 +151,24 @@ export const nextTodoPlugin: Plugin = {
   'backupLocal': work($r('app.string.backing_up'), backupLocal),
   'prepareRestore': work($r('app.string.reading_backup'), prepareRestore),
   'commitRestore': work($r('app.string.restoring'), commitRestore),
-  // Changes made natively (docs/android.md#原生发出的改动) come from the widgets alone, as a reminder cannot
-  // complete anything here (docs/harmonyos.md#提醒): until there are widgets, there are none.
-  'signIn': async () => undefined,
-  'takeChanges': async () => new Changes('[]'),
-  'forgetChanges': async () => undefined,
+  'widgets': work($r('app.string.reading_widgets'), widgets),
+  'setWidgetFilter': work($r('app.string.setting_widget_filter'), setWidgetFilter),
+  'updateWidgets': work($r('app.string.updating_widgets'), updateWidgets),
+  'clearWidgets': work($r('app.string.updating_widgets'), clearWidgets),
+  'updateDays': work($r('app.string.updating_days'), updateDays),
+  'updateColors': work($r('app.string.updating_colors'), updateColors),
+  'updateCountdown': work($r('app.string.updating_countdown'), updateCountdown),
+  'widgetLook': work($r('app.string.reading_widgets'), widgetLook),
+  'setWidgetLook': work($r('app.string.setting_look'), setWidgetLook),
+  // Changes made natively (docs/android.md#原生发出的改动) come from the cards alone, as a reminder cannot
+  // complete anything here (docs/harmonyos.md#提醒).
+  'signIn': work($r('app.string.deleting_others_changes'), async (args: Args) => {
+    await signIn(args['user'] as string);
+    return undefined;
+  }),
+  'takeChanges': work($r('app.string.reading_changes'), takeChanges),
+  'forgetChanges': work($r('app.string.deleting_changes'), async () => {
+    await forget();
+    return undefined;
+  }),
 };

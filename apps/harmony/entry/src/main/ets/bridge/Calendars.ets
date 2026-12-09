@@ -7,6 +7,10 @@ import { Shell } from '../shell/Shell';
 
 const PERMISSIONS: Permissions[] = ['ohos.permission.READ_CALENDAR', 'ohos.permission.WRITE_CALENDAR'];
 
+/** All the events: fields come only with a filter. They are named, as before API 20 the identifier comes
+ * only when asked for; a field left empty does not come. */
+const ALL = calendarManager.EventFilter.filterByTime(0, Number.MAX_SAFE_INTEGER);
+
 /** Whether the app may write its calendars. */
 export function allowed(): boolean {
   const atManager = abilityAccessCtrl.createAtManager();
@@ -41,13 +45,19 @@ export async function deleteCalendar(account: string): Promise<void> {
   }
 }
 
+/** Deletes the events of `calendar` that `gone` picks by their identifiers. */
+export async function deleteEvents(calendar: calendarManager.Calendar, gone: (e: calendarManager.Event) => boolean): Promise<void> {
+  const ids = (await calendar.getEvents(ALL, ['id', 'identifier'])).filter(gone).map((e) => e.id as number);
+  // Calendar Kit turns down an empty list.
+  if (ids.length > 0) {
+    await calendar.deleteEvents(ids);
+  }
+}
+
 /** Has `calendar` hold `wanted`, each event known by its identifier: those no longer wanted go, those
  * changed are written again, and new ones are written if `adding` them. */
 export async function writeEvents(calendar: calendarManager.Calendar, wanted: calendarManager.Event[], adding: (e: calendarManager.Event) => boolean): Promise<void> {
-  // Named, as before API 20 the identifier comes only when asked for; a field left empty does not come.
-  // Fields go only with a filter: all times.
-  const all = calendarManager.EventFilter.filterByTime(0, Number.MAX_SAFE_INTEGER);
-  const written = await calendar.getEvents(all, ['id', 'identifier', 'title', 'description', 'startTime', 'endTime', 'isAllDay']);
+  const written = await calendar.getEvents(ALL, ['id', 'identifier', 'title', 'description', 'startTime', 'endTime', 'isAllDay']);
   const ids = new Set(wanted.map((w) => w.identifier));
   // Calendar Kit turns down an empty list.
   const gone = written.filter((e) => !ids.has(e.identifier)).map((e) => e.id as number);

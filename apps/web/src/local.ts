@@ -5,7 +5,7 @@
 
 import { Preferences } from "./capacitor";
 import { keptUsers } from "./accounts";
-import { NextTodo } from "./mobile";
+import { NextTodo, widgetsHere } from "./mobile";
 import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken, webLocal } from "./api/http";
 import * as backups from "./browser/backup";
 import * as browser from "./browser/link";
@@ -298,7 +298,7 @@ export async function restore(confirm: (body: string) => Promise<boolean>, sessi
     lost ? tr("尚未发出的 {{count}} 项改动将丢弃，无法找回。", { count: lost }) : "",
     webLocal
       ? tr("当前的数据将删除，无法找回；如需保留，请先备份。")
-      : tr("当前的数据将保留在数据目录的旧数据文件夹中；在 NextTodo 重新启动之前，{{v1}}AI 整理写入的改动也仅保存在该文件夹中。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
+      : tr("当前的数据将保留在数据目录的旧数据文件夹中；在 NextTodo 重新启动之前，{{v1}}AI 整理写入的改动也仅保存在该文件夹中。", { v1: widgetsHere ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
   ]);
   if (!(await confirm(body))) return;
   // Should it fail, nothing has changed, and the session carries on.

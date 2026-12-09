@@ -95,6 +95,118 @@
     {
       "name": "clearing_calendar",
       "value": "删除写入日历的日程"
+    },
+    {
+      "name": "widget_next",
+      "value": "接下来"
+    },
+    {
+      "name": "widget_next_description",
+      "value": "显示当前可做的事项，点按圆圈即可完成"
+    },
+    {
+      "name": "open_to_sign_in",
+      "value": "打开 NextTodo 登录"
+    },
+    {
+      "name": "nothing_ready",
+      "value": "暂无可做的事项"
+    },
+    {
+      "name": "done_today",
+      "value": "今天已完成"
+    },
+    {
+      "name": "follow_up_due",
+      "value": "后续 %s"
+    },
+    {
+      "name": "later_than_follow_up",
+      "value": "晚于后续"
+    },
+    {
+      "name": "due_today",
+      "value": "今天%s"
+    },
+    {
+      "name": "due_yesterday",
+      "value": "昨天%s"
+    },
+    {
+      "name": "due_tomorrow",
+      "value": "明天%s"
+    },
+    {
+      "name": "left",
+      "value": "剩余 %s"
+    },
+    {
+      "name": "overdue_by",
+      "value": "逾期 %s"
+    },
+    {
+      "name": "completing",
+      "value": "完成“%s”"
+    },
+    {
+      "name": "failed_because",
+      "value": "%s失败：%s"
+    },
+    {
+      "name": "failed_offline",
+      "value": "%s失败：无法连接，请检查网络后重试"
+    },
+    {
+      "name": "refreshing",
+      "value": "刷新"
+    },
+    {
+      "name": "server_error",
+      "value": "服务器错误（%d），请稍后重试"
+    },
+    {
+      "name": "reading_widgets",
+      "value": "读取小组件"
+    },
+    {
+      "name": "setting_widget_filter",
+      "value": "设置小组件的筛选"
+    },
+    {
+      "name": "updating_widgets",
+      "value": "更新小组件"
+    },
+    {
+      "name": "updating_days",
+      "value": "更新小组件的日子"
+    },
+    {
+      "name": "updating_colors",
+      "value": "更新小组件的颜色"
+    },
+    {
+      "name": "updating_countdown",
+      "value": "更新小组件的倒数日"
+    },
+    {
+      "name": "setting_look",
+      "value": "设置小组件的外观"
+    },
+    {
+      "name": "reading_changes",
+      "value": "读取小组件中的改动"
+    },
+    {
+      "name": "deleting_changes",
+      "value": "删除小组件中的改动"
+    },
+    {
+      "name": "deleting_others_changes",
+      "value": "删除小组件中其他账号的改动"
+    },
+    {
+      "name": "setting_language",
+      "value": "设置语言"
     }
   ]
 }

@@ -248,7 +248,7 @@ function PlacedWidgets() {
   const { board } = useView();
   const { snack } = useFeedback();
   const [widgets, setWidgets] = useState<PlacedWidget[] | null>(null);
-  const [picking, setPicking] = useState<number | null>(null);
+  const [picking, setPicking] = useState<PlacedWidget["id"] | null>(null);
   // Read again as the app comes back, a widget put on the home screen or taken off meanwhile.
   const [round, setRound] = useState(0);
   useEffect(() => {
@@ -299,7 +299,7 @@ function PlacedWidgets() {
           </div>
         )}
       </div>
-      <p className="empty">{tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
+      <p className="empty">{app === "harmony" ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。") : tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
       {chosen && <FilterPanel filter={widgetFilter(board, chosen.filter)} set={(to) => pick(chosen, to)} onClose={() => setPicking(null)} />}
     </>
   );
@@ -332,7 +332,8 @@ function Colors({ look, change }: { look: ColorLook; change(to: Partial<ColorLoo
     <>
       <h2 className="group-title">{tr("背景颜色")}</h2>
       {colors("background", ["system", app === "desktop" ? tr("跟随主题") : tr("跟随系统")])}
-      <div className="group settings">
+      {/* HarmonyOS's home screen puts a ground of its own under a card: no wallpaper shows through. */}
+      {app !== "harmony" && <div className="group settings">
         <label className="row">
           <div className="row-inner">
             <span className="row-name">{tr("不透明度")}</span>
@@ -349,7 +350,7 @@ function Colors({ look, change }: { look: ColorLook; change(to: Partial<ColorLoo
             <span className="row-value range-value">{look.opacity}%</span>
           </div>
         </label>
-      </div>
+      </div>}
       <h2 className="group-title">{tr("文字颜色")}</h2>
       {colors("text", ["auto", tr("自动")])}
     </>

@@ -198,6 +198,10 @@ No. It uses an API key you get from a provider like DeepSeek: fill it in the app
 
 AI is a feature in the app: write a passage, and the model you set up turns it into tasks. Agents are AI coding assistants on your computer like Claude Code and Codex, managing your tasks through the command line or MCP; see [Connect agents](./agent). If you don't use such tools, you can ignore "Agents" in the settings.
 
+### I set up AI on the computer. Can I use it on my phone? {#ai-other-devices}
+
+Yes, depending on where "Settings → AI" keeps the setups: with "Sync to the server" (when connected to a server), they and their API keys are kept on the server, which does the organizing, and every device can use them; with "Sync to the cloud drive" (local mode syncing through a cloud drive), they go into the drive with their API keys, and every device can use them once it has read them in; with "This device only" they stay on that device, and the phone needs them filled in again. Local mode not syncing through a cloud drive has no such choice: the setups stay on that device too. "Sync to the server" needs the server to have an encryption key set, see [Server](./server#ai).
+
 ### It says "The model didn't return valid JSON" {#not-json}
 
 The model didn't answer in the format asked, which happens with models that are too small, or with relay services that change the model's answers. Some relays add a passage after the JSON code block, which is now read correctly; if it still says so, switch to another model or provider, and try it first with "Test" in the setup.
@@ -260,6 +264,10 @@ nexttodo add "Pay rent" --folder /Home --due 2026-12-20
 For many tasks, loop over `nexttodo add` in a script, or hand the list to an agent like Claude Code or Codex to add with the command line. A NextTodo backup exported elsewhere goes in with `nexttodo import <file>`. To install the command line, see [Agents](./agent#cli).
 
 ## Other
+
+### Can it show how many days are left till the due date? {#countdown}
+
+Yes. Turn on "Countdown" in "Settings → Appearance": for tasks not yet ended, due dates after tomorrow are written as the days left, such as "20 days left", and overdue ones as the days overdue; yesterday, today and tomorrow stay as they are. To have only some tasks written that way, leave it off: give those tasks the same tag, open the tag in "Settings → Tags" and turn on its "Countdown".
 
 ### Can widgets be made transparent or resized? {#widgets}
 

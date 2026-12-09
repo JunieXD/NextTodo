@@ -23,7 +23,8 @@ export default class Widgets extends FormExtensionAbility {
     const c: Card = {
       kind: params[formInfo.FormParam.NAME_KEY] as string,
       dimension: params[formInfo.FormParam.DIMENSION_KEY] as number,
-      placed: Date.now(),
+      // Added again by the system, at times, as the app is installed anew (measured): first placed then.
+      placed: card(id)?.placed ?? Date.now(),
       // In px, as measured.
       height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / display.getDefaultDisplaySync().densityPixels,
     };

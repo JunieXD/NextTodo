@@ -44,6 +44,15 @@
           "value": "%d 项"
         }
       ]
+    },
+    {
+      "name": "overdue_count",
+      "value": [
+        {
+          "quantity": "other",
+          "value": "逾期 %d"
+        }
+      ]
     }
   ]
 }

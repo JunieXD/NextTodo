@@ -59,6 +59,21 @@
       "updateDuration": 1,
       "defaultDimension": "4*4",
       "supportDimensions": ["4*4"]
+    },
+    {
+      "name": "month",
+      "displayName": "$string:widget_month",
+      "description": "$string:widget_month_description",
+      "src": "./ets/widgets/Card.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "colorMode": "auto",
+      "isDynamic": true,
+      "isDefault": false,
+      "updateEnabled": true,
+      "updateDuration": 1,
+      "defaultDimension": "4*4",
+      "supportDimensions": ["4*4"]
     }
   ]
 }

@@ -64,6 +64,19 @@
           "value": "%d tasks"
         }
       ]
+    },
+    {
+      "name": "overdue_count",
+      "value": [
+        {
+          "quantity": "one",
+          "value": "%d overdue"
+        },
+        {
+          "quantity": "other",
+          "value": "%d overdue"
+        }
+      ]
     }
   ]
 }

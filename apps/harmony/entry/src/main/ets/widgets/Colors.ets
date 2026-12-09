@@ -7,6 +7,13 @@ export interface Palettes {
   light: Record<string, string>;
   dark: Record<string, string>;
   folders: Record<string, Tints>;
+  /** The tags marked on the month that have a colour, by name. */
+  tags?: Record<string, Tone>;
+}
+
+export interface Tone {
+  light: string;
+  dark: string;
 }
 
 /** A folder's colours for its tasks: the circle, light and dark, and the mark on it filled; the blocks of
@@ -145,10 +152,18 @@ export class Colors {
   }
 
   /** 休 or 班, a day `off` or not, on the day `picked` or not: the circle's colour and the letter's, as the
-   * app's. */
-  holiday(off: boolean, picked: boolean): string[] {
-    return off && picked ? [this.of('onPrimary'), this.of('primary')] : off ? [this.of('primary'), this.of('onPrimary')] :
+   * app's; the circle half as opaque, `faint`, on another month's day. */
+  holiday(off: boolean, picked: boolean, faint: boolean = false): string[] {
+    const marks = off && picked ? [this.of('onPrimary'), this.of('primary')] : off ? [this.of('primary'), this.of('onPrimary')] :
       [this.of('warn'), this.of('onWarn')];
+    return faint ? [alpha(marks[0], 0.5), marks[1]] : marks;
+  }
+
+  /** A tag's name written with a day (docs/design/tags.md#颜色和日历标记): in its colour, should it have one,
+   * or else the primary. */
+  tag(name: string): string {
+    const tone = this.palettes.tags?.[name];
+    return tone === undefined ? this.of('primary') : this.ink(this.tone === 'light' ? tone.light : tone.dark);
   }
 
   /** The time grid's blocks, as the app's: of one to do, the ground and the text on it, as the folder at

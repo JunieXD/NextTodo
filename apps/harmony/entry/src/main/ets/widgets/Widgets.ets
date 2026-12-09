@@ -1,4 +1,5 @@
 import { Want } from '@kit.AbilityKit';
+import { display } from '@kit.ArkUI';
 import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { draw, shown, tell } from './Draw';
@@ -23,6 +24,8 @@ export default class Widgets extends FormExtensionAbility {
       kind: params[formInfo.FormParam.NAME_KEY] as string,
       dimension: params[formInfo.FormParam.DIMENSION_KEY] as number,
       placed: Date.now(),
+      // In px, as measured.
+      height: (params[formInfo.FormParam.HEIGHT_KEY] as number) / display.getDefaultDisplaySync().densityPixels,
     };
     write(`card-${id}`, c);
     this.refresh([id], false);
@@ -45,7 +48,7 @@ export default class Widgets extends FormExtensionAbility {
     this.here();
     const c = card(id);
     if (c !== undefined) {
-      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed };
+      const resized: Card = { kind: c.kind, dimension: dimension, placed: c.placed, height: c.height };
       write(`card-${id}`, resized);
       this.drawn(draw([id]));
     }

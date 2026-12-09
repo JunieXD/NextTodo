@@ -5,6 +5,7 @@ import { Files } from './Files';
 import { app, AppKept, Card, card, cards } from './Kept';
 import { agendaChangesAt, agendaView } from './AgendaList';
 import { changesAt, nextView, Ticked } from './NextList';
+import { monthView } from './MonthList';
 import { timelineView } from './TimelineList';
 import { weekView } from './WeekList';
 import { speaking } from './Say';
@@ -33,7 +34,7 @@ export function shown(id: string, c: Card, kept: AppKept = app(), told?: string)
   const now = new Date();
   const view = c.kind === 'next' ? nextView(id, c, kept, say, now, ticking, told) : c.kind === 'week' ?
     weekView(id, c, kept, say, now, ticking, told) : c.kind === 'timeline' ? timelineView(id, c, kept, say, now, ticking, told) :
-    agendaView(id, c, kept, say, now, told);
+    c.kind === 'month' ? monthView(id, c, kept, say, now, ticking, told) : agendaView(id, c, kept, say, now, told);
   const data: Record<string, string> = { 'view': JSON.stringify(view) };
   return formBindingData.createFormBindingData(data);
 }

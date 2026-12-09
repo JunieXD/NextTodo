@@ -153,6 +153,14 @@
       "value": "全天"
     },
     {
+      "name": "widget_month",
+      "value": "月历"
+    },
+    {
+      "name": "widget_month_description",
+      "value": "按月查看每天截止的事项"
+    },
+    {
       "name": "overdue",
       "value": "已逾期"
     },

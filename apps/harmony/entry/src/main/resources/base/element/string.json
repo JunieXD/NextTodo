@@ -165,6 +165,14 @@
       "value": "All day"
     },
     {
+      "name": "widget_month",
+      "value": "Month"
+    },
+    {
+      "name": "widget_month_description",
+      "value": "What's due each day, month by month"
+    },
+    {
       "name": "overdue",
       "value": "Overdue"
     },

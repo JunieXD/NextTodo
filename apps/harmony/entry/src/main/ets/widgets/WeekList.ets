@@ -103,7 +103,7 @@ export function heads(dates: string[], kept: AppKept, say: resourceManager.Resou
 
 /** The days of the week from Sunday, named as short as still tells them apart: the narrow names in Chinese,
  * `五`; in English, where two are `T`, the short ones, `Fri`. */
-function weekdays(language: string): string[] {
+export function weekdays(language: string): string[] {
   // 2026-11-01 is a Sunday.
   const names = (style: 'narrow' | 'short'): string[] => [0, 1, 2, 3, 4, 5, 6]
     .map((i) => new Intl.DateTimeFormat(language, { weekday: style }).format(new Date(2026, 10, 1 + i)));

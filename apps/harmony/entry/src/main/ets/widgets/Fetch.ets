@@ -177,7 +177,7 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
     }
   }
   // Those that tick tasks off, or show which can be.
-  const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline') ? await nextStart(session) : undefined;
+  const start = ids.map((id) => card(id)?.kind).some((k) => k === 'week' || k === 'timeline' || k === 'month') ? await nextStart(session) : undefined;
   for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
     const next = card(by[0])?.kind === 'next';

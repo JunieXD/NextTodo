@@ -1,7 +1,7 @@
 /** What a card page draws, all worked out by the app's process or the extension's (docs/harmonyos.md#实现):
  * the page only lays it out. Handed over as JSON, as `view`. */
 
-/** A card's, of any kind: `next`, `agenda`, `week`, `timeline`. */
+/** A card's, of any kind: `next`, `agenda`, `week`, `timeline`, `month`. */
 export interface CardView {
   kind: string;
   /** The colours as the system is light, and as it is dark: the card is drawn in both, each showing only in
@@ -30,6 +30,8 @@ export interface CardView {
   week?: WeekView;
   /** The “时间轴” card's. */
   timeline?: TimelineView;
+  /** The “月历” card's. */
+  month?: MonthView;
   /** Past the tasks listed, `另有 3 项`. */
   more?: string;
   /** What went wrong, at the bottom until the card is drawn again: a completion turned down, a refresh that
@@ -187,4 +189,52 @@ export interface Block {
 export interface BlockTone {
   ground: string;
   text: string;
+}
+
+/** The months of the “月历” card, from last month to the month after next, `at` the index of this one; or
+ * this one alone, should the look leave out the header that turns them. `today`, and what is overdue,
+ * `逾期 3`, should anything be. */
+export interface MonthView {
+  months: MonthPage[];
+  at: number;
+  today: string;
+  weekdays: string[];
+  overdue?: string;
+}
+
+/** A month: `11月`, its first day, and its weeks, four to six. */
+export interface MonthPage {
+  title: string;
+  first: string;
+  weeks: MonthDay[][];
+}
+
+/** A day of the month's weeks, `inMonth` or of the months beside it: its number, today's in a disc; what is
+ * written with it, a tag marked or its festival, solar term or lunar day; 休 or 班; and what is due on it in
+ * lines, with how many `more`, `+2`, or else dots. */
+export interface MonthDay {
+  date: string;
+  number: string;
+  inMonth: boolean;
+  text?: string;
+  holiday?: string;
+  bars: Bar[];
+  more?: string;
+  light: MonthTone;
+  dark: MonthTone;
+}
+
+export interface MonthTone {
+  number: string;
+  text: string;
+  holiday?: string[];
+  dots: string[];
+}
+
+/** A title on a day, or `3 项`, on the ground of what it is, as the time grid's blocks; one done struck. */
+export interface Bar {
+  text: string;
+  done: boolean;
+  light: BlockTone;
+  dark: BlockTone;
 }

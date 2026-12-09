@@ -1,5 +1,6 @@
 import {
-  Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, RowTone, TaskRow, TimelineView, TimeRow, Tone, WeekDay, WeekView,
+  Bar, Block, CardView, DayGroup, DayHead, DueRow, DueTone, Mark, MonthDay, MonthPage, MonthView, RowTone, TaskRow, TimelineView,
+  TimeRow, Tone, WeekDay, WeekView,
 } from './View';
 
 /** How far the content keeps from the card's sides, and from its top. */
@@ -25,6 +26,9 @@ struct Card {
   @LocalStorageProp('view') view: string = '';
   /** The day picked on the “一周” card. */
   @State picked: string = '';
+  /** How many months the “月历” card was turned from this one, on the day `turnedOn`: past it, this one again. */
+  @State turned: number = 0;
+  @State turnedOn: string = '';
 
   /** Opens the app at `url`, `nexttodo://…`, as it opens links. */
   open(url: string): void {
@@ -39,6 +43,21 @@ struct Card {
   holidayOf(d: DayHead, dark: boolean, picked: boolean): string[] {
     const tone = dark ? d.dark : d.light;
     return (picked ? tone.picked : tone.holiday) ?? [];
+  }
+
+  /** Which of the months of `m` the “月历” card shows. */
+  shownOf(m: MonthView): number {
+    return this.turnedOn === m.today ? Math.max(0, Math.min(m.months.length - 1, m.at + this.turned)) : m.at;
+  }
+
+  /** The calendar's month view on `page`: on today in this month, else on the first. */
+  calendarOf(m: MonthView, page: MonthPage): string {
+    return `nexttodo://calendar/month/${page.first === m.months[m.at].first ? m.today : page.first}`;
+  }
+
+  turn(m: MonthView, to: number): void {
+    this.turnedOn = m.today;
+    this.turned = to - m.at;
   }
 
   /** The day picked of the week `w`: today until another is, or once the one picked is past. */
@@ -63,7 +82,9 @@ struct Card {
       Column().width('100%').height('100%').backgroundColor(v.light.background).opacity($r('app.float.in_light'))
       Column().width('100%').height('100%').backgroundColor(v.dark.background).opacity($r('app.float.in_dark'))
       Column() {
-        if (v.title !== undefined || v.refresh || v.add) {
+        if (v.month !== undefined && v.month.months.length > 1) {
+          // Its own header, which turns the months.
+        } else if (v.title !== undefined || v.refresh || v.add) {
           Stack() {
             Column() {
               this.header(v, v.light)
@@ -83,6 +104,8 @@ struct Card {
           this.week(v, v.week)
         } else if (v.timeline !== undefined) {
           this.timeline(v, v.timeline)
+        } else if (v.month !== undefined) {
+          this.month(v, v.month)
         } else if (v.days !== undefined) {
           this.groups(v, v.days, v.oneLine, v.more)
         } else {
@@ -156,7 +179,8 @@ struct Card {
           .padding({ left: 6, right: EDGE })
           // The “一周” card's adds to the day picked, in the calendar, and the “时间轴” card's to today.
           .onClick(() => this.open(v.week !== undefined ? `nexttodo://calendar/week/${this.dayOf(v.week).date}?add` :
-            v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` : 'nexttodo://page/?add'))
+            v.timeline !== undefined ? `nexttodo://calendar/time/${v.timeline.today}?add` :
+            v.month !== undefined ? `nexttodo://calendar/month/${v.month.today}?add` : 'nexttodo://page/?add'))
       }
     }
     .width('100%')
@@ -557,6 +581,202 @@ struct Card {
     .height((r.hour === undefined ? 22 : 40) * v.scale)
     .padding({ left: 4, right: 4 })
     .border({ width: { top: r.hour === undefined ? 0 : 1 }, color: t.divider })
+  }
+
+  /** The “月历” card below its header, or with its own: the month shown, built afresh as another is, as the
+   * view is. */
+  @Builder
+  month(v: CardView, m: MonthView) {
+    ForEach([this.shownOf(m)], (i: number) => {
+      if (m.months.length > 1) {
+        Stack() {
+          Column() {
+            this.monthHeader(v, m, i, v.light)
+          }.opacity($r('app.float.in_light'))
+          Column() {
+            this.monthHeader(v, m, i, v.dark)
+          }.opacity($r('app.float.in_dark'))
+        }
+        .width('100%')
+        .height(38)
+      }
+      Stack() {
+        Column() {
+          this.weeks(v, m, m.months[i], v.light, false)
+        }.opacity($r('app.float.in_light'))
+        Column() {
+          this.weeks(v, m, m.months[i], v.dark, true)
+        }.opacity($r('app.float.in_dark'))
+      }
+      .width('100%')
+      .layoutWeight(1)
+    }, (i: number) => `${i}`)
+  }
+
+  /** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month from
+   * another, red `逾期 3` when anything is, which opens it on today, and the buttons. The arrow that goes
+   * nowhere, faint, opens the calendar as the title does. */
+  @Builder
+  monthHeader(v: CardView, m: MonthView, i: number, t: Tone) {
+    Row() {
+      Text('‹')
+        .fontSize(20 * v.scale)
+        .fontColor(i > 0 ? t.text : t.done)
+        .width(EDGE + 14)
+        .height('100%')
+        .textAlign(TextAlign.Center)
+        .padding({ left: EDGE - 4 })
+        .onClick(() => i > 0 ? this.turn(m, i - 1) : this.open(this.calendarOf(m, m.months[i])))
+      Text(m.months[i].title)
+        .fontSize(17 * v.scale)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(t.text)
+        .maxLines(1)
+        .height('100%')
+        .onClick(() => this.open(this.calendarOf(m, m.months[i])))
+      Text('›')
+        .fontSize(20 * v.scale)
+        .fontColor(i < m.months.length - 1 ? t.text : t.done)
+        .width(28)
+        .height('100%')
+        .textAlign(TextAlign.Center)
+        .padding({ right: 10 })
+        .onClick(() => i < m.months.length - 1 ? this.turn(m, i + 1) : this.open(this.calendarOf(m, m.months[i])))
+      if (i !== m.at) {
+        Text($r('app.string.today'))
+          .fontSize(13 * v.scale)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(t.primary)
+          .maxLines(1)
+          .height('100%')
+          .padding({ left: 2, right: 4 })
+          .onClick(() => this.turn(m, m.at))
+      }
+      Text(m.overdue ?? '')
+        .fontSize(12 * v.scale)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(t.overdue)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Clip })
+        .layoutWeight(1)
+        .height('100%')
+        .padding({ left: 4, right: 4 })
+        .onClick(() => this.open(m.overdue !== undefined ? `nexttodo://calendar/month/${m.today}` : this.calendarOf(m, m.months[i])))
+      if (v.refresh) {
+        SymbolGlyph($r('sys.symbol.arrow_clockwise'))
+          .fontSize(20)
+          .fontColor([t.secondary])
+          .height('100%')
+          .padding({ left: 6, right: v.add ? 6 : EDGE })
+          .onClick(() => postCardAction(this, { action: 'message', params: { refresh: true } }))
+      }
+      if (v.add) {
+        SymbolGlyph($r('sys.symbol.plus'))
+          .fontSize(22)
+          .fontColor([t.secondary])
+          .height('100%')
+          .padding({ left: 6, right: EDGE })
+          .onClick(() => this.open(`nexttodo://calendar/month/${m.today}?add`))
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ top: 6, bottom: 2 })
+  }
+
+  /** The weekdays, then the month's weeks, a line above each. */
+  @Builder
+  weeks(v: CardView, m: MonthView, page: MonthPage, t: Tone, dark: boolean) {
+    Column() {
+      Row() {
+        ForEach(m.weekdays, (w: string) => {
+          Text(w).fontSize(11 * v.scale).fontColor(t.secondary).textAlign(TextAlign.Center).layoutWeight(1)
+        }, (w: string) => w)
+      }
+      .width('100%')
+      .height(14 * v.scale)
+      .onClick(() => this.open(this.calendarOf(m, page)))
+      ForEach(page.weeks, (week: MonthDay[]) => {
+        Row() {
+          ForEach(week, (d: MonthDay) => {
+            this.monthDay(v, m, d, t, dark)
+          }, (d: MonthDay) => d.date)
+        }
+        .width('100%')
+        .layoutWeight(1)
+        .border({ width: { top: 1 }, color: t.divider })
+      }, (week: MonthDay[]) => week[0].date)
+    }
+    .width('100%')
+    .height('100%')
+    .padding({ bottom: 4 })
+  }
+
+  /** A day: its number, today's in a disc; what is written with it and 休 or 班; its titles, how many more, or
+   * dots. All of it opens the calendar on that day. */
+  @Builder
+  monthDay(v: CardView, m: MonthView, d: MonthDay, t: Tone, dark: boolean) {
+    Column() {
+      Row() {
+        Text(d.number)
+          .fontSize(12 * v.scale)
+          .fontWeight(d.date === m.today ? FontWeight.Bold : FontWeight.Medium)
+          .fontColor(d.date === m.today ? t.onPrimary : (dark ? d.dark : d.light).number)
+          .backgroundColor(d.date === m.today ? t.primary : Color.Transparent)
+          .borderRadius(12 * v.scale)
+          .padding({ left: d.date === m.today ? (d.number.length < 2 ? 4.5 : 1.5) * v.scale : 0,
+            right: d.date === m.today ? (d.number.length < 2 ? 4.5 : 1.5) * v.scale : 0 })
+        Text(d.text ?? '')
+          .fontSize(8 * v.scale)
+          .fontColor((dark ? d.dark : d.light).text)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Clip })
+          .layoutWeight(1)
+          .padding({ left: 2 })
+        if (d.holiday !== undefined) {
+          Text(d.holiday)
+            .fontSize(8 * v.scale)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(((dark ? d.dark : d.light).holiday ?? [])[1])
+            .backgroundColor(((dark ? d.dark : d.light).holiday ?? [])[0])
+            .borderRadius(8 * v.scale)
+            .padding({ left: 2.5 * v.scale, right: 2.5 * v.scale, top: 0.5, bottom: 0.5 })
+        }
+      }
+      .width('100%')
+      .padding({ left: 2, right: 2 })
+      ForEach(d.bars, (b: Bar, k: number) => {
+        Text(b.text)
+          .fontSize(10 * v.scale)
+          .fontWeight(FontWeight.Medium)
+          .fontColor((dark ? b.dark : b.light).text)
+          .decoration({ type: b.done ? TextDecorationType.LineThrough : TextDecorationType.None })
+          .backgroundColor((dark ? b.dark : b.light).ground)
+          .borderRadius(4)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Clip })
+          .width('100%')
+          .padding({ left: 3, right: 3, top: 1, bottom: 1 })
+      }, (b: Bar, k: number) => `${k}`)
+      if (d.more !== undefined) {
+        Text(d.more).fontSize(9 * v.scale).fontColor(t.secondary).maxLines(1).padding({ left: 3, top: 1 })
+      }
+      if ((dark ? d.dark : d.light).dots.length > 0) {
+        Row({ space: 3 }) {
+          ForEach((dark ? d.dark : d.light).dots, (dot: string) => {
+            Column().width(5).height(5).borderRadius(2.5).backgroundColor(dot)
+          })
+        }
+        .padding({ top: 2 })
+      }
+    }
+    .layoutWeight(1)
+    .height('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding({ left: 1, right: 1, top: 2 })
+    .clip(true)
+    .backgroundColor(d.date === m.today ? t.todayColumn : Color.Transparent)
+    .onClick(() => this.open(`nexttodo://calendar/month/${d.date}`))
   }
 
   /** Past the tasks listed, how many more there are, `indent` from the side, `divided` from them or not,

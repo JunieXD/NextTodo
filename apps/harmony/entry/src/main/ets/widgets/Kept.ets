@@ -69,7 +69,20 @@ export interface Entry {
 export interface AgendaDay {
   date: string;
   tasks: Entry[];
-  done?: Entry[];
+  done?: EndedEntry[];
+}
+
+/** A task that has ended on a day of the agenda, as it is now: no longer due, a repeating one, should its
+ * time due have been taken away since. */
+export interface EndedEntry {
+  id: string;
+  title: string;
+  folder: string;
+  due?: Due | null;
+  status?: string;
+  tags?: string[];
+  mine?: boolean;
+  done_on?: string;
 }
 
 /** What is overdue, and what is due each day that has some. */
@@ -169,11 +182,12 @@ export function updateApp(change: (kept: AppKept) => void): void {
 }
 
 /** A card on the home screen: which kind (`next`, …), how big, as `formInfo.FormDimension` has it, and when
- * it was put there. */
+ * it was put there; how high, in vp, as the system said then, which the “月历” card's lines go by. */
 export interface Card {
   kind: string;
   dimension: number;
   placed: number;
+  height: number;
 }
 
 export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);

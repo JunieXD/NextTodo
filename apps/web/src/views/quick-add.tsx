@@ -309,13 +309,38 @@ export function QuickAdd({
   });
   useEffect(() => {
     if (!active) return;
-    const away = (e: Event) =>
-      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"]') && leave();
-    addEventListener("pointerdown", away, true);
-    addEventListener("focusin", away, true);
+    const outside = (e: Event) =>
+      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"]');
+    // A press elsewhere folds the buttons once it is over, not as it starts: they would move what is
+    // under the pointer, and the click would land beside it. The focus going to what was pressed is part
+    // of the press. `null` while nothing is pressed.
+    let elsewhere: boolean | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const down = (e: Event) => void (elsewhere = outside(e));
+    // Over with its click, or as a touch turns into scrolling; a mouse's once let go, after its click if
+    // any: none comes on a disabled button, nor for the right button in WebKit before Safari 18.2.
+    const over = () => {
+      if (elsewhere) leave();
+      elsewhere = null;
+    };
+    const up = (e: PointerEvent) => void (e.pointerType === "mouse" && (timer = setTimeout(over)));
+    // A touch let go with no click, as a drag ends, left the focus where it was.
+    const typed = () => void (elsewhere = null);
+    const focused = (e: Event) => elsewhere === null && outside(e) && leave();
+    addEventListener("pointerdown", down, true);
+    addEventListener("pointerup", up, true);
+    addEventListener("click", over, true);
+    addEventListener("pointercancel", over, true);
+    addEventListener("keydown", typed, true);
+    addEventListener("focusin", focused, true);
     return () => {
-      removeEventListener("pointerdown", away, true);
-      removeEventListener("focusin", away, true);
+      clearTimeout(timer);
+      removeEventListener("pointerdown", down, true);
+      removeEventListener("pointerup", up, true);
+      removeEventListener("click", over, true);
+      removeEventListener("pointercancel", over, true);
+      removeEventListener("keydown", typed, true);
+      removeEventListener("focusin", focused, true);
     };
   }, [active]);
   // The keyboard gone down, where the buttons fold: the page has back the height it had as the field

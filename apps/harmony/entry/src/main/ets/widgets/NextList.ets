@@ -1,9 +1,9 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { day, deadline, isoDay, label, midnight, overdue, today, upperFirst } from './Due';
+import { day, deadline, isoDay, label, midnight, overdue, startOf, today, upperFirst } from './Due';
 import { countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Completing, DueBy, hidden, Listed, listOf, Occurrence, occurrence, Task } from './Kept';
+import { AppKept, Card, Completing, DueBy, Entry, hidden, Listed, listOf, Occurrence, occurrence, Task } from './Kept';
 import { languageOf } from './Say';
 import { CardView, RowTone, TaskRow } from './View';
 
@@ -13,17 +13,25 @@ import { CardView, RowTone, TaskRow } from './View';
 export const MOST = 20;
 
 /** A task ticked off and being completed in the session `token`, at its time `at` should it repeat, with
- * where it was in each card's list, by the card's id: it stays there, shown done, whatever lists come
- * meanwhile. Kept in the app's process, which completes it. */
+ * where it was in each card's list, by the card's id, the “接下来” cards' `rows` and the “一周” cards'
+ * `entries`: it stays there, shown done, whatever lists come meanwhile. Kept in the app's process, which
+ * completes it. */
 export interface Ticked {
   at?: Occurrence;
   token: string;
   rows: Map<string, Placed>;
+  entries: Map<string, PlacedEntry>;
 }
 
 export interface Placed {
   index: number;
   task: Task;
+}
+
+/** Where a task was in a “一周” card's list of its day, or of what is overdue. */
+export interface PlacedEntry {
+  index: number;
+  entry: Entry;
 }
 
 /** Whether two times of a task are one, none being a task that does not repeat. */
@@ -131,8 +139,7 @@ export function changesAt(id: string, kept: AppKept, now: Date, ticking: Map<str
     times.push(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
   }
   if (list?.nextStart !== undefined) {
-    const parts = list.nextStart.split(' ');
-    times.push(deadline(parts.length === 2 ? { date: parts[0], time: parts[1] } : { date: parts[0], time: '00:00' }));
+    times.push(startOf(list.nextStart));
   }
   const later = times.filter((t) => t.getTime() > now.getTime()).sort((a, b) => a.getTime() - b.getTime());
   return later[0];

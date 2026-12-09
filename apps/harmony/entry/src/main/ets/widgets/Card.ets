@@ -1,4 +1,4 @@
-import { CardView, DayGroup, DueRow, DueTone, RowTone, TaskRow, Tone } from './View';
+import { CardView, DayGroup, DueRow, DueTone, Mark, RowTone, TaskRow, Tone, WeekDay, WeekView } from './View';
 
 /** How far the content keeps from the card's sides, and from its top. */
 const EDGE = 14;
@@ -18,10 +18,27 @@ let storage = new LocalStorage();
 @Component
 struct Card {
   @LocalStorageProp('view') view: string = '';
+  /** The day picked on the “一周” card. */
+  @State picked: string = '';
 
   /** Opens the app at `url`, `nexttodo://…`, as it opens links. */
   open(url: string): void {
     postCardAction(this, { action: 'router', abilityName: 'EntryAbility', params: { url: url } });
+  }
+
+  complete(complete: string): void {
+    postCardAction(this, { action: 'call', abilityName: 'EntryAbility', params: { method: 'complete', complete: complete } });
+  }
+
+  /** 休 or 班's colours on `d`, the circle's and the letter's, as it is `picked` or not. */
+  holidayOf(d: WeekDay, dark: boolean, picked: boolean): string[] {
+    const tone = dark ? d.dark : d.light;
+    return (picked ? tone.picked : tone.holiday) ?? [];
+  }
+
+  /** The day picked of the week `w`: today until another is, or once the one picked is past. */
+  dayOf(w: WeekView): WeekDay {
+    return w.days.find((d) => d.date === this.picked) ?? w.days.find((d) => d.date === w.today) ?? w.days[0];
   }
 
   // Built afresh each time the view changes, keyed by it: a builder's arguments are taken once.
@@ -56,16 +73,11 @@ struct Card {
           Blank().width('100%').height(TOP).onClick(() => this.open(v.opens))
         }
         if (v.note !== undefined) {
-          Stack() {
-            Column() {
-              this.note(v, v.note, v.light)
-            }.opacity($r('app.float.in_light'))
-            Column() {
-              this.note(v, v.note, v.dark)
-            }.opacity($r('app.float.in_dark'))
-          }
-          .width('100%')
-          .layoutWeight(1)
+          this.note(v, v.note)
+        } else if (v.week !== undefined) {
+          this.week(v, v.week)
+        } else if (v.days !== undefined) {
+          this.groups(v, v.days, v.oneLine, v.more)
         } else {
           List() {
             ForEach(v.rows ?? [], (row: TaskRow, i: number) => {
@@ -80,41 +92,8 @@ struct Card {
                 }
               }
             }, (row: TaskRow) => row.complete)
-            ForEach(v.days ?? [], (day: DayGroup) => {
-              ListItem() {
-                Stack() {
-                  Column() {
-                    this.dayTitle(v, day, v.light)
-                  }.opacity($r('app.float.in_light'))
-                  Column() {
-                    this.dayTitle(v, day, v.dark)
-                  }.opacity($r('app.float.in_dark'))
-                }
-              }
-              ForEach(day.rows, (row: DueRow, i: number) => {
-                ListItem() {
-                  Stack() {
-                    Column() {
-                      this.due(v, v.light, row.light, row, i)
-                    }.opacity($r('app.float.in_light'))
-                    Column() {
-                      this.due(v, v.dark, row.dark, row, i)
-                    }.opacity($r('app.float.in_dark'))
-                  }
-                }
-              }, (row: DueRow) => `${row.task} ${row.later !== undefined}`)
-            }, (day: DayGroup) => day.title)
             if (v.more !== undefined) {
-              ListItem() {
-                Stack() {
-                  Column() {
-                    this.moreRow(v, v.light)
-                  }.opacity($r('app.float.in_light'))
-                  Column() {
-                    this.moreRow(v, v.dark)
-                  }.opacity($r('app.float.in_dark'))
-                }
-              }
+              this.moreItem(v, v.more, EDGE + CIRCLE, (v.rows ?? []).length > 0)
             }
           }
           .width('100%')
@@ -168,7 +147,8 @@ struct Card {
           .fontColor([t.secondary])
           .height('100%')
           .padding({ left: 6, right: EDGE })
-          .onClick(() => this.open('nexttodo://page/?add'))
+          // The “一周” card's adds to the day picked, in the calendar.
+          .onClick(() => this.open(v.week === undefined ? 'nexttodo://page/?add' : `nexttodo://calendar/week/${this.dayOf(v.week).date}?add`))
       }
     }
     .width('100%')
@@ -176,9 +156,54 @@ struct Card {
     .padding({ top: v.title !== undefined ? TOP : 0 })
   }
 
-  /** In place of the list: tapped, it opens the app. */
+  /** In place of a list, the rest of the card: tapped, it opens the app. */
   @Builder
-  note(v: CardView, note: string, t: Tone) {
+  note(v: CardView, note: string) {
+    Stack() {
+      Column() {
+        this.noteText(v, note, v.light)
+      }.opacity($r('app.float.in_light'))
+      Column() {
+        this.noteText(v, note, v.dark)
+      }.opacity($r('app.float.in_dark'))
+    }
+    .width('100%')
+    .layoutWeight(1)
+  }
+
+  /** The “一周” card below its header: the days, and the one picked's tasks, built afresh as another day is
+   * picked, as the view is. */
+  @Builder
+  week(v: CardView, w: WeekView) {
+    ForEach([this.dayOf(w)], (d: WeekDay) => {
+      Stack() {
+        Column() {
+          this.days(v, w, d.date, v.light, false)
+        }.opacity($r('app.float.in_light'))
+        Column() {
+          this.days(v, w, d.date, v.dark, true)
+        }.opacity($r('app.float.in_dark'))
+      }
+      .width('100%')
+      if (d.note !== undefined) {
+        Stack() {
+          Column() {
+            this.dayTitle(v, d.title, false, v.light)
+          }.opacity($r('app.float.in_light'))
+          Column() {
+            this.dayTitle(v, d.title, false, v.dark)
+          }.opacity($r('app.float.in_dark'))
+        }
+        .width('100%')
+        this.note(v, d.note)
+      } else {
+        this.groups(v, d.groups, d.oneLine, d.more)
+      }
+    }, (d: WeekDay) => d.date)
+  }
+
+  @Builder
+  noteText(v: CardView, note: string, t: Tone) {
     Text(note)
       .fontSize(14)
       .fontColor(t.secondary)
@@ -199,12 +224,7 @@ struct Card {
       }
       Row() {
         Stack() {
-          if (row.ticked) {
-            Column().width(22).height(22).borderRadius(11).backgroundColor(r.mark)
-            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([r.onMark])
-          } else {
-            Column().width(22).height(22).borderRadius(11).border({ width: 2, color: r.mark })
-          }
+          this.circle(row.ticked, false, r.mark, r.onMark)
         }
         .width(EDGE + CIRCLE)
         .height('100%')
@@ -212,7 +232,7 @@ struct Card {
         .align(Alignment.Start)
         .onClick(() => {
           if (!row.ticked) {
-            postCardAction(this, { action: 'call', abilityName: 'EntryAbility', params: { method: 'complete', complete: row.complete } });
+            this.complete(row.complete);
           }
         })
         Column() {
@@ -262,60 +282,210 @@ struct Card {
     }
   }
 
+  /** A task's circle: filled and ticked while it is being completed; dashed for one that can't be. */
+  @Builder
+  circle(ticked: boolean, dashed: boolean, mark: string, onMark: string) {
+    if (ticked) {
+      Column().width(22).height(22).borderRadius(11).backgroundColor(mark)
+      SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([onMark])
+    } else {
+      Column().width(22).height(22).borderRadius(11).border({ width: 2, color: mark, style: dashed ? BorderStyle.Dashed : BorderStyle.Solid })
+    }
+  }
+
+  /** The days of the “日程” card, or a day of the “一周” card's, `oneLine` or not; then how many `more`
+   * there are. */
+  @Builder
+  groups(v: CardView, groups: DayGroup[], oneLine: boolean, more?: string) {
+    List() {
+      ForEach(groups, (day: DayGroup) => {
+        ListItem() {
+          Stack() {
+            Column() {
+              this.dayTitle(v, day.title, day.overdue, v.light)
+            }.opacity($r('app.float.in_light'))
+            Column() {
+              this.dayTitle(v, day.title, day.overdue, v.dark)
+            }.opacity($r('app.float.in_dark'))
+          }
+        }
+        ForEach(day.rows, (row: DueRow, i: number) => {
+          ListItem() {
+            Stack() {
+              Column() {
+                this.due(v, v.light, row.light, row.circle?.light, row, i, oneLine)
+              }.opacity($r('app.float.in_light'))
+              Column() {
+                this.due(v, v.dark, row.dark, row.circle?.dark, row, i, oneLine)
+              }.opacity($r('app.float.in_dark'))
+            }
+          }
+        }, (row: DueRow) => `${row.task} ${row.later !== undefined}`)
+      }, (day: DayGroup) => day.title)
+      if (more !== undefined) {
+        this.moreItem(v, more, EDGE, false)
+      }
+    }
+    .width('100%')
+    .layoutWeight(1)
+    .scrollBar(BarState.Off)
+    .edgeEffect(EdgeEffect.None)
+  }
+
   /** `今天` over the tasks due today; `已逾期` in red. */
   @Builder
-  dayTitle(v: CardView, day: DayGroup, t: Tone) {
-    Text(day.title)
+  dayTitle(v: CardView, title: string, overdue: boolean, t: Tone) {
+    Text(title)
       .fontSize(12 * v.scale)
       .fontWeight(FontWeight.Bold)
-      .fontColor(day.overdue ? t.overdue : t.secondary)
+      .fontColor(overdue ? t.overdue : t.secondary)
       .maxLines(1)
       .width('100%')
       .padding({ left: EDGE, right: EDGE, top: 10 * v.scale, bottom: 2 })
       .onClick(() => this.open(v.opens))
   }
 
-  /** A task due on its day, the `i`th of it, and when; it opens the task, the line above it too. */
+  /** A task due on its day, the `i`th of it, and when; with a circle `m` on the “一周” card, which completes
+   * it, as the “接下来” card's. The rest of it, the line above it too, opens the task. */
   @Builder
-  due(v: CardView, t: Tone, r: DueTone, row: DueRow, i: number) {
+  due(v: CardView, t: Tone, r: DueTone, m: Mark | undefined, row: DueRow, i: number, oneLine: boolean) {
     Column() {
       if (i > 0) {
-        Divider().strokeWidth(1).color(t.divider)
+        Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE, right: EDGE })
       }
       Row() {
-        Text(row.title).fontSize(15 * v.scale).fontColor(r.text).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        if (row.later !== undefined && !v.narrow) {
-          Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
+        if (row.circle !== undefined && m !== undefined) {
+          Stack() {
+            this.circle(row.circle.ticked, row.circle.dashed, m.mark, m.onMark)
+          }
+          .width(EDGE + CIRCLE)
+          .height(CIRCLE)
+          .padding({ left: EDGE })
+          .align(Alignment.Start)
+          .onClick(() => {
+            if (row.circle?.complete !== undefined) {
+              if (!row.circle.ticked) {
+                this.complete(row.circle.complete);
+              }
+            } else {
+              this.open(`nexttodo://task/${row.task}`);
+            }
+          })
         }
-        if (row.time !== undefined && !v.narrow) {
-          Text(row.time).fontSize(12 * v.scale).fontColor(r.time).maxLines(1).margin({ left: 8 })
+        Column() {
+          Row() {
+            Text(row.title)
+              .fontSize(15 * v.scale)
+              .fontColor(row.circle?.ticked ? t.done : r.text)
+              .decoration({ type: row.circle?.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            if (row.later !== undefined && !v.narrow) {
+              Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
+            }
+            if (row.time !== undefined && !v.narrow) {
+              Text(row.time).fontSize(12 * v.scale).fontColor(r.time).maxLines(1).margin({ left: 8 })
+            }
+          }
+          .width('100%')
+          if (row.folder !== undefined) {
+            Text(row.folder).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).width('100%')
+          }
         }
+        .layoutWeight(1)
+        .padding({ left: row.circle === undefined ? EDGE : 0, right: EDGE, top: (oneLine ? 6 : 8) * v.scale, bottom: (oneLine ? 6 : 8) * v.scale })
+        .onClick(() => this.open(`nexttodo://task/${row.task}`))
       }
       .width('100%')
-      .margin({ top: (v.oneLine ? 6 : 8) * v.scale, bottom: row.folder === undefined ? (v.oneLine ? 6 : 8) * v.scale : 0 })
-      if (row.folder !== undefined) {
-        Text(row.folder).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).width('100%').margin({ bottom: 8 * v.scale })
-      }
     }
-    .width('100%')
-    .padding({ left: EDGE, right: EDGE })
-    .onClick(() => this.open(`nexttodo://task/${row.task}`))
   }
 
-  /** Past the tasks listed, how many more there are, which opens the app. */
+  /** The seven days of the “一周” card, the day `picked` filled: what day of the week, its number, 休 or 班,
+   * and a dot for each of up to three tasks due on it. A day tapped is picked. */
   @Builder
-  moreRow(v: CardView, t: Tone) {
-    Column() {
-      if (v.rows !== undefined && v.rows.length > 0) {
-        Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE + CIRCLE, right: EDGE })
+  days(v: CardView, w: WeekView, picked: string, t: Tone, dark: boolean) {
+    Row() {
+      ForEach(w.days, (d: WeekDay) => {
+        Column() {
+          Text(d.weekday).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1)
+          Stack() {
+            if (d.date === picked) {
+              Column().width('100%').height('100%').borderRadius(10).backgroundColor(t.primary)
+            }
+            Column() {
+              Text(d.number)
+                .fontSize(15 * v.scale)
+                .fontColor(d.date === picked ? t.onPrimary : d.date === w.today ? t.primary : t.text)
+                .fontWeight(d.date === w.today ? FontWeight.Bold : FontWeight.Normal)
+              Row({ space: 3 }) {
+                ForEach((dark ? d.dark : d.light).dots, (dot: string) => {
+                  Column().width(4).height(4).borderRadius(2).backgroundColor(d.date === picked ? t.onPrimary : dot)
+                })
+              }
+              .height(7)
+              .padding({ top: 3 })
+            }
+            if (d.holiday !== undefined) {
+              Column() {
+                Text(d.holiday)
+                  .fontSize(8 * v.scale)
+                  .fontWeight(FontWeight.Bold)
+                  .fontColor(this.holidayOf(d, dark, d.date === picked)[1])
+                  .backgroundColor(this.holidayOf(d, dark, d.date === picked)[0])
+                  .borderRadius(8 * v.scale)
+                  .padding({ left: 2.5 * v.scale, right: 2.5 * v.scale, top: 0.5, bottom: 0.5 })
+              }
+              .width('100%')
+              .height('100%')
+              .alignItems(HorizontalAlign.End)
+              .padding({ top: 2, right: 2 })
+            }
+          }
+          .width('100%')
+          .height(40 * v.scale)
+          .margin({ top: 2 })
+        }
+        .layoutWeight(1)
+        .padding(2)
+        .onClick(() => {
+          this.picked = d.date;
+        })
+      }, (d: WeekDay) => d.date)
+    }
+    .width('100%')
+    .padding({ left: 4, right: 4 })
+  }
+
+  /** Past the tasks listed, how many more there are, `indent` from the side, `divided` from them or not,
+   * which opens the app. */
+  @Builder
+  moreItem(v: CardView, more: string, indent: number, divided: boolean) {
+    ListItem() {
+      Stack() {
+        Column() {
+          this.moreText(v, more, indent, divided, v.light)
+        }.opacity($r('app.float.in_light'))
+        Column() {
+          this.moreText(v, more, indent, divided, v.dark)
+        }.opacity($r('app.float.in_dark'))
       }
-      Text(v.more)
+    }
+  }
+
+  @Builder
+  moreText(v: CardView, more: string, indent: number, divided: boolean, t: Tone) {
+    Column() {
+      if (divided) {
+        Divider().strokeWidth(1).color(t.divider).margin({ left: indent, right: EDGE })
+      }
+      Text(more)
         .fontSize(13 * v.scale)
         .fontColor(t.secondary)
         .maxLines(1)
         .width('100%')
         .height(34 * v.scale)
-        .padding({ left: v.rows !== undefined ? EDGE + CIRCLE : EDGE, right: EDGE })
+        .padding({ left: indent, right: EDGE })
     }
     .onClick(() => this.open(v.opens))
   }

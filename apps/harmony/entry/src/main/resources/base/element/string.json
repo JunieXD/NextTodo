@@ -125,6 +125,34 @@
       "value": "Tasks due in the 7 days from today, by day"
     },
     {
+      "name": "widget_week",
+      "value": "Week"
+    },
+    {
+      "name": "widget_week_description",
+      "value": "Pick a day to see what's due; tap a circle to complete it"
+    },
+    {
+      "name": "nothing_due_on_day",
+      "value": "Nothing due this day"
+    },
+    {
+      "name": "nothing_open_on_day",
+      "value": "Nothing left open this day"
+    },
+    {
+      "name": "today_in_week",
+      "value": "Today"
+    },
+    {
+      "name": "day_off_mark",
+      "value": "H"
+    },
+    {
+      "name": "workday_mark",
+      "value": "W"
+    },
+    {
       "name": "overdue",
       "value": "Overdue"
     },

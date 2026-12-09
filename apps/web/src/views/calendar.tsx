@@ -158,7 +158,8 @@ export function CalendarBody({
       // A day there is, from a link typed in too.
       if (on && /^\d{4}-\d{2}-\d{2}$/.test(on) && isoDate(day(on)) === on) pick(on);
     }
-    navigate(location, { replace: true });
+    // `add` stays for the add box, which takes it once it shows.
+    navigate(params.has("add") ? `${location}?add` : location, { replace: true });
   });
   const { selected, close } = useSelection();
   const wide = useWide();

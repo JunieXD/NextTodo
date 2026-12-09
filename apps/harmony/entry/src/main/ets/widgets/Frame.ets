@@ -41,6 +41,8 @@ export function toneOf(colors: Colors): Tone {
     divider: colors.divider,
     done: colors.done,
     overdue: colors.overdue,
+    primary: colors.primary,
+    onPrimary: colors.onPrimary,
   };
 }
 

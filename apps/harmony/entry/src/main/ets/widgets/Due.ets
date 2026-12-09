@@ -19,6 +19,12 @@ export function deadline(due: DueBy): Date {
   return new Date(at.getFullYear(), at.getMonth(), at.getDate(), hm[0], hm[1]);
 }
 
+/** When the next task starts, as `next_start` has it: `2026-11-16 20:05`, or a day alone, as it begins. */
+export function startOf(at: string): Date {
+  const parts = at.split(' ');
+  return deadline({ date: parts[0], time: parts.length === 2 ? parts[1] : '00:00' });
+}
+
 export const overdue = (due: DueBy, now: Date): boolean => deadline(due).getTime() <= now.getTime();
 
 export const today = (due: DueBy, now: Date): boolean => day(due.date).getTime() === midnight(now).getTime();

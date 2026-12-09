@@ -341,6 +341,8 @@ export function QuickAdd({
   const [location, navigate] = useLocation();
   const asked = params.has("add");
   const sharing = params.has("shared");
+  // A calendar link's view and day, which the calendar takes first, leaving `add`.
+  const linking = params.has("view");
   const take = useEffectEvent(() =>
     takeSharedInto(user.id, place, keepFiles, snack)
       .then(() => {
@@ -350,12 +352,13 @@ export function QuickAdd({
       .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e))),
   );
   useEffect(() => {
-    if (!asked) return;
+    // Hidden in the calendar's year, it waits for the view a link asks for.
+    if (!asked || hide || linking) return;
     focus();
     if (app === "android") void NextTodo.showKeyboard();
     if (sharing) void take();
     navigate(location, { replace: true });
-  }, [asked, sharing, location, navigate]);
+  }, [asked, sharing, hide, linking, location, navigate]);
   // As tall as the text, up to the height the style allows, and then it scrolls; past three lines
   // AI organizing's can be expanded. Again when its width changes, as on turning the phone, which
   // moves where the lines break.

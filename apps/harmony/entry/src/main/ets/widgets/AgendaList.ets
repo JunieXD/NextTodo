@@ -1,9 +1,10 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { day, deadline, isoDay, label, overdue, upperFirst } from './Due';
+import { day, deadline, isoDay, label, overdue, startOf, upperFirst } from './Due';
 import { countdown, folderName, low, narrow, scaleOf, signedIn, titleOf, toneOf } from './Frame';
 import { AppKept, Card, Entry, hidden, Listed, listOf, occurrence } from './Kept';
+import { same } from './NextList';
 import { languageOf } from './Say';
 import { CardView, DayGroup, DueRow, DueTone } from './View';
 
@@ -13,11 +14,11 @@ import { CardView, DayGroup, DueRow, DueTone } from './View';
 /** How many days from today it lists. */
 const DAYS = 7;
 
-/** The most tasks it lists, the rest only counted, as on Android. */
-const MOST = 30;
+/** The most tasks it lists, the rest only counted, as on Android; and the “一周” card on a day. */
+export const MOST = 30;
 
 /** What is due on `date`; with none, what is overdue. */
-interface Dated {
+export interface Dated {
   date?: string;
   entries: Entry[];
 }
@@ -38,12 +39,17 @@ export function span(now: Date, sunday: boolean): Span {
   return { from: isoDay(from), days: Math.round((last.getTime() - from.getTime()) / 86_400_000) + 42 };
 }
 
-/** What `list` has as of `today`, but for those done from a card (later times of repeating ones stay): what
- * is overdue, with what was due on the days before and is open still, but for the later times of repeating
- * ones; and what is due each day from today. What the list has as overdue but is not, the clock having been
- * turned back, goes first on its day. */
-function dated(kept: AppKept, list: Listed | undefined, today: string): Dated[] {
-  const shows = (e: Entry): boolean => e.later === true || !hidden(kept.done, e.id, occurrence(e.due, e.completions), list?.seq);
+/** Whether both are the time due now of a task, the same one. */
+export const sameTime = (a: Entry, b: Entry): boolean =>
+  a.later !== true && b.later !== true && a.id === b.id && same(occurrence(a.due, a.completions), occurrence(b.due, b.completions));
+
+/** What `list` has as of `today`, but for those done from a card (later times of repeating ones stay) unless
+ * `ticked` off and being completed: what is overdue, with what was due on the days before and is open still,
+ * but for the later times of repeating ones; and what is due each day from today. What the list has as
+ * overdue but is not, the clock having been turned back, goes first on its day. */
+export function dated(kept: AppKept, list: Listed | undefined, today: string, ticked: Entry[] = []): Dated[] {
+  const shows = (e: Entry): boolean => e.later === true || !hidden(kept.done, e.id, occurrence(e.due, e.completions), list?.seq) ||
+    ticked.some((t) => sameTime(t, e));
   const listed = (list?.agenda?.overdue ?? []).filter(shows);
   const overdue = listed.filter((e) => e.due.date < today);
   const days = new Map<string, Entry[]>();
@@ -73,7 +79,7 @@ function listed(id: string, kept: AppKept, now: Date): Dated[] {
 }
 
 /** `已逾期` over what is overdue, `今天`, `明天`, then `周日 11月22日`, `Sun, Nov 22`. */
-function titled(date: string | undefined, now: Date, say: resourceManager.ResourceManager, language: string): string {
+export function titled(date: string | undefined, now: Date, say: resourceManager.ResourceManager, language: string): string {
   if (date === undefined) {
     return say.getStringSync($r('app.string.overdue').id);
   }
@@ -154,9 +160,13 @@ export function agendaView(id: string, card: Card, kept: AppKept, say: resourceM
 }
 
 /** When what the card `id` shows next comes to be otherwise: as a task it lists falls due, or at the next
- * midnight, when the days move on. */
-export function agendaChangesAt(id: string, kept: AppKept, now: Date): Date {
-  const times = listed(id, kept, now).flatMap((d) => d.entries).filter((e) => e.later !== true).map((e) => deadline(e.due))
-    .filter((t) => t.getTime() > now.getTime());
-  return [...times, new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)].sort((a, b) => a.getTime() - b.getTime())[0];
+ * midnight, when the days move on; with `starts`, as the next task starts, which may be ticked off then. */
+export function agendaChangesAt(id: string, kept: AppKept, now: Date, starts: boolean): Date {
+  const times = listed(id, kept, now).flatMap((d) => d.entries).filter((e) => e.later !== true).map((e) => deadline(e.due));
+  const start = listOf(id, kept)?.nextStart;
+  if (starts && start !== undefined) {
+    times.push(startOf(start));
+  }
+  return [...times.filter((t) => t.getTime() > now.getTime()), new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)]
+    .sort((a, b) => a.getTime() - b.getTime())[0];
 }

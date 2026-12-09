@@ -6,7 +6,8 @@ import {
   Agenda, app, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, keepList, listOf, Look, occurrence, settle, Task,
   updateApp,
 } from '../widgets/Kept';
-import { listed, Placed, same } from '../widgets/NextList';
+import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
+import { placeOf } from '../widgets/WeekList';
 import { complete, flush, Refused, Sent, takeOver } from './Changes';
 import { openLocal, writeOut } from './Local';
 import { localOn, session } from './Preferences';
@@ -232,14 +233,21 @@ export async function completeFromCard(c: Completing): Promise<void> {
   });
   const kept = app();
   const rows = new Map<string, Placed>();
-  for (const id of cards().filter((id) => card(id)?.kind === 'next')) {
-    const at = listed(id, kept, listOf(id, kept), ticking).find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence));
-    if (at !== undefined) {
-      rows.set(id, at);
+  const entries = new Map<string, PlacedEntry>();
+  const start = Date.now();
+  for (const id of cards()) {
+    const kind = card(id)?.kind;
+    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), ticking)
+      .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
+    const entry = kind === 'week' ? placeOf(id, kept, new Date(start), ticking, c) : undefined;
+    if (row !== undefined) {
+      rows.set(id, row);
+    }
+    if (entry !== undefined) {
+      entries.set(id, entry);
     }
   }
-  const start = Date.now();
-  ticking.set(c.task, { at: c.occurrence, token: now.token, rows: rows });
+  ticking.set(c.task, { at: c.occurrence, token: now.token, rows: rows, entries: entries });
   await draw();
   let outcome: Sent | Refused | undefined = undefined;
   try {

@@ -113,6 +113,34 @@
       "value": "按天列出今天起 7 天截止的事项"
     },
     {
+      "name": "widget_week",
+      "value": "一周"
+    },
+    {
+      "name": "widget_week_description",
+      "value": "选择一天，查看当天截止的事项，点按圆圈即可完成"
+    },
+    {
+      "name": "nothing_due_on_day",
+      "value": "这天无截止的事项"
+    },
+    {
+      "name": "nothing_open_on_day",
+      "value": "这天无未完成的事项"
+    },
+    {
+      "name": "today_in_week",
+      "value": "今"
+    },
+    {
+      "name": "day_off_mark",
+      "value": "休"
+    },
+    {
+      "name": "workday_mark",
+      "value": "班"
+    },
+    {
       "name": "overdue",
       "value": "已逾期"
     },

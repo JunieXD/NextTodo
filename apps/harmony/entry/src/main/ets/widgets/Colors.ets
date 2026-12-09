@@ -24,11 +24,11 @@ export interface Mark {
 const EMERALD: Palettes = {
   light: {
     'primary': '#1B6B51', 'onPrimary': '#FFFFFF', 'surface': '#F5FBF6', 'onSurface': '#171D1A', 'onSurfaceVariant': '#404944',
-    'outline': '#707973', 'error': '#BA1A1A', 'warn': '#8A5100', 'divider': '#DDE4DF',
+    'outline': '#707973', 'rail': '#BFC9C2', 'error': '#BA1A1A', 'warn': '#8A5100', 'onWarn': '#FFFFFF', 'divider': '#DDE4DF',
   },
   dark: {
     'primary': '#8BD6B6', 'onPrimary': '#003827', 'surface': '#0F1512', 'onSurface': '#DEE4DF', 'onSurfaceVariant': '#BFC9C2',
-    'outline': '#89938D', 'error': '#FFB4AB', 'warn': '#FFB870', 'divider': '#2A302D',
+    'outline': '#89938D', 'rail': '#56605A', 'error': '#FFB4AB', 'warn': '#FFB870', 'onWarn': '#4A2800', 'divider': '#2A302D',
   },
   folders: {},
 };
@@ -116,6 +116,26 @@ export class Colors {
 
   get divider(): string {
     return this.faint(0.15, 'divider');
+  }
+
+  /** The circle of what can't be ticked off, waiting or a later time. */
+  get rail(): string {
+    return this.faint(0.4, 'rail');
+  }
+
+  get primary(): string {
+    return this.of('primary');
+  }
+
+  get onPrimary(): string {
+    return this.of('onPrimary');
+  }
+
+  /** 休 or 班, a day `off` or not, on the day `picked` or not: the circle's colour and the letter's, as the
+   * app's. */
+  holiday(off: boolean, picked: boolean): string[] {
+    return off && picked ? [this.of('onPrimary'), this.of('primary')] : off ? [this.of('primary'), this.of('onPrimary')] :
+      [this.of('warn'), this.of('onWarn')];
   }
 
   get overdue(): string {

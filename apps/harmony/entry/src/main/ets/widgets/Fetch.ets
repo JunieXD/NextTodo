@@ -99,7 +99,12 @@ class ToolArgs {
 }
 
 class NextArgs extends ToolArgs {
-  limit: number = MOST;
+  limit: number;
+
+  constructor(filter: Chosen, now: Date, limit: number) {
+    super(filter, now);
+    this.limit = limit;
+  }
 }
 
 /** The agenda the cards keep (`span`), with what has ended, for the “月历” card. */
@@ -130,7 +135,7 @@ interface NextData {
 async function fetchList(session: Session, next: boolean, filter: Chosen): Promise<Listed> {
   const now = new Date();
   if (next) {
-    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now))) as Read<NextData>;
+    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, MOST))) as Read<NextData>;
     return {
       chosen: filter.chosen,
       data: dataOf(session),
@@ -144,6 +149,13 @@ async function fetchList(session: Session, next: boolean, filter: Chosen): Promi
   const sunday = writtenDays()?.week_start === 'sunday';
   const read = JSON.parse(await post(session, '/tools/agenda', new AgendaArgs(filter, now, span(now, sunday)))) as Read<Agenda>;
   return { chosen: filter.chosen, data: dataOf(session), seq: read.seq, at: Date.now(), agenda: read.data };
+}
+
+/** When the next task starts, of all, for the “一周” cards, which tick tasks off: the `next` tool's, which
+ * the agenda has not. */
+async function nextStart(session: Session): Promise<string | undefined> {
+  const empty: Chosen = {};
+  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, new Date(), 1))) as Read<NextData>).data.next_start;
 }
 
 /** Fetches the lists of the cards `ids`, all by default, from the server when signed in: one for each kind
@@ -164,16 +176,21 @@ export async function fetchLists(ids: string[] = cards()): Promise<void> {
       lists.set(key, [...(lists.get(key) ?? []), id]);
     }
   }
+  const start = ids.some((id) => card(id)?.kind === 'week') ? await nextStart(session) : undefined;
   for (const by of lists.values()) {
     const filter: Chosen = kept.filters[by[0]] ?? {};
+    const next = card(by[0])?.kind === 'next';
     let list: Listed;
     try {
-      list = await fetchList(session, card(by[0])?.kind === 'next', filter);
+      list = await fetchList(session, next, filter);
     } catch (e) {
       if (e instanceof HttpError && e.status === 404 && filter.folders !== undefined) {
         continue;
       }
       throw e as Error;
+    }
+    if (!next) {
+      list.nextStart = start;
     }
     by.forEach((id) => keepList(id, list));
   }

@@ -674,7 +674,9 @@ pub struct PlanTask {
     pub title: Title,
     #[schemars(with = "Option<String>", description = about::DESCRIPTION)]
     pub description: Option<Description>,
-    #[schemars(description = "文件夹：相对于计划的 folder，以 / 开头则为完整路径；不存在时一并新建")]
+    #[schemars(
+        description = "文件夹：相对于计划的 folder，以 / 开头则为完整路径，以 @ 开头则为别人共享的文件夹（如 @alice/装修）；不存在时一并新建"
+    )]
     pub folder: Option<String>,
     #[schemars(with = "Option<String>", description = about::START)]
     pub start: Option<WhenText>,

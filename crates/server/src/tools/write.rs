@@ -336,7 +336,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
         } = fields;
         let folder_id = match folder {
             None => base,
-            Some(p) if p.trim_start().starts_with('/') => folders.ensure(&mut ops, &p)?.0,
+            Some(p) if p.trim_start().starts_with(['/', '@']) => folders.ensure(&mut ops, &p)?.0,
             Some(p) => folders.ensure(&mut ops, &format!("{base_path}/{p}"))?.0,
         };
         let (start, start_time) = match start.map(|s| when(s, b.now(), None, "start")).transpose()? {

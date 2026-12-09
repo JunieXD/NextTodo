@@ -136,6 +136,9 @@ struct Expect {
     edits: Option<Vec<String>>,
     /// The tasks with tags, each by a word in its title, and its tags in any order; empty for none.
     tags: Option<Vec<(String, Vec<String>)>>,
+    /// The tasks put in other folders than the case's, each by a word in its title, and the folder's
+    /// path; empty for none.
+    folders: Option<Vec<(String, String)>>,
     /// The pictures, by `ref`, to be put under a task after, and those to be deleted.
     #[serde(default)]
     kept: Vec<String>,
@@ -417,8 +420,8 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
                         return Ok(Vec::new());
                     }
                     let b = board(&snap, &case.input);
-                    let plan = organize::plan(&b, snap.folders.first().map(|f| f.id), &answer.tasks, &shown, fixture_now(b.now()), None)
-                        .map_err(|e| e.describe())?;
+                    let home = b.find_folder(case.input["folder"].as_str().expect("a folder")).expect("the case's folder");
+                    let plan = organize::plan(&b, home, &answer.tasks, &shown, fixture_now(b.now()), None).map_err(|e| e.describe())?;
                     let held = |r: &String| attachments.iter().find(|a| &a.0 == r).and_then(|a| plan.holder(a.2, &shown));
                     pictures_wrong = e
                         .kept
@@ -465,21 +468,28 @@ fn chat(config: &Config, prompt: &Prompt) -> (Result<String, String>, f64) {
     }
 }
 
-/// The case's folder as the server keeps it: its open tasks, and their dependencies. With `people`, a
-/// folder the user shares with them, as the root cannot be shared; otherwise the root.
+/// The case's folders as the server keeps them: its folder with its open tasks and their dependencies,
+/// and the `folders` it may put tasks in. With `people`, its folder is one the user shares with them.
 fn snapshot(input: &Value) -> Snapshot {
     let id = |n: i64| format!("00000000-0000-7000-8000-{n:012}");
     let people: Vec<&Value> = input["people"].as_array().into_iter().flatten().collect();
     let user = |p: &Value| if p["me"] == true { ME.to_owned() } else { format!("user-{}", p["username"].as_str().expect("usernames")) };
-    let folder = (!people.is_empty()).then_some("00000000-0000-7000-9000-000000000001");
-    let folders: Vec<Value> = folder
+    let mut tree = Tree::default();
+    let folder = tree.folder(input["folder"].as_str().expect("a folder"));
+    for path in input["folders"].as_array().into_iter().flatten() {
+        tree.folder(path.as_str().expect("folder paths"));
+    }
+    if !people.is_empty() {
+        let members: Vec<String> = people.iter().map(|p| user(p)).filter(|u| u != ME).collect();
+        tree.shares.push(
+            json!({ "folder_id": folder.as_ref().expect("a shared folder, not the root"), "owner": ME, "members": members, "viewers": [] }),
+        );
+    }
+    let persons: Vec<Value> = people
         .iter()
-        .map(|f| json!({ "id": f, "parent_id": null, "name": "共享", "sort_key": "a0", "created_at": 0, "updated_at": 0 }))
+        .map(|p| json!({ "id": user(p), "username": p["username"], "display_name": p["name"] }))
+        .chain(tree.owners())
         .collect();
-    let members: Vec<String> = people.iter().map(|p| user(p)).filter(|u| u != ME).collect();
-    let shares: Vec<Value> = folder.iter().map(|f| json!({ "folder_id": f, "owner": ME, "members": members, "viewers": [] })).collect();
-    let persons: Vec<Value> =
-        people.iter().map(|p| json!({ "id": user(p), "username": p["username"], "display_name": p["name"] })).collect();
     let open: Vec<&Value> = input["open_tasks"].as_array().into_iter().flatten().collect();
     let tasks: Vec<Value> = open
         .iter()
@@ -494,7 +504,7 @@ fn snapshot(input: &Value) -> Snapshot {
         .flat_map(|t| t["after"].as_array().into_iter().flatten().map(|b| json!({ "before": id(b.as_i64().unwrap_or_default()), "after": id(t["number"].as_i64().unwrap_or_default()), "created_at": 0 })))
         .collect();
     serde_json::from_value(
-        json!({ "folders": folders, "tasks": tasks, "dependencies": dependencies, "ai_jobs": [], "shares": shares, "people": persons }),
+        json!({ "folders": tree.folders, "tasks": tasks, "dependencies": dependencies, "ai_jobs": [], "shares": tree.shares, "people": persons }),
     )
     .expect("a snapshot")
 }
@@ -656,6 +666,23 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             && want.iter().all(|(word, tags)| got.iter().any(|(title, g)| title.contains(&squash(word)) && same(g, tags)));
         if !right {
             problems.push(format!("标签 {got:?}，应为 {want:?}"));
+        }
+    }
+    if let Some(want) = &e.folders {
+        let b = board(snap, input);
+        let got: Vec<(String, String)> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::TaskCreate { title, folder_id, .. } if b.path(*folder_id) != input["folder"] => {
+                    Some((squash(title.as_str()), b.path(*folder_id)))
+                }
+                _ => None,
+            })
+            .collect();
+        let right = got.len() == want.len()
+            && want.iter().all(|(word, path)| got.iter().any(|(title, p)| title.contains(&squash(word)) && p == path));
+        if !right {
+            problems.push(format!("文件夹 {got:?}，应为 {want:?}"));
         }
     }
     // The dependencies as added: an open task is known by its number, a new one by its title.
@@ -841,16 +868,19 @@ fn copied(prose: &str, text: &str, run: usize) -> f64 {
     covered.iter().filter(|&&c| c).count() as f64 / p.len().max(1) as f64
 }
 
-/// The data a tidying case shows: its folder and subfolders, their tasks in the order listed, in the
-/// folder or, in `subfolder_tasks`, the one their `folder` says, done ones latest first, and the job. A path `@alice/装修` is
-/// a folder Alice shares with the user.
-fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
-    let id = |n: usize| format!("00000000-0000-7000-8000-{n:012}");
-    let mut folders = Vec::new();
-    let mut paths: HashMap<String, String> = HashMap::new();
-    let list = |k: &str| input[k].as_array().cloned().unwrap_or_default();
-    let mut shares = Vec::new();
-    let mut folder_of = |path: &str, folders: &mut Vec<Value>, shares: &mut Vec<Value>| -> Option<String> {
+/// The folders a case's paths make, with ids from 1000 on. A path `@alice/装修` is a folder Alice shares
+/// with the user.
+#[derive(Default)]
+struct Tree {
+    folders: Vec<Value>,
+    shares: Vec<Value>,
+    /// The ids by path.
+    paths: HashMap<String, String>,
+}
+
+impl Tree {
+    /// The folder at `path`, made with those it is in as needed; none for the root.
+    fn folder(&mut self, path: &str) -> Option<String> {
         let (owner, names) = match path.strip_prefix('@') {
             Some(p) => p.split_once('/').map(|(owner, names)| (Some(owner), names)).expect("@owner/folder"),
             None => (None, path),
@@ -859,29 +889,44 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
         let mut full = owner.map_or(String::new(), |o| format!("@{o}"));
         for name in names.split('/').filter(|s| !s.is_empty()) {
             full = format!("{full}/{name}");
-            let next = paths.len() + 1000;
-            let f = paths.entry(full.clone()).or_insert_with(|| {
+            let next = format!("00000000-0000-7000-8000-{:012}", self.paths.len() + 1000);
+            let f = self.paths.entry(full.clone()).or_insert_with(|| {
                 if let (Some(owner), None) = (owner, &parent) {
-                    shares.push(json!({ "folder_id": id(next), "owner": owner, "members": [ME], "viewers": [] }));
+                    self.shares.push(json!({ "folder_id": next, "owner": owner, "members": [ME], "viewers": [] }));
                 }
-                folders
-                    .push(json!({ "id": id(next), "parent_id": parent, "name": name, "sort_key": "a0", "created_at": 0, "updated_at": 0 }));
-                id(next)
+                self.folders
+                    .push(json!({ "id": next, "parent_id": parent, "name": name, "sort_key": "a0", "created_at": 0, "updated_at": 0 }));
+                next.clone()
             });
             parent = Some(f.clone());
         }
         parent
-    };
-    let folder = folder_of(input["folder"].as_str().expect("a folder"), &mut folders, &mut shares);
+    }
+
+    /// Those who share folders with the user.
+    fn owners(&self) -> impl Iterator<Item = Value> + '_ {
+        self.shares
+            .iter()
+            .filter(|s| s["owner"] != ME)
+            .map(|s| json!({ "id": s["owner"], "username": s["owner"], "display_name": s["owner"] }))
+    }
+}
+
+/// The data a tidying case shows: its folder and subfolders, their tasks in the order listed, in the
+/// folder or, in `subfolder_tasks`, the one their `folder` says, done ones latest first, and the job.
+fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
+    let id = |n: usize| format!("00000000-0000-7000-8000-{n:012}");
+    let list = |k: &str| input[k].as_array().cloned().unwrap_or_default();
+    let mut tree = Tree::default();
+    let folder = tree.folder(input["folder"].as_str().expect("a folder"));
     let tasks_in = list("subfolder_tasks").into_iter().chain(list("done_tasks")).filter_map(|t| t["folder"].as_str().map(str::to_owned));
     for p in list("subfolders").iter().map(|p| p.as_str().expect("folder paths").to_owned()).chain(tasks_in) {
-        folder_of(&p, &mut folders, &mut shares);
+        tree.folder(&p);
     }
-    let people: Vec<Value> =
-        shares.iter().map(|s| json!({ "id": s["owner"], "username": s["owner"], "display_name": s["owner"] })).collect();
+    let people: Vec<Value> = tree.owners().collect();
     for look in list("looks") {
-        let at = &paths[look["folder"].as_str().expect("looks are of folders")];
-        let f = folders.iter_mut().find(|f| f["id"] == at.as_str()).expect("folders listed");
+        let at = &tree.paths[look["folder"].as_str().expect("looks are of folders")];
+        let f = tree.folders.iter_mut().find(|f| f["id"] == at.as_str()).expect("folders listed");
         f["color"] = look["color"].clone();
         f["icon"] = look["icon"].clone();
     }
@@ -892,7 +937,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     let done = list("done_tasks");
     for (i, t) in open.iter().chain(&done).enumerate() {
         let n = t["number"].as_i64().expect("tasks have numbers");
-        let task_folder = t["folder"].as_str().map_or_else(|| folder.clone(), |path| Some(paths[path].clone()));
+        let task_folder = t["folder"].as_str().map_or_else(|| folder.clone(), |path| Some(tree.paths[path].clone()));
         // As the server writes them: minutes before the due, `start 30` before the start, `2026-12-15 10:00`.
         let (mut by_due, mut by_start, mut at) = (Vec::new(), Vec::new(), Vec::new());
         let items = match &t["remind"] {
@@ -953,7 +998,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
         }
     }
     let snap = serde_json::from_value(
-        json!({ "folders": folders, "tasks": tasks, "dependencies": dependencies, "ai_jobs": [], "shares": shares, "people": people }),
+        json!({ "folders": tree.folders, "tasks": tasks, "dependencies": dependencies, "ai_jobs": [], "shares": tree.shares, "people": people }),
     )
     .expect("a snapshot");
     let job = serde_json::from_value(json!({

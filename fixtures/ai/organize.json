@@ -657,5 +657,59 @@
     "note": "英文原文的标签",
     "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "buy milk and pick up the dry cleaning #errands", "tags": ["errands", "work"] },
     "expect": { "tasks": [2, 2], "tags": [["milk", ["errands"]], ["clean", ["errands"]]], "absent": ["#"] }
+  },
+  {
+    "id": "folder-said",
+    "note": "说了放进哪个文件夹：几项都放那里，这句话不留在事项里",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "记到学习里：周四前读完《置身事内》第三章，周五写读书笔记", "folders": ["/", "/工作", "/生活", "/学习"] },
+    "expect": { "tasks": [2, 2], "facts": [["置身事内"], ["第三章"], ["笔记"]], "folders": [["第三章", "/学习"], ["笔记", "/学习"]], "absent": ["记到学习"] }
+  },
+  {
+    "id": "folder-by-meaning",
+    "note": "没说放哪：在根目录写的几件事，各自明显属于一个文件夹",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "周报改完发给老板；论文的查重报告下载下来；家里客厅的灯泡坏了，记得买个新的", "folders": ["/", "/工作", "/家里", "/毕业论文"] },
+    "expect": { "tasks": [3, 3], "facts": [["周报"], ["查重"], ["灯泡"]], "folders": [["周报", "/工作"], ["查重", "/毕业论文"], ["灯泡", "/家里"]] }
+  },
+  {
+    "id": "folder-stays",
+    "note": "在具体的文件夹里写的、内容也属于这里：不挪",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "下周一前整理好会议纪要发到群里", "folders": ["/", "/工作", "/生活"] },
+    "expect": { "tasks": [1, 1], "facts": [["会议纪要"]], "folders": [] }
+  },
+  {
+    "id": "folder-unclear",
+    "note": "看不出属于哪个文件夹：不挪",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "给小李回个电话", "folders": ["/", "/工作", "/生活"] },
+    "expect": { "tasks": [1, 1], "facts": [["小李"]], "folders": [] }
+  },
+  {
+    "id": "folder-missing",
+    "note": "说的文件夹不存在：留在原处",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "放到旅行文件夹里：订下个月去成都的酒店", "folders": ["/", "/工作", "/生活"] },
+    "expect": { "tasks": [1, 1], "facts": [["成都"], ["酒店"]], "folders": [] }
+  },
+  {
+    "id": "folder-subfolder",
+    "note": "明显属于这个文件夹下的子文件夹",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "官网首页有个错别字，改一下", "folders": ["/", "/工作", "/工作/官网", "/工作/周报", "/生活"] },
+    "expect": { "tasks": [1, 1], "facts": [["错别字"]], "folders": [["错别字", "/工作/官网"]] }
+  },
+  {
+    "id": "folder-shared",
+    "note": "别人共享给我的文件夹，路径以 @ 开头",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "装修的事：周六上午去建材市场看瓷砖", "folders": ["/", "/工作", "@wang/装修"] },
+    "expect": { "tasks": [1, 1], "facts": [["瓷砖"]], "folders": [["瓷砖", "@wang/装修"]] }
+  },
+  {
+    "id": "folder-chain",
+    "note": "有先后的两步，一起放进明显属于的文件夹",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/", "open_tasks": [], "text": "搬家前先把旧沙发挂到闲鱼上卖掉，卖掉以后再约搬家公司", "folders": ["/", "/工作", "/生活", "/搬家"] },
+    "expect": { "tasks": [2, 2], "facts": [["沙发"], ["闲鱼"], ["搬家公司"]], "linked": true, "folders": [["沙发", "/搬家"], ["搬家公司", "/搬家"]] }
+  },
+  {
+    "id": "folder-one-said",
+    "note": "一项说了放哪，另一项属于所在的文件夹：只挪说了的",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/毕业论文", "open_tasks": [], "text": "下周三前把第二章的参考文献补全。另外记到生活里：周末给妈妈打个电话", "folders": ["/", "/毕业论文", "/生活"] },
+    "expect": { "tasks": [2, 2], "facts": [["参考文献"], ["妈妈"]], "folders": [["妈妈", "/生活"]] }
   }
 ]

@@ -101,7 +101,7 @@ tasks:
     due_after: 3d             # 可选，代替 due：前置都完成后 3 天内
   - ref: api
     title: 写接口
-    folder: 后端              # 可选，相对上面的 folder；以 / 开头是完整路径；不存在就新建
+    folder: 后端              # 可选，相对上面的 folder；以 / 开头是完整路径，以 @ 开头是别人共享给我的（@alice/装修）；不存在就新建
     description: |
       - [ ] 登录
       - [ ] 列表

@@ -73,6 +73,8 @@ To see how many tokens you've used: the "Usage" group on the same page has the c
 
 No need to wait once sent: an "AI at work" row appears at the top of the list, turning into tasks when done, and the bar says how many were added. If you don't like them, tap "Undo": the text is still there, to change and try again.
 
+Tasks go in the folder of the add box. When the text says which folder ("put it in Work"), or a task clearly belongs in another folder, AI puts it there, and the bar says which folders.
+
 When it fails, the row says why. Tap it to try again, change the text and try again, or "Add as written" as one task.
 
 AI add only creates tasks. Sentences in the text that change, complete or delete existing tasks (like "delete buy milk" or "move the weekly meeting to Thursday") don't become new tasks: they stay on that row alone, saying "Only new tasks can be added here; to change existing ones, use AI organize". Tap "Have AI organize tasks" to hand them to this folder's [AI organize](#tidy), where you can change them before sending.
@@ -81,6 +83,7 @@ What's sent to the provider:
 
 - The text, the time it was sent, the folder's path and the [AI notes](#notes) used.
 - The numbers, titles, due times and dependencies of the folder's open tasks (up to 50), so AI can put new tasks after existing ones. Existing tasks' descriptions aren't sent.
+- The paths of the folders you can add tasks to (up to 200), so AI can put tasks where they belong.
 - In a shared folder, also the display names and usernames of the owner and members, to set assignees as the text says.
 - With attachments, also their names and types, and the images themselves when "Read images" is on.
 

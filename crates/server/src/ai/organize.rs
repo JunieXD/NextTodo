@@ -25,6 +25,9 @@ const SHOWN: usize = 50;
 /// How many of the user's tags the model is shown.
 const TAGS: usize = 100;
 
+/// How many of the folders the user can add tasks to the model is shown.
+const FOLDERS_SHOWN: usize = 200;
+
 /// The most pictures that go with a job.
 const PICTURES: usize = 10;
 
@@ -105,6 +108,9 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
 
 /// Added to the instructions in a shared folder, where the text may say who is to do what.
 pub const ASSIGN: &str = r#"这个文件夹是共享的，输入里还有 people：共享人和成员，username 是用户名，name 是显示名，me 为 true 的是写这段话的用户。原文说了某件事由谁来做（“让小王去问报价”“我来订酒店”），就在那个事项上写 assign：负责人的 username 列表，如 "assign": ["wang"]；没说的不写，不要猜。"#;
+
+/// Added to the instructions when the user can add tasks to other folders than the job's.
+pub const FOLDERS: &str = r#"输入里还有 folders：用户能放事项的所有文件夹的完整路径。事项默认放进 folder；要放进别的文件夹的，在那个事项上写 folder：照抄 folders 里的一个路径，如 "folder": "/工作"。原文说了放进哪个文件夹的（如“记到工作里”）放那里，说的文件夹不在 folders 里时不写；没说的，内容明显属于另一个文件夹的也放那里（如 folder 是 "/"，原文“改完周报发给老板”，folders 里有 "/工作"）；拿不准的不写。写成 folder 的说法不再留在标题和描述里。"#;
 
 /// Added to the instructions when the job has attachments.
 pub const ATTACHMENTS: &str = r#"输入里还有 attachments：用户随原文附上的文件，ref 是附件的编号，name 是名称，type 是类型；image 为 true 的是图片，附在这条消息后面，每张前面写明了是第几个附件。看得到的图片里的信息和原文一样，要整理进事项；看不清的不要猜。每个事项可以写 attachments：放在这一项下的附件的 ref 列表，如 "attachments": ["1"]。每个附件只放在一项下，没写的放在第一项下。"#;
@@ -208,6 +214,10 @@ pub fn prompt(
     if !tags.is_empty() {
         input["tags"] = json!(tags.iter().take(TAGS).collect::<Vec<_>>());
     }
+    let folders: Vec<String> = addable(board).take(FOLDERS_SHOWN).map(|f| board.path(f)).collect();
+    if folders.len() > 1 {
+        input["folders"] = folders.into();
+    }
     if let Some(day) = &job.day {
         // The Unix epoch was a Thursday.
         let weekday = (day.days_after(&Date::utc(0)) + 3).rem_euclid(7) as usize;
@@ -260,12 +270,12 @@ pub fn prompt(
 }
 
 /// The chat that gives the model `input`, a job and its folder as `prompt` makes them, with the
-/// instructions `system` and those for what else the input has: the people of a shared folder, the
-/// user's notes, the job's attachments and the calendar day. Without pictures. The local time has
+/// instructions `system` and those for what else the input has: the people of a shared folder, other
+/// folders to put tasks in, the user's notes, the job's attachments and the calendar day. Without pictures. The local time has
 /// the day in the lunar calendar after it, `2026-11-26 10:00 星期四 农历十月十八`: models can't work it out.
 pub fn chat(system: &str, input: &Value) -> Prompt {
     let mut system = system.to_owned();
-    for (key, more) in [("people", ASSIGN), ("notes", NOTES), ("attachments", ATTACHMENTS), ("day", CALENDAR)] {
+    for (key, more) in [("people", ASSIGN), ("folders", FOLDERS), ("notes", NOTES), ("attachments", ATTACHMENTS), ("day", CALENDAR)] {
         if input.get(key).is_some() {
             system = format!("{system}\n\n{more}");
         }
@@ -350,10 +360,15 @@ pub fn plan(
     created_at: i64,
     reminders: Option<&DefaultReminders>,
 ) -> Result<OrganizedPlan, ApiError> {
+    let addable: HashMap<String, Option<FolderId>> = addable(b).map(|f| (b.path(f), f)).collect();
+    let chosen: Vec<Option<FolderId>> =
+        answer.iter().map(|item| item.fields.folder.as_deref().and_then(|p| addable.get(p.trim()).copied()).unwrap_or(folder)).collect();
+    let at = if torn(b, answer, shown, &chosen, folder) { vec![folder; answer.len()] } else { chosen };
     let mut planned = Vec::new();
     let mut holders = HashMap::new();
-    for item in answer {
+    for (item, f) in answer.iter().zip(at) {
         let mut task = crate::tools::PlannedTask::from(item.fields.clone());
+        task.fields.folder = (f != folder).then(|| b.path(f));
         if let Some(r) = reminders
             && task.fields.remind.is_none()
         {
@@ -381,6 +396,35 @@ pub fn plan(
     let first = planned[0].id;
     let ops = crate::tools::plan_into(b, folder, planned, &shown.tasks)?;
     Ok(OrganizedPlan { ops, first, holders })
+}
+
+/// The folders the user can add tasks to, in the order of the folder tree: their own, and those shared
+/// with them that they can change.
+fn addable<'a>(b: &'a Board) -> impl Iterator<Item = Option<FolderId>> + 'a {
+    b.folder_tree().into_iter().filter(|&f| b.share(f).is_none_or(|s| s.edits(b.me())))
+}
+
+/// Whether the tasks put in folders `at` go against sharing (docs/design/sharing.md), as in the job's
+/// folder `home` they don't: two linked in different places, the user's own folders or a shared one, or
+/// one to be done by someone who can't change it there. A task the model was shown counts where it is now.
+fn torn(b: &Board, answer: &[OrganizedTask], shown: &Shown, at: &[Option<FolderId>], home: Option<FolderId>) -> bool {
+    let place = |f: Option<FolderId>| b.share(f).map(|s| s.folder_id);
+    // One it can't find fails the plan after, wherever it counts here.
+    let linked = |r: &PlanRef| {
+        let n = match r {
+            PlanRef::Number(n) => *n,
+            PlanRef::Name(s) => match task_ref(s) {
+                Some((_, n)) => n,
+                None => return answer.iter().position(|t| t.fields.name.as_ref() == Some(s)).map_or(home, |i| at[i]),
+            },
+        };
+        shown.tasks.get(&n).and_then(|&id| b.task(id)).map_or(home, |t| t.folder_id)
+    };
+    answer.iter().zip(at).any(|(item, &f)| {
+        let t = &item.fields;
+        t.after.iter().chain(&t.before).any(|r| place(linked(r)) != place(f))
+            || t.assign.iter().filter_map(|u| b.person_named(u.trim())).any(|p| !b.share(f).is_some_and(|s| s.edits(&p.id)))
+    })
 }
 
 /// The answer without what models put around JSON: their thinking, and a code fence with whatever
@@ -423,9 +467,6 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
         super::check_completion_mark(&done).map_err(invalid)?;
         let attachments = attachments(values.remove("attachments"), &shown_attachments)?;
         let t: PlanTask = from_value(fields).map_err(invalid)?;
-        if t.folder.is_some() {
-            return Err(tr!("模型返回的结果指定了文件夹"));
-        }
         for r in t.after.iter().chain(&t.before) {
             let n = match r {
                 PlanRef::Number(n) => Some(*n),
@@ -522,8 +563,60 @@ mod tests {
         let empty = &empty.tasks[0].fields;
         assert!(empty.due.is_none() && empty.description.is_none() && empty.name.is_none());
         assert!(parse(r#"{"tasks": [{"title": "a", "note": "b"}]}"#, &shown).is_err());
-        assert_eq!(parse(r#"{"tasks": [{"title": "a", "folder": "/x"}]}"#, &shown).err().unwrap(), "模型返回的结果指定了文件夹");
         assert_eq!(parse(r#"{"tasks": [{"title": "a", "before": [7]}]}"#, &shown).err().unwrap(), "结果引用了不在该文件夹中的事项 #7");
+    }
+
+    #[test]
+    fn tasks_go_to_the_folders_named_unless_that_goes_against_sharing() {
+        let f = |n: u8| FolderId(uuid::Uuid::parse_str(&format!("00000000-0000-7000-8000-{n:012}")).unwrap());
+        let folder =
+            |n: u8, name: &str| json!({ "id": f(n), "parent_id": null, "name": name, "sort_key": "a0", "created_at": 0, "updated_at": 0 });
+        let person = |id: &str| json!({ "id": id, "username": id, "display_name": id });
+        let moved = TaskId(uuid::Uuid::parse_str("00000000-0000-7000-8000-000000000012").unwrap());
+        let snap: nexttodo_core::board::Snapshot = serde_json::from_value(json!({
+            "folders": [folder(1, "工作"), folder(2, "家"), folder(3, "装修"), folder(4, "账本")],
+            // #12, shown in the root, moved since to 家.
+            "tasks": [{ "id": moved, "number": 12, "folder_id": f(2), "title": "买菜", "description": "", "done_at": null, "due": null, "sort_key": "a0",
+                "assignees": [], "created_at": 0, "updated_at": 0, "created_by": "me", "updated_by": "me", "created_via": null, "updated_via": null }],
+            "dependencies": [], "ai_jobs": [],
+            "shares": [
+                { "folder_id": f(2), "owner": "me", "members": ["wang"], "viewers": [] },
+                { "folder_id": f(3), "owner": "alice", "members": ["me", "wang"], "viewers": [] },
+                { "folder_id": f(4), "owner": "bob", "members": ["me"], "viewers": ["me"] },
+            ],
+            "people": [person("me"), person("wang"), person("alice"), person("bob")],
+        }))
+        .unwrap();
+        let b = Board::new(&snap, nexttodo_core::board::Now::utc(0), "me");
+        let shown = Shown { tasks: HashMap::from([(12, moved)]), attachments: Vec::new(), pictures: Vec::new(), kept: AiPictures::Keep };
+        let placed = |home: Option<FolderId>, answer: Value| -> Vec<(String, Option<FolderId>)> {
+            let answer = parse(&answer.to_string(), &shown).unwrap().tasks;
+            let ops = plan(&b, home, &answer, &shown, 0, None).unwrap().ops;
+            assert!(!ops.iter().any(|op| matches!(op, Op::FolderCreate { .. })), "{ops:?}");
+            ops.iter()
+                .filter_map(|op| match op {
+                    Op::TaskCreate { title, folder_id, .. } => Some((title.as_str().into(), *folder_id)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let tasks = |list: &[(&str, Option<FolderId>)]| list.iter().map(|(t, f)| (t.to_string(), *f)).collect::<Vec<_>>();
+        // Where it can: its own, a shared one it can change; not a made-up path nor one it can only view.
+        let answer = json!({"tasks": [{"title": "a", "folder": "/工作"}, {"title": "b", "folder": " @alice/装修"}, {"title": "c", "folder": "/没有"}, {"title": "d", "folder": "@bob/账本"}, {"title": "e"}]});
+        assert_eq!(placed(None, answer), tasks(&[("a", Some(f(1))), ("b", Some(f(3))), ("c", None), ("d", None), ("e", None)]));
+        // A chain goes together, the one doing it where they can.
+        let answer = json!({"tasks": [{"ref": "a", "title": "a", "folder": "@alice/装修", "assign": ["wang"]}, {"title": "b", "folder": "@alice/装修", "after": ["a"]}]});
+        assert_eq!(placed(Some(f(2)), answer), tasks(&[("a", Some(f(3))), ("b", Some(f(3)))]));
+        // Linked across places, or with someone to do it where they can't: all stay home.
+        let answer = json!({"tasks": [{"ref": "a", "title": "a", "folder": "/工作"}, {"title": "b", "folder": "@alice/装修", "after": ["a"]}, {"title": "c", "folder": "/工作"}]});
+        assert_eq!(placed(None, answer), tasks(&[("a", None), ("b", None), ("c", None)]));
+        let answer = json!({"tasks": [{"title": "a", "folder": "/工作", "assign": [" WANG "]}, {"title": "b", "folder": "/工作"}]});
+        assert_eq!(placed(Some(f(2)), answer), tasks(&[("a", Some(f(2))), ("b", Some(f(2)))]));
+        // Linked to one shown where it is now, whichever way it is written.
+        for after in [json!(12), json!("12"), json!("#12")] {
+            let answer = json!({"tasks": [{"title": "a", "folder": "/家", "after": [after]}]});
+            assert_eq!(placed(None, answer), tasks(&[("a", Some(f(2)))]));
+        }
     }
 
     #[test]

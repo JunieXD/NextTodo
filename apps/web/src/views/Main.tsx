@@ -7,6 +7,7 @@ import { useLocation, useSearchParams } from "wouter";
 import { app, webLocal } from "../api/http";
 import { inLocalMode } from "../local";
 import { fetchServerSettings, serverSettings } from "../attach";
+import type { FolderId } from "../api/types/FolderId";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -240,24 +241,30 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
   return { text, open: open(unlocked) };
 }
 
+/** `在“求职”中`, `在“求职”、“面试”中`, `在“求职”等 3 个文件夹中`: where tasks were added (docs/ui.md#交互细节). */
+function addedIn(board: Board, folders: (FolderId | null)[]): string {
+  const name = (f: FolderId | null) => (f ? (board.folder(f)?.name ?? tr("文件夹", { context: "single" })) : board.folderName(null));
+  if (folders.length > 2) return tr("在“{{v1}}”等 {{count}} 个文件夹中", { v1: name(folders[0]), count: folders.length });
+  return tr("在{{v1}}中", { v1: folders.map((f) => `“${name(f)}”`).join(tr("、")) });
+}
+
 /** `Claude Code 在“求职”中添加了 4 项`, of a change the user made `through`. */
 function describe(entry: LogEntry, through: string, board: Board): string {
   const actor = actorName(through);
   const tasks = entry.effects.filter((e) => e.kind === "task");
   const created = tasks.filter((e) => !e.before).map((e) => e.after!);
+  const folders = [...new Set(created.map((t) => t.folder_id))];
   if (through === AI_ACTOR && created.length) {
+    // Said only when some went elsewhere than the job's folder (docs/ai.md#整理请求).
+    const job = entry.effects.find((e) => e.kind === "ai_job")?.before;
+    const where = folders.length === 1 && folders[0] === job?.folder_id ? "" : addedIn(board, folders);
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
-    if (created.length === 1 && t) return tr("AI 整理完成，已添加“{{title}}”，{{v1}}", { title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
-    return tr("AI 整理完成，已添加 {{count}} 项{{v1}}", { count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
+    if (created.length === 1 && t) return tr("AI 整理完成，已{{where}}添加“{{title}}”，{{v1}}", { where, title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
+    return tr("AI 整理完成，已{{where}}添加 {{count}} 项{{v1}}", { where, count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
   }
-  if (created.length && created.length === tasks.length) {
-    const folders = new Set(created.map((t) => t.folder_id));
-    const [only] = folders;
-    const where = folders.size > 1 ? "" : tr("在“{{v1}}”中", { v1: only ? (board.folder(only)?.name ?? tr("文件夹", { context: "single" })) : board.folderName(null) });
-    return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where, count: created.length });
-  }
+  if (created.length && created.length === tasks.length) return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where: addedIn(board, folders), count: created.length });
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);
   const [dropped, done] = [ended.filter((e) => e.after!.dropped), ended.filter((e) => !e.after!.dropped)];
   if (done.length && done.length === tasks.length) return tr("{{actor}} 完成了 {{count}} 项", { actor, count: done.length });

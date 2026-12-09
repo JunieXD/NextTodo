@@ -275,7 +275,7 @@ NextTodo's widgets are ordinary Android widgets, not vivo's atomic widgets, so s
 
 ### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
 
-On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a strip, and slides out when the pointer is on that strip. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
+On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a short bar in the middle, and slides out when the pointer is on that bar. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
 
 ### I forgot the privacy lock's PIN {#forgot-pin}
 

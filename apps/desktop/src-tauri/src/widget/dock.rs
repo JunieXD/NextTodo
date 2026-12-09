@@ -1,21 +1,25 @@
-//! A widget dragged to the edge of a screen slides into it as the pointer leaves, a strip left in sight,
-//! and out again as the pointer rests on the strip (docs/desktop.md#桌面小组件, 贴边收起).
+//! A widget dragged to the edge of a screen slides into it as the pointer leaves, the strip left in sight
+//! shortening to a bar, and out again as the pointer rests on the bar (docs/desktop.md#桌面小组件, 贴边收起).
+//! The window moves here; its page draws the strip shortening, as it is told each way in or out.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::is_widget;
 use crate::frame::Frame;
 
-/// What stays in sight, in logical pixels.
+/// What stays in sight, in logical pixels: a strip as it slides in, then a bar in the strip's middle.
 const STRIP: f64 = 5.0;
+const BAR: f64 = 48.0;
 /// How near an edge counts as at it, in logical pixels.
 const NEAR: f64 = 2.0;
-const SLIDE: Duration = Duration::from_millis(200);
+/// Sliding in and shortening the strip, one motion; or lengthening it and sliding out.
+const SLIDE: Duration = Duration::from_millis(350);
 /// How long the pointer rests on the strip before it slides out, and stays off it before it slides
 /// back: passing over does neither. Out at the second look that finds it there.
 const ENTER: Duration = Duration::from_millis(50);
@@ -37,6 +41,8 @@ static AT_EDGE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SLID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Widgets typed in or with a menu open, as their pages say.
 static IN_USE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Each widget's last way in or out: for its page, loaded since.
+static WAYS: Mutex<Vec<(String, Way)>> = Mutex::new(Vec::new());
 
 pub fn at_edge(label: &str) -> bool {
     AT_EDGE.lock().unwrap().iter().any(|l| l == label)
@@ -105,7 +111,13 @@ impl Rect {
     }
 
     fn toward(self, to: Rect, part: f64) -> Rect {
-        Rect { x: self.x + (to.x - self.x) * part, y: self.y + (to.y - self.y) * part, ..self }
+        let between = |from: f64, to: f64| from + (to - from) * part;
+        Rect {
+            x: between(self.x, to.x),
+            y: between(self.y, to.y),
+            width: between(self.width, to.width),
+            height: between(self.height, to.height),
+        }
     }
 
     /// At the same place, but for the rounding to pixels or points.
@@ -117,6 +129,11 @@ impl Rect {
 /// Logical pixels at `scale` in the desktop's units.
 fn units(logical: f64, scale: f64) -> f64 {
     if cfg!(target_os = "macos") { logical } else { logical * scale }
+}
+
+/// The desktop's units at `scale` in logical pixels.
+fn logical(units: f64, scale: f64) -> f64 {
+    if cfg!(target_os = "macos") { units } else { units / scale }
 }
 
 /// Tao's pixels at `scale` in the desktop's units: on macOS each screen's are its points times its own
@@ -263,8 +280,9 @@ fn unclip(window: &WebviewWindow) {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Edge {
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge {
     Left,
     Right,
     Top,
@@ -276,10 +294,41 @@ struct Place {
     edge: Edge,
     open: Rect,
     shut: Rect,
-    /// What of `shut` is in sight.
+    /// What of `shut` is in sight, and the middle of it that stays so.
     strip: Rect,
+    bar: Rect,
     /// Its screen's, but for the Dock, the menu bar or the taskbar: what of it is shown.
     work: Rect,
+}
+
+impl Place {
+    /// How far the window goes, all of it in sight to the strip.
+    fn travel(&self) -> f64 {
+        (self.shut.x - self.open.x).abs() + (self.shut.y - self.open.y).abs()
+    }
+
+    /// How far each end of the strip goes, to the bar.
+    fn cut(&self) -> f64 {
+        self.bar.x - self.strip.x + self.bar.y - self.strip.y
+    }
+
+    /// The way in: the window's, then an end's.
+    fn length(&self) -> f64 {
+        self.travel() + self.cut()
+    }
+
+    /// Where the window is, `at` that far on the way in.
+    fn window(&self, at: f64) -> Rect {
+        self.open.toward(self.shut, (at / self.travel()).min(1.0))
+    }
+
+    /// What of it is in sight, `at` that far on the way in: the window, or past where it stops, the strip
+    /// shortening. Only beside the Dock or the menu bar, not on them.
+    fn shown(&self, at: f64) -> Rect {
+        let travel = self.travel();
+        let seen = if at <= travel { self.window(at) } else { self.strip.toward(self.bar, (at - travel) / self.cut()) };
+        seen.meet(self.work)
+    }
 }
 
 /// The edge of the screen it is mostly on that `at` is at, if any: of its work area, beside the
@@ -289,6 +338,8 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
     let screen = screens.iter().filter(|s| at.overlap(s.whole) > 0.0).max_by(|a, b| at.overlap(a.whole).total_cmp(&at.overlap(b.whole)))?;
     let (whole, work) = (screen.whole, screen.work);
     let (near, strip) = (units(NEAR, screen.scale), units(STRIP, screen.scale));
+    // Along the edge: as long as the widget is, at most.
+    let (bar_down, bar_across) = (units(BAR, screen.scale).min(at.height), units(BAR, screen.scale).min(at.width));
     // Along the edge, kept in the work area.
     let x = at.x.clamp(work.x, (work.right() - at.width).max(work.x));
     let y = at.y.clamp(work.y, (work.bottom() - at.height).max(work.y));
@@ -297,6 +348,7 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
         open: Rect { x: work.x, y, ..at },
         shut: Rect { x: work.x - at.width + strip, y, ..at },
         strip: Rect { x: work.x, y, width: strip, height: at.height },
+        bar: Rect { x: work.x, y: y + (at.height - bar_down) / 2.0, width: strip, height: bar_down },
         work,
     });
     let right = (at.right() >= work.right() - near && (CLIPS || work.right() == whole.right())).then_some(Place {
@@ -304,6 +356,7 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
         open: Rect { x: work.right() - at.width, y, ..at },
         shut: Rect { x: work.right() - strip, y, ..at },
         strip: Rect { x: work.right() - strip, y, width: strip, height: at.height },
+        bar: Rect { x: work.right() - strip, y: y + (at.height - bar_down) / 2.0, width: strip, height: bar_down },
         work,
     });
     let top = (at.y <= work.y + near && (CLIPS || work.y == whole.y)).then_some(Place {
@@ -311,6 +364,7 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
         open: Rect { x, y: work.y, ..at },
         shut: Rect { x, y: work.y - at.height + strip, ..at },
         strip: Rect { x, y: work.y, width: at.width, height: strip },
+        bar: Rect { x: x + (at.width - bar_across) / 2.0, y: work.y, width: bar_across, height: strip },
         work,
     });
     [left, right, top].into_iter().flatten().find(|p| screens.iter().all(|s| std::ptr::eq(s, screen) || s.whole.overlap(p.shut) == 0.0))
@@ -319,20 +373,96 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
 enum State {
     /// At an edge, in sight, where it is placed anew each time; the pointer off it and the page not in
     /// use since `away`.
-    Open {
-        away: Option<Instant>,
-    },
-    /// In the edge; the pointer on the strip since `over`.
-    Shut {
-        place: Place,
-        over: Option<Instant>,
-    },
-    Sliding {
-        place: Place,
-        from: Rect,
-        out: bool,
-        start: Instant,
-    },
+    Open { away: Option<Instant> },
+    /// In the edge; the pointer on the bar since `over`.
+    Shut { place: Place, over: Option<Instant> },
+    /// On the way in, or `out`, from `from` that far on the way in (`Place::length`), taking `time`.
+    Sliding { place: Place, from: f64, out: bool, start: Instant, time: Duration },
+}
+
+/// A way in or out, as a widget's page is told it to draw the strip shortening along, in logical pixels:
+/// the edge; from and to how far on the way in; how far of that the window goes, then each end of the
+/// strip, as wide as `strip`; how long the window is along the edge, `side`, by which the page has its
+/// own pixels; how long it takes, from when it `started`, in milliseconds since 1970: the page's clock is
+/// the system's too, whatever time the message takes.
+#[derive(Clone, Copy, Serialize)]
+pub struct Way {
+    edge: Edge,
+    from: f64,
+    to: f64,
+    travel: f64,
+    cut: f64,
+    strip: f64,
+    side: f64,
+    ms: f64,
+    started: f64,
+}
+
+/// Starts a widget on its way in, or `out`, from `from` that far on the way in; at once where the system
+/// is set to reduce motion.
+fn go(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from: f64, out: bool) -> State {
+    let time = if still() { Duration::ZERO } else { SLIDE };
+    // In at once: the window first, or the page could draw the bar on it all still in sight a moment. Out,
+    // the page goes first anyway: the window moves at the next step.
+    if time.is_zero() && !out {
+        move_to(window, place.shut, place.work);
+    }
+    tell(app, label, window, place, from, if out { 0.0 } else { place.length() }, time);
+    State::Sliding { place, from, out, start: Instant::now(), time }
+}
+
+/// Tells a widget's page of its way from `from` to `to` on the way in, taking `time`.
+fn tell(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from: f64, to: f64, time: Duration) {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let px = |units: f64| logical(units, scale);
+    let way = Way {
+        edge: place.edge,
+        from: px(from),
+        to: px(to),
+        travel: px(place.travel()),
+        cut: px(place.cut()),
+        strip: STRIP,
+        side: px(if place.edge == Edge::Top { place.open.width } else { place.open.height }),
+        ms: time.as_secs_f64() * 1000.0,
+        started: SystemTime::now().duration_since(UNIX_EPOCH).expect("past 1970").as_secs_f64() * 1000.0,
+    };
+    {
+        let mut ways = WAYS.lock().unwrap();
+        ways.retain(|(l, _)| l != label);
+        ways.push((label.to_owned(), way));
+    }
+    if let Err(e) = app.emit_to(label, "dock", way) {
+        tracing::warn!("docked widget's page not told: {e}");
+    }
+}
+
+/// The last way in or out of a widget, for its page.
+pub fn way(label: &str) -> Option<Way> {
+    WAYS.lock().unwrap().iter().find(|(l, _)| l == label).map(|&(_, way)| way)
+}
+
+/// Whether the system is set to reduce motion.
+#[cfg(target_os = "macos")]
+fn still() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(windows)]
+#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one writes a BOOL")]
+fn still() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+    let mut animated = windows::core::BOOL(1);
+    // SAFETY: the BOOL this action writes, alive for the call.
+    let read = unsafe {
+        SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some((&raw mut animated).cast()), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0))
+    };
+    read.is_ok() && !animated.as_bool()
+}
+
+/// No desktop widgets there.
+#[cfg(target_os = "linux")]
+fn still() -> bool {
+    false
 }
 
 /// Looks at the pointer while there are widgets, and slides those at an edge in and out.
@@ -353,6 +483,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
     for set in [&AT_EDGE, &SLID, &IN_USE] {
         set.lock().unwrap().retain(|label| widgets.iter().any(|(l, _)| l == label));
     }
+    WAYS.lock().unwrap().retain(|(label, _)| widgets.iter().any(|(l, _)| l == label));
     if widgets.is_empty() {
         return false;
     }
@@ -363,24 +494,23 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
     for (label, window) in widgets {
         let in_use = IN_USE.lock().unwrap().contains(&label);
         let state = match docked.remove(&label) {
-            Some(State::Sliding { place, from, out, start }) => {
-                let part = (start.elapsed().as_secs_f64() / SLIDE.as_secs_f64()).min(1.0);
-                let to = if out { place.open } else { place.shut };
-                let at = from.toward(to, 1.0 - (1.0 - part).powi(3));
-                // On what of it is shown: not on the Dock or the menu bar over the rest.
-                if !out && (on_it(at.meet(place.work)) || in_use) {
+            Some(State::Sliding { place, from, out, start, time }) => {
+                let part = if time.is_zero() { 1.0 } else { (start.elapsed().as_secs_f64() / time.as_secs_f64()).min(1.0) };
+                let to = if out { 0.0 } else { place.length() };
+                let at = from + (to - from) * (1.0 - (1.0 - part).powi(3));
+                if !out && (on_it(place.shown(at)) || in_use) {
                     // Used again on its way in: back out from where it is.
                     sliding = true;
-                    Some(State::Sliding { place, from: at, out: true, start: now })
+                    Some(go(app, &label, &window, place, at, true))
                 } else {
-                    move_to(&window, at, place.work);
+                    move_to(&window, place.window(at), place.work);
                     if part < 1.0 {
                         sliding = true;
-                        Some(State::Sliding { place, from, out, start })
+                        Some(State::Sliding { place, from, out, start, time })
                     } else if out {
                         slide(&label, false);
                         // Out where its screen was, gone since.
-                        if !screens.is_empty() && !screens.iter().any(|s| s.whole.overlap(to) > 0.0) {
+                        if !screens.is_empty() && !screens.iter().any(|s| s.whole.overlap(place.open) > 0.0) {
                             #[cfg(target_os = "macos")]
                             unclip(&window);
                             super::rescue(app, &window);
@@ -398,15 +528,16 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     slide(&label, false);
                     #[cfg(target_os = "macos")]
                     unclip(&window);
+                    tell(app, &label, &window, place, 0.0, 0.0, Duration::ZERO);
                     Some(State::Open { away: None })
                 }
                 Some(_) => match on.then(|| self::place(place.open, &screens)).flatten() {
                     Some(now_at) if now_at == place => {
-                        let over = on_it(place.strip).then(|| over.unwrap_or(now));
+                        let over = on_it(place.bar).then(|| over.unwrap_or(now));
                         if in_use || over.is_some_and(|since| now - since >= ENTER) {
                             on_top(&window);
                             sliding = true;
-                            Some(State::Sliding { place, from: place.shut, out: true, start: now })
+                            Some(go(app, &label, &window, place, place.length(), true))
                         } else {
                             Some(State::Shut { place, over })
                         }
@@ -415,13 +546,14 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     Some(now_at) if now_at.edge == place.edge => {
                         super::keep(app, &label, frame(now_at.open, window.scale_factor().unwrap_or(1.0)));
                         move_to(&window, now_at.shut, now_at.work);
+                        tell(app, &label, &window, now_at, now_at.length(), now_at.length(), Duration::ZERO);
                         Some(State::Shut { place: now_at, over: None })
                     }
                     // Out once the setting is off or the edge taken, as Open comes off the edge.
                     _ => {
                         on_top(&window);
                         sliding = true;
-                        Some(State::Sliding { place, from: place.shut, out: true, start: now })
+                        Some(go(app, &label, &window, place, place.length(), true))
                     }
                 },
             },
@@ -455,7 +587,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                         slide(&label, true);
                         on_top(&window);
                         sliding = true;
-                        Some(State::Sliding { place, from: at, out: false, start: now })
+                        Some(go(app, &label, &window, place, 0.0, false))
                     } else {
                         Some(State::Open { away })
                     }
@@ -471,8 +603,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
 }
 
 fn frame(at: Rect, scale: f64) -> Frame {
-    let logical = |v: f64| if cfg!(target_os = "macos") { v } else { v / scale };
-    Frame { x: logical(at.x), y: logical(at.y), width: logical(at.width), height: logical(at.height), scale }
+    Frame { x: logical(at.x, scale), y: logical(at.y, scale), width: logical(at.width, scale), height: logical(at.height, scale), scale }
 }
 
 #[cfg(test)]
@@ -497,6 +628,19 @@ mod tests {
         assert_eq!(left.strip, rect(0.0, 600.0, 5.0, 440.0));
         let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
         assert_eq!((top.edge, top.shut.y), (Edge::Top, -435.0));
+    }
+
+    #[test]
+    fn slides_in_then_shortens_the_strip_to_a_bar_in_its_middle() {
+        let left = place(rect(0.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)]).unwrap();
+        assert_eq!(left.bar, rect(0.0, 796.0, 5.0, 48.0));
+        assert_eq!(left.length(), 335.0 + 196.0);
+        // Half the window's way: half of it in sight.
+        assert_eq!(left.shown(167.5), rect(0.0, 600.0, 172.5, 440.0));
+        // Past it, the window stays, and each end of the strip goes half its way.
+        assert_eq!(left.window(400.0), left.shut);
+        assert_eq!(left.shown(335.0 + 98.0), rect(0.0, 698.0, 5.0, 244.0));
+        assert_eq!(left.shown(left.length()), left.bar);
     }
 
     #[test]

@@ -107,6 +107,17 @@
    its lists and fields clear on it, in its text colour. Menus and dialogs keep the theme's. */
 .in-widget, .in-widget body { background: transparent; }
 .in-widget .panel { background: var(--w-bg); border-radius: 12px; border: none; }
+/* In the edge of the screen (docs/desktop.md#桌面小组件, 贴边收起): the strip of the card left in sight,
+   `--dock-strip` wide, shortened from both ends (`--dock-clip`) and tinted as it goes, to a bar in the
+   widget's main colour (followDock in desktop.ts); nothing on it, a month's lines say. */
+.in-widget[data-dock] body { clip-path: var(--dock-clip); }
+.in-widget[data-dock] .panel > * { visibility: hidden; }
+.in-widget[data-dock] .panel {
+  background: linear-gradient(var(--dock-side), color-mix(in srgb, color-mix(in srgb, var(--w-primary) 70%, transparent) var(--dock-tint), var(--w-bg)) var(--dock-strip), var(--w-bg) var(--dock-strip));
+}
+.in-widget[data-dock="left"] { --dock-side: to left; }
+.in-widget[data-dock="right"] { --dock-side: to right; }
+.in-widget[data-dock="top"] { --dock-side: to top; }
 .in-widget :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out, .login) {
   --on-surface: var(--w-text); --on-surface-variant: var(--w-secondary); --outline: var(--w-done); --outline-variant: var(--w-divider);
   --primary: var(--w-primary); --on-primary: var(--w-on-primary); --error: var(--w-overdue); --warn: var(--w-today);

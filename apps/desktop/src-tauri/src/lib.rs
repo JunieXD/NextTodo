@@ -303,7 +303,8 @@ pub fn run() {
             widget::pin_widget,
             widget::widget_pinned,
             widget::dock_widgets,
-            widget::widget_in_use
+            widget::widget_in_use,
+            widget::widget_dock
         ])
         .setup(|app| {
             attachments::clear(app.handle());

@@ -219,6 +219,66 @@ export function reportUse() {
   new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
 }
 
+/** A way into the edge of the screen or out, as the app tells a widget's page (docs/desktop.md#桌面小组件,
+ * 贴边收起), in logical pixels: from and to how far on the way in, of which the window goes `travel`, then
+ * each end of the strip left in sight, `strip` wide, goes `cut`; the window `side` long along the edge;
+ * over `ms` from when it `started`, in milliseconds since 1970. */
+type Way = { edge: "left" | "right" | "top"; from: number; to: number; travel: number; cut: number; strip: number; side: number; ms: number; started: number };
+
+/** As the card's corners (styles/desktop.css). */
+const RADIUS = 12;
+
+/** What of the page is drawn, `k` cut off each end of the strip `c` wide along its side at `edge`, which
+ * stays in sight: the rest whole, should the window be moving yet (CSS pixels, page `w` by `h`). */
+function clip(edge: Way["edge"], w: number, h: number, c: number, k: number) {
+  const r = RADIUS;
+  const [rest, strip] =
+    edge === "left"
+      ? [`M0 0H${w - c}V${h}H0Z`, `M0 ${k}H${w - r}A${r} ${r} 0 0 1 ${w} ${k + r}V${h - k - r}A${r} ${r} 0 0 1 ${w - r} ${h - k}H0Z`]
+      : edge === "right"
+        ? [`M${c} 0H${w}V${h}H${c}Z`, `M${w} ${k}V${h - k}H${r}A${r} ${r} 0 0 1 0 ${h - k - r}V${k + r}A${r} ${r} 0 0 1 ${r} ${k}Z`]
+        : [`M0 0H${w}V${h - c}H0Z`, `M${k} 0H${w - k}V${h - r}A${r} ${r} 0 0 1 ${w - k - r} ${h}H${k + r}A${r} ${r} 0 0 1 ${k} ${h - r}Z`];
+  return `path("${rest}${strip}")`;
+}
+
+/** Shortens the strip of this widget left in sight at the edge to a bar, tinting it, and back, as the
+ * app moves the window: on the same curve and the same clock; drawn anew as the page is sized anew, by
+ * the text size say. */
+export async function followDock() {
+  const root = document.documentElement;
+  let way: Way | undefined;
+  let frame = 0;
+  const draw = (now: number) => {
+    if (!way) return;
+    const part = way.ms === 0 ? 1 : Math.min(1, Math.max(0, (now - (way.started - performance.timeOrigin)) / way.ms));
+    const cut = way.from + (way.to - way.from) * (1 - (1 - part) ** 3) - way.travel;
+    if (cut > 0) {
+      const { width, height } = document.body.getBoundingClientRect();
+      const px = (way.edge === "top" ? width : height) / way.side;
+      root.dataset.dock = way.edge;
+      root.style.setProperty("--dock-clip", clip(way.edge, width, height, way.strip * px, cut * px));
+      root.style.setProperty("--dock-strip", `${way.strip * px}px`);
+      root.style.setProperty("--dock-tint", `${(cut / way.cut) * 100}%`);
+    } else delete root.dataset.dock;
+    if (part < 1) frame = requestAnimationFrame(draw);
+  };
+  const redraw = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(draw);
+  };
+  addEventListener("resize", redraw);
+  await getCurrentWindow().listen<Way>("dock", ({ payload }) => {
+    way = payload;
+    redraw();
+  });
+  // On its way since before this page listened, or in already as it loads.
+  const last = await invoke<Way | null>("widget_dock");
+  if (!way && last) {
+    way = last;
+    redraw();
+  }
+}
+
 /** The panel's global shortcut, as `control+alt+KeyK`, and whether another app had it when the app
  * registered it (`apps/desktop/src-tauri/src/shortcut.rs`). */
 export type Shortcut = { keys: string; taken: boolean };

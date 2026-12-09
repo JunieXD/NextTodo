@@ -54,7 +54,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # into sight at an edge (src/widget/dock.rs). Tao uses them too.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSEvent", "NSImage", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "objc2-quartz-core"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSEvent", "NSImage", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "objc2-quartz-core"] }
 # The app icon in the Dock (src/app_icon.rs).
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSData", "NSDictionary", "NSDistributedNotificationCenter", "NSString"] }
 # A docked widget shows only what is beside the Dock or the menu bar (src/widget/dock.rs).

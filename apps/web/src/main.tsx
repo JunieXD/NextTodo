@@ -43,6 +43,7 @@ if (desktop.inPanel) {
     document.documentElement.classList.add("in-widget");
     paintWidget();
     desktop.reportUse();
+    void desktop.followDock();
   }
   restorePage();
   // A sign-in in the main window, local mode's new session too, or its leaving the account to add

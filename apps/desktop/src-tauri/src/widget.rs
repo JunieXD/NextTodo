@@ -173,6 +173,12 @@ pub fn widget_in_use(widget: WebviewWindow, in_use: bool) {
     dock::in_use(widget.label(), in_use);
 }
 
+/// The calling widget's last way in or out of the edge, for its page as it loads.
+#[tauri::command]
+pub fn widget_dock(widget: WebviewWindow) -> Option<dock::Way> {
+    dock::way(widget.label())
+}
+
 // Asynchronous: on Windows a window made in a synchronous command never shows.
 #[tauri::command]
 pub async fn add_widget(app: AppHandle, page: String) -> Result<(), String> {

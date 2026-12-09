@@ -58,14 +58,6 @@ export function dueBetween(board: Board, from: string, to: string, shows: Shows 
   return days;
 }
 
-/** The tasks the calendar `shows` given up, by the day they were due, in folder order and manual order: listed
- * with what is due then (docs/design.md#放弃). */
-export function droppedByDay(board: Board, shows: Shows = (t) => board.onCalendar(t)): Map<string, Task[]> {
-  const days = new Map<string, Task[]>();
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.dropped && shows(t)))) if (task.due) add(days, task.due.date, task);
-  return days;
-}
-
 /** What was due from `from` to `to` (both in) and has ended, by the day it was due, as the month with
  * titles shows it: the tasks the calendar `shows` done or given up, and the times repeating ones were done, but for the
  * one that ended a task, which is there as the task. Those with a time first by the time, then the tasks

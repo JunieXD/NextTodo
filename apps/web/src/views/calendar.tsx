@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
-import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, heat, lateness, overdue } from "../domain/calendar";
+import { type DoneOn, type DueOn, agenda, doneByDay, dueBetween, endedBetween, heat, lateness, overdue } from "../domain/calendar";
 import { day, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { useKept } from "../kept";
@@ -184,7 +184,6 @@ export function CalendarBody({
   // The year shows only what was done; the time grid finds what it shows itself.
   const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
   const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows);
-  const dropped = view === "year" || view === "time" ? new Map<string, Task[]>() : droppedByDay(board, shows);
   const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
   const turn = (by: number) => setPicked(turned(picked, view, by));
   // Where today is, and picked; the year shows no day picked.
@@ -223,7 +222,7 @@ export function CalendarBody({
   const stretch = titles && tall;
   // Swiped with the days above it; under a month filling the window, out of the height it fills.
   const list = ((view === "month" && !compact) || view === "week") && (
-    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />
+    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} ended={endedBetween(board, picked, picked, shows).get(picked) ?? []} done={done.get(picked) ?? []} />
   );
   const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
@@ -457,18 +456,28 @@ function Year(p: {
 
 /** What is due and done on `date`, and for today, what is `overdue`; given up, what was `dropped`
  * though due then. */
-function DayList({ date, now, overdue, due, dropped, done }: { date: string; now: Date; overdue: Task[]; due: DueOn[]; dropped: Task[]; done: DoneOn[] }) {
+function DayList({ date, now, overdue, due, ended, done }: { date: string; now: Date; overdue: Task[]; due: DueOn[]; ended: DoneOn[]; done: DoneOn[] }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const shown = useDayShown();
+  // What was done that day and due then is with what is due, as in the grid (docs/design.md#日历).
+  const key = ({ task, record }: DoneOn) => (record ? `record ${completionKey(record)}` : task.id);
+  const listed = new Set(ended.map(key));
+  const doneThen = done.filter((d) => !listed.has(key(d)));
+  const row = (d: DoneOn) =>
+    d.record ? (
+      <Occurrence key={key(d)} done task={d.task} meta={tr("完成一次 · {{v1}}", { v1: lateness(d.record) })} onOpen={() => actions.open(d.task)} />
+    ) : (
+      <TaskRow key={key(d)} task={d.task} board={board} now={now} path theirs={!board.mine(d.task)} selected={selected === d.task.id} actions={actions} />
+    );
   return (
     <section className="cal-day">
       <h2 className="cal-date">
         {formatToday(day(date))}
         <DayNotes date={date} shown={shown} />
       </h2>
-      {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">{tr("这天无事项")}</p>}
+      {!overdue.length && !due.length && !ended.length && !doneThen.length && <p className="empty">{tr("这天无事项")}</p>}
       {overdue.length > 0 && (
         <>
           <h3 className="group-title overdue">{tr("已逾期")}</h3>
@@ -479,7 +488,7 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
           </div>
         </>
       )}
-      {due.length + dropped.length > 0 && (
+      {due.length + ended.length > 0 && (
         <>
           <h3 className="group-title">{tr("截止")}</h3>
           <div className="group">
@@ -490,23 +499,15 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
                 <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),
             )}
-            {dropped.map((task) => (
-              <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
-            ))}
+            {ended.map(row)}
           </div>
         </>
       )}
-      {done.length > 0 && (
+      {doneThen.length > 0 && (
         <>
           <h3 className="group-title">{tr("完成")}</h3>
           <div className="group">
-            {done.map(({ task, record }) =>
-              record ? (
-                <Occurrence key={`record ${completionKey(record)}`} done task={task} meta={tr("完成一次 · {{v1}}", { v1: lateness(record) })} onOpen={() => actions.open(task)} />
-              ) : (
-                <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
-              ),
-            )}
+            {doneThen.map(row)}
           </div>
         </>
       )}

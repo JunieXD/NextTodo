@@ -64,6 +64,10 @@ Most likely the password is wrong: it must be Nutstore's **app password**, not t
 
 An app password can read and write your files on Nutstore: don't post screenshots of it in the group. If you already have, delete it in Nutstore's third-party app management and make a new one.
 
+### Nutstore says "The drive denied access (HTTP 403)" {#jianguoyun-403}
+
+If the username and app password are right and syncing worked for a while, Nutstore's free plan has most likely used up this cycle's upload allowance (1 GB a month): it comes back with the next cycle, and Nutstore's website shows when in your account information; you can also upgrade your Nutstore plan. Attachments and large pictures use it up fastest. It can also be a folder you may not write to: try a folder of your own.
+
 ### Signing in with Nutstore's address says "Server error (501)" {#jianguoyun-501}
 
 Syncing through a cloud drive needs no signing in. Tap "Use on this device" at the bottom of the sign-in page, then fill in Nutstore in "Settings → Local mode → Sync through a cloud drive" in the app, see [Sync through a cloud drive](./local#drive). "Connect to a server" is for people who deployed a NextTodo server of their own, and Nutstore isn't one.

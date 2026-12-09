@@ -27,6 +27,16 @@ const stops = /[\p{White_Space}\p{Cc}!-,./:-@[-^`{-~\u3000-\u303f\uff01-\uff0f\u
 /** Whether `c`, one character, may not be in a tag, and so ends one written in text. */
 export const endsTag = (c: string) => stops.test(c);
 
+/** Whether a `#` or `@` after `before` may start a tag or a folder written in text: at the start or after a
+ * blank; right after what is not ASCII, as in `牛奶#家务`, but not in a link, a word with `://` or `www.` in it,
+ * as `https://example.com/文档#安装`; not right after ASCII, as in `C#`, `a.com/#top` or `a@b.com`. A twin of
+ * `opens` in crates/core/src/tags.rs. */
+export function opens(before: string): boolean {
+  const word = before.slice(before.search(/\P{White_Space}*$/u));
+  const last = word.at(-1);
+  return last === undefined || (last > "\x7f" && !word.includes("://") && !word.includes("www."));
+}
+
 /** Where something is written in a text, from `from` up to `to`, in UTF-16 units as a text field has it. */
 export interface Span {
   from: number;

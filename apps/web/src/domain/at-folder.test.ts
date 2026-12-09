@@ -47,6 +47,9 @@ describe("takeFolder", () => {
     ["@My Project 写文档", "写文档", "my-project"],
     ["@My 写文档", "写文档", "my"],
     ["@İstanbul 订票", "订票", "istanbul"],
+    ["买牛奶@工作", "买牛奶", "work"],
+    ["写周报＠工作", "写周报", "work"],
+    ["看 https://例子.cn/路径@工作", "看 https://例子.cn/路径@工作", undefined],
     ["@学习 @工作 写", "@工作 写", "study"],
     // Several, none, view only, not after a blank, or not ended.
     ["买瓷砖 @装修", "买瓷砖 @装修", undefined],
@@ -71,6 +74,8 @@ test("folderAt", () => {
   expect(folderAt("@工作/周", 5)).toEqual({ at: 0, typed: "工作/周" });
   expect(folderAt("@", 1)).toEqual({ at: 0, typed: "" });
   expect(folderAt("买 @工 明天", 4)).toEqual({ at: 2, typed: "工" });
+  expect(folderAt("买@工", 3)).toEqual({ at: 1, typed: "工" });
+  expect(folderAt("买＠工", 3)).toEqual({ at: 1, typed: "工" });
   expect(folderAt("a@工", 3)).toBeNull();
   expect(folderAt("@工 作", 4)).toBeNull();
   expect(folderAt("@工作", 2)).toBeNull();

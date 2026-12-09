@@ -17,7 +17,7 @@ import { type TaskFields, newTaskKeys } from "../domain/apply";
 import { aiReady, aiSetUp, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
 import { folderIn, takeFolder } from "../domain/at-folder";
-import { tagsIn, takeTags } from "../domain/tags";
+import { tagsIn } from "../domain/tags";
 import { type Span, blank, checkJobText, checkTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
@@ -233,7 +233,9 @@ export function QuickAdd({
   const weekStart = useWeekStart();
   // AI organizing reads the time itself (docs/design/dates.md#写在标题里的时间).
   const named = ai ? undefined : folderIn(title, board);
-  const taken: Span[] = ai ? [] : [...tagsIn(title), ...(named ? [named] : [])];
+  // Not one in the folder's name.
+  const tagged = ai ? [] : tagsIn(title).filter((s) => !named || s.to <= named.from || s.from >= named.to);
+  const taken: Span[] = [...tagged, ...(named ? [named] : [])];
   // Not once the due is set or cleared in its panel, which it then goes by.
   const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
   const due = written ? dueWithDefaults(board, written.date, written.time) : (set.due ?? undefined);
@@ -494,13 +496,15 @@ export function QuickAdd({
 
   /** Adds the task as written and set. Whether it was. */
   const add = () => {
-    // The due, the folder and the tags written in it, unless it would be left without a title.
-    const text = written && !blank(without(title, written)) ? without(title, written) : title;
-    const [rest, named] = takeFolder(text, board);
-    const taken = rest !== "" && named !== undefined;
-    const to = taken ? named : into;
-    const unfiled = taken ? rest : text;
-    const [left, tags] = takeTags(unfiled);
+    // The due, the folder and the tags marked in it, each taken out unless that would leave no title:
+    // as found in the text as it is, for what is added to be what was marked.
+    const cut = (spans: Span[]) => [...spans].sort((a, b) => a.from - b.from).reduceRight(without, title).trim();
+    const time = written && !blank(without(title, written)) ? [written] : [];
+    const inTitle = named && cut([...time, named]) ? named : undefined;
+    const filed = inTitle ? [...time, inTitle] : time;
+    const to = inTitle?.folder ?? into;
+    const unfiled = cut(filed);
+    const left = cut([...filed, ...tagged]);
     const c = checkTitle(left || unfiled);
     if (!c.ok) {
       snack([...title.trim()].length > 200 ? tr("{{error}}；长段文字可点按 ✦ 交给 AI 添加", { error: c.error }) : c.error);
@@ -509,9 +513,9 @@ export function QuickAdd({
     if (!canSend()) return false;
     const id = uuidv7();
     // None when cleared in the panel; the calendar's day when not set.
-    const given = text === title ? set.due : due;
+    const given = time.length ? due : set.due;
     const root = board.sharedRoot(to);
-    const tagged = [...new Set([...(set.tags ?? []), ...(left ? tags : [])])];
+    const tags = [...new Set([...(set.tags ?? []), ...(left ? tagged.map((s) => s.tag) : [])])];
     // In order among the tasks new in its folder: those made on the new task page, then this one.
     const fresh = [...(set.made ?? []), { id, folder: to }];
     const key = (n: TaskId, folder: FolderId | null) => {
@@ -526,7 +530,7 @@ export function QuickAdd({
       sort_key: key(id, to),
       ...(to && { folder_id: to }),
       ...(given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at ?? undefined) }),
-      ...(tagged.length > 0 && { tags: tagged }),
+      ...(tags.length > 0 && { tags }),
       ...(set.description && { description: set.description }),
       ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
       ...(set.start && set.start_reminders?.length && { start_reminders: set.start_reminders }),

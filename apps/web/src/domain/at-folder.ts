@@ -2,9 +2,7 @@
 
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
-import { type Span, endsTag, starts, without } from "./text";
-
-const blank = (c: string | undefined) => c !== undefined && /\p{White_Space}/u.test(c);
+import { type Span, endsTag, opens, starts, without } from "./text";
 
 /** Whether `c`, after a folder written in text, ends it: the end, a blank or a stop, but not a `/`, which
  * goes on to a folder inside. */
@@ -34,7 +32,7 @@ function written(board: Board): Map<string, FolderId[]> {
 }
 
 /** `text` without the first folder written in it, trimmed, and that folder. Of the ways of writing a
- * folder that follow an `@` after a blank or at the start, the longest counts; one that may be several
+ * folder that follow an `@` or `＠` that `opens` allows, the longest counts; one that may be several
  * folders, like none, stays in the text. It goes with the blanks before it, or at the start those after
  * it, as tags do. */
 export function takeFolder(text: string, board: Board): [string, FolderId | undefined] {
@@ -50,7 +48,7 @@ export function folderIn(text: string, board: Board): (Span & { folder: FolderId
   const chars = [...text];
   const at = starts(chars);
   for (let i = 0; i < chars.length; i++) {
-    if (chars[i] !== "@" || (i > 0 && !blank(chars[i - 1]))) continue;
+    if ((chars[i] !== "@" && chars[i] !== "＠") || !opens(text.slice(0, at[i]))) continue;
     // And one more, to tell whether it ends there.
     const after = chars.slice(i + 1, i + 2 + most);
     // By where what is written may end, not by the length of a way, for `İ`.
@@ -68,8 +66,8 @@ export function folderIn(text: string, board: Board): (Span & { folder: FolderId
  * what follows it, which has no blank or stop but `/` and ends there. */
 export function folderAt(text: string, caret: number): { at: number; typed: string } | null {
   const before = text.slice(0, caret);
-  const at = before.lastIndexOf("@");
-  if (at < 0 || (at > 0 && !blank(before[at - 1]))) return null;
+  const at = Math.max(before.lastIndexOf("@"), before.lastIndexOf("＠"));
+  if (at < 0 || !opens(before.slice(0, at))) return null;
   const typed = before.slice(at + 1);
   return [...typed].some((c) => c !== "/" && endsTag(c)) || !ends(text[caret]) ? null : { at, typed };
 }

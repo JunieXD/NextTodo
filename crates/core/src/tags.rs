@@ -46,15 +46,25 @@ pub fn ends_tag(c: char) -> bool {
         )
 }
 
-/// `text` without the tags written in it, trimmed, and those tags, each once, in order. A tag goes
-/// with the blanks before it, or at the start those after it; a `#` after anything but a blank, or
-/// before what is no tag, stays.
+/// Whether a `#` after `before` may start a tag written in text: at the start or after a blank; right
+/// after what is not ASCII, as in `牛奶#家务`, but not in a link, a word with `://` or `www.` in it, as
+/// `https://example.com/文档#安装`; not right after ASCII, as in `C#` or `a.com/#top`. A twin of `opens`
+/// in apps/web/src/domain/text.ts.
+fn opens(before: &[char]) -> bool {
+    let word = &before[before.iter().rposition(|c| c.is_whitespace()).map_or(0, |i| i + 1)..];
+    let has = |s: &str| word.windows(s.chars().count()).any(|w| w.iter().copied().eq(s.chars()));
+    word.last().is_none_or(|c| !c.is_ascii() && !has("://") && !has("www."))
+}
+
+/// `text` without the tags written in it, trimmed, and those tags, each once, in order. A tag is
+/// written with `#` or `＃`, and goes with the blanks before it, or at the start those after it; a `#`
+/// right after ASCII, or before what is no tag, stays.
 pub fn take_tags(text: &str) -> (String, Vec<Tag>) {
     let chars: Vec<char> = text.chars().collect();
     let (mut rest, mut tags) = (String::new(), Vec::new());
     let mut i = 0;
     while i < chars.len() {
-        if chars[i] == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
+        if matches!(chars[i], '#' | '＃') && opens(&chars[..i]) {
             let end = (i + 1..chars.len()).find(|&j| ends_tag(chars[j])).unwrap_or(chars.len());
             if let Ok(tag) = Tag::try_from(chars[i + 1..end].iter().collect::<String>()) {
                 rest.truncate(rest.trim_end().len());

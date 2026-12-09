@@ -11,6 +11,8 @@ test("a tag is completed while the caret is right after its # and what follows i
   expect(tagAt("买菜 #早", 5)).toEqual({ at: 3, typed: "早" });
   expect(tagAt("#", 1)).toEqual({ at: 0, typed: "" });
   expect(tagAt("#早 买菜", 2)).toEqual({ at: 0, typed: "早" });
+  expect(tagAt("买菜#早", 4)).toEqual({ at: 2, typed: "早" });
+  expect(tagAt("买菜＃早", 4)).toEqual({ at: 2, typed: "早" });
   // Not in a word, after punctuation, nor with the caret inside a word.
   expect(tagAt("学C#", 3)).toBeNull();
   expect(tagAt("#早。", 3)).toBeNull();

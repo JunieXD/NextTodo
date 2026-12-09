@@ -8,7 +8,7 @@ import type { TagGroup } from "../api/types/TagGroup";
 import type { TagStyle } from "../api/types/TagStyle";
 import type { Task } from "../api/types/Task";
 import { cmp, matches } from "./board";
-import { type Span, checkTag, endsTag, starts, without } from "./text";
+import { type Span, checkTag, endsTag, opens, starts, without } from "./text";
 
 /** The most tags a task may have, as `MAX_TAGS` in the core. */
 export const MAX_TAGS = 10;
@@ -18,24 +18,22 @@ export const MAX_TAG_STYLES = 200;
 
 const byName = new Intl.Collator("zh-CN").compare;
 
-const blank = (c: string | undefined) => c !== undefined && /\p{White_Space}/u.test(c);
-
 /** `text` without the tags written in it, trimmed, and those tags, each once, in order. A tag goes
- * with the blanks before it, or at the start those after it; a `#` after anything but a blank, or
- * before what is no tag, stays. */
+ * with the blanks before it, or at the start those after it; a `#` right after ASCII, or before what is
+ * no tag, stays. */
 export function takeTags(text: string): [string, Tag[]] {
   const found = tagsIn(text);
   return [found.reduceRight(without, text).trim(), [...new Set(found.map((s) => s.tag))]];
 }
 
-/** Where tags are written in `text`, and which: after a blank or at the start, a `#` and up to a blank
- * or a stop, if that makes a tag. */
+/** Where tags are written in `text`, and which: a `#` or `＃` that `opens` allows, and up to a blank or a
+ * stop, if that makes a tag. */
 export function tagsIn(text: string): (Span & { tag: Tag })[] {
   const chars = [...text];
   const at = starts(chars);
   const found: (Span & { tag: Tag })[] = [];
   for (let i = 0; i < chars.length; i++) {
-    if (chars[i] !== "#" || (i > 0 && !blank(chars[i - 1]))) continue;
+    if ((chars[i] !== "#" && chars[i] !== "＃") || !opens(text.slice(0, at[i]))) continue;
     let end = i + 1;
     while (end < chars.length && !endsTag(chars[end])) end++;
     const tag = checkTag(chars.slice(i + 1, end).join(""));
@@ -50,8 +48,8 @@ export function tagsIn(text: string): (Span & { tag: Tag })[] {
  * follows it, which a tag may have and ends there. */
 export function tagAt(text: string, caret: number): { at: number; typed: string } | null {
   const before = text.slice(0, caret);
-  const at = before.lastIndexOf("#");
-  if (at < 0 || (at > 0 && !blank(before[at - 1]))) return null;
+  const at = Math.max(before.lastIndexOf("#"), before.lastIndexOf("＃"));
+  if (at < 0 || !opens(before.slice(0, at))) return null;
   const typed = before.slice(at + 1);
   const next = text[caret];
   return [...typed].some(endsTag) || (next !== undefined && !endsTag(next)) ? null : { at, typed };

@@ -163,5 +163,76 @@
   "tags": [
    "书"
   ]
+ },
+ {
+  "name": "紧跟在中文后面的也算",
+  "text": "买牛奶#家务",
+  "rest": "买牛奶",
+  "tags": [
+   "家务"
+  ]
+ },
+ {
+  "name": "紧跟在中文标点后面的也算",
+  "text": "买菜，#早上",
+  "rest": "买菜，",
+  "tags": [
+   "早上"
+  ]
+ },
+ {
+  "name": "连着写的标签",
+  "text": "买菜#早上#出门",
+  "rest": "买菜",
+  "tags": [
+   "早上",
+   "出门"
+  ]
+ },
+ {
+  "name": "全角的＃也算",
+  "text": "买牛奶 ＃家务",
+  "rest": "买牛奶",
+  "tags": [
+   "家务"
+  ]
+ },
+ {
+  "name": "紧跟在英文字母后面的不算",
+  "text": "work#home",
+  "rest": "work#home",
+  "tags": []
+ },
+ {
+  "name": "紧跟在英文字母后面的全角＃也不算",
+  "text": "学 C＃ 入门",
+  "rest": "学 C＃ 入门",
+  "tags": []
+ },
+ {
+  "name": "网址里中文后面的锚点不算",
+  "text": "看 https://example.com/文档#安装",
+  "rest": "看 https://example.com/文档#安装",
+  "tags": []
+ },
+ {
+  "name": "网址的查询里的不算",
+  "text": "看 https://example.com/?q=中文#top",
+  "rest": "看 https://example.com/?q=中文#top",
+  "tags": []
+ },
+ {
+  "name": "网址后面隔开写的照样算",
+  "text": "看 https://example.com/文档 #安装",
+  "rest": "看 https://example.com/文档",
+  "tags": [
+   "安装"
+  ]
+ },
+ {
+  "name": "www 开头的网址里的也不算",
+  "text": "看 www.example.com/文档#安装",
+  "rest": "看 www.example.com/文档#安装",
+  "tags": []
  }
 ]

@@ -73,6 +73,8 @@ Nginx：
 ```nginx
 server {
     listen 443 ssl;
+    # 也收 IPv6 的请求
+    listen [::]:443 ssl;
     server_name todo.example.com;
     # ssl_certificate 和 ssl_certificate_key 指向证书
 
@@ -90,6 +92,16 @@ server {
 ```
 
 配好以后，浏览器打开这个域名就是网页端；App 第一次登录时在“服务器地址”里填这个域名（只用 IP 的填 IP）。
+
+### 只有 IPv6 地址
+
+服务器只有 IPv6 公网地址（家用宽带常见）也能用：
+
+- 域名加一条 AAAA 记录，指向服务器的 IPv6 地址。反向代理要收 IPv6 的请求：Caddy 默认就收，Nginx 要有上面那行 `listen [::]:443 ssl;`。
+- 用 Docker 时，服务端在容器里只收 IPv4，IPv6 的请求由反向代理收下再转给它，容器和 Docker 不用开 IPv6。
+- 不用 Docker、也不经反向代理时，`NEXTTODO_LISTEN=[::]:8080` 同时收 IPv4 和 IPv6。
+- 没有域名时，服务器地址写带方括号的 IPv6 地址。用 HTTPS（IP 地址的证书，见官网的[只用 IP 地址](https://juniexd.github.io/NextTodo/guide/server#ip)）写 `[2408:8207::1]`；[直接用 HTTP](#直接用-http) 的写全 `http://[2408:8207::1]:8080`，不写协议时公网地址按 `https://`，Docker 的 `ports` 一行照那一节改，IPv6 地址同样带方括号。
+- 连它的设备也要有 IPv6：手机用流量时一般都有，有的公司、学校的网络没有，在那里连不上。
 
 ## 直接用 HTTP
 

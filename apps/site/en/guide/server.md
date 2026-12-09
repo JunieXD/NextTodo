@@ -187,6 +187,8 @@ OpenResty is based on Nginx and set up the same way. Get the certificate with a 
 ```nginx
 server {
     listen 443 ssl;
+    # IPv6 requests too
+    listen [::]:443 ssl;
     server_name todo.example.com;
     ssl_certificate     /path/to/fullchain.pem;
     ssl_certificate_key /path/to/privkey.pem;
@@ -256,7 +258,7 @@ Used only on your home network, or in a mesh network like Tailscale or ZeroTier,
 ::: warning HTTP isn't encrypted
 People on the same network can see your password and tasks, and tamper with them. Use it only on networks you trust.
 
-Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`; without Docker, `NEXTTODO_LISTEN=0.0.0.0:8080`), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
+Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`; without Docker, `NEXTTODO_LISTEN=0.0.0.0:8080`, or `[::]:8080` to take IPv6 as well as IPv4), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
 :::
 
 Opened over HTTP, the web version can't be reloaded while offline (pages already open work offline as usual), and can't copy images.

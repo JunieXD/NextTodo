@@ -187,6 +187,8 @@ OpenResty 基于 Nginx，写法相同。证书用 certbot 等工具申请，或�
 ```nginx
 server {
     listen 443 ssl;
+    # 也收 IPv6 的请求
+    listen [::]:443 ssl;
     server_name todo.example.com;
     ssl_certificate     /path/to/fullchain.pem;
     ssl_certificate_key /path/to/privkey.pem;
@@ -256,7 +258,7 @@ server {
 ::: warning HTTP 不加密
 同一网络里的人能看到你的密码和待办，也能篡改。只在信任的网络里这样用。
 
-经公网访问的最好配上 HTTPS。一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`；不用 Docker 的，`NEXTTODO_LISTEN` 写 `0.0.0.0:8080`），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
+经公网访问的最好配上 HTTPS。一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`；不用 Docker 的，`NEXTTODO_LISTEN` 写 `0.0.0.0:8080`，要收 IPv6 的写 `[::]:8080`，IPv4 也照收），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
 :::
 
 网页版经 HTTP 打开时，断网后刷新就打不开页面（已经打开的照常可以离线用），也不能拷贝图片。

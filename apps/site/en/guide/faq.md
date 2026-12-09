@@ -56,6 +56,10 @@ No. There are two ways:
 
 You need a server only to sync in real time across networks, or to share folders with others. For how the two ways differ, see [Choose how to use it](./#modes).
 
+### My server only has a public IPv6 address. Will it work? {#ipv6}
+
+Yes. Add an AAAA record for your domain pointing to the server's IPv6 address, and have the reverse proxy take IPv6 requests (Caddy does by default; Nginx needs a line `listen [::]:443 ssl;`). With Docker, the container doesn't need IPv6; see [server](./server#proxy). Without a domain, write the IPv6 address in brackets: `[2408:8207::1]` with HTTPS (see [IP address only](./server#ip)), or the whole `http://[2408:8207::1]:8080` for [plain HTTP](./server#http). The phones and computers connecting to it need IPv6 too: mobile data usually has it, but some office and school networks don't, and it can't be reached from there.
+
 ### Nutstore says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
 
 Most likely the password is wrong: it must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).

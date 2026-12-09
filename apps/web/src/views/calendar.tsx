@@ -21,7 +21,7 @@ import { Icon } from "../ui/icons";
 import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
-import { useCalendarDrag } from "./calendar-drag";
+import { movable, useCalendarDrag } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
@@ -194,14 +194,15 @@ export function CalendarBody({
   const { el: grid, step, handlers } = useSwipeTurn(turn);
   // A task dragged to another day (docs/ui/drag.md).
   const page = useRef<HTMLDivElement>(null);
-  const { reschedule } = useTaskActions();
+  const { reschedule, resize } = useTaskActions();
   useCalendarDrag(page, {
     can(id) {
       const t = board.task(id);
-      return t && t.done_at === null && !t.dropped && t.due && board.editable(t.folder_id) ? t : undefined;
+      return t && movable(board, t) ? t : undefined;
     },
     turn: (by) => step(by, (by * grid.current!.offsetWidth) / 4),
     drop: reschedule,
+    resize,
   });
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();
   const move = (e: React.KeyboardEvent, from: Date) => {

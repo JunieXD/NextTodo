@@ -273,6 +273,9 @@ export const minutesOf = (time: string) => {
   return h * 60 + m;
 };
 
+/** `HH:MM` at `minutes` past midnight. */
+export const timeAt = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
 /** `reminders` of a task due at `time`, if any, as the server keeps them: those before the time only
  * with one, each once, the first to come first, one before the time ahead of one by the day at the
  * same moment. */

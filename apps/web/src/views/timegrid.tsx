@@ -17,6 +17,7 @@ import { Icon } from "../ui/icons";
 import { ContextMenu } from "../ui/menu";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { across, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
@@ -35,8 +36,7 @@ export const keyOf = (b: Block) => (b.record ? `record ${completionKey(b.record)
 
 /** Where a block goes: over half hours `[from, to)`, `i`th of `k` side by side. */
 const place = (from: number, to: number, i: number, k: number): CSSProperties => ({
-  top: `calc(${from} * var(--hour) / 2 + 1px)`,
-  height: `calc(${to - from} * var(--hour) / 2 - 2px)`,
+  ...across(from, to),
   left: `calc(${i} * 100% / ${k} + ${AROUND / 2}px)`,
   width: `calc(100% / ${k} - ${AROUND}px)`,
 });
@@ -242,6 +242,9 @@ export function DayBlock({
 /** A block or a label; `rest`, where it goes and what a menu around it adds. */
 function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
   const color = useTaskColor();
+  const { board } = useView();
+  // Its edges dragged, longer or shorter (docs/ui/drag.md): the task as it is.
+  const edges = !label && !block.later && !block.record && sizable(board, block.task);
   const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
   return (
     <button
@@ -257,6 +260,12 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
       <span key={block.task.title} ref={label ? undefined : fitTitle}>
         {block.task.title}
       </span>
+      {edges && (
+        <>
+          <span className="tg-edge" data-edge="top" aria-hidden />
+          <span className="tg-edge" data-edge="bottom" aria-hidden />
+        </>
+      )}
     </button>
   );
 }

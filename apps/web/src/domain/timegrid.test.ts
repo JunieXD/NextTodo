@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, firstLook, fit, layOut, opensAt, type Placed, slotOf, slotTime, type Timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, firstLook, fit, layOut, opensAt, type Placed, resized, slotOf, slotTime, spanOf, type Timed, weekBlocks } from "./timegrid";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -130,4 +130,38 @@ test("the grid opens before now this week, before the first time of another, at 
   expect(opensAt(timed, NOW, "2026-11-25")).toBe(12 * 60 + 30);
   expect(opensAt(new Map([["2026-12-01", []]]), NOW, "2026-11-25")).toBe(8 * 60);
   expect(opensAt(new Map([["2026-11-25", []]]), new Date(2026, 10, 25, 0, 30), "2026-11-25")).toBe(0);
+});
+
+test("a block's edge dragged: over just the half hours dragged to, minutes kept, a start at the top of one drawn from none", () => {
+  const at = (time: string, start?: string): Drawn => ({ time, ...(start && { start }) });
+  const cases: [Drawn, "top" | "bottom", number, { start: string; due: string } | null, [number, number]?][] = [
+    // Longer and shorter at the bottom, keeping the due time's minutes; on the hour, to the hour.
+    [at("15:10", "14:00"), "bottom", 33, { start: "14:00", due: "16:10" }, [28, 33]],
+    [at("15:00", "14:00"), "bottom", 32, { start: "14:00", due: "16:00" }, [28, 32]],
+    [at("16:00", "14:00"), "bottom", 29, { start: "14:00", due: "14:30" }, [28, 29]],
+    // Drawn from no start, longer from its top.
+    [at("14:15"), "bottom", 31, { start: "14:00", due: "15:15" }, [28, 31]],
+    [at("14:00"), "bottom", 31, { start: "14:00", due: "15:30" }, [28, 31]],
+    [at("14:15"), "bottom", 20, null],
+    // At least a half hour, the due time after the start: 14:10 would come before 14:20.
+    [at("15:10", "14:20"), "bottom", 29, { start: "14:20", due: "14:40" }, [28, 30]],
+    // Before midnight.
+    [at("23:00", "22:00"), "bottom", 48, { start: "22:00", due: "23:59" }, [44, 48]],
+    // At the top, the start, keeping its minutes.
+    [at("16:00", "14:20"), "top", 26, { start: "13:20", due: "16:00" }, [26, 32]],
+    [at("16:00", "14:20"), "top", 40, { start: "15:50", due: "16:00" }, [31, 32]],
+    // Drawn from no start, a start where it was dragged: due on the hour, it ends there.
+    [at("14:00"), "top", 26, { start: "13:00", due: "14:00" }, [26, 28]],
+    [at("14:15"), "top", 30, null],
+    // The start before the due time: 14:20 would not be.
+    [at("14:10", "13:50"), "top", 28, null],
+    // A start at the due time, drawn from neither, keeps its minutes.
+    [at("15:10", "15:10"), "bottom", 33, { start: "15:10", due: "16:10" }, [30, 33]],
+    [at("15:10", "15:10"), "top", 28, { start: "14:10", due: "15:10" }, [28, 31]],
+  ];
+  for (const [b, edge, slot, want, span] of cases) {
+    const got = resized(b, edge, slot);
+    expect(got, `${b.start ?? "-"}–${b.time} ${edge} to ${slot}`).toEqual(want);
+    if (got) expect(spanOf({ ...b, time: got.due, start: got.start })).toEqual(span);
+  }
 });

@@ -6,7 +6,7 @@ import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
 import { dueBetween, endedBetween, showsAll } from "./calendar";
-import { dueKind } from "./dates";
+import { dueKind, minutesOf, timeAt } from "./dates";
 import { nextStart } from "./repeat";
 
 /** How a block looks, by what it is: also how much it matters, the first most. */
@@ -78,16 +78,39 @@ export function fit(blocks: Block[], room: number): { shown: Block[]; merged: Bl
 }
 
 export type Timed = Block & { time: string };
+/** Of a block at a time, what it is drawn from and to. */
+export type Drawn = Pick<Timed, "time" | "start">;
 export const timed = (b: Block): b is Timed => b.time !== null;
 
 /** The half hours `[from, to)` a block covers: from the one it starts in to its due time, rounded up, at
  * least one; or the one it is due in. */
-export function spanOf(b: Timed): [from: number, to: number] {
+export function spanOf(b: Drawn): [from: number, to: number] {
   const due = slotOf(b.time);
   if (!b.start) return [due, due + 1];
   const from = slotOf(b.start);
   const [h, m] = b.time.split(":").map(Number);
   return [from, Math.max(from + 1, Math.ceil((h * 60 + m) / 30))];
+}
+
+/** The start and due time that draw block `b` over the half hours from its `edge`, dragged to the one
+ * beginning half hour `slot`, to its other edge, at least one (docs/ui/drag.md): the minutes each had
+ * within its half hour kept, a start before the due time, a due time before midnight. One drawn from no
+ * start gets one at its top. None where it stays as it is. */
+export function resized(b: Drawn, edge: "top" | "bottom", slot: number): { start: string; due: string } | null {
+  const [from, to] = spanOf(b);
+  const due = minutesOf(b.time);
+  const start = b.start === undefined ? from * 30 : minutesOf(b.start);
+  if (edge === "bottom") {
+    // Due at the end of its half hour, or its minutes before it.
+    const dueAt = (end: number) => Math.min(24 * 60 - 1, end * 30 - (due % 30 && 30 - (due % 30)));
+    let end = Math.min(Math.max(slot, from + 1), 48);
+    while (end < to && dueAt(end) <= start) end++;
+    return end === to ? null : { start: timeAt(start), due: timeAt(dueAt(end)) };
+  }
+  const startAt = (top: number) => top * 30 + (start % 30);
+  let top = Math.min(Math.max(slot, 0), to - 1);
+  while (top > from && startAt(top) >= due) top--;
+  return top === from ? null : { start: timeAt(startAt(top)), due: b.time };
 }
 
 /** Where a block goes on its day: half hours `[from, to)`, `i`th of `k` side by side. */

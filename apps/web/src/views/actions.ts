@@ -31,6 +31,7 @@ export function useTaskActions(): RowActions & {
   linkNew(task: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   unlink(before: TaskId, after: TaskId): void;
   reschedule(t: Task, date: string, time?: string | null): void;
+  resize(t: Task, start: string, due: string): void;
 } {
   const { store } = useSession();
   const commit = useCommit();
@@ -198,6 +199,30 @@ export function useTaskActions(): RowActions & {
       const d = day(date);
       const when = [tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) }), at].filter(Boolean).join(" ");
       snack({ text: tr("已移到 {{when}}", { when }), action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
+    /** To start at `start` and be due at `due`, on the day it is due: its block on the time grid made
+     * longer or shorter (docs/ui/drag.md). */
+    resize(task: Task, start: string, due: string) {
+      const t = board().task(task.id);
+      const was = t?.due;
+      if (!t || !was) return;
+      const starts = t.start !== was.date || t.start_time !== start;
+      // Due some days after its prerequisites, it is due on that day from now on, as one dragged to another:
+      // the days would count from the start otherwise.
+      const ends = was.time !== due || !!t.due_after;
+      const reminders = inOrder(was.reminders ?? [], due);
+      const r = commit([
+        {
+          op: "task.update",
+          id: t.id,
+          ...(starts && { start: was.date, start_time: start }),
+          ...(ends && { due: { date: was.date, time: due, ...(reminders.length && { reminders }), ...(was.repeat && { repeat: was.repeat }) } }),
+        },
+      ]);
+      if (!r) return;
+      const text = starts && ends ? tr("开始改为 {{start}}，截止改为 {{due}}", { start, due }) : starts ? tr("开始改为 {{time}}", { time: start }) : tr("截止改为 {{time}}", { time: due });
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     skip(task) {

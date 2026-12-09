@@ -211,6 +211,17 @@
 .tg-block span { display: block; max-height: 26px; overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .tg-block span.cut { text-wrap: wrap; }
 .tg-block.merged { font-weight: 700; }
+/* Its edges, dragged to make it longer or shorter (docs/ui/drag.md): with a mouse, a strip along each; on a
+   phone, a handle on each once it is held. */
+.tg-block .tg-edge { position: absolute; left: 0; right: 0; height: 5px; max-height: none; cursor: ns-resize; }
+.tg-block .tg-edge[data-edge="top"] { top: 0; }
+.tg-block .tg-edge[data-edge="bottom"] { bottom: 0; }
+@media (pointer: coarse) { .tg-block:not([data-sizing]) .tg-edge { display: none; } }
+.tg-block[data-sizing] { z-index: 3; overflow: visible; box-shadow: 0 0 0 2px var(--primary); }
+.tg-block[data-sizing] .tg-edge { left: calc(50% - 16px); right: auto; width: 32px; height: 32px; touch-action: none; }
+.tg-block[data-sizing] .tg-edge[data-edge="top"] { top: -16px; }
+.tg-block[data-sizing] .tg-edge[data-edge="bottom"] { bottom: -16px; }
+.tg-block[data-sizing] .tg-edge::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: var(--primary); }
 /* Cut where it ends, as the blocks are. */
 .tg-label { height: 18px; padding: 0 4px; border-radius: 5px; line-height: 18px; white-space: nowrap; text-align: center; }
 .tg-label.more { background: var(--surface-container); color: var(--on-surface-variant); font-weight: 700; }

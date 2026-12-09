@@ -8,7 +8,7 @@ import type { FolderId } from "../api/types/FolderId";
 const HOLD_MS = 450;
 /** A finger moving further than this before the hold is over scrolls or swipes; a mouse moving this
  * far drags. */
-const SLOP = 8;
+export const SLOP = 8;
 const EDGE = 56;
 const SCROLL_STEP = 8;
 /** How long a folder folded away is held over before it unfolds. */
@@ -62,7 +62,8 @@ function light(was: HTMLElement | null, now: HTMLElement | null) {
 export interface Gesture {
   /** Whether a press on `row` may lift it. */
   can(row: HTMLElement): boolean;
-  lift(row: HTMLElement, x: number, y: number): void;
+  /** `held`: by holding it still, as on a phone, not by moving. */
+  lift(row: HTMLElement, x: number, y: number, held: boolean): void;
   move(x: number, y: number): void;
   /** Let go (`drop`), or cut short. */
   end(drop: boolean): void;
@@ -86,7 +87,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     if (lifted !== null) e.preventDefault();
   };
   const lift = () => {
-    const { id, x, y, row, touched } = press!;
+    const { id, x, y, row, touched, timer } = press!;
     press = null;
     // Gone or changed while held.
     if (!el.contains(row) || !g.can(row)) return;
@@ -94,7 +95,7 @@ export function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel()
     lifted = { id, touched };
     touched.addEventListener("touchmove", still, { passive: false });
     navigator.vibrate?.(10);
-    g.lift(row, x, y);
+    g.lift(row, x, y, timer !== undefined);
   };
   const cancelPress = () => {
     if (press) clearTimeout(press.timer);

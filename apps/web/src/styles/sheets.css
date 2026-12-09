@@ -56,7 +56,8 @@
 .md p { margin: 6px 0; }
 .md :is(ul, ol) { margin: 6px 0; padding-left: 20px; }
 .md ul { list-style: disc; } .md ol { list-style: decimal; }
-.md a { color: var(--primary); text-decoration: underline; }
+.md :is(a, .md-link) { color: var(--primary); text-decoration: underline; }
+.md .md-link { display: inline; }
 .md pre { overflow-x: auto; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-container); }
 .md pre code { padding: 0; background: none; }
 .md hr { border: 0; border-top: .5px solid var(--outline-variant); margin: 12px 0; }

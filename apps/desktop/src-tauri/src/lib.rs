@@ -72,10 +72,9 @@ fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
 fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     builder
         .on_new_window(|url, _| {
-            if matches!(url.scheme(), "http" | "https" | "mailto" | "webcal") {
-                // Nothing to do about a link the system won't open.
-                let _ = open::that_detached(url.as_str());
-            }
+            // The page decides which links open, and asks first for those to other apps (docs/ui.md#其他);
+            // nothing to do about one the system won't open.
+            let _ = open::that_detached(url.as_str());
             NewWindowResponse::Deny
         })
         .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling")

@@ -8,7 +8,9 @@ import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from 
 import remarkGfm from "remark-gfm";
 import type { Attachment } from "../api/types/Attachment";
 import { isPicture } from "../attach";
+import { tr } from "../i18n";
 import { Box } from "./controls";
+import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
 import { positions } from "./md-caret";
 
@@ -70,9 +72,28 @@ function localPath(href: string): string | null {
   return /^(?:[A-Za-z]:[\\/]|\\\\|\/(?!\/)|~\/)/.test(written) ? written : null;
 }
 
-/** Links as react-markdown allows them, `http`, `https`, `mailto` and the like, references, and paths on
- * a computer: links only, a picture never loading from one. */
-const urlTransform = (url: string, key: string) => (url.startsWith(REFERENCE) || (key === "href" && localPath(url)) ? url : defaultUrlTransform(url));
+/** The schemes of links opened at once; others open other apps, after asking (docs/ui.md#其他). */
+const OPENED = ["http:", "https:", "mailto:"];
+/** The schemes of no link: they run script, or tools of Windows that have been used to attack. */
+const REFUSED = ["javascript:", "vbscript:", "data:", "ms-msdt:", "search-ms:", "search:", "ms-officecmd:", "ms-appinstaller:"];
+
+/** The scheme of `href` as a browser opening it takes it (`java&#9;script:` is `javascript:`); none for an
+ * address without one. */
+function scheme(href: string): string | null {
+  try {
+    return new URL(href).protocol;
+  } catch {
+    return null;
+  }
+}
+
+/** Links of all but the refused schemes, references, and paths on a computer: links only, a picture loading
+ * only from where react-markdown allows. */
+const urlTransform = (url: string, key: string) => {
+  if (url.startsWith(REFERENCE) || (key === "href" && localPath(url))) return url;
+  const s = key === "href" ? scheme(url) : null;
+  return s === null ? defaultUrlTransform(url) : REFUSED.includes(s) ? "" : url;
+};
 
 /** At most 16 characters of a name, shortened. */
 const short = (name: string) => ([...name].length > 16 ? `${[...name].slice(0, 16).join("")}…` : name);
@@ -112,30 +133,35 @@ export function Description({
   /** A path on a computer clicked (docs/desktop.md). */
   onPath(written: string): void;
 }) {
-  // Links open outside the app; paths on a computer as the app can show them.
+  const feedback = useFeedback();
+  // Web pages and mail open outside the app as links. Paths on a computer, and links to other apps once the
+  // user has seen where, open only as the app handles them: buttons, with no address for a middle click or
+  // a menu to open past it.
   const link: Components["a"] = ({ node, href, children, ...props }) => {
-    const path = href && localPath(href);
-    return path ? (
-      <a
-        {...props}
-        href={href}
-        title={path}
-        onClick={(e) => {
-          e.preventDefault();
-          onPath(path);
-        }}
-      >
+    if (!href) return <span {...props}>{children}</span>;
+    if (href.startsWith(REFERENCE)) {
+      return (
+        <Reference
+          a={attachments.find((a) => a.id === href.slice(REFERENCE.length))}
+          written={children}
+          from={node?.position?.start.offset}
+          to={node?.position?.end.offset}
+          onOpen={onAttachment}
+        />
+      );
+    }
+    const button = (title: string, open: () => void) => (
+      <button type="button" className="md-link" title={title} data-from={node?.position?.start.offset} data-to={node?.position?.end.offset} onClick={open}>
         {children}
-      </a>
-    ) : href?.startsWith(REFERENCE) ? (
-      <Reference
-        a={attachments.find((a) => a.id === href.slice(REFERENCE.length))}
-        written={children}
-        from={node?.position?.start.offset}
-        to={node?.position?.end.offset}
-        onOpen={onAttachment}
-      />
-    ) : (
+      </button>
+    );
+    const path = localPath(href);
+    if (path) return button(path, () => onPath(path));
+    const s = scheme(href);
+    if (s !== null && !OPENED.includes(s)) {
+      return button(href, () => void feedback.confirm({ title: tr("用其他应用打开此链接？"), body: tr("将交给系统，由对应的应用打开。"), detail: href, ok: tr("打开"), link: href }));
+    }
+    return (
       <a {...props} href={href} target="_blank" rel="noreferrer">
         {children}
       </a>

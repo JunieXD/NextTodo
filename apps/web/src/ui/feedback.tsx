@@ -69,6 +69,8 @@ interface Confirm {
   /** The other answer, which closing the dialog gives too; "取消" unless said. */
   cancel?: string;
   danger?: boolean;
+  /** Where `ok` goes: a link opened outside the app, by the click on it as by one on a link in the page. */
+  link?: string;
 }
 
 /** A question with more than one way to go on, and cancel. */
@@ -334,7 +336,7 @@ function DialogFrame({ title, close, children }: { title: string; close(): void;
   );
 }
 
-function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger, close }: Confirm & { close(ok: boolean): void }) {
+function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger, link, close }: Confirm & { close(ok: boolean): void }) {
   return (
     <DialogFrame title={title} close={() => close(false)}>
       <p>{body}</p>
@@ -343,9 +345,15 @@ function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger,
         <button className="text-btn" onClick={() => close(false)}>
           {cancel}
         </button>
-        <button className={`text-btn${danger ? " danger-text" : ""}`} onClick={() => close(true)}>
-          {ok}
-        </button>
+        {link === undefined ? (
+          <button className={`text-btn${danger ? " danger-text" : ""}`} onClick={() => close(true)}>
+            {ok}
+          </button>
+        ) : (
+          <a className="text-btn" href={link} target="_blank" rel="noreferrer" onClick={() => close(true)}>
+            {ok}
+          </a>
+        )}
       </div>
     </DialogFrame>
   );

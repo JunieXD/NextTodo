@@ -345,7 +345,7 @@ export function DescriptionSection({
             }}
             onClick={(e) => {
               // Links and references open, and text being selected stays so.
-              if ((e.target instanceof Element && e.target.closest("a, .ref-chip")) || !getSelection()?.isCollapsed) return;
+              if ((e.target instanceof Element && e.target.closest("a, button")) || !getSelection()?.isCollapsed) return;
               // Between the blocks, at the end.
               const at = e.target === e.currentTarget ? null : caretAt(e.clientX, e.clientY);
               const text = at && at[0].nodeType === Node.TEXT_NODE && e.currentTarget.contains(at[0]);

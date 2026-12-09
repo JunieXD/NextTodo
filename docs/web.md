@@ -79,7 +79,8 @@
 - **显示**：缩略图、查看器和打开文件先读 `files` 表，没有再下载（`GET /files/{id}`）并存进去，用 Blob 的对象 URL 显示；同一个文件同时只下载一次。打开应用、每次下载以后和加附件的改动确认以后，看一眼本机文件的总大小，超过 500 MB 就删掉最久没显示的，直到 400 MB 以下；加它的改动还在队列里的（确认以前服务器可能还要它重传）、草稿里待添加的不删。缩略图和查看器只用于 PNG、JPEG、GIF、WebP、AVIF，SVG 当作文件。退出登录时和本地副本一起删除。
 - **请求**：浏览器里是同源的 `fetch`，桌面 App 用 HTTP 插件（本机模式照样直连），Android 用 WebView 自己的 `fetch`（`window.CapacitorWebFetch`）：CapacitorHttp 经原生和网页之间的桥传整个文件，文件大了会出问题，见 [Android](android.md#附件)；iOS 同样用 WKWebView 自己的 `fetch`，见 [iOS](ios.md#附件)。
 - **打开和保存**：浏览器里，上面那几种图片和 PDF 用对象 URL 在新标签页打开，`text/` 开头的换成 `text/plain; charset=utf-8` 再打开，其他（包括 HTML 和 SVG）都下载：对象 URL 属于这个页面的源，服务端给文件加的 `Content-Security-Policy: sandbox` 管不到它，HTML 或 SVG 在里面打开就能以这个页面的身份运行脚本。App 里交给原生部分，见 [Android](android.md#附件)、[iOS](ios.md#附件) 和[桌面 App](desktop.md#附件)。
-- **引用**：react-markdown 默认只放行 `http`、`https`、`mailto` 这类链接，`attachment:` 另外放行，渲染成小标签；别的协议照旧去掉。插入引用时，名称里的 `[`、`]`、`\` 前面加 `\`。
+- **引用**：`attachment:` 链接渲染成小标签。插入引用时，名称里的 `[`、`]`、`\` 前面加 `\`。
+- **链接**：描述里别的链接按协议放行，见[界面](ui.md#其他)。协议取 `URL` 解析后的，同浏览器打开它时一样（`java&#9;script:` 也是 `javascript:`）；解析不了的（没写协议的相对地址）照 react-markdown 默认的处理。要确认的和链接到电脑上的路径的，显示成样子同链接的按钮，不带地址，中键或右键菜单打不开它，只能经应用自己处理；要确认的，确认框的“打开”才是新窗口的链接，点了照各端原来的路交给系统。图片只从 react-markdown 默认放行的地址读取。
 
 ## 手动排序
 

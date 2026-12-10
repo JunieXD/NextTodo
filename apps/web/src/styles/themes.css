@@ -89,6 +89,9 @@
 }
 /* Not over what shows through a window of its own: the desktop widget, the quick add card. */
 :root[data-theme="paper"]:not(.in-widget, .in-card, .in-panel, .in-reminder-card) body, :root[data-theme="paper"]:not(.in-widget) :is(.screen, .panel), :root[data-theme="paper"] :is(.card-sheet, .reminder-card) { background-image: var(--grain); }
+/* What stays put over what scrolls under it, the same paper, not a flat band across it; not in the desktop
+   widget, which is in its own colour. */
+:root[data-theme="paper"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
 :root[data-theme="paper"] .large-title, :root[data-theme="paper"] .main-title { font-weight: 700; letter-spacing: .04em; }
 :root[data-theme="paper"] .group-title { margin: 24px 30px 8px; font-size: 14px; letter-spacing: .1em; }
 /* A card of paper, its lines across it. */

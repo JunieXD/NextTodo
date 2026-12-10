@@ -1231,6 +1231,7 @@
   "计划不是有效的 YAML：{{error}}": "The plan isn't valid YAML: {{error}}",
   "计划中有多个事项的 ref 均为“{{name}}”": "More than one task in the plan has the ref “{{name}}”",
   "计划中没有 ref 为“{{s}}”的事项": "No task in the plan has the ref “{{s}}”",
+  "计划的格式：\n\nfolder: /工作/网站改版   # 放进的文件夹，默认根目录；不存在时一并新建\ntasks:\n  - ref: design          # 计划内的名称，供 after、before 引用\n    title: 出设计稿\n    due: 2026-11-20 18:00\n    remind: 1h\n  - title: 联调\n    after: [design, 42]  # 计划中的 ref，或已有事项的编号\n\n每项还可以写 description、start、due_after、repeat、repeat_from、repeat_until、assign、before，写法同 add 的同名选项（--due-after 写作 due_after）；tags 写作 [早上, 电话]，同 add 的 --tag；folder 相对于上面的 folder，以 / 或 @ 开头时是完整路径。": "The plan's format:\n\nfolder: /Work/Website   # the folder to put them in, the root by default; made if missing\ntasks:\n  - ref: design         # a name within the plan, for after and before\n    title: Draft the design\n    due: 2026-11-20 18:00\n    remind: 1h\n  - title: Integrate\n    after: [design, 42] # a ref in the plan, or an existing task's number\n\nA task can also have description, start, due_after, repeat, repeat_from, repeat_until, assign and before, written as add's options of the same name (--due-after as due_after); tags as [morning, calls], as add's --tag; folder relative to the folder above, or a full path when it starts with / or @.",
   "计划至少包含一个事项": "A plan needs one task at least",
   "订阅链接错误或已停用": "The subscription link is wrong or revoked",
   "让 agent 学会使用 NextTodo：nexttodo skill install": "To teach agents to use NextTodo: nexttodo skill install",

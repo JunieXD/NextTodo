@@ -114,7 +114,18 @@ pub enum Command {
     Export(ExportArgs),
     #[command(about = tr!("将备份文件（本机模式的备份，或导出的文件）导入该账号，原有的数据不变"))]
     Import(ImportArgs),
-    #[command(about = tr!("按计划批量新建文件夹、事项和依赖"))]
+    #[command(about = tr!("按计划批量新建文件夹、事项和依赖"), after_help = tr!("计划的格式：
+
+folder: /工作/网站改版   # 放进的文件夹，默认根目录；不存在时一并新建
+tasks:
+  - ref: design          # 计划内的名称，供 after、before 引用
+    title: 出设计稿
+    due: 2026-11-20 18:00
+    remind: 1h
+  - title: 联调
+    after: [design, 42]  # 计划中的 ref，或已有事项的编号
+
+每项还可以写 description、start、due_after、repeat、repeat_from、repeat_until、assign、before，写法同 add 的同名选项（--due-after 写作 due_after）；tags 写作 [早上, 电话]，同 add 的 --tag；folder 相对于上面的 folder，以 / 或 @ 开头时是完整路径。"))]
     Apply(ApplyArgs),
     #[command(about = tr!("将自己的文件夹共享给他人，或添加成员、修改成员的权限"))]
     Share(ShareArgs),

@@ -22,6 +22,11 @@ impl Localized {
         self.0.get(&language).or_else(|| self.0.values().next()).expect("one at least")
     }
 
+    /// Whether it is said in `language`.
+    pub fn has(&self, language: Language) -> bool {
+        self.0.contains_key(&language)
+    }
+
     /// Whether it is `s` in one of its languages.
     pub fn says(&self, s: &str) -> bool {
         self.0.values().any(|v| v == s)
@@ -516,4 +521,13 @@ mod tests {
         let any = with("network", json!(["*"]));
         assert!(!with("network", json!(["cdn.example.com"])).asks_more_than(&any));
     }
+}
+
+/// The JSON Schema of `plugin.json`, for plugins' authors' editors (@nexttodo/plugin, packages/plugin): written
+/// where the TypeScript types go, as they are.
+#[test]
+fn export_bindings_manifest_schema() {
+    let dir = std::env::var("TS_RS_EXPORT_DIR").expect("TS_RS_EXPORT_DIR");
+    let schema = serde_json::to_string_pretty(&schemars::schema_for!(Manifest)).expect("a schema serializes");
+    std::fs::write(format!("{dir}/Manifest.schema.json"), schema + "\n").expect("the schema is written");
 }

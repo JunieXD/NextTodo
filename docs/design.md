@@ -363,12 +363,14 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 | iOS 本机模式 `crates/ios` | Rust：把服务端编译成静态库链接进 App，经 C 接口调用，见 [iOS](ios.md#本机模式) |
 | 鸿蒙本机模式 `crates/harmony` | Rust：napi-ohos，把服务端编译成 App 里的动态库，经 N-API 调用，见[鸿蒙](harmonyos.md#本机模式) |
 | 网页端的本机模式 `crates/web` | Rust：wasm-bindgen，把服务端编译成 WebAssembly 在 Worker 里运行；sqlite-wasm-rs 编译的 SQLite，用它的 sahpool 存在 OPFS，见[网页端的本机模式](local/web.md#做法) |
+| 插件包的检查 `crates/plugin-check` | Rust：zip；服务端安装插件时用它读包，编译成 WebAssembly 后是插件开发包的检查工具，见[插件](design/plugins.md#开发) |
 | 前端 `apps/web` | React、Vite、TypeScript、Tailwind CSS、Radix、React Flow + elkjs、react-markdown + remark-gfm、vite-plugin-pwa、Lucide（图标）；动效用 CSS 动画 |
 | Android `apps/android` | Capacitor，小组件用 Kotlin + Jetpack Glance |
 | iOS `apps/ios` | Capacitor，原生部分用 Swift |
 | 鸿蒙 `apps/harmony` | ArkTS（Stage 模型），页面用 ArkWeb |
 | 桌面 `apps/desktop` | Tauri 2（macOS、Windows、Linux） |
 | 官网 `apps/site` | VitePress，发布到 GitHub Pages，见[官网](deploy.md#官网) |
+| 插件开发包 `packages/plugin` | npm 包 `@nexttodo/plugin`：插件接口和实体的类型、`plugin.json` 的 JSON Schema，命令 `nexttodo-plugin` 用 Vite 打包、跑检查工具，见[插件](design/plugins.md#开发) |
 | 类型共享 | ts-rs 从 Rust 类型生成 TypeScript 类型 |
 
 - 前端离线时需要自己计算派生状态和排序，所以这部分算法在 TypeScript 里也实现一份，和 Rust 版用同一套测试数据校验。

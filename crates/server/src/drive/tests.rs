@@ -1014,7 +1014,7 @@ async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_dr
     };
     assert!(store.paths().contains(&format!("g/files/{f}")));
     let kept = b.st.files.read(file(f), serde_json::from_value(json!(n)).unwrap()).unwrap();
-    assert!(crate::plugins::repack(&kept).is_ok());
+    assert!(nexttodo_plugin_check::repack(&kept).is_ok());
 
     // What it keeps, and its badges, go along too.
     let task = id();

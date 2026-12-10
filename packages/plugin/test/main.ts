@@ -1,0 +1,53 @@
+// Every call and event of `nt`, as a plugin makes them (docs/design/plugins.md#接口和版本): what changes in the
+// API so that plugins written for it no longer build fails here first.
+
+import type { Badge, Data, Json, NtError, PluginOp, Task } from "@nexttodo/plugin";
+
+const { place, id, task, folder, user, language, theme, layout, can } = nt.context;
+console.log(place, id, task, folder, user, language, theme.base, theme.dark, layout, can.notify);
+
+const off = [
+  nt.on("context", (c) => console.log(c.place)),
+  nt.on("data", () => void draw()),
+  nt.on("task.created", (t: Task) => console.log(t.title)),
+  nt.on("task.completed", (t) => console.log(t.done_at)),
+  nt.on("task.updated", (t) => console.log(t.id)),
+  nt.on("task.deleted", (t) => console.log(t.id)),
+];
+
+async function draw() {
+  const data: Data = await nt.data();
+  const { user, folders, tasks, dependencies, completions, shares, people } = data;
+  console.log(user.id, folders.length, dependencies.length, completions.length, shares.length, people.length);
+  const ready = tasks.filter((t) => t.status === "ready");
+  const ops: PluginOp[] = ready.slice(0, 1).map((t) => ({ op: "task.update", id: t.id, title: `${t.title}!` }));
+  await nt.apply(ops);
+
+  const count: Json | undefined = await nt.storage.get("count");
+  await nt.storage.set("count", typeof count === "number" ? count + 1 : 1);
+  await nt.storage.remove("old");
+  console.log(await nt.storage.keys());
+
+  const badge: Badge = { text: "3", color: "primary" };
+  for (const t of ready) await nt.badges.set(t.id, badge);
+  if (ready[0]) await nt.badges.set(ready[0].id, null);
+
+  if (nt.context.can.notify) {
+    await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟" });
+    await nt.notify.cancel("break");
+  }
+
+  const picked = await nt.ui.pickTask();
+  if (picked) await nt.ui.open(picked);
+  const where = await nt.ui.pickFolder();
+  if (where) await nt.ui.open(where);
+  const day = await nt.ui.pickDate();
+  if (day) await nt.ui.toast(await nt.format.date(day));
+  const due = ready.find((t) => t.due)?.due;
+  if (due) console.log(await nt.format.due(due), await nt.format.due(due, true));
+  if (await nt.ui.confirm("打开主页？")) await nt.ui.openUrl("https://example.com");
+  await nt.ui.close();
+}
+
+draw().catch((e: NtError) => console.log(e.code, e.message));
+off.forEach((stop) => stop());

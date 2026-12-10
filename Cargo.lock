@@ -1979,6 +1979,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nexttodo-plugin-check"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "getrandom 0.4.3",
+ "nexttodo-core",
+ "serde_json",
+ "uuid",
+ "wasm-bindgen",
+ "zip",
+]
+
+[[package]]
 name = "nexttodo-server"
 version = "0.1.0"
 dependencies = [
@@ -2000,6 +2013,7 @@ dependencies = [
  "lettre",
  "mime_guess",
  "nexttodo-core",
+ "nexttodo-plugin-check",
  "quick-xml",
  "rand 0.10.3",
  "rcgen",

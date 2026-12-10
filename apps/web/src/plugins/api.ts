@@ -2,17 +2,17 @@
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
-import type { Completion } from "../api/types/Completion";
-import type { Dependency } from "../api/types/Dependency";
-import type { Due } from "../api/types/Due";
-import type { Folder } from "../api/types/Folder";
-import type { FolderId } from "../api/types/FolderId";
-import type { Op } from "../api/types/Op";
-import type { Person } from "../api/types/Person";
-import type { Share } from "../api/types/Share";
-import type { Task } from "../api/types/Task";
-import type { TaskId } from "../api/types/TaskId";
-import type { User } from "../api/types/User";
+import type { Completion } from "../api/types/Completion.js";
+import type { Dependency } from "../api/types/Dependency.js";
+import type { Due } from "../api/types/Due.js";
+import type { Folder } from "../api/types/Folder.js";
+import type { FolderId } from "../api/types/FolderId.js";
+import type { Op } from "../api/types/Op.js";
+import type { Person } from "../api/types/Person.js";
+import type { Share } from "../api/types/Share.js";
+import type { Task } from "../api/types/Task.js";
+import type { TaskId } from "../api/types/TaskId.js";
+import type { User } from "../api/types/User.js";
 
 /** The version of the API this NextTodo has: `api` in plugin.json asks for one of its major version up
  * to it. */

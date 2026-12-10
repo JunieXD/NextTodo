@@ -1,8 +1,8 @@
 //! Plugins' packages (docs/design/plugins.md#安装和更新): checked as they are installed, and kept with their
 //! files stored as they are, for devices to read without unpacking anything.
 
+#[cfg(not(target_family = "wasm"))]
 use std::collections::BTreeSet;
-use std::io::{Cursor, Read, Write};
 
 use axum::Json;
 #[cfg(not(target_family = "wasm"))]
@@ -12,13 +12,11 @@ use axum::extract::State;
 use nexttodo_core::i18n;
 #[cfg(not(target_family = "wasm"))]
 use nexttodo_core::model::{Author, Category, Date, DeviceKind, Localized, web_link};
-use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE, Manifest, Package, PackagePath, PluginId, Release};
+use nexttodo_core::model::{FileId, FileSize, Manifest, Package, PluginId, Release};
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::AppState;
 use crate::auth::Auth;
@@ -34,8 +32,6 @@ pub mod updates;
 /// Who the daily check's changes are by (`updates::check`).
 pub const UPDATE_ACTOR: &str = "自动更新";
 
-/// The most files a package may have.
-const MAX_FILES: usize = 1000;
 /// The most of a release's notes kept, in characters.
 #[cfg(not(target_family = "wasm"))]
 const MAX_NOTES: usize = 10_000;
@@ -122,7 +118,8 @@ pub(crate) struct Repacked {
 /// wrong with it is about `field`.
 pub(crate) async fn repacked(zip: Vec<u8>, fetched: Option<(Fetched, String)>, field: &'static str) -> Result<Repacked, ApiError> {
     let invalid = |m| ApiError::invalid(m, Some(field.into()));
-    let (manifest, zip) = crate::spawn_blocking(move || repack(&zip)).await.expect("checking a package panicked").map_err(invalid)?;
+    let (manifest, zip) =
+        crate::spawn_blocking(move || nexttodo_plugin_check::repack(&zip)).await.expect("checking a package panicked").map_err(invalid)?;
     if let Some((_, tag)) = &fetched
         && version_of(tag) != manifest.version.as_str()
     {
@@ -329,59 +326,18 @@ pub async fn repository(State(st): State<AppState>, _: Auth, Query(asked): Query
     }))
 }
 
-/// `zip`'s `plugin.json`, and the package with its files stored as they are, or what is wrong with it: not a
-/// zip, too big, a path out of it, `plugin.json` missing or not so, a file it names missing.
-pub fn repack(zip: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
-    let unreadable = |e: zip::result::ZipError| tr!("插件包不是有效的 zip 文件：{{e}}", e = e.to_string());
-    let mut archive = ZipArchive::new(Cursor::new(zip)).map_err(unreadable)?;
-    if archive.len() > MAX_FILES {
-        return Err(tr!("插件包最多 {{count}} 个文件", count = MAX_FILES));
-    }
-    let mut out = ZipWriter::new(Cursor::new(Vec::new()));
-    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let (mut names, mut manifest, mut total) = (BTreeSet::new(), None, 0_u64);
-    for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(unreadable)?;
-        if entry.is_dir() {
-            continue;
-        }
-        let raw = entry.name().map_err(unreadable)?.into_owned();
-        let name = PackagePath::try_from(raw.clone()).map_err(|m| format!("{raw}：{m}"))?;
-        total += entry.size();
-        if total > u64::from(MAX_FILE_SIZE) {
-            return Err(tr!("插件包解开后不能超过 20 MB"));
-        }
-        let size = entry.size();
-        let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
-        // Its size as said, which a broken or crafted package may not keep to.
-        entry.by_ref().take(size + 1).read_to_end(&mut bytes).map_err(|e| tr!("插件包读取失败：{{e}}", e = e.to_string()))?;
-        if bytes.len() as u64 != size {
-            return Err(tr!("插件包读取失败：{{e}}", e = name.as_str()));
-        }
-        if name.as_str() == "plugin.json" {
-            manifest =
-                Some(serde_json::from_slice::<Manifest>(&bytes).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?);
-        }
-        out.start_file(name.as_str(), stored).map_err(unreadable)?;
-        out.write_all(&bytes).map_err(|e| e.to_string())?;
-        names.insert(name);
-    }
-    let manifest = manifest.ok_or_else(|| tr!("插件包的根目录里没有 plugin.json"))?;
-    if let Some(missing) = manifest.files().find(|f| !names.contains(*f)) {
-        return Err(tr!("plugin.json 写的 {{file}} 不在插件包里", file = missing.as_str()));
-    }
-    Ok((manifest, out.finish().map_err(unreadable)?.into_inner()))
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::*;
+    use std::io::{Cursor, Write};
+
+    use zip::ZipWriter;
+    use zip::write::SimpleFileOptions;
 
     /// A zip of `files`, compressed.
     pub(crate) fn zipped(files: &[(&str, &str)]) -> Vec<u8> {
         let mut z = ZipWriter::new(Cursor::new(Vec::new()));
         for (name, text) in files {
-            z.start_file(*name, SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)).unwrap();
+            z.start_file(*name, SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
             z.write_all(text.as_bytes()).unwrap();
         }
         z.finish().unwrap().into_inner()
@@ -390,23 +346,4 @@ pub(crate) mod tests {
     pub(crate) const MANIFEST: &str = r#"{"name":{"en":"Habit Tracker!"},"description":{"en":"Weekly habits"},"author":{"name":"A"},
         "version":"1.0.0","api":"1.0","categories":["habit"],"icon":"icon.svg","screens":["phone"],
         "pages":[{"id":"week","title":{"en":"Habits"},"icon":"icon.svg","file":"pages/week.html"}]}"#;
-
-    #[test]
-    fn keeps_a_package_with_its_files_stored_as_they_are() {
-        let zip = zipped(&[("plugin.json", MANIFEST), ("icon.svg", "<svg/>"), ("pages/week.html", "<p>hi</p>")]);
-        let (manifest, kept) = repack(&zip).unwrap();
-        assert_eq!(manifest.file_plugin().as_str(), "file/habit-tracker");
-        let mut kept = ZipArchive::new(Cursor::new(kept)).unwrap();
-        let page = kept.by_name("pages/week.html").unwrap();
-        assert_eq!((page.compression(), page.size()), (CompressionMethod::Stored, 9));
-    }
-
-    #[test]
-    fn turns_down_a_package_it_cannot_install() {
-        assert!(repack(b"not a zip").is_err());
-        assert!(repack(&zipped(&[("icon.svg", "<svg/>")])).unwrap_err().contains("plugin.json"));
-        assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("icon.svg", "<svg/>")])).unwrap_err().contains("pages/week.html"));
-        assert!(repack(&zipped(&[("plugin.json", MANIFEST), ("../icon.svg", "<svg/>")])).is_err());
-        assert!(repack(&zipped(&[("plugin.json", "{}")])).unwrap_err().contains("plugin.json"));
-    }
 }

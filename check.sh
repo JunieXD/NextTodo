@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
-# types made from it, the web app, the desktop app's shell, a Cargo workspace of its own, the Android
-# app's native part, the links into the docs and between the site's pages, and that the changelogs in
-# both languages have the same versions. They don't depend on one another and run at once; the output of
-# those that fail is shown.
+# types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
+# workspace of its own, the Android app's native part, the links into the docs and between the site's
+# pages, and that the changelogs in both languages have the same versions. They don't depend on one
+# another and run at once; the output of those that fail is shown.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -24,6 +24,8 @@ rust() {
   llvm=$(brew --prefix llvm)
   CC_wasm32_unknown_unknown=$llvm/bin/clang AR_wasm32_unknown_unknown=$llvm/bin/llvm-ar \
     cargo clippy --locked --target wasm32-unknown-unknown -p nexttodo-web -- -D warnings
+  # And the check tool of @nexttodo/plugin, as packages/plugin/scripts/wasm.sh builds it.
+  cargo clippy --locked --target wasm32-unknown-unknown -p nexttodo-plugin-check -- -D warnings
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
   TS_RS_EXPORT_DIR=$tmp/types cargo test --locked --all-features
@@ -35,6 +37,11 @@ rust() {
 
 web() {
   cd apps/web
+  pnpm check
+}
+
+plugin() {
+  cd packages/plugin
   pnpm check
 }
 
@@ -80,7 +87,7 @@ changelogs() {
 
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
-checks=(rust web desktop android links changelogs)
+checks=(rust web plugin desktop android links changelogs)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true

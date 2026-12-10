@@ -43,6 +43,8 @@ jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 # server's (src/tls.rs).
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
 nexttodo-core = { path = "../core", features = ["sql"] }
+# Plugins' packages, read and kept as they are installed.
+nexttodo-plugin-check = { path = "../plugin-check" }
 rand = "0.10.3"
 rcgen = { version = "0.14.10", optional = true }
 rmcp = { version = "3.8.0", default-features = false, features = ["server"] }
@@ -53,8 +55,6 @@ serde_json = "1.0.154"
 serde_path_to_error = "0.1.20"
 sha2 = "0.11.1"
 tar = { version = "0.4.46", default-features = false }
-# Plugins' packages (src/plugins.rs): read, deflated or not, and kept with their files stored as they are.
-zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 tokio = { version = "1.54.1", features = ["rt", "macros", "sync", "time", "io-util"] }
 # With ring, as the rest of the desktop app: with two crypto providers, rustls can't pick a default.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
@@ -131,6 +131,8 @@ web-sys = { version = "0.3.107", features = [
 workspace = true
 
 [dev-dependencies]
+# Plugins' packages to install.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 futures-util = "0.3.34"
 # A certificate no one trusts (src/tls.rs).
 rcgen = "0.14.10"

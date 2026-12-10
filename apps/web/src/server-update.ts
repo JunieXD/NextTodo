@@ -1,5 +1,5 @@
 // Whether the server signed in to runs the latest release, for its admin to upgrade it
-// (docs/design.md#部署): its version beside the latest on GitHub; whether it, or the computer connected
+// (docs/design.md#部署): its version beside the latest release's (`releases.ts`); whether it, or the computer connected
 // to (docs/local/lan.md), is older than the app; and upgrading it from the settings.
 
 import { useSyncExternalStore } from "react";
@@ -8,15 +8,13 @@ import type { UpgradeStatus } from "./api/types/UpgradeStatus";
 import type { Version } from "./api/types/Version";
 import { check, newer } from "./updates";
 import { tr } from "./i18n";
-
-/** The latest release, which GitHub's API gives pages from any origin. */
-const LATEST = "https://api.github.com/repos/JunieXD/NextTodo/releases/latest";
+import { latestVersion } from "./releases";
 
 /** How often to ask again, while the app stays open. */
 export const SERVER_EVERY_MS = 24 * 3600_000;
 
-/** The server's version and the latest release's, asked `at`; `latest` null when GitHub could not be
- * asked. `of`: the server they are about, as the app may sign in to another. */
+/** The server's version and the latest release's, asked `at`; `latest` null when neither GitHub nor
+ * its mirror answered. `of`: the server they are about, as the app may sign in to another. */
 export type ServerVersions = { of: string; server: string; latest: string | null; at: number };
 
 /** The oldest server this app takes (docs/design/updates.md): older ones' answers it may not read. */
@@ -71,10 +69,7 @@ export async function checkServer({ now = false, latest: withLatest = true } = {
   const of = serverUrl();
   if (!now && asked === of && versions?.of === of && (versions.latest !== null || !withLatest) && Date.now() - versions.at < SERVER_EVERY_MS) return;
   const latest = withLatest
-    ? json<{ tag_name: string }>(fetch(LATEST)).then(
-        (r) => r.tag_name.replace(/^v/, ""),
-        (e) => (console.warn("latest release not fetched", e), null),
-      )
+    ? latestVersion().catch((e) => (console.warn("latest release not fetched", e), null))
     : null;
   const [asking] = await Promise.allSettled([serverVersion()]);
   // A server without the apps' updates, a development one say, has no version to tell.

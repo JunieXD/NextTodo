@@ -244,9 +244,9 @@ The web version doesn't pop up reminders; use the app for those.
 The Android and computer apps check for updates themselves:
 
 - **Connected to a server**: the app updates from the server, following it as it upgrades. Android usually updates only the interface part, taking effect the next time it opens, and tells you when a new installer is needed; computers download in the background and ask you to "Restart".
-- **Used on the device**: the app updates from GitHub and tells you of a new version: on Android, tap "Download and install" for each new installer; computers download in the background and ask you to "Restart" too.
+- **Used on the device**: the app updates from GitHub (from a mirror in China when GitHub is slow) and tells you of a new version: on Android, tap "Download and install" for each new installer; computers download in the background and ask you to "Restart" too.
 
-The Linux app updates from GitHub either way. The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
+The Linux app updates from GitHub either way (from the same mirror when GitHub is slow). The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
 
 The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps".
 

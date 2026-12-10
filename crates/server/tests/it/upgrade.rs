@@ -1,6 +1,7 @@
 //! Upgrading from the settings, against a registry that works as GHCR and Docker Hub do: a token
 //! asked for after a 401 and good for a while (Docker Hub's for 5 minutes, here until a blob is
-//! asked for), blobs redirected to where no token goes. Unix only: the server in the image is a script.
+//! asked for), blobs redirected to where no token goes; and against a release's mirror, which stands
+//! in when the registry fails. Unix only: the server in the image is a script.
 #![cfg(unix)]
 
 use std::collections::HashMap;
@@ -12,12 +13,14 @@ use std::time::Duration;
 use crate::common::TestApp;
 use axum::Router;
 use axum::extract::{Path as UrlPath, Query, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use nexttodo_server::upgrade::{self, Source, Upgrade, Version};
+use nexttodo_server::upgrade::{self, Mirror, Source, Upgrade, Version};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -116,9 +119,51 @@ fn upgrades_come_from_where_the_image_does() {
     assert_eq!(of(Some("nexttodo:1b447268")), "https://ghcr.io juniexd/nexttodo");
 }
 
-/// The image's repository in the registry at `base`.
+/// The image's repository in the registry at `base`, which is also a mirror without the release.
 fn ours(base: String) -> Source {
-    Source { base, repository: "juniexd/nexttodo".into() }
+    Source { base: base.clone(), repository: "juniexd/nexttodo".into(), mirror: Mirror { releases: base, key: key(&keys()) } }
+}
+
+fn keys() -> minisign::KeyPair {
+    minisign::KeyPair::generate_unencrypted_keypair().unwrap()
+}
+
+/// The public key of `k`, as the desktop app's updater takes it.
+fn key(k: &minisign::KeyPair) -> String {
+    BASE64.encode(k.pk.to_box().unwrap().into_string())
+}
+
+/// The signature of `data` by `k`, as `tauri signer sign` writes it.
+fn signed(k: &minisign::KeyPair, data: &[u8]) -> String {
+    BASE64.encode(minisign::sign(Some(&k.pk), &k.sk, data, None, None).unwrap().into_string())
+}
+
+/// The server's archive of 0.1.901 as `deploy/build.sh` packs it.
+fn archive() -> Vec<u8> {
+    let script = b"#!/bin/sh\necho nexttodo-server 0.1.901\n";
+    layer(&[("nexttodo/nexttodo-server", script, 0o755), ("nexttodo/web/", b"", 0o755), ("nexttodo/web/index.html", b"<p>new</p>", 0o644)])
+}
+
+/// Serves `archive` and its `signature` as release 0.1.901's, for both architectures, on a mirror
+/// with nothing else; returns where its releases are.
+async fn mirror(archive: Vec<u8>, signature: String) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let files: Arc<HashMap<String, Vec<u8>>> = Arc::new(
+        ["x64", "arm64"]
+            .into_iter()
+            .flat_map(|arch| {
+                let name = format!("/download/v0.1.901/nexttodo-server-linux-{arch}.tar.gz");
+                [(format!("{name}.sig"), signature.clone().into_bytes()), (name, archive.clone())]
+            })
+            .collect(),
+    );
+    let app = Router::new().fallback(move |uri: Uri| {
+        let files = files.clone();
+        async move { files.get(uri.path()).cloned().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response) }
+    });
+    nexttodo_server::spawn(axum::serve(listener, app).into_future());
+    base
 }
 
 async fn registry(image: Image) -> String {
@@ -179,8 +224,13 @@ async fn cdn(State((image, ..)): Served, UrlPath(digest): UrlPath<String>, heade
 
 /// Starts upgrading a server of 0.1.900 to `image`'s 0.1.901 and waits until the download is over.
 async fn upgrade_to(image: Image) -> (Value, PathBuf) {
+    upgrade_from(ours(registry(image).await)).await
+}
+
+/// Starts upgrading a server of 0.1.900 to 0.1.901 from `source` and waits until the download is over.
+async fn upgrade_from(source: Source) -> (Value, PathBuf) {
     let data = temp();
-    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), ours(registry(image).await)).unwrap());
+    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), source).unwrap());
     let app = TestApp::with_upgrade(upgrade);
     let admin = app.admin().await;
     let started = app.call("POST", "/admin/upgrade", Some(&admin), Some(json!({ "version": "0.1.901" }))).await;
@@ -238,6 +288,47 @@ async fn a_release_that_does_not_check_out_is_not_kept() {
         let (status, data) = upgrade_to(image).await;
         assert_eq!(status["state"], "failed", "{what}: {status}");
         assert_eq!(status["version"], "0.1.901", "{what}");
+        assert!(versions(&data).is_empty(), "{what}: {:?}", versions(&data));
+        std::fs::remove_dir_all(data).unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_release_the_registry_does_not_give_comes_from_the_mirror() {
+    let k = keys();
+    let packed = archive();
+    let mut source = ours(registry(image("0.1.902", &[server("0.1.902"), web()])).await);
+    source.mirror = Mirror { releases: mirror(packed.clone(), signed(&k, &packed)).await, key: key(&k) };
+    let (status, data) = upgrade_from(source).await;
+    assert_eq!(status, json!({ "state": "switching", "version": "0.1.901" }));
+    assert_eq!(versions(&data), ["0.1.901.part"]);
+    let dir = data.join("versions/0.1.901.part");
+    assert_eq!(std::fs::read_to_string(dir.join("web/index.html")).unwrap(), "<p>new</p>");
+    let out = std::process::Command::new(dir.join("nexttodo-server")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "nexttodo-server 0.1.901");
+    std::fs::remove_dir_all(data).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_archive_from_the_mirror_that_does_not_check_out_is_not_kept() {
+    let (k, other) = (keys(), keys());
+    let packed = archive();
+    let mut changed = packed.clone();
+    *changed.last_mut().unwrap() ^= 1;
+    let elsewhere = layer(&[("etc/passwd", b"x", 0o644)]);
+    let cases = [
+        ("signed by another key", packed.clone(), signed(&other, &packed)),
+        ("changed", changed, signed(&k, &packed)),
+        ("elsewhere", elsewhere.clone(), signed(&k, &elsewhere)),
+        ("unsigned", packed.clone(), String::new()),
+    ];
+    for (what, served, signature) in cases {
+        let releases = mirror(served, signature).await;
+        // A registry without the image.
+        let mut source = ours(releases.clone());
+        source.mirror = Mirror { releases, key: key(&k) };
+        let (status, data) = upgrade_from(source).await;
+        assert_eq!(status["state"], "failed", "{what}: {status}");
         assert!(versions(&data).is_empty(), "{what}: {:?}", versions(&data));
         std::fs::remove_dir_all(data).unwrap();
     }

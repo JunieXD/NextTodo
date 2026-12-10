@@ -484,9 +484,10 @@ class NextTodoPlugin : Plugin() {
         work(call, R.string.downloading_version) { JSObject().put("staged", WebUpdate.update(context, server)) }
     }
 
-    /** Downloads the APK at `url` and hands it to the system installer. Without the permission to
-     * install apps, opens the page that allows it instead and resolves `started: false`. One download
-     * at a time: asked again meanwhile, it resolves at once. */
+    /** Downloads the APK at `url`, or at `elsewhere` should that fail or be slow (`downloadFirst`), and
+     * hands it to the system installer, resolving whether it came from `elsewhere`. Without the
+     * permission to install apps, opens the page that allows it instead and resolves `started: false`.
+     * One download at a time: asked again meanwhile, it resolves at once. */
     @PluginMethod
     fun installApp(call: PluginCall) {
         if (!context.packageManager.canRequestPackageInstalls()) {
@@ -495,7 +496,7 @@ class NextTodoPlugin : Plugin() {
             call.resolve(JSObject().put("started", false))
             return
         }
-        val url = call.getString("url")!!
+        val urls = listOfNotNull(call.getString("url")!!, call.getString("elsewhere"))
         if (!installing.compareAndSet(false, true)) return call.resolve(JSObject().put("started", true))
         work(call, R.string.downloading_version) {
             try {
@@ -507,11 +508,12 @@ class NextTodoPlugin : Plugin() {
                 dir.mkdirs()
                 // A file of its own, which nothing writes while the installer reads it.
                 val apk = File.createTempFile("NextTodo-", ".apk", dir)
-                apk.writeBytes(download(url))
+                val (bytes, from) = downloadFirst(urls)
+                apk.writeBytes(bytes)
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
                 val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                 context.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
-                JSObject().put("started", true)
+                JSObject().put("started", true).put("elsewhere", from > 0)
             } finally {
                 installing.set(false)
             }

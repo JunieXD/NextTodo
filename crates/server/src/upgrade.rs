@@ -1,5 +1,6 @@
 //! Upgrading the server from the settings (docs/deploy.md#在设置里升级): a release's image downloaded
-//! from the registry into `data/versions/<version>/`, then run in this process's place. The server in
+//! from the registry into `data/versions/<version>/`, or when that fails or is slow the same files
+//! from the release's mirror (docs/design/updates.md#下载源), then run in this process's place. The server in
 //! the image, which the container starts, hands over to the newest version there, and puts the
 //! database back after an upgrade that did not start.
 
@@ -10,9 +11,11 @@ use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::extract::State;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::tr;
 #[cfg(unix)]
 use rusqlite::Connection;
@@ -28,13 +31,35 @@ use crate::auth::Auth;
 use crate::db;
 use crate::error::{ApiError, Json, for_user};
 
-/// Where an upgrade downloads from: the registry and repository of the image the server came in.
+/// Where an upgrade downloads from: the registry and repository of the image the server came in; and
+/// the release's mirror, for when the registry fails or is slow.
 #[derive(Clone)]
 pub struct Source {
     /// `https://ghcr.io`, say.
     pub base: String,
     /// `juniexd/nexttodo`, say.
     pub repository: String,
+    pub mirror: Mirror,
+}
+
+/// A release's files somewhere other than GitHub (docs/design/updates.md#下载源), checked against the
+/// key releases are signed with.
+#[derive(Clone)]
+pub struct Mirror {
+    /// `https://atomgit.com/JunieXD/NextTodo/releases`: a release's files under `download/v<version>/`.
+    pub releases: String,
+    /// The public key, as the desktop app's updater takes it: minisign's, in base64.
+    pub key: String,
+}
+
+impl Mirror {
+    /// AtomGit's, checked against the desktop app's update key, which signs the server's archives too.
+    pub fn atomgit() -> Mirror {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../../apps/desktop/src-tauri/tauri.conf.json")).expect("the desktop app's settings");
+        let key = conf["plugins"]["updater"]["pubkey"].as_str().expect("the update key").to_owned();
+        Mirror { releases: "https://atomgit.com/JunieXD/NextTodo/releases".into(), key }
+    }
 }
 
 impl Source {
@@ -63,7 +88,7 @@ impl Source {
             _ if bare == "localhost" || bare.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback()) => format!("http://{host}"),
             _ => format!("https://{host}"),
         };
-        Source { base, repository: repository.to_owned() }
+        Source { base, repository: repository.to_owned(), mirror: Mirror::atomgit() }
     }
 
     /// The registry, as the settings name it.
@@ -331,23 +356,26 @@ impl Upgrade {
     /// tells where to ask for a token (the OCI distribution spec), each part checked against its
     /// digest. It keeps that name until `switch` has noted the switch: under its own, the image's
     /// server would hand over to it, and with nothing to go back to.
+    ///
+    /// When the registry fails, or would take over two more minutes at its pace, the same files come
+    /// from the release's mirror instead.
     fn download(&self, version: Version) -> Result<(), Failure> {
         let versions = self.data.join(VERSIONS);
         let part = versions.join(format!("{version}.part"));
         remove(&versions.join(FAILED))?;
-        remove(&part)?;
-        fs::create_dir_all(&part)?;
-        if let Err(e) = self.image(version, &part) {
-            remove(&part)?;
-            return Err(e);
+        match into(&part, |part| self.image(version, part)) {
+            Err(e @ (Failure::Unreachable(_) | Failure::Invalid(_))) => {
+                tracing::warn!(%version, "the image not downloaded from {}, trying the release's mirror: {e}", self.source.name());
+                into(&part, |part| self.archive(version, part))
+            }
+            done => done,
         }
-        Ok(())
     }
 
     /// Unpacks the image of `version` into `part`, checks that its server runs, and syncs it all: the
     /// switch is noted only after.
     fn image(&self, version: Version, part: &Path) -> Result<(), Failure> {
-        let mut registry = Registry { source: self.source.clone(), token: None, agent: agent() };
+        let mut registry = Registry { source: self.source.clone(), token: None, agent: agent(true) };
 
         let index: Index = json(registry.get(&format!("manifests/{version}"), INDEX)?)?;
         let arch = platform().expect("upgrades only where there is an image");
@@ -370,29 +398,67 @@ impl Upgrade {
         }
 
         let blob = part.join("layer");
+        let start = Instant::now();
         for layer in &manifest.layers {
-            self.fetch(&mut registry, layer, &blob)?;
-            unpack(&blob, part)?;
+            self.fetch(&mut registry, layer, &blob, start)?;
+            unpack(&blob, part, Path::new(""))?;
         }
         fs::remove_file(&blob)?;
-
-        let server = part.join("nexttodo-server");
-        for needed in [&server, &part.join("web/index.html")] {
-            if !needed.try_exists()? {
-                return Err(Failure::Invalid(format!("no {} in the image", needed.display())));
-            }
-        }
-        // Where `data/` is on a disk that runs no programs, say, it would not start.
-        let said = Command::new(&server).arg("--version").output().map_err(Failure::Unrunnable)?;
-        let said = String::from_utf8_lossy(&said.stdout);
-        if said.trim() != format!("nexttodo-server {version}") {
-            return Err(Failure::Invalid(format!("the server says it is {}", said.trim())));
-        }
-        Ok(sync_tree(part)?)
+        runs(version, part)
     }
 
-    /// Writes the blob of `layer` to `to`, counting what comes, and checks it.
-    fn fetch(&self, registry: &mut Registry, layer: &Descriptor, to: &Path) -> Result<(), Failure> {
+    /// Downloads the server's archive of `version` from the release's mirror, as `deploy/build.sh`
+    /// packs it, under `nexttodo/`; checks it against its signature, and unpacks it into `part`.
+    fn archive(&self, version: Version, part: &Path) -> Result<(), Failure> {
+        let agent = agent(false);
+        let arch = match platform().expect("upgrades only where there is an image") {
+            "amd64" => "x64",
+            arch => arch,
+        };
+        let url = format!("{}/download/v{version}/nexttodo-server-linux-{arch}.tar.gz", self.source.mirror.releases);
+        let get = |url: &str| {
+            let res = agent.get(url).call().map_err(unreachable)?;
+            if res.status().is_success() { Ok(res) } else { Err(Failure::Unreachable(format!("{url}: {}", res.status()))) }
+        };
+        let signature = get(&format!("{url}.sig"))?.into_body().read_to_vec().map_err(unreachable)?;
+        let decoded = |b64: &[u8]| BASE64.decode(b64).ok().and_then(|text| String::from_utf8(text).ok());
+        let key = decoded(self.source.mirror.key.as_bytes())
+            .and_then(|k| minisign_verify::PublicKey::decode(&k).ok())
+            .expect("the update key is minisign's, in base64");
+        let signature = decoded(signature.trim_ascii())
+            .and_then(|s| minisign_verify::Signature::decode(&s).ok())
+            .ok_or_else(|| invalid("the archive's signature is not minisign's in base64"))?;
+        let mut verifier = key.verify_stream(&signature).map_err(invalid)?;
+
+        let res = get(&url)?;
+        if let Status::Downloading { total, received, .. } = &mut *self.status() {
+            *total = res.body().content_length().unwrap_or(0);
+            *received = 0;
+        }
+        let mut body = res.into_body().into_reader();
+        let blob = part.join("archive");
+        let mut file = File::create(&blob)?;
+        let mut buf = vec![0; 64 * 1024];
+        loop {
+            let n = body.read(&mut buf).map_err(unreachable)?;
+            if n == 0 {
+                break;
+            }
+            verifier.update(&buf[..n]);
+            file.write_all(&buf[..n])?;
+            if let Status::Downloading { received, .. } = &mut *self.status() {
+                *received += n as u64;
+            }
+        }
+        verifier.finalize().map_err(|e| invalid(format!("the archive's signature does not check: {e}")))?;
+        unpack(&blob, part, Path::new("nexttodo"))?;
+        fs::remove_file(&blob)?;
+        runs(version, part)
+    }
+
+    /// Writes the blob of `layer` to `to`, counting what comes, and checks it. Gives up once the image,
+    /// downloaded since `start`, would take over two more minutes at its pace.
+    fn fetch(&self, registry: &mut Registry, layer: &Descriptor, to: &Path, start: Instant) -> Result<(), Failure> {
         let mut body = registry.get(&format!("blobs/{}", checked(&layer.digest)?), "*/*")?.into_body().into_reader();
         let mut file = File::create(to)?;
         let mut hash = Sha256::new();
@@ -404,12 +470,34 @@ impl Upgrade {
             }
             hash.update(&buf[..n]);
             file.write_all(&buf[..n])?;
-            if let Status::Downloading { received, .. } = &mut *self.status() {
+            if let Status::Downloading { received, total, .. } = &mut *self.status() {
                 *received += n as u64;
+                let ms = start.elapsed().as_millis() as u64;
+                if ms > 10_000 && total.saturating_sub(*received) * ms / *received > 120_000 {
+                    return Err(Failure::Unreachable(format!("too slow: {received} of {total} bytes in {ms} ms")));
+                }
             }
         }
         if matches(&layer.digest, hash) { Ok(()) } else { Err(Failure::Invalid(format!("layer {} digest mismatch", layer.digest))) }
     }
+}
+
+/// Checks that the server unpacked into `part` runs and is `version`, and syncs it all: the switch
+/// is noted only after.
+fn runs(version: Version, part: &Path) -> Result<(), Failure> {
+    let server = part.join("nexttodo-server");
+    for needed in [&server, &part.join("web/index.html")] {
+        if !needed.try_exists()? {
+            return Err(Failure::Invalid(format!("no {} in the image", needed.display())));
+        }
+    }
+    // Where `data/` is on a disk that runs no programs, say, it would not start.
+    let said = Command::new(&server).arg("--version").output().map_err(Failure::Unrunnable)?;
+    let said = String::from_utf8_lossy(&said.stdout);
+    if said.trim() != format!("nexttodo-server {version}") {
+        return Err(Failure::Invalid(format!("the server says it is {}", said.trim())));
+    }
+    Ok(sync_tree(part)?)
 }
 
 const INDEX: &str = "application/vnd.oci.image.index.v1+json";
@@ -457,15 +545,30 @@ fn matches(digest: &str, hash: Sha256) -> bool {
     digest.strip_prefix("sha256:") == Some(hex.as_str())
 }
 
-/// Long downloads on slow lines are fine; one that stops is not.
-fn agent() -> ureq::Agent {
+/// Long downloads on slow lines are fine; one that stops is not. `hurried`, for the registry, which the
+/// mirror stands in for: 10 s to connect and to answer, 20 s without data; else, for the mirror, the
+/// last place to ask, 30 s and 60 s.
+fn agent(hurried: bool) -> ureq::Agent {
+    let (answer, still) = if hurried { (10, 20) } else { (30, 60) };
     ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
         .http_status_as_error(false)
-        .timeout_connect(Some(Duration::from_secs(30)))
-        .timeout_per_read(Some(Duration::from_secs(60)))
+        .timeout_connect(Some(Duration::from_secs(answer)))
+        .timeout_recv_response(Some(Duration::from_secs(answer)))
+        .timeout_per_read(Some(Duration::from_secs(still)))
         .build()
         .into()
+}
+
+/// Runs `get` into the empty directory `part`, which it leaves nothing of when it fails.
+fn into(part: &Path, get: impl FnOnce(&Path) -> Result<(), Failure>) -> Result<(), Failure> {
+    remove(part)?;
+    fs::create_dir_all(part)?;
+    if let Err(e) = get(part) {
+        remove(part)?;
+        return Err(e);
+    }
+    Ok(())
 }
 
 struct Registry {
@@ -521,12 +624,14 @@ impl Registry {
 }
 
 /// Unpacks the gzipped tar file `blob` into `dir`: only the server and the web app's files and
-/// directories, as the image has them. Anything else, and a path going out of `dir`, voids it.
-fn unpack(blob: &Path, dir: &Path) -> Result<(), Failure> {
+/// directories, as the image has them, here `under` a directory. Anything else, and a path going out
+/// of `dir`, voids it.
+fn unpack(blob: &Path, dir: &Path, under: &Path) -> Result<(), Failure> {
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(File::open(blob)?));
     for entry in archive.entries()? {
         let mut entry = entry?;
         let path = entry.path()?.into_owned();
+        let path = path.strip_prefix(under).map_err(|_| invalid(format!("{} in the archive", path.display())))?.to_owned();
         let kind = entry.header().entry_type();
         let mut parts = path.components();
         let ours = match parts.next() {

@@ -9,7 +9,7 @@ No server needed: the Android, iOS, macOS, Windows and Linux apps can work on th
 - **No shared folders or other accounts**: it's just you.
 - **Agents**: only on a computer; see [Connect agents](./agent#on-this-device). Not on phones.
 - **AI**: its setup is kept on this device only.
-- **Updates**: the app gets new versions from GitHub.
+- **Updates**: the app gets new versions from GitHub, or from a mirror in China when GitHub is slow.
 
 Everything else is the same.
 

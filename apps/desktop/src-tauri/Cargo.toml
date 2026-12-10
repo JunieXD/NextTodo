@@ -45,6 +45,8 @@ tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["
 # Started again on Windows, the app shows the window of the one running, as macOS does by itself.
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.14.1"
+# Timing an update's download, to fetch it from the release's mirror when it is slow (src/updates.rs).
+tokio = { version = "1.54.1", features = ["macros", "time"] }
 tracing = "0.1.44"
 # The log, the server's and the plugins', on standard error (docs/local.md#可靠性).
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }

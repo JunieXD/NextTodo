@@ -159,9 +159,11 @@ interface NextTodoPlugin {
   openApp(o: { url: string }): Promise<void>;
   /** Downloads `server`'s build of the web app for the next start; the version when there was one. */
   updateWeb(o: { server: string }): Promise<{ staged?: string }>;
-  /** Downloads the APK and hands it to the system installer; `started: false` when the app may not
-   * install apps yet, and the settings page that allows it opened instead. */
-  installApp(o: { url: string }): Promise<{ started: boolean }>;
+  /** Downloads the APK at `url`, or at `elsewhere` should that fail or be slow, and hands it to the
+   * system installer; `elsewhere` tells where it came from, but not from an APK before it, nor when a
+   * download was under way already. `started: false` when the app may not install apps yet, and the
+   * settings page that allows it opened instead. */
+  installApp(o: { url: string; elsewhere?: string }): Promise<{ started: boolean; elsewhere?: boolean }>;
   /** Local mode (docs/local.md), as the app's start opened it; should the server not have started,
    * tries again, and rejects with code `locked` while an earlier process of the app has the data. */
   openLocal(): Promise<Started>;

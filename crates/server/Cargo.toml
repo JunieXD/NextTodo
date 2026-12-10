@@ -42,6 +42,8 @@ jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 # With ring, as tokio-rustls. Its own roots, which it won't build without, go unused: it is given the
 # server's (src/tls.rs).
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
+# The server's archives from the release's mirror, checked against the update key (src/upgrade.rs).
+minisign-verify = "0.3.0"
 nexttodo-core = { path = "../core", features = ["sql"] }
 # Plugins' packages, read and kept as they are installed.
 nexttodo-plugin-check = { path = "../plugin-check" }
@@ -136,6 +138,8 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2
 futures-util = "0.3.34"
 # A certificate no one trusts (src/tls.rs).
 rcgen = "0.14.10"
+# Signing archives as releases are, to upgrade from the release's mirror.
+minisign = "0.7"
 # Paused time, for what happens after minutes of nothing.
 tokio = { version = "1.54.1", features = ["test-util"] }
 tokio-tungstenite = "0.29.0"

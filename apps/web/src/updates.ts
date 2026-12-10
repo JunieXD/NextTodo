@@ -1,5 +1,6 @@
 // The apps' updates, from the server they are signed in to (docs/design/updates.md), or in local mode
-// and connected to a desktop in it from GitHub (docs/local.md#更新): on Android, newer builds of the web app downloaded for the next
+// and connected to a desktop in it from the latest release (docs/local.md#更新), on GitHub or its
+// mirror (`releases.ts`): on Android, newer builds of the web app downloaded for the next
 // start and newer APKs offered to install; on the desktop, newer versions downloaded for the next
 // start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新); on
 // HarmonyOS the same, to install again with a sideloading tool (docs/harmonyos.md#更新).
@@ -13,6 +14,7 @@ import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
 import { CapacitorHttp } from "./capacitor";
 import { NextTodo } from "./mobile";
 import { tr } from "./i18n";
+import { GITHUB, keep, latestFile, mirrors, on, type Mirror } from "./releases";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
  * update to in SideStore, or to install again with a sideloading tool. */
@@ -116,20 +118,20 @@ const installed = (w: ServiceWorker) =>
     look();
   });
 
-/** In local mode, with no server: the latest release on GitHub, whose files GitHub redirects to. Its
- * manifests name their downloads in full. */
-const GITHUB = "https://github.com/JunieXD/NextTodo/releases/latest/download";
-
 /** Whether the user signed in is the `local` one of a device in local mode, this one or one connected
  * to (docs/local/lan.md), which has no updates to give: as the latest check was told. */
 let local = false;
 
-/** Where updates come from: the server signed in to, or GitHub. A server has no iOS app, and SideStore
+/** Where updates come from: the server signed in to, or the latest release (`GITHUB`). A server has no iOS app, and SideStore
  * knows one source only; nor a HarmonyOS one, nor a Linux one, too big for its image (docs/design/updates.md). */
 const source = () => (local || app === "ios" || app === "harmony" || (app === "desktop" && desktopOs === "Linux") ? GITHUB : serverUrl());
 
-/** The manifest `name` of `from`: the server has them under `/app/`. */
-const manifest = (from: string, name: string) => (from === GITHUB ? `${GITHUB}/${name}` : `${from}/app/${name}`);
+/** The JSON at `url`, failing as `check` tells of it. */
+async function fetchJson<T>(url: string): Promise<T> {
+  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
+  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
+  return res.json();
+}
 
 /** The installed app's version, which on Android the web app's updates outgrow; null in a browser. */
 export const appVersion = async () => (phoneApp ? (await NextTodo.appInfo()).version : app === "desktop" ? getVersion() : null);
@@ -186,33 +188,29 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
  * in local mode by its version, the APK carrying the web app and the server too. Nothing, should the
  * app have moved elsewhere meanwhile. A server gives it relative to its address. */
 async function checkApk(of: string) {
-  const url = manifest(of, "android.json");
-  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
-  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
-  const apk: { native: number; versionName: string; url: string } = await res.json();
+  type Apk = { native: number; versionName: string; url: string };
+  const apk = of === GITHUB ? await latestFile("android.json", fetchJson<Apk>) : await fetchJson<Apk>(`${of}/app/android.json`);
   const installed = await NextTodo.appInfo();
   const offered = of === GITHUB ? newer(apk.versionName, installed.version) : apk.native > installed.native;
   if (of !== source()) return;
   set(offered ? { kind: "apk", version: apk.versionName, url: new URL(apk.url, `${of}/`).href } : null);
 }
 
-/** Tells of the version SideStore's source on GitHub lists when it is newer: its only one. */
+/** Tells of the version SideStore's source in the latest release lists when it is newer: its only one. */
 async function checkSideStore() {
-  const url = `${GITHUB}/sidestore.json`;
-  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
-  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
-  const listed: { apps: { versions: { version: string; buildVersion: string }[] }[] } = await res.json();
+  const listed = await latestFile("sidestore.json", fetchJson<{ apps: { versions: { version: string; buildVersion: string }[] }[] }>);
   const [{ version, buildVersion }] = listed.apps[0].versions;
   set(Number(buildVersion) > (await NextTodo.appInfo()).native ? { kind: "sidestore", version } : null);
 }
 
-/** Tells of the HarmonyOS app's version in the latest release on GitHub when it is newer. By native HTTP:
- * GitHub's downloads allow no other origin, and there no plugin takes the page's `fetch` over. */
+/** Tells of the HarmonyOS app's version in the latest release when it is newer. By native HTTP: the
+ * releases' downloads allow no other origin, and there no plugin takes the page's `fetch` over. */
 async function checkHarmony() {
-  const url = `${GITHUB}/harmony.json`;
-  const res = await CapacitorHttp.request({ url, method: "GET" }).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
-  if (res.status !== 200) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
-  const { version, versionCode }: { version: string; versionCode: number } = JSON.parse(res.data);
+  const { version, versionCode } = await latestFile("harmony.json", async (url): Promise<{ version: string; versionCode: number }> => {
+    const res = await CapacitorHttp.request({ url, method: "GET" }).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
+    if (res.status !== 200) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
+    return JSON.parse(res.data);
+  });
   set(versionCode > (await NextTodo.appInfo()).native ? { kind: "sideload", version } : null);
 }
 
@@ -224,10 +222,13 @@ async function checkWorker(r: ServiceWorkerRegistration) {
   if (next && !(await installed(next))) throw new Failed("unavailable", "the new service worker did not install");
 }
 
-/** Downloads the desktop version `of` gives when it is newer. */
+/** Downloads the desktop version `of` gives when it is newer: the latest release's from the place it
+ * comes from faster. */
 async function checkDesktop(of: string) {
-  const version = await invoke<string | null>("update", { manifest: manifest(of, "desktop.json") });
-  if (version) set({ kind: "restart", version });
+  const from = of === GITHUB ? { releases: mirrors() } : { server: `${of}/app/desktop.json` };
+  const got = await invoke<{ version: string | null; mirror: Mirror | null }>("update", { from });
+  if (got.mirror) keep(got.mirror);
+  if (got.version) set({ kind: "restart", version: got.version });
 }
 
 /** A failure of the page's own, with what went wrong for the console. */
@@ -276,12 +277,17 @@ export function started() {
   if (app === "android") void NextTodo.webReady();
 }
 
-/** Downloads the APK at `url` and opens the system installer, saying what happens meanwhile. */
+/** Downloads the APK at `url` and opens the system installer, saying what happens meanwhile. One of the
+ * latest release comes from the place it comes from faster. */
 export async function install(url: string, snack: (s: string) => void) {
   snack(tr("正在下载新版本…"));
+  const [first, then] = mirrors();
+  const released = url.startsWith(GITHUB);
   try {
+    const got = await NextTodo.installApp(released ? { url: on(url, first), elsewhere: on(url, then) } : { url });
+    if (released && got.elsewhere !== undefined) keep(got.elsewhere ? then : first);
     // The app may not install apps yet: the page that allows it has opened.
-    if (!(await NextTodo.installApp({ url })).started) snack(tr("请允许 NextTodo 安装应用，然后重试"));
+    if (!got.started) snack(tr("请允许 NextTodo 安装应用，然后重试"));
   } catch (e) {
     console.warn("new version not downloaded", e);
     snack(failureText(tr("下载新版本"), failureOf(e)));

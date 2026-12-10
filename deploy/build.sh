@@ -12,7 +12,9 @@
 #
 # The apps are signed with keys given in the environment, never in the repository:
 # NEXTTODO_KEYSTORE and NEXTTODO_KEYSTORE_PASSWORD (docs/android.md#构建和签名),
-# TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (docs/desktop.md#更新). The iOS app
+# TAURI_SIGNING_PRIVATE_KEY (the key's file) and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (docs/desktop.md#更新),
+# which signs the server's archives too, for servers upgrading from the release's mirror
+# (docs/design/updates.md#下载源). The iOS app
 # is not: SideStore signs it on the phone (docs/ios.md#构建和发布); nor the HarmonyOS app, which the user's
 # sideloading tool signs (docs/harmonyos.md#构建和发布).
 set -euo pipefail
@@ -26,7 +28,7 @@ fi
 commit=$(git rev-parse HEAD)
 for key in NEXTTODO_KEYSTORE NEXTTODO_KEYSTORE_PASSWORD TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
   if [[ -z ${!key:-} ]]; then
-    echo "缺少环境变量 $key：App 要用它签名" >&2
+    echo "缺少环境变量 ${key}：App 要用它签名" >&2
     exit 1
   fi
 done
@@ -208,10 +210,14 @@ jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -
       appPermissions: {entitlements: [], privacy: $privacy}}],
     news: []}' > "$assets/sidestore.json"
 # The server without Docker (docs/deploy.md#不用-docker): what the image holds, under `nexttodo/`; owned by
-# root, without macOS's extended attributes, which GNU tar warns of.
+# root, without macOS's extended attributes, which GNU tar warns of. Signed with the update key, as a
+# server upgrading from the release's mirror checks it.
 server_tarball() {
-  COPYFILE_DISABLE=1 tar -czf "$assets/nexttodo-server-linux-$2.tar.gz" -C "$stage" --no-xattrs --uid 0 --gid 0 --uname root --gname root \
+  local archive=$PWD/$assets/nexttodo-server-linux-$2.tar.gz
+  COPYFILE_DISABLE=1 tar -czf "$archive" -C "$stage" --no-xattrs --uid 0 --gid 0 --uname root --gname root \
     -s ",^nexttodo-server-$1\$,nexttodo/nexttodo-server," -s ",^web,nexttodo/web," "nexttodo-server-$1" web
+  # The key by its file: signing takes TAURI_SIGNING_PRIVATE_KEY for the key itself.
+  (cd apps/desktop && env -u TAURI_SIGNING_PRIVATE_KEY pnpm -s tauri signer sign -f "$TAURI_SIGNING_PRIVATE_KEY" "$archive" >/dev/null)
 }
 server_tarball amd64 x64
 server_tarball arm64 arm64
@@ -219,8 +225,8 @@ server_tarball arm64 arm64
 # Last, once all of it is built: deploy.sh takes it as it is for this commit, unless it was built from
 # something else.
 if [[ $(git rev-parse HEAD) != "$commit" || -n $(git status --porcelain) ]]; then
-  echo "构建时有了新的提交或改动，构建出的不一定是 $commit，重新构建" >&2
+  echo "构建时有了新的提交或改动，构建出的不一定是 ${commit}，重新构建" >&2
   exit 1
 fi
 echo "$commit" > "$stage/commit"
-echo "已构建 NextTodo $version：$stage、$assets"
+echo "已构建 NextTodo ${version}：${stage}、$assets"

@@ -27,7 +27,7 @@ The Windows installer isn't signed, which costs money, and few people download i
 
 When connected to a server, the Android, macOS and Windows apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
 
-The apps on iPhone and Linux, and local mode, don't go through a server and get their updates from GitHub.
+The apps on iPhone and Linux, and local mode, don't go through a server and get their updates from GitHub (from a mirror in China when GitHub is slow).
 
 ### Does it work on iPhone? {#iphone}
 

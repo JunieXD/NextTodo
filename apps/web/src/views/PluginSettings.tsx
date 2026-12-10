@@ -5,19 +5,21 @@ import type { ReactNode } from "react";
 import { useLocation } from "wouter";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { PluginId } from "../api/types/PluginId";
-import { app } from "../api/http";
+import { app, phoneApp } from "../api/http";
 import * as local from "../local";
 import { canLock } from "../lock";
+import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugins/dev";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
 import { Action, Switch } from "../ui/controls";
+import { useFeedback } from "../ui/feedback";
 import { tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
 import { InstalledSettings } from "./PluginPages";
 import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
-import { EnableGroup, PluginRow, Row, installedName, onHere } from "./plugin-switches";
+import { EnableGroup, PluginRow, Row, installedName, onHere, said } from "./plugin-switches";
 
 /** The built-in plugins each device turns on for itself alone, kept on it (docs/design/plugins.md#内置插件). */
 type Own = "system_calendar" | "privacy_lock";
@@ -120,6 +122,45 @@ export function PluginsPage() {
       <div className="group settings">
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
       </div>
+      {!phoneApp && <DevGroup />}
+    </>
+  );
+}
+
+/** Developer mode: a plugin's pages from `npm run dev` (docs/design/plugins.md#开发). */
+function DevGroup() {
+  const { board } = useView();
+  const { prompt } = useFeedback();
+  const address = useDevServer();
+  const dev = useDev();
+  const change = async () => {
+    const to = await prompt({
+      title: tr("开发服务器"),
+      label: tr("地址"),
+      value: address ?? DEV_SERVER,
+      ok: tr("确定"),
+      check: (s) => (/^https?:\/\/[^/\s]+$/.test(s.trim()) ? { ok: true, value: s.trim() } : { ok: false, error: tr("地址应为 http://主机:端口") }),
+    });
+    if (to !== null) setDevServer(to);
+  };
+  const served = board.snapshot.plugins.find((p) => serves(dev, p));
+  const status =
+    address === null || dev === undefined
+      ? undefined
+      : dev === "unreachable"
+        ? tr("连不上开发服务器")
+        : dev === "nameless"
+          ? tr("开发服务器上的 plugin.json 没有 name")
+          : served
+            ? tr("正在预览“{{name}}”，改了文件会自动重新加载", { name: installedName(served.package!.manifest) })
+            : tr("还没装“{{name}}”：先用 npm run build 打包，再从文件安装", { name: said(dev.name) });
+  return (
+    <>
+      <div className="group settings">
+        <Switch label={tr("开发者模式")} sub={tr("用 npm run dev 实时预览自己写的插件")} on={address !== null} onChange={(on) => setDevServer(on ? DEV_SERVER : null)} />
+        {address !== null && <Action label={tr("开发服务器")} value={address} onClick={() => void change()} />}
+      </div>
+      {status && <p className="group-note">{status}</p>}
     </>
   );
 }

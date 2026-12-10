@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // The command line of @nexttodo/plugin (docs/design/plugins.md#开发): `build` makes a plugin's package from its
-// plugin.json and pages, `check` says what keeps a package from being installed or goes against the rules for
-// plugins, with the server's own checks (crates/plugin-check).
+// plugin.json and pages, `dev` builds it again as its files change for NextTodo's developer mode, `check` says
+// what keeps a package from being installed or goes against the rules for plugins, with the server's own checks
+// (crates/plugin-check).
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { crc32 } from "node:zlib";
 
 const zh = /^zh/i.test(process.env.LC_ALL || process.env.LC_MESSAGES || process.env.LANG || "");
@@ -163,6 +165,61 @@ function zip(files) {
   return Buffer.concat([...parts, ...central, end]);
 }
 
+/** The types of the files a package has, by extension (crates/plugin-check). */
+const TYPES = { ".html": "text/html", ".json": "application/json", ".md": "text/markdown", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+
+/** Builds the plugin, and again as its files change, serving dist/plugin/ to NextTodo's developer mode at
+ * 127.0.0.1 on `--port`, 5174 unless said; `/version` is how many times it has been built.
+ * @param {string[]} args */
+async function dev(args) {
+  const at = args.indexOf("--port");
+  const port = at < 0 ? 5174 : Number(args[at + 1]);
+  let version = 0;
+  /** Whether files changed while building: it builds once more after. */
+  let changed = false;
+  let building = false;
+  const again = async () => {
+    if (building) return void (changed = true);
+    building = true;
+    try {
+      await build();
+      version += 1;
+    } catch (e) {
+      console.error(e instanceof Error ? e.message : e);
+    }
+    building = false;
+    if (changed) {
+      changed = false;
+      await again();
+    }
+  };
+  createServer((req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    // Asked first by a page on the internet, as Chrome does of one on this computer.
+    res.setHeader("Access-Control-Allow-Private-Network", "true");
+    res.setHeader("Cache-Control", "no-store");
+    const path = decodeURIComponent(new URL(req.url ?? "/", "http://x").pathname);
+    if (path === "/version") return res.end(String(version));
+    const file = normalize(join("dist", "plugin", path));
+    if (req.method !== "GET" || !file.startsWith(join("dist", "plugin") + sep) || !existsSync(file) || !statSync(file).isFile()) {
+      res.statusCode = req.method === "OPTIONS" ? 204 : 404;
+      return res.end();
+    }
+    res.setHeader("Content-Type", TYPES[/** @type {keyof typeof TYPES} */ (extname(file).toLowerCase())] ?? "application/octet-stream");
+    res.end(readFileSync(file));
+  }).listen(port, "127.0.0.1", () =>
+    console.log(say(`开发服务器：http://127.0.0.1:${port}，在 NextTodo 的设置“插件”里打开开发者模式`, `Dev server: http://127.0.0.1:${port}; turn on developer mode in NextTodo's Settings → Plugins`)),
+  );
+  await again();
+  /** @type {NodeJS.Timeout | undefined} */
+  let timer;
+  watch(".", { recursive: true }, (_, name) => {
+    if (!name || /^(dist|node_modules|\.git)([\\/]|$)/.test(name)) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void again(), 100);
+  });
+}
+
 /** Checks a package, dist/plugin.zip unless said; with `--strict`, against the rules too, as the community list
  * does (docs/design/plugins.md#安装和更新).
  * @param {string[]} args */
@@ -185,8 +242,9 @@ async function check(args) {
 
 const [command, ...args] = process.argv.slice(2);
 if (command === "build") await build();
+else if (command === "dev") await dev(args);
 else if (command === "check") await check(args);
 else {
-  console.error(say("用法：nexttodo-plugin build | check [plugin.zip] [--strict]", "Usage: nexttodo-plugin build | check [plugin.zip] [--strict]"));
+  console.error(say("用法：nexttodo-plugin build | dev [--port 5174] | check [plugin.zip] [--strict]", "Usage: nexttodo-plugin build | dev [--port 5174] | check [plugin.zip] [--strict]"));
   process.exit(2);
 }

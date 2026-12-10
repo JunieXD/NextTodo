@@ -13,7 +13,8 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 
 - 新插件从模板开始：`https://github.com/JunieXD/nexttodo-plugin-template`（TypeScript 和 Vite），可以参考两个例子 `JunieXD/nexttodo-pomodoro`（番茄钟）和 `JunieXD/nexttodo-habits`（习惯打卡）。
 - `npm install`，`npm run build` 打出 `dist/plugin.zip`，`npm run check` 检查它。
-- 试插件：在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选 `dist/plugin.zip`。改了以后重新打包、再从文件安装一次。
+- 试插件：在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选 `dist/plugin.zip`。之后 `npm run dev`，在网页版或桌面 App 的“设置 → 插件”里打开“开发者模式”，改了页面几秒内重新加载；改了 `plugin.json` 要重新打包、从文件安装。手机上每次改完重新打包、从文件安装。
+- 写给开发者的文档在官网“开发插件”：https://juniexd.github.io/NextTodo/guide/plugins
 
 ## 去哪里查
 

@@ -42,6 +42,7 @@ export default defineConfig({
               { text: "共享文件夹", link: "/guide/share" },
               { text: "AI 整理", link: "/guide/ai" },
               { text: "接入 agent", link: "/guide/agent" },
+              { text: "开发插件", link: "/guide/plugins" },
             ],
           },
           {
@@ -93,6 +94,7 @@ export default defineConfig({
               { text: "Shared folders", link: "/en/guide/share" },
               { text: "AI", link: "/en/guide/ai" },
               { text: "Connect agents", link: "/en/guide/agent" },
+              { text: "Write a plugin", link: "/en/guide/plugins" },
             ],
           },
           {

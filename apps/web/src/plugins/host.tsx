@@ -36,6 +36,7 @@ import { files as unzip } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { onTaskEvents } from "./events";
 import { readOps } from "./ops";
+import { type Served, devFile, useServed } from "./dev";
 import { canNotify } from "./here";
 import { MOST, cancel, schedule } from "./notices";
 import { running } from "./safety";
@@ -176,8 +177,14 @@ interface Shown {
   fit?: boolean;
 }
 
-/** Plugin `plugin`'s frame `at`, on `on`. */
-export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Shown & { onError(message: string): void }) {
+/** Plugin `plugin`'s frame `at`, on `on`; in developer mode with its pages from the dev server, anew each time it
+ * builds the plugin, calls under way going with the frame they came from. */
+export function PluginFrame(p: Shown & { onError(message: string): void }) {
+  const served = useServed(p.plugin);
+  return <Frame key={served && `${served.address} ${served.version}`} {...p} served={served} />;
+}
+
+function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & { onError(message: string): void; served?: Served }) {
   const session = useSession();
   const { files, user, store } = session;
   const [going] = useState(session.goingAsNow);
@@ -213,7 +220,7 @@ export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Show
   const now = useEffectEvent(() => context);
   const load = useEffectEvent(async () => {
     const path = fileAt(m, at);
-    const html = (await packageFiles(files, k.file)).get(path);
+    const html = served ? await devFile(served, path) : (await packageFiles(files, k.file)).get(path);
     if (!html) throw new Error(tr("插件包里没有 {{file}}", { file: path }));
     return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: look() });
   });

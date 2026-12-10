@@ -201,6 +201,8 @@ label.row.off > .row-inner { opacity: .5; }
 .tip[data-state$="open"] { animation: fade .12s; }
 .detail-actions { margin: 22px 16px 0; --sep-left: 16px; }
 .detail-actions .end-repeat .row-inner { color: var(--primary); justify-content: center; font-weight: 500; }
+/* As tall as the add rows above them: a line of words each that does something. */
+.detail-actions :is(.end-repeat, .danger) > .row-inner { min-height: 48px; }
 
 /* Tips at the top of “接下来”: the Android app's first-start one, the start time one. */
 .tip-card { margin: 8px 16px 4px; padding: 14px 16px 6px; border-radius: 14px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; line-height: 1.5; }

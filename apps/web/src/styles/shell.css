@@ -14,9 +14,12 @@
 .screen.scrolled .nav-title { opacity: 1; }
 .back-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
 .icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--on-surface-variant); transition: background-color .15s, box-shadow .15s; }
-.icon-btn:active { background: var(--press); }
+.icon-btn:active { background-color: var(--press); }
 .icon-btn.sm { width: 32px; height: 32px; }
-:is(.cal-bar, .head-actions, .hero-actions) .icon-btn[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* With a mouse, what lights up under it, hovered, pressed or on, is a circle of 32 round its icon; it is still
+   40 to hit and to lay out. The smaller ones keep theirs. */
+@media (pointer: fine) { .icon-btn:not(.sm, .sb-fold, .fold-all, .md-tools *) { border: 4px solid transparent; background-clip: padding-box; } }
+:is(.cal-bar, .head-actions, .hero-actions) .icon-btn[aria-pressed="true"] { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 
 .scroll { flex: 1; overflow-y: auto; padding-top: calc(var(--nav-h) + var(--safe-top)); padding-bottom: calc(var(--tabbar-h) + 84px); scroll-padding-top: calc(var(--nav-h) + var(--safe-top)); }
 /* The time grid's page, and the month's with titles, keep their title row at the top, with the days

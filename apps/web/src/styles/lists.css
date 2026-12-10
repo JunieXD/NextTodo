@@ -413,7 +413,7 @@ label.row { cursor: pointer; }
 .next-filter:active { opacity: .7; }
 .next-filter span { overflow: hidden; text-overflow: ellipsis; }
 /* The phone's calendar has only its icon, tinted while it filters. */
-.icon-btn.filtering { background: var(--secondary-container); color: var(--on-secondary-container); }
+.icon-btn.filtering { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 /* The calendar's 显示, above the filters kept, as far from them as a widget's 截止 is. */
 .filter-besides { margin-bottom: 14px; }
 /* The filters kept (docs/design/tags.md#保存的筛选), scrolling sideways; saving and editing them stay at

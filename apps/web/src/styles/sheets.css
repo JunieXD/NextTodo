@@ -89,9 +89,10 @@
 .group.writing:focus-within .md-tools { position: sticky; bottom: 0; }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
-.md-tools > :last-child { margin-left: auto; }
+.md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.md-tools .text-btn { min-height: 44px; padding: 0 12px; border-radius: 10px; }
 .md-tools .icon-btn:disabled { opacity: .38; }
-@media (pointer: fine) { .md-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; } }
+@media (pointer: fine) { .md-tools .icon-btn { width: 32px; height: 32px; border-radius: 8px; } .md-tools .text-btn { min-height: 32px; border-radius: 8px; } }
 /* The changelog (views/Changelog.tsx): after an update, what changed since, by kind, each item with
    its version when there are several; in the settings, a section for each release, its version and day. */
 .release-since { margin: 0 16px; font-size: 13px; color: var(--on-surface-variant); }

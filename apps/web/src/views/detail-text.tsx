@@ -445,7 +445,7 @@ export function DescriptionEdit({
           }
         />
       )}
-      {draft !== null && <ListButtons key={taken} area={area} />}
+      {draft !== null && <ListButtons key={taken} area={area} onDone={() => leave(draft)} />}
     </div>
   );
 }

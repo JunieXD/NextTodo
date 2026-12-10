@@ -293,8 +293,8 @@ const PAUSE = 1000;
 
 /** The buttons below the box, which leave the focus, and the keyboard, where they are; Enter going on
  * with a list; and undo and redo of the box's own, by the button and the keys: the document's would take
- * back what was typed in other boxes too, as the title. */
-export function ListButtons({ area }: { area: RefObject<HTMLTextAreaElement | null> }) {
+ * back what was typed in other boxes too, as the title. 完成, with `onDone`, ends the writing. */
+export function ListButtons({ area, onDone }: { area: RefObject<HTMLTextAreaElement | null>; onDone?: () => void }) {
   const [undoable, setUndoable] = useState(false);
   const act = useRef<{ edit(e: Edit): void; undo(): void; sync(): void }>(null);
   useEffect(() => {
@@ -455,7 +455,14 @@ export function ListButtons({ area }: { area: RefObject<HTMLTextAreaElement | nu
       {button(tr("编号"), ListOrdered, () => list("number"))}
       {button(tr("减少缩进"), ListIndentDecrease, () => indent(-1))}
       {button(tr("增加缩进"), ListIndentIncrease, () => indent(1))}
-      {button(tr("撤销"), Undo2, () => act.current!.undo(), !undoable)}
+      <span className="md-end">
+        {button(tr("撤销"), Undo2, () => act.current!.undo(), !undoable)}
+        {onDone && (
+          <button type="button" className="text-btn" onMouseDown={(e) => e.preventDefault()} onClick={onDone}>
+            {tr("完成")}
+          </button>
+        )}
+      </span>
     </div>
   );
 }

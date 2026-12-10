@@ -61,6 +61,10 @@ const ICONS: Record<string, string> = {
   "award": '<path d="m15.477 12.89 1.515 8.526a.5.5 0 0 1-.81.47l-3.58-2.687a1 1 0 0 0-1.197 0l-3.586 2.686a.5.5 0 0 1-.81-.469l1.514-8.526"/><circle cx="12" cy="8" r="6"/>',
 };
 
+/** For `hidden` to hide a component as any element: each sets its own `display`, which wins over the browser's.
+ * Not `until-found`, which the browser hides by `content-visibility`, findable. */
+const HIDDEN = ':host([hidden]:not([hidden="until-found" i])) { display: none; }';
+
 const svg = (name: string, size: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 
@@ -75,7 +79,7 @@ function define(name: string, watched: string[], draw: (host: HTMLElement) => st
         if (roots.has(this)) return;
         const root = this.attachShadow({ mode: "closed" });
         roots.set(this, root);
-        root.innerHTML = `<style>${css}</style><div class="in"></div>`;
+        root.innerHTML = `<style>${HIDDEN} ${css}</style><div class="in"></div>`;
         this.redraw();
         setUp?.(this, root);
       }
@@ -176,6 +180,7 @@ class NtSwitch extends HTMLElement {
     const root = this.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>
       :host { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
+      ${HIDDEN}
       button { width: 52px; height: 32px; padding: 0; border: 2px solid var(--nt-outline); border-radius: 16px; background: var(--nt-surface-container); position: relative; cursor: pointer; flex: none; }
       button::after { content: ""; position: absolute; top: 6px; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--nt-outline); transition: transform .2s, width .2s, height .2s, top .2s; }
       button[aria-checked="true"] { border-color: var(--nt-primary); background: var(--nt-primary); }
@@ -226,6 +231,7 @@ class NtSegmented extends HTMLElement {
     const options = [...this.querySelectorAll("option")];
     this.#root.innerHTML = `<style>
       :host { display: inline-flex; padding: 2px; border-radius: 10px; background: var(--nt-surface-container); }
+      ${HIDDEN}
       button { min-height: 32px; padding: 0 14px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; color: var(--nt-text-variant); background: none; cursor: pointer; }
       button[aria-pressed="true"] { color: var(--nt-text); background: var(--nt-group); font-weight: 500; }
       button:focus-visible { outline: 2px solid var(--nt-primary); }
@@ -268,6 +274,7 @@ class NtTask extends HTMLElement {
     const due = t?.due ? await nt.format.due(t.due) : "";
     this.#root.innerHTML = `<style>
       :host { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px var(--nt-space); cursor: pointer; }
+      ${HIDDEN}
       :host(:active) { background: var(--nt-press); }
       .dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--nt-outline); flex: none; display: grid; place-items: center; }
       .dot.ready { border-color: var(--nt-primary); }

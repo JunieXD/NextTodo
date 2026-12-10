@@ -124,7 +124,7 @@ A theme whose text can't be read on its backgrounds can't be installed, and `npm
 
 ## Platforms
 
-Plugins run on the web and in the Android, iOS, HarmonyOS, macOS and Windows apps, from the same code. The differences:
+Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Linux apps, from the same code. The differences:
 
 - Notifications: none on the web; none from the desktop app once it has quit, coming as it opens again, and those shown can't be taken back; on HarmonyOS the system calendar shows them, tapping one opens the event in the calendar, and one sent now doesn't come.
 - Background: paused on phones while the app is in the background, going on when it comes back.

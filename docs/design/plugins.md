@@ -121,7 +121,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
   - Android：Capacitor 的消息通道只认主 frame（App 要求 WebView 99 以上，这个通道一定有）。它往每个 frame 里都放的 Cookie 接口，App 在页面加载前去掉，页面用不到；HTTP 接口只能问原生 HTTP 开没开，留着。主页面经 Capacitor 的 HTTP 代理连没有 HTTPS 的服务器，代理不看请求来自哪个 frame、写的是哪个网站的地址，转发到哪里都行，App 只放过带着主页面来源（`Referer`）的请求：插件的 frame 来源不透明，发出的请求不带它。子 frame 跳往不是网页的地址（`mailto:`、App 的链接）时 Android 也问 App，Capacitor 会交给能打开它的 App，现在子 frame 的这种跳转一律拦下。
   - iOS：Capacitor 收消息时不看来自哪个 frame，App 在它前面只放过主 frame 的。
   - 鸿蒙：JS 代理只给 NextTodo 自己的网址；子 frame 的跳转拦下，不交给浏览器。
-  - 桌面：Tauri 2 的每次调用要带一个密钥，macOS 上它只放进主 frame。Windows 上它也进插件的 frame，但调不出去：调用走 `http://ipc.localhost`，frame 的 `connect-src` 只许 HTTPS，Origin 又是 `null`，Tauri 不收；退回的 `postMessage` 在 WebView2 里从子 frame 发出时只到 frame 自己的事件，wry 不听（实测插件 frame 里 `invoke` 设置的命令没有执行，主窗口里的执行了；升级 Tauri、wry 后在 Windows 上照样再测一次）。Linux 还没实测，那里的 App 先不运行社区插件。
+  - 桌面：Tauri 2 的每次调用要带一个密钥，macOS 和 Linux 上它只放进主 frame。Linux 上插件 frame 发的 `postMessage` 到得了 Tauri，因为没有密钥被拒收（实测 frame 里没有 `__TAURI_INTERNALS__`，从 frame 发出的调用 Tauri 记下密钥不对、没有执行）。Windows 上密钥也进插件的 frame，但调不出去：调用走 `http://ipc.localhost`，frame 的 `connect-src` 只许 HTTPS，Origin 又是 `null`，Tauri 不收；退回的 `postMessage` 在 WebView2 里从子 frame 发出时只到 frame 自己的事件，wry 不听（实测插件 frame 里 `invoke` 设置的命令没有执行，主窗口里的执行了）。升级 Tauri、wry 后在 Windows 和 Linux 上照样再测一次。
 - 插件和主体只经 `postMessage` 通信。主体按消息来自哪个 iframe 认是哪个插件、在哪个位置，不信消息里写的；插件发来的消息都在主体这边校验。接口脚本给插件一个全局的 `nt`：
 
 | 接口 | 说明 |

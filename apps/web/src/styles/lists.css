@@ -331,8 +331,8 @@ label.row { cursor: pointer; }
 .qa-marks { position: absolute; inset: 0; overflow: hidden; padding: 9px 14px; font-size: 16px; line-height: 22px; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; }
 .qa-marks mark { color: transparent; background: var(--primary-container); border-radius: 4px; }
 .qa-btn.set { background: var(--primary-container); color: var(--on-primary-container); }
-/* What is set for the task before it is added, above the field; scrolled sideways when it won't fit. */
-.set-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 0; scrollbar-width: none; }
+/* What is set for the task before it is added, above the field; on as many lines as they take. */
+.set-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; }
 .set-chip { flex: none; display: inline-flex; align-items: center; min-height: 28px; border-radius: 8px; background: var(--primary-container); color: var(--on-primary-container); font-size: 13px; }
 .set-chip-main { display: inline-flex; align-items: center; gap: 4px; align-self: stretch; padding: 0 2px 0 8px; max-width: 200px; }
 .set-chip-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -421,11 +421,10 @@ label.row { cursor: pointer; }
 .icon-btn.filtering { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 /* The calendar's 显示, above the filters kept, as far from them as a widget's 截止 is. */
 .filter-besides { margin-bottom: 14px; }
-/* The filters kept (docs/design/tags.md#保存的筛选), scrolling sideways; saving and editing them stay at
-   the end. */
-.kept-filters { display: flex; align-items: center; gap: 8px; margin: 0 16px; }
-.kept-scroll { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
-.kept-filters .chip { flex: none; }
+/* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
+   last. */
+.kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }
+.kept-filters .chip > span { overflow: hidden; text-overflow: ellipsis; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;

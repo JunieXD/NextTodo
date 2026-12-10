@@ -213,6 +213,5 @@ label.row.off > .row-inner { opacity: .5; }
 .stepper button:disabled { color: var(--outline); opacity: .5; cursor: default; }
 .stepper button:not(:disabled):active { background: var(--press); }
 .stepper input { height: 30px; border: 0; outline: none; background: none; padding: 0; text-align: center; font: 600 15px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); }
-/* Choices a list is narrowed to, as the community plugins are by category: one row, scrolling sideways. */
-.filter-chips { display: flex; gap: 8px; margin: 0 16px 12px; overflow-x: auto; scrollbar-width: none; }
-.filter-chips .chip { flex: none; }
+/* Choices a list is narrowed to, as the community plugins are by category, on as many lines as they take. */
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 16px 12px; }

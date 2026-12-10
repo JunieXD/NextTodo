@@ -180,16 +180,14 @@ export function FilterPanel({
         </section>
       )}
       <div className="kept-filters">
-        <div className="kept-scroll">
-          <button className={`chip${narrows(filter) || none ? "" : " on"}`} onClick={() => go({ folders: [null], tags: [] })}>
-            {tr("全部")}
+        <button className={`chip${narrows(filter) || none ? "" : " on"}`} onClick={() => go({ folders: [null], tags: [] })}>
+          {tr("全部")}
+        </button>
+        {saved.map((f) => (
+          <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(savedFilter(board, f))}>
+            <span>{f.name}</span>
           </button>
-          {saved.map((f) => (
-            <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(savedFilter(board, f))}>
-              {f.name}
-            </button>
-          ))}
-        </div>
+        ))}
         {saving && narrows(filter) && !kept && !none && (
           <button className="chip" onClick={() => void save()}>
             <Icon of={Plus} size={16} />

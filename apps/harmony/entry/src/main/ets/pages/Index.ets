@@ -4,15 +4,23 @@ import { Bridge } from '../bridge/Bridge';
 import { ORIGIN, servePages } from '../shell/Pages';
 import { Shell } from '../shell/Shell';
 
-/** Opens `url`, which is not the app's, in the browser: the page stays. */
-function openOutside(url: string): boolean {
+/** Opens what the page goes to that is not the app's in the browser: the page stays. A plugin's frame goes
+ * nowhere (docs/design/plugins.md#运行). */
+function openOutside(request: WebResourceRequest): boolean {
+  const url = request.getRequestUrl();
   if (url.startsWith(`${ORIGIN}/`) || url.startsWith('about:')) {
     return false;
   }
-  const want: Want = { action: 'ohos.want.action.viewData', entities: ['entity.system.browsable'], uri: url };
-  Shell.context.startAbility(want);
+  if (request.isMainFrame()) {
+    const want: Want = { action: 'ohos.want.action.viewData', entities: ['entity.system.browsable'], uri: url };
+    Shell.context.startAbility(want);
+  }
   return true;
 }
+
+/** The bridge for the app's own pages alone, not a plugin's frame (docs/design/plugins.md#运行). */
+const SCHEME_HOST = ORIGIN.split('://');
+const BRIDGE_FOR = `{"javascriptProxyPermission":{"urlPermissionList":[{"scheme":"${SCHEME_HOST[0]}","host":"${SCHEME_HOST[1]}","port":"","path":""}]}}`;
 
 /** The web app, as on Android and iOS (docs/harmonyos.md#和网页端的桥). */
 @Entry
@@ -42,6 +50,7 @@ struct Index {
           methodList: [],
           asyncMethodList: ['call'],
           controller: this.controller,
+          permission: BRIDGE_FOR,
         })
         // Before the page at `src` loads.
         .onControllerAttached(() => {
@@ -50,7 +59,7 @@ struct Index {
         })
         .onPageBegin(() => Shell.loading())
         .onPageEnd(() => Shell.writeInsets())
-        .onLoadIntercept((event) => openOutside(event.data.getRequestUrl()))
+        .onLoadIntercept((event) => openOutside(event.data))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
         .width('100%')
         .height('100%')

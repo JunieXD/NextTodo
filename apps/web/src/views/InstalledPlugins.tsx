@@ -22,7 +22,7 @@ import { Rejected } from "../domain/apply";
 import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
-import { runsPlugins, supports, useRunning } from "../plugins/here";
+import { supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
 import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
@@ -54,7 +54,6 @@ export function InstalledGroup() {
           <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} blocked={!!k.blocked} />
         ))}
       </div>
-      {!runsPlugins && <p className="group-note">{tr("App 里还不能运行社区插件，请在网页上使用")}</p>}
     </>
   );
 }

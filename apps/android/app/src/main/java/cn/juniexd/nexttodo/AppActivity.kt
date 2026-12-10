@@ -4,10 +4,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.Bridge
 import com.getcapacitor.BridgeActivity
+import com.getcapacitor.BridgeWebViewClient
+import java.io.ByteArrayInputStream
 import kotlin.concurrent.thread
 
 /** The app's page: the web app, in Capacitor's bridge. The home screen opens it through the launcher entry
@@ -33,8 +38,31 @@ class AppActivity : BridgeActivity() {
         // Without a WebView, Capacitor shows its error page and makes no bridge: nothing to give up.
         if (bridge == null) return
         old?.let { return OldWebView.show(this, it) }
+        keepPluginsOut()
         if (WebUpdate.trying(this)) handler.postDelayed(giveUp, READY_MS)
         opened(intent)
+    }
+
+    /** Plugins' frames reach nothing of the app (docs/design/plugins.md#运行). Capacitor's message channel takes the
+     * main frame's alone, but its cookie interface is put in every frame, the page not using it; it hands
+     * an address a frame goes to that isn't a web page, which Android asks about for frames too, to the app
+     * for it; and its proxy, by which the page reaches servers without HTTPS, takes a request on any site's
+     * address, from any frame, to anywhere. Only the page's are let through: those of a frame, its origin
+     * opaque, have no referrer. Before the first page has loaded, for it to have no such interface either. */
+    private fun keepPluginsOut() {
+        bridge.webView.removeJavascriptInterface("CapacitorCookiesAndroidInterface")
+        val page = "${bridge.localUrl}/"
+        bridge.webViewClient = object : BridgeWebViewClient(bridge) {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                if (request.isForMainFrame) super.shouldOverrideUrlLoading(view, request) else request.url.scheme != "about"
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                if (request.url.path?.startsWith(Bridge.CAPACITOR_HTTP_INTERCEPTOR_START) == true && request.requestHeaders["Referer"]?.startsWith(page) != true) {
+                    WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                } else {
+                    super.shouldInterceptRequest(view, request)
+                }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

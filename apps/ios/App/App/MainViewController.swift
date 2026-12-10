@@ -1,5 +1,6 @@
 import Capacitor
 import UIKit
+import WebKit
 
 /// The page, with the app's own plugin.
 class MainViewController: CAPBridgeViewController {
@@ -10,6 +11,31 @@ class MainViewController: CAPBridgeViewController {
         Self.shown = self
         bridge?.registerPluginInstance(NextTodoPlugin())
         Opening.loaded()
+    }
+
+    /// Capacitor takes the messages to the app from any frame: only the page's own reach it, not a plugin's
+    /// (docs/design/plugins.md#运行).
+    override func webView(with frame: CGRect, configuration: WKWebViewConfiguration) -> WKWebView {
+        let webView = super.webView(with: frame, configuration: configuration)
+        let messages = configuration.userContentController
+        messages.removeScriptMessageHandler(forName: MainFrameOnly.name)
+        messages.add(MainFrameOnly(webView), name: MainFrameOnly.name)
+        return webView
+    }
+}
+
+/// Hands Capacitor's handler, the web view's navigation delegate, the messages of the main frame.
+private final class MainFrameOnly: NSObject, WKScriptMessageHandler {
+    static let name = "bridge"
+    private weak var webView: WKWebView?
+
+    init(_ webView: WKWebView) {
+        self.webView = webView
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let capacitor = webView?.navigationDelegate as? WKScriptMessageHandler else { return }
+        capacitor.userContentController(controller, didReceive: message)
     }
 }
 

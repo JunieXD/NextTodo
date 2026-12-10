@@ -8,8 +8,7 @@ import type { Board } from "../domain/board";
 import { keep } from "../kept";
 import { useView } from "../session";
 import { PLUGIN_THEME, type PluginLook } from "../theme";
-import { onHere } from "../views/plugin-switches";
-import { supports } from "./here";
+import { onDevice } from "./here";
 import type { Paused } from "./safety";
 
 /** A plugin's theme that can be used here, with its name. */
@@ -18,9 +17,7 @@ export type ThemeHere = { look: PluginLook; name: Localized };
 export function themesHere(board: Board, paused: Paused): ThemeHere[] {
   if (paused) return [];
   return board.snapshot.plugins.flatMap((p) =>
-    p.package && supports(p.package.manifest.api) && onHere(board, p.id)
-      ? (p.package.manifest.themes ?? []).map((t) => ({ look: { plugin: p.id, theme: t.id, base: t.base, light: t.light, dark: t.dark }, name: t.name }))
-      : [],
+    onDevice(board, p) ? (p.package!.manifest.themes ?? []).map((t) => ({ look: { plugin: p.id, theme: t.id, base: t.base, light: t.light, dark: t.dark }, name: t.name })) : [],
   );
 }
 

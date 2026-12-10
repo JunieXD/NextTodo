@@ -11,7 +11,7 @@
 - 读写数据和界面一样：读本机的完整副本，改动走同一条[改动管线](../design.md#同步)，立即生效、离线可用、能撤销，改动记录里写是哪个插件改的。
 - 只经接口：插件在沙箱里运行，读不到 NextTodo 的登录信息、存储和页面，调不到 App 的原生功能，只能经接口做事，见[运行](#运行)。所以插件拿不走账号。
 - 插件只在设备上运行。服务端不运行插件的代码，只存它的包、记录和数据。
-- 各端一样：插件是网页代码，网页版（连服务器的和[本机模式](../local/web.md)的）和 Android、iOS、鸿蒙、桌面的 App 里都能用；作者写明适配了手机还是电脑，见[适配的设备](#适配的设备)。原生的小组件和菜单栏小窗不能扩展。
+- 各端一样：插件是网页代码，网页版（连服务器的和[本机模式](../local/web.md)的）和 Android、iOS、鸿蒙、桌面的 App 里都能用；作者写明适配了手机还是电脑，见[适配的设备](#适配的设备)。原生的小组件、桌面的菜单栏小窗和桌面小组件、Android 的快速添加卡片不能扩展。
 - 按设备启用：插件装在账号上，在哪些设备上启用由用户选，见[启用和设备](#启用和设备)。
 - 出了事救得回：插件怎么出错、怎么互相打架，NextTodo 都能打开，数据都能找回，见[兜底](#兜底)。
 - agent 也能管：界面上对插件能做的，API、命令行和 MCP 都能做，见[agent 和插件](#agent-和插件)。
@@ -115,9 +115,13 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 ## 运行
 
 - 插件的每个页面、视图、面板、对话框和后台是一个 iframe，`sandbox="allow-scripts"`，不给 `allow-same-origin`、`allow-popups`、`allow-forms`、`allow-top-navigation`：和 NextTodo 不同源，开不了新窗口，提交不了表单，也跳不走主页面。NextTodo 把它的 HTML 文件连同接口脚本、主题变量、组件和内容安全策略放进 `srcdoc`，不从网上加载。后台的 iframe 不显示，每个插件最多一个。
-- 联网按权限：没要 `network` 的，内容安全策略不放行任何连接；要了的，`connect-src` 和 `img-src` 只放行 `network` 写明的网站。跨域按浏览器的规则，对方网站要允许（CORS），NextTodo 不替插件转发。主页面的内容安全策略用 `frame-src` 只放行插件的 `srcdoc`，插件的 frame 跳不到别的网址；各端的原生跳转处理不把子 frame 的跳转交给系统浏览器（Android 的 Capacitor 现在不分 frame，跳往别处的网址都交给系统浏览器，要改）。要打开网页的用 `nt.ui.openUrl`。
+- 联网按权限：没要 `network` 的，内容安全策略不放行任何连接；要了的，`connect-src` 和 `img-src` 只放行 `network` 写明的网站。跨域按浏览器的规则，对方网站要允许（CORS），NextTodo 不替插件转发。主页面的内容安全策略用 `frame-src` 只放行插件的 `srcdoc`，插件的 frame 跳不到别的网址；各端的原生跳转处理不把子 frame 的跳转交给系统浏览器和别的 App，见下一条。要打开网页的用 `nt.ui.openUrl`。
 - 拦不全的：WebRTC、DNS 预取这类隐蔽的办法，各端的 WebView 拦不全。所以 NextTodo 不说没要联网的插件“不能联网”，安装时写明读到的内容不能保证不被传出去，见[权限](#权限)。
-- 原生桥只认 NextTodo 自己的页面，插件的 frame 调不到。现状：Android 的 Capacitor 新的消息通道只认主 frame，WebView 太旧时退回的 `addJavascriptInterface` 各 frame 都能调，这时不加载插件；它的 Cookie 和 HTTP 辅助接口（`CapacitorCookiesAndroidInterface`、`CapacitorHttpAndroidInterface`）总是这样注入，要去掉或换成只认主 frame 的；iOS 的 Capacitor 不核对消息来自哪个 frame，要补上；鸿蒙的 JS 代理要限定只给 NextTodo 的网址；桌面的 Tauri 2 按来源检查 IPC。每端做插件前先实测：插件的 frame 里调原生桥的每个入口都被拒绝，跳转被拦下；实测通过前，那一端的 App 不加载社区插件，插件页写明“App 里还不能运行社区插件”。
+- 原生桥只认 NextTodo 自己的页面：插件的 frame 调不到原生功能，跳不走，也打开不了别的 App。各端这样做，都实测过，没实测的那一端不运行社区插件：
+  - Android：Capacitor 的消息通道只认主 frame（App 要求 WebView 99 以上，这个通道一定有）。它往每个 frame 里都放的 Cookie 接口，App 在页面加载前去掉，页面用不到；HTTP 接口只能问原生 HTTP 开没开，留着。主页面经 Capacitor 的 HTTP 代理连没有 HTTPS 的服务器，代理不看请求来自哪个 frame、写的是哪个网站的地址，转发到哪里都行，App 只放过带着主页面来源（`Referer`）的请求：插件的 frame 来源不透明，发出的请求不带它。子 frame 跳往不是网页的地址（`mailto:`、App 的链接）时 Android 也问 App，Capacitor 会交给能打开它的 App，现在子 frame 的这种跳转一律拦下。
+  - iOS：Capacitor 收消息时不看来自哪个 frame，App 在它前面只放过主 frame 的。
+  - 鸿蒙：JS 代理只给 NextTodo 自己的网址；子 frame 的跳转拦下，不交给浏览器。
+  - 桌面：Tauri 2 的每次调用要带一个密钥，macOS 上它只放进主 frame。Windows 上它也进子 frame，Windows 和 Linux 还没实测，那里的 App 先不运行社区插件。
 - 插件和主体只经 `postMessage` 通信。主体按消息来自哪个 iframe 认是哪个插件、在哪个位置，不信消息里写的；插件发来的消息都在主体这边校验。接口脚本给插件一个全局的 `nt`：
 
 | 接口 | 说明 |
@@ -268,7 +272,7 @@ API、命令行和 MCP 能列出插件（含内置的）、安装（含从文件
 ## 不做
 
 - 插件改主体的页面结构、调主体内部的代码、加任意的样式：NextTodo 一更新就会坏，也能拿走账号、藏起界面；要改的经扩展点和接口，样子经主题变量。
-- 原生小组件和菜单栏小窗里的插件。
+- 原生小组件、桌面的菜单栏小窗和桌面小组件、Android 的快速添加卡片里的插件：它们只做一件事，窗口也小。
 - 服务端运行插件的代码，替插件转发网络请求。
 - 官方审核、评分和背书。
 - 按操作系统声明适配。

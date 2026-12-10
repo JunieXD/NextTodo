@@ -260,7 +260,6 @@
   "API 密钥": "API key",
   "App 图标": "App icon",
   "App 版本": "App version",
-  "App 里还不能运行社区插件，请在网页上使用": "Community plugins can't run in the apps yet; use them on the web",
   "Ctrl、Alt 或 Win": "Ctrl, Alt or Win",
   "due 和 due_after 只能指定一个：截止日期，或前置完成后几天内": "Give only one of due and due_after: a due date, or some days after the prerequisites are done",
   "Enter 发送，Shift + Enter 换行": "Enter sends, Shift + Enter adds a line",

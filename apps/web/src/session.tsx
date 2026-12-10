@@ -27,6 +27,7 @@ import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
 import { forgetWidgetFilter, splitWidgetFilters } from "./next-filter";
+import { forgetWidgetFolders } from "./views/open-folders";
 import { type FileMessage, Files, dropFiles } from "./sync/files";
 import { exclusive } from "./sync/locks";
 import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } from "./sync/persist";
@@ -232,6 +233,7 @@ export class Session {
       };
       this.unwatch = desktop.watch(this.store, this.settled(), caughtUp, failed, (label) => {
         forgetWidgetFilter(label);
+        forgetWidgetFolders(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));
       });
       desktop.desktopWidget

@@ -1,11 +1,13 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronRight, FolderPlus, Folders, List, Workflow } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, FolderPlus, Folders, List, Workflow } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
+import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
+import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded } from "../domain/board";
 import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
@@ -29,6 +31,7 @@ import { useMarking, useMarks } from "./marks";
 import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
 import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
+import { foldAway, setFolderOpen, useOpenFolders } from "./open-folders";
 import { folderGroups } from "./pickers";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
@@ -164,25 +167,61 @@ export function NextBody({ now }: { now: Date }) {
   );
 }
 
+/** What a folder holds to list: its pending tasks in dependency order with those ended kept in place
+ * among them, those of them folding away now, and the rest ended. */
+function useHeld() {
+  const { board } = useView();
+  const { linger, leaving } = useMarks();
+  const prefs = usePrefs();
+  const kept = keptEnded(board, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
+  return (folder: FolderId | null) => {
+    const finished = board.ended(folder);
+    const { shown, folding } = kept(finished);
+    const open = board.order(
+      board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
+      (t) => t.done_at === null,
+    );
+    return { open, folding, done: finished.filter((t) => !shown.has(t.id)) };
+  };
+}
+
+type Holding = { folders: Folder[]; open: Task[]; folding: Set<TaskId>; jobs: AiJob[] };
+type Unfolding = ReturnType<typeof useUnfolding>;
+
+/** Which folders are unfolded in place here, and what a folder unfolds to: its folders, its AI jobs and
+ * its pending tasks, or nothing when it holds none of them (docs/ui.md#布局). */
+function useUnfolding(held: ReturnType<typeof useHeld>) {
+  const { board } = useView();
+  const opened = useOpenFolders(board.me);
+  const holds = (f: FolderId): Holding | null => {
+    const { open, folding } = held(f);
+    const folders = board.subfolders(f);
+    const jobs = board.snapshot.ai_jobs.filter((j) => j.folder_id === f);
+    return folders.length + open.length + jobs.length > 0 ? { folders, open, folding, jobs } : null;
+  };
+  /** The tasks unfolded under `folders` that can be chosen, in order: not those of folders shared with
+   * the user only to view. */
+  const choosableUnder = (folders: Folder[]): Task[] =>
+    folders.flatMap((f) => {
+      const u = opened.has(f.id) ? holds(f.id) : null;
+      return u ? [...choosableUnder(u.folders), ...(board.editable(f.id) ? u.open : [])] : [];
+    });
+  return { opened, holds, choosableUnder };
+}
+
 /** A folder's subfolders and tasks. The root always lists its folders, with a row to make one. */
 export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date }) {
   const { board } = useView();
-  const { linger, leaving } = useMarks();
   const marking = useMarking();
   const [showing, revealed] = useShowing(folder);
-  const prefs = usePrefs();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const [doneOpen, setDoneOpen] = useState(false);
   const subs = board.subfolders(folder);
-  // Pending tasks in dependency order, with those ended kept in place among them.
-  const finished = board.tasksIn(folder).filter((t) => t.done_at !== null);
-  const { shown, folding } = keptEnded(board, finished, prefs.keep_done ?? 0, prefs.keep_chains === true, new Set(linger.keys()), leaving);
-  const open = board.order(
-    board.contents(folder).filter((t) => t.done_at === null || shown.has(t.id)),
-    (t) => t.done_at === null,
-  );
-  const done = finished.filter((t) => !shown.has(t.id));
+  const held = useHeld();
+  const { open, folding, done } = held(folder);
+  const unfolding = useUnfolding(held);
+  const { opened, holds, choosableUnder } = unfolding;
   // A task to show here: in the middle, flashing, out of the folded completed ones if it is one of them.
   if (showing && !doneOpen && done.some((t) => t.id === showing.id)) setDoneOpen(true);
   const show = showing?.id;
@@ -196,22 +235,33 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   // On a computer, the folders others share are in the sidebar.
   const wide = useWide();
   const theirs = folder === null && !wide ? board.sharedWithMe() : [];
-  const [, navigate] = useLocation();
-  useListed(doneOpen ? [...open, ...done] : open);
+  useListed([...choosableUnder(subs), ...choosableUnder(theirs), ...open, ...(doneOpen ? done : [])]);
+  const listed = [...subs, ...theirs];
+  const unfolded = listed.some((f) => opened.has(f.id) && holds(f.id));
+  const inside = (folders: Folder[]): FolderId[] => folders.flatMap((f) => [f.id, ...inside(board.subfolders(f.id))]);
   return (
     <>
       {(subs.length > 0 || folder === null) && (
         <>
-          <h2 className="group-title">{tr("文件夹")}</h2>
-          <FolderList folder={folder} folders={subs} />
+          <h2 className="group-title">
+            <span>{tr("文件夹")}</span>
+            {unfolded && (
+              <Tip label={tr("全部收起")}>
+                <button className="icon-btn fold-all" onClick={() => foldAway(board.me, inside(listed))}>
+                  <Icon of={ChevronsDownUp} size={16} />
+                </button>
+              </Tip>
+            )}
+          </h2>
+          <FolderList folder={folder} folders={subs} depth={0} now={now} unfolding={unfolding} />
         </>
       )}
       {theirs.length > 0 && (
         <>
           <h2 className="group-title">{tr("共享给我")}</h2>
-          <div className="group">
+          <div className="group folder-list">
             {theirs.map((f) => (
-              <FolderRow key={f.id} folder={f} board={board} onOpen={() => navigate(folderUrl(f.id))} />
+              <FolderItem key={f.id} folder={f} depth={0} now={now} unfolding={unfolding} />
             ))}
           </div>
         </>
@@ -249,11 +299,10 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   );
 }
 
-/** The folders in `folder`, which can be dragged into another order or into one another unless it is
- * shared with the user only to view; in the root, also a row to make one. */
-function FolderList({ folder, folders }: { folder: FolderId | null; folders: Folder[] }) {
+/** The folders in `folder`, `depth` levels in, which can be dragged into another order or into one
+ * another unless it is shared with the user only to view; in the root, also a row to make one. */
+function FolderList({ folder, folders, depth, now, unfolding }: { folder: FolderId | null; folders: Folder[]; depth: number; now: Date; unfolding: Unfolding }) {
   const { board } = useView();
-  const [, navigate] = useLocation();
   const newFolder = useNewFolder();
   const place = usePlaceFolder();
   const list = useRef<HTMLDivElement>(null);
@@ -265,9 +314,9 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
     off: !board.editable(folder),
   });
   return (
-    <div className="group reorderable" ref={list}>
+    <div className={`${depth === 0 ? "group " : ""}reorderable folder-list`} ref={list}>
       {folders.map((f) => (
-        <FolderRow key={f.id} folder={f} board={board} onOpen={() => navigate(folderUrl(f.id))} />
+        <FolderItem key={f.id} folder={f} depth={depth} now={now} unfolding={unfolding} />
       ))}
       {folder === null && (
         <button className="row add-row" onClick={() => newFolder(null)}>
@@ -279,6 +328,46 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
           </div>
         </button>
       )}
+    </div>
+  );
+}
+
+/** Folder `folder`'s row, and under it what it holds, unfolded in place while it is (docs/ui.md#布局). */
+function FolderItem({ folder, depth, now, unfolding }: { folder: Folder; depth: number; now: Date; unfolding: Unfolding }) {
+  const { board } = useView();
+  const [, navigate] = useLocation();
+  const holding = unfolding.holds(folder.id);
+  const open = holding !== null && unfolding.opened.has(folder.id);
+  return (
+    <>
+      <FolderRow
+        folder={folder}
+        board={board}
+        depth={depth}
+        unfold={holding && { open, toggle: () => setFolderOpen(board.me, folder.id, !open) }}
+        onOpen={() => navigate(folderUrl(folder.id))}
+      />
+      {holding && (
+        <Fold open={open}>
+          <Unfolded folder={folder.id} holding={holding} depth={depth + 1} now={now} unfolding={unfolding} />
+        </Fold>
+      )}
+    </>
+  );
+}
+
+/** What folder `folder` holds, `depth` levels in: its folders, then its AI jobs and its pending tasks,
+ * which stand where a folder's glyph does at that depth. */
+function Unfolded({ folder, holding, depth, now, unfolding }: { folder: FolderId; holding: Holding; depth: number; now: Date; unfolding: Unfolding }) {
+  const { board } = useView();
+  const { selected } = useSelection();
+  const actions = useTaskActions();
+  const indent = 12 + 16 * depth;
+  return (
+    <div className="unfolded" style={{ "--indent": `${indent}px` }}>
+      {holding.folders.length > 0 && <FolderList folder={folder} folders={holding.folders} depth={depth} now={now} unfolding={unfolding} />}
+      {holding.jobs.length > 0 && <JobRows jobs={holding.jobs} board={board} />}
+      {holding.open.length > 0 && <RailList tasks={holding.open} folding={holding.folding} board={board} now={now} selected={selected} actions={actions} unfolded={{ folder, indent }} />}
     </div>
   );
 }

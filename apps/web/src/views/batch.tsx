@@ -150,9 +150,13 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const [tagged, setTagged] = useState(false);
   const board = () => store.getView().board;
   const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
-  /** `tasks` as they are now that the dialog is answered, those still on the page: another device may
-   * have changed them meanwhile. */
-  const still = (tasks: Task[]) => tasks.flatMap((t) => board().task(t.id) ?? []).filter((t) => (place === "done" ? t.done_at !== null : t.folder_id === place));
+  /** `tasks` as they are now that the dialog is answered, those still on the page, in the folder they
+   * were listed in, and it still here: another device may have changed them meanwhile. */
+  const still = (tasks: Task[]) =>
+    tasks.flatMap((was) => {
+      const t = board().task(was.id);
+      return t && (place === "done" ? t.done_at !== null : t.folder_id === was.folder_id && board().inSubtree(t.folder_id, place)) ? [t] : [];
+    });
   /** Says what was done, with the undo, and ends the batch. */
   const done = (r: { id: MutationId }, text: string) => {
     snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });

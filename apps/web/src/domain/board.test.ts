@@ -232,7 +232,7 @@ test("ended tasks stay in their folder's list while their chain goes on, and fol
   const id = ids();
   const kept = (board: Board, keep: number, chains: boolean, lingering: string[] = [], leaving: string[] = []) => {
     const ended = board.snapshot.tasks.filter((t) => t.done_at !== null).sort((a, b) => b.done_at! - a.done_at!);
-    const { shown, folding } = keptEnded(board, ended, keep, chains, new Set(lingering.map(id)), new Set(leaving.map(id)));
+    const { shown, folding } = keptEnded(board, keep, chains, new Set(lingering.map(id)), new Set(leaving.map(id)))(ended);
     const names = (s: Set<string>) => ended.filter((t) => s.has(t.id)).map((t) => t.title);
     return [names(shown), names(folding)];
   };

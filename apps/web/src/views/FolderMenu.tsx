@@ -33,6 +33,7 @@ import { SharePanel, lost, shareable, sharer } from "./share";
 import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
 import { tr } from "../i18n";
 import { usePluginMenu } from "./plugin-menus";
+import { useOpenFolders } from "./open-folders";
 
 /** Asks for a name and makes a folder inside `parent`. */
 export function useNewFolder() {
@@ -357,9 +358,13 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const { snack } = useFeedback();
   const { board } = useView();
   const batch = useBatch();
+  const opened = useOpenFolders(board.me);
   if (!actions) return null;
   const { editing, rest, panel } = actions;
-  const choose = () => (board.contents(folder).length ? batch.start() : snack(tr("此处暂无事项")));
+  // Its tasks, and those of the folders unfolded in it that can be chosen, not only to view (docs/ui.md#布局).
+  const any = (f: FolderId | null): boolean =>
+    board.contents(f).length > 0 || [...board.subfolders(f), ...(f === null ? board.sharedWithMe() : [])].some((s) => opened.has(s.id) && board.editable(s.id) && any(s.id));
+  const choose = () => (any(folder) ? batch.start() : snack(tr("此处暂无事项")));
   const items = [...(editing ? [editing.create, ...(editing.ai ? [editing.ai.note] : []), { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
   const tidy = editing?.ai?.tidy;
   return (

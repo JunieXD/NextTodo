@@ -550,9 +550,14 @@ export class Board {
   /** Tasks directly in a folder: unfinished ones in dependency order, then finished ones, most
    * recently finished first. */
   tasksIn(f: FolderId | null): Task[] {
-    const tasks = this.contents(f);
-    const done = tasks.filter((t) => t.done_at !== null).sort((a, b) => b.done_at! - a.done_at! || cmp(a.id, b.id));
-    return [...this.order(tasks.filter((t) => t.done_at === null), (t) => t.done_at === null), ...done];
+    return [...this.order(this.contents(f).filter((t) => t.done_at === null), (t) => t.done_at === null), ...this.ended(f)];
+  }
+
+  /** The tasks ended in folder `f`, most recently ended first. */
+  ended(f: FolderId | null): Task[] {
+    return this.contents(f)
+      .filter((t) => t.done_at !== null)
+      .sort((a, b) => b.done_at! - a.done_at! || cmp(a.id, b.id));
   }
 
   /** Ready tasks of the user's, as `byDue` sorts them, but by the deadline each is to make: that of a
@@ -642,19 +647,25 @@ export class Board {
   }
 }
 
-/** Of `ended`, a folder's ended tasks, most recently ended first, those staying in place among its open
- * ones (docs/ui/settings.md): the `keep` most recent besides those just ended, `lingering` a moment; with
+/** For a folder's ended tasks, most recently ended first, those staying in place among its open ones
+ * (docs/ui/settings.md): the `keep` most recent besides those just ended, `lingering` a moment; with
  * `chains`, those in a chain with a task not ended, or lingering. And of them those folding away now, as
  * the `leaving` ones stop lingering. */
-export function keptEnded(board: Board, ended: Task[], keep: number, chains: boolean, lingering: ReadonlySet<TaskId>, leaving: ReadonlySet<TaskId>) {
+export function keptEnded(board: Board, keep: number, chains: boolean, lingering: ReadonlySet<TaskId>, leaving: ReadonlySet<TaskId>) {
   const kept = (lingering: ReadonlySet<TaskId>) => {
-    const count = keep + ended.filter((t) => lingering.has(t.id)).length;
     const going = new Set(chains ? board.snapshot.tasks.filter((t) => t.done_at === null || lingering.has(t.id)).map((t) => board.chainOf(t)) : []);
-    return new Set(ended.filter((t, i) => i < count || (chains && going.has(board.chainOf(t)))).map((t) => t.id));
+    return (ended: Task[]) => {
+      const count = keep + ended.filter((t) => lingering.has(t.id)).length;
+      return new Set(ended.filter((t, i) => i < count || going.has(board.chainOf(t))).map((t) => t.id));
+    };
   };
-  const shown = kept(lingering);
+  const now = kept(lingering);
   const after = kept(new Set([...lingering].filter((id) => !leaving.has(id))));
-  return { shown, folding: new Set([...shown].filter((id) => !after.has(id))) };
+  return (ended: Task[]) => {
+    const shown = now(ended);
+    const later = after(ended);
+    return { shown, folding: new Set([...shown].filter((id) => !later.has(id))) };
+  };
 }
 
 function push<K, V>(map: Map<K, V[]>, key: K, value: V) {

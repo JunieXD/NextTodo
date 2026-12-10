@@ -10,7 +10,7 @@
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
 .row { position: relative; display: block; width: 100%; }
-.row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-left, 52px); height: .5px; background: var(--outline-variant); }
+.row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-left, 52px); height: .5px; background: var(--outline-variant); }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
 .row:active > .row-inner, .row.pressed > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .row.selected > .row-inner { background: var(--secondary-container); }
@@ -138,6 +138,20 @@
 .chain-more { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 0 16px 0 var(--gutter); font-size: 13px; font-weight: 600; color: var(--primary); }
 
 .folder-row .row-inner { gap: 12px; }
+/* In a folder's list, the arrow unfolding what it holds in place, then the glyph, `--depth` levels in
+   (docs/ui.md#布局): the glyph stands where the tick of a task one level further out does. */
+.folder-row { --sep-left: calc(64px + var(--depth) * 16px); }
+.folder-row > .row-inner { padding-left: calc(8px + var(--depth) * 16px); }
+.unfold { flex: none; align-self: stretch; display: flex; align-items: center; gap: 4px; margin: -10px 0; padding: 10px 0; }
+.unfold .tw { width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
+.unfold.open .tw { transform: rotate(90deg); }
+.folder-list > .add-row { --sep-left: 64px; }
+.folder-list > .add-row > .row-inner { padding-left: 28px; }
+/* What a folder holds, unfolded under it: its AI jobs and tasks `--indent` further in. */
+.unfolded > :is(.row.job, .rail-note) { --sep-left: calc(52px + var(--indent)); }
+.unfolded > :is(.row.job, .rail-note) > .row-inner { padding-left: calc(16px + var(--indent)); }
+.group-title .fold-all { position: relative; width: 28px; height: 24px; margin: -3px -6px -3px 0; border-radius: 6px; }
+.group-title .fold-all::before { content: ""; position: absolute; inset: -8px; }
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
 .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); }

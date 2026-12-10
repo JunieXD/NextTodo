@@ -292,11 +292,17 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         ghost.ariaHidden = "true";
         ghost.append(row.cloneNode(true));
         const box = row.getBoundingClientRect();
-        Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px` });
-        el.closest(".app")!.append(ghost);
-        l = { row, rows: all, height: row.offsetHeight, from, startY: y, startScroll: scroller.scrollTop, x, y, places, nests, target: from, into: null, ghost, frame: 0 };
-        row.dataset.lifted = "";
+        // What the folders there have unfolded folds away (drag.css), scrolling to keep the row in place.
         el.classList.add("reordering");
+        scroller.scrollTop += row.getBoundingClientRect().top - box.top;
+        // How far the row went all the same, near the top: where it would go is reckoned from where it is
+        // now, the copy staying under the pointer.
+        const off = row.getBoundingClientRect().top - box.top;
+        Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top + off}px`, width: `${box.width}px` });
+        el.closest(".app")!.append(ghost);
+        l = { row, rows: all, height: row.offsetHeight, from, startY: y + off, startScroll: scroller.scrollTop, x, y, places, nests, target: from, into: null, ghost, frame: 0 };
+        row.dataset.lifted = "";
+        layout();
         l.frame = requestAnimationFrame(scroll);
       },
       move(x, y) {

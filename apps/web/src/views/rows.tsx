@@ -2,6 +2,7 @@
 
 import { ArrowUpRight, Ban, CalendarClock, CheckCheck, ChevronDown, ChevronRight, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
@@ -23,7 +24,7 @@ import { useKept } from "../kept";
 import { useChoice } from "./batch";
 import { nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
-import { useFolderView } from "./nav";
+import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
@@ -428,15 +429,39 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
   return swiped;
 }
 
-export function FolderRow({ folder, board, onOpen }: { folder: Folder; board: Board; onOpen(): void }) {
+/** Folder `folder`'s row in a list, `depth` levels in from the page's own folders, with the arrow that
+ * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局). */
+export function FolderRow({
+  folder,
+  board,
+  depth = 0,
+  unfold,
+  onOpen,
+}: {
+  folder: Folder;
+  board: Board;
+  depth?: number;
+  unfold: { open: boolean; toggle(): void } | null;
+  onOpen(): void;
+}) {
   const pending = board.within(folder.id).filter((t) => t.done_at === null);
   const ready = pending.filter((t) => board.status(t) === "ready").length;
   const sub = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
   return (
     <FolderContextMenu folder={folder.id}>
-      <button className="row folder-row" data-into={folder.id} onClick={onOpen}>
+      <button className="row folder-row" data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
         <div className="row-inner">
-          <FolderGlyph board={board} id={folder.id} size={22} />
+          <span
+            className={`unfold${unfold?.open ? " open" : ""}`}
+            onClick={(e) => {
+              if (!unfold) return;
+              e.stopPropagation();
+              unfold.toggle();
+            }}
+          >
+            <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>
+            <FolderGlyph board={board} id={folder.id} size={22} />
+          </span>
           <span className="folder-main">
             <span>
               <FolderName board={board} id={folder.id} />
@@ -462,6 +487,7 @@ export function RailList({
   now,
   selected,
   actions,
+  unfolded,
 }: {
   tasks: Task[];
   /** Those folding away, completed. */
@@ -470,11 +496,16 @@ export function RailList({
   now: Date;
   selected: TaskId | null;
   actions: RowActions;
+  /** The tasks are those of `folder`, unfolded in place in the folder above, `indent` further in
+   * (docs/ui.md#布局). */
+  unfolded?: { folder: FolderId; indent: number };
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
   const layout = railLayout(tasks, board, MAX_LANES[useWide() ? "wide" : "narrow"], folderRows(textScale()));
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
+  const indent = unfolded?.indent ?? 0;
   const [, setView] = useFolderView();
+  const [, navigate] = useLocation();
   const commit = useCommit();
   const { snack } = useFeedback();
   const list = useRef<HTMLDivElement>(null);
@@ -499,23 +530,29 @@ export function RailList({
   return (
     <>
       {!layout && (
-        <button className="row rail-note" onClick={() => setView("graph")}>
+        <button
+          className="row rail-note"
+          onClick={() => {
+            if (unfolded) navigate(folderUrl(unfolded.folder));
+            setView("graph");
+          }}
+        >
           <div className="row-inner">
             {tr("依赖较多，列表中不显示连线")}
             <span className="text-primary">{tr("查看关系图")}</span>
           </div>
         </button>
       )}
-      <div className="rail-list reorderable" ref={list} style={{ "--gutter": `${rail.gutter}px`, "--sep-left": `${rail.gutter}px` }}>
+      <div className="rail-list reorderable" ref={list} style={{ "--gutter": `${rail.gutter + indent}px`, "--sep-left": `${rail.gutter + indent}px` }}>
         {layout && (
-          <svg className="rail" width={layout.gutter} height={layout.height}>
+          <svg className="rail" width={layout.gutter} height={layout.height} style={{ left: indent }}>
             {layout.paths.map((p) => (
               <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />
             ))}
           </svg>
         )}
         {tasks.map((t) => (
-          <TaskRow key={t.id} task={t} board={board} now={now} railX={rail.x(t)} leaving={folding.has(t.id)} batchable selected={selected === t.id} actions={actions} />
+          <TaskRow key={t.id} task={t} board={board} now={now} railX={rail.x(t) + indent} leaving={folding.has(t.id)} batchable selected={selected === t.id} actions={actions} />
         ))}
       </div>
     </>

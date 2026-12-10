@@ -3,6 +3,8 @@
 .reorderable > .row { -webkit-touch-callout: none; }
 .rail-list.reordering .rail { opacity: 0; }
 .reorderable.reordering > .row { transition: transform .2s var(--ease); }
+/* While a folder is dragged up or down its list, what the folders there have unfolded folds away. */
+.reorderable.reordering > .fold { display: none; }
 .reorderable > .row[data-lifted] { visibility: hidden; }
 /* A copy of the row follows the pointer over the page, which its group would cut off past its corners;
    over the row it would go into, it lets that show through. */

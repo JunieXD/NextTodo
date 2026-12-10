@@ -352,7 +352,7 @@ label.row { cursor: pointer; }
 .qa-side { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 4px; padding-bottom: 2px; flex: none; }
 .qa-side .expand { margin-bottom: auto; }
 .qa-btns { display: flex; gap: 4px; }
-.qa-btn { min-height: 36px; border-radius: 18px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--on-surface-variant); background: var(--surface-container); white-space: nowrap; transition: background-color .2s, color .2s; }
+.qa-btn { min-height: 36px; border-radius: 18px; padding: 0 12px; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 500; color: var(--on-surface-variant); background: var(--surface-container); white-space: nowrap; transition: background-color .2s, color .2s, box-shadow .15s; }
 .qa-btn.on { background: var(--primary); color: var(--on-primary); }
 .qa-btn.icon { width: 36px; padding: 0; justify-content: center; flex: none; }
 .qa-btn.folder { max-width: 132px; }
@@ -409,7 +409,7 @@ label.row { cursor: pointer; }
 .prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
 /* “接下来”'s folder filter, when it filters; when not, it is an icon button. Narrower on the narrowest
    phones, for the large title to keep its one line. */
-.next-filter { min-height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s; }
+.next-filter { min-height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s, box-shadow .15s; }
 .next-filter:active { opacity: .7; }
 .next-filter span { overflow: hidden; text-overflow: ellipsis; }
 /* The phone's calendar has only its icon, tinted while it filters. */
@@ -424,7 +424,7 @@ label.row { cursor: pointer; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;
-  background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: var(--shadow-3); }
+  background: var(--primary-container); color: var(--on-primary-container); font-size: 15px; font-weight: 600; box-shadow: inset 0 0 0 100vmax var(--hover), var(--shadow-3); }
 .fab.on { background: var(--primary); color: var(--on-primary); }
 /* On phones the graph's 连线 stands over its quick add bar (docs/ui/graph.md): the two in one column
    at the bottom, out of each other's way however tall the bar grows. */

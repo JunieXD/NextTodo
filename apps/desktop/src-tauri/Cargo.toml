@@ -53,8 +53,9 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 # Closing the panel gives the focus back to the app it was opened from (src/panel.rs); the desktop widget
 # stays put as the desktop is shown (src/widget.rs), and waits for the mouse to be let go of to come
-# into sight at an edge (src/widget/dock.rs); the reminder card shows over apps full screen, rings, and
-# waits out a slideshow (src/card.rs). Tao uses them too.
+# into sight at an edge (src/widget/dock.rs); the reminder card shows over apps full screen, answers the
+# mouse without bringing the app to the front, rings, and waits out a slideshow (src/card.rs). Tao uses
+# them too.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSAccessibility", "NSApplication", "NSEvent", "NSGraphics", "NSImage", "NSResponder", "NSRunningApplication", "NSView", "NSWindow", "NSWorkspace", "objc2-quartz-core"] }

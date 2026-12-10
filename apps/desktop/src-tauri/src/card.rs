@@ -82,7 +82,10 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .transparent(cfg!(target_os = "macos"));
     let card = crate::common(builder).build()?;
     #[cfg(target_os = "macos")]
-    over_full_screen(&card)?;
+    {
+        over_full_screen(&card)?;
+        stay_behind(&card)?;
+    }
     #[cfg(windows)]
     no_transitions(card.hwnd()?);
     let _ = card;
@@ -98,6 +101,54 @@ fn over_full_screen(card: &WebviewWindow) -> tauri::Result<()> {
         let Some(window) = crate::widget::ns_window(&made) else { return };
         let behavior = NSWindowCollectionBehavior::FullScreenAuxiliary | NSWindowCollectionBehavior::IgnoresCycle;
         window.setCollectionBehavior(window.collectionBehavior() | behavior);
+    })
+}
+
+/// Has the card answer the mouse as the window in use does while the app in use keeps the focus, which tao
+/// has no settings for. A click on a window of an app behind brings the app to the front, its main window
+/// with it, but not on a panel set not to: the card is set so too, with what those set, there being no public
+/// way for a window. And WebKit leaves the mouse out of the page of a window other than the key window,
+/// which the card can't become: such windows of tao's tell it they are, before the card shows, as WebKit
+/// asks again then. AppKit and the system still know which is, and keep the focus there; tao's `is_focused`
+/// says yes for the card too.
+#[cfg(target_os = "macos")]
+#[expect(unsafe_code, reason = "calls a private AppKit method, and adds one to tao's window class, as AppKit calls it")]
+fn stay_behind(card: &WebviewWindow) -> tauri::Result<()> {
+    use objc2::runtime::{AnyClass, Bool, Imp, NSObjectProtocol, Sel};
+    use objc2::{ClassType, Encode, msg_send, sel};
+    use objc2_app_kit::{NSView, NSWindow};
+    extern "C-unwind" fn key(window: &NSWindow, _: Sel) -> Bool {
+        // SAFETY: NSWindow's own answer, which takes nothing.
+        Bool::new(!window.canBecomeKeyWindow() || unsafe { msg_send![super(window, NSWindow::class()), isKeyWindow] })
+    }
+    static ADDED: std::sync::Once = std::sync::Once::new();
+    card.with_webview(|webview| {
+        // SAFETY: what Wry gives as the inner web view on macOS is its WKWebView, alive while the window is.
+        let view = unsafe { &*webview.inner().cast::<NSView>() };
+        let window = view.window().expect("the card's web view in it");
+        // As Wry has it in a window shown focused. Otherwise, shown taking itself for the key window, the
+        // card picks one as if tabbed into, and WebKit marks its first button as reached with the keyboard.
+        window.makeFirstResponder(Some(view));
+        if window.respondsToSelector(sel!(_setPreventsActivation:)) {
+            // SAFETY: it takes a BOOL, as NSPanel calls it.
+            let () = unsafe { msg_send![&*window, _setPreventsActivation: true] };
+        } else {
+            tracing::warn!("reminder card: AppKit has no _setPreventsActivation:, a click on it brings the app to the front");
+        }
+        ADDED.call_once(|| {
+            // SAFETY: `class` takes nothing; it answers tao's class also where KVO has put its own in between.
+            let class: &AnyClass = unsafe { msg_send![&*window, class] };
+            let types = std::ffi::CString::new(format!("{}@:", Bool::ENCODING)).expect("no NUL");
+            // SAFETY: a function of the window and the selector, returning a BOOL, as AppKit calls isKeyWindow;
+            // the class keeps it for good.
+            let added = unsafe {
+                let key = std::mem::transmute::<extern "C-unwind" fn(&NSWindow, Sel) -> Bool, Imp>(key);
+                objc2::ffi::class_addMethod(std::ptr::from_ref(class).cast_mut(), sel!(isKeyWindow), key, types.as_ptr())
+            };
+            if !added.as_bool() {
+                tracing::warn!("reminder card: {class:?} has isKeyWindow of its own, the card's page doesn't follow the mouse");
+            }
+        });
     })
 }
 

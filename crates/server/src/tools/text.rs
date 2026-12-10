@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, NewTasks, Period, Prefs, Remind, RemindBefore,
-    RemindOn, Repeat, RepeatFrom, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, BuiltIn, Date, Device, Due, DueAfter, Enabled, EnabledKind, Language, Manifest, NewTasks, Period, Permission,
+    Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Site, Tag, TagStyle, Task, Theme, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -73,19 +73,46 @@ fn amount(minutes: u32) -> String {
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置), a line each, and as the
 /// `set_prefs` tool takes them, with the defaults of those not set.
 /// Built-in plugin `b`, on where `on` says, of the user's `devices`: “农历（lunar）：所有设备”.
-pub fn plugin(b: BuiltIn, on: &Enabled, devices: &[Device]) -> String {
+/// Plugin `p` and where it is turned on: `农历（lunar）：所有设备`, `番茄钟 1.2.0（file/pomodoro）：所有手机`.
+pub fn plugin(p: &Plugin, devices: &[Device]) -> String {
     let named = |id| {
         devices.iter().find(|d| d.id == id).map_or_else(|| id.to_string(), |d| d.alias.as_ref().unwrap_or(&d.name).as_str().to_owned())
     };
-    let said = match on {
-        Enabled::Kind(EnabledKind::All) if b.on_server() => tr!("已启用"),
+    let said = match &p.on {
+        Enabled::Kind(EnabledKind::All) if p.id.built_in().is_some_and(BuiltIn::on_server) => tr!("已启用"),
         Enabled::Kind(EnabledKind::All) => tr!("所有设备"),
         Enabled::Kind(EnabledKind::Phones) => tr!("所有手机"),
         Enabled::Kind(EnabledKind::Computers) => tr!("所有电脑"),
         Enabled::Kind(EnabledKind::None) => tr!("未启用"),
         Enabled::Devices(ids) => ids.iter().map(|&id| named(id)).collect::<Vec<_>>().join(&tr!("、")),
     };
-    tr!("{{name}}（{{id}}）：{{on}}", name = b.name(), id = b.as_str(), on = said)
+    tr!("{{name}}（{{id}}）：{{on}}", name = plugin_name(p), id = p.id.as_str(), on = said)
+}
+
+/// What plugin `m` may do, as installing it says (docs/design/plugins.md#权限).
+pub fn permissions(m: &Manifest) -> String {
+    let said: Vec<String> = m
+        .permissions
+        .iter()
+        .map(|p| match p {
+            Permission::Read => tr!("读取你的事项、文件夹和共享"),
+            Permission::Write => tr!("修改你的事项和文件夹"),
+            Permission::Network if m.network.iter().any(|s| s.as_str() == "*") => tr!("连接任意网站"),
+            Permission::Network => {
+                tr!("连接 {{sites}}", sites = m.network.iter().map(Site::as_str).collect::<Vec<_>>().join(&tr!("、")))
+            }
+            Permission::Notify => tr!("给你发通知"),
+        })
+        .collect();
+    if said.is_empty() { tr!("不要权限") } else { said.join(&tr!("；")) }
+}
+
+/// What plugin `p` is called, with the version installed of one not built in.
+pub fn plugin_name(p: &Plugin) -> String {
+    match &p.package {
+        Some(k) => tr!("{{name}} {{version}}", name = k.manifest.name.of(i18n::speaking()), version = k.manifest.version.as_str()),
+        None => p.id.built_in().map_or_else(|| p.id.as_str().to_owned(), BuiltIn::name),
+    }
 }
 
 pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {

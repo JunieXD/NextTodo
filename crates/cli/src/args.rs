@@ -51,6 +51,10 @@ pub enum Command {
     Plugins,
     #[command(about = tr!("设置插件在哪些设备上启用，none 为停用"))]
     Enable(EnableArgs),
+    #[command(about = tr!("从插件包 plugin.zip 安装插件，或更新从文件装的同名插件"))]
+    Install(InstallArgs),
+    #[command(about = tr!("删除安装的插件"))]
+    Uninstall(UninstallArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
     #[command(about = tr!("跟着账号的设置：不指定选项时列出，指定时修改指定项，各设备随之变化"))]
@@ -598,6 +602,24 @@ pub struct EnableArgs {
         help = tr!("all 所有设备、phones 所有手机、computers 所有电脑、none 停用，或一台或几台设备的名称或 ID，见 nexttodo devices")
     )]
     pub on: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct InstallArgs {
+    #[arg(value_name = tr!("文件"))]
+    pub file: PathBuf,
+    #[arg(
+        long,
+        num_args = 1..,
+        help = tr!("在哪些设备上启用，写法同 nexttodo enable；不指定时新装的按插件适配的设备，更新的保持原样")
+    )]
+    pub on: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct UninstallArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
 }
 
 #[derive(Args)]

@@ -37,7 +37,7 @@ import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
-import { type BuiltInPlugin, PluginPage, PluginsPage, pluginTitle, usePluginAt } from "./PluginSettings";
+import { type PluginAt, PluginPage, PluginsPage, usePluginAt } from "./PluginSettings";
 import { tr } from "../i18n";
 
 const TITLES: Record<SettingsSection, string> = {
@@ -112,7 +112,7 @@ function useSections(): SettingsSection[][] {
 export interface SettingsAt {
   section: SettingsSection | null;
   channel: ChannelKind | null;
-  plugin: BuiltInPlugin | null;
+  plugin: PluginAt | null;
 }
 
 /** The page at `location`; undefined for one not here, such as the invites for someone not an admin. A
@@ -132,7 +132,7 @@ export function useSettingsAt(location: string): SettingsAt | undefined {
 /** The title of page `at`, and the address and title of the page above it, for going back to. */
 export function settingsHead({ section, channel, plugin }: SettingsAt): { title: string; up: [string, string] | null } {
   if (channel) return { title: channelTitle(channel), up: [settingsUrl("reminders"), settingsTitle("reminders")] };
-  if (plugin) return { title: pluginTitle(plugin), up: [settingsUrl("plugins"), settingsTitle("plugins")] };
+  if (plugin) return { title: plugin.title, up: [settingsUrl("plugins"), settingsTitle("plugins")] };
   return section ? { title: settingsTitle(section), up: [settingsUrl(), tr("设置")] } : { title: tr("设置"), up: null };
 }
 
@@ -226,7 +226,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
   if (plugin) {
     return (
       <div className="settings-page">
-        <PluginPage p={plugin} />
+        <PluginPage at={plugin} />
       </div>
     );
   }

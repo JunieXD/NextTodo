@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import type { Effect } from "../api/types/Effect";
 import type { Op } from "../api/types/Op";
+import type { Manifest } from "../api/types/Manifest";
 import type { Repeat } from "../api/types/Repeat";
 import cases from "../../../../fixtures/undo-done.json";
 import { type Data, Rejected, apply, fromSnapshot, replay, revert, stillLast } from "./apply";
@@ -740,4 +741,15 @@ test("no more tag styles are kept than the server takes, as it says before it is
   run(d, 100, [{ op: "prefs.set", tag_styles: styles }]);
   expect(() => apply(d, [{ op: "prefs.set", tag_styles: [...styles, { name: "多一个" }] }], cx)).toThrow(new Rejected("invalid", "设置中的标签最多 200 个"));
   expect(d.prefs?.tag_styles).toHaveLength(200);
+});
+
+test("an imported plugin turned on has what it may do agreed to, and off it stays unagreed", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], permissions: ["read"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, unconfirmed: true };
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }] });
+  const unconfirmed = () => d.plugins.get("file/pomodoro")!.package!.unconfirmed;
+  run(d, 1, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "none" }]);
+  expect(unconfirmed()).toBe(true);
+  run(d, 2, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "all" }]);
+  expect(unconfirmed()).toBeUndefined();
 });

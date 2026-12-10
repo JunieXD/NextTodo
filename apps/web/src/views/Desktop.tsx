@@ -207,7 +207,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           </Tip>
         </div>
         {/* Each place a page of its own, which fades in. */}
-        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${settings?.plugin} ${view}`}>{main}</Fragment>
+        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
       <aside className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>

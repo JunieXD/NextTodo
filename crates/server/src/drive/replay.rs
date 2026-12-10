@@ -2,7 +2,9 @@
 //! device that made it, without doing its operations again. That device worked on the same data, so
 //! every device ends up with the same, whatever version of the app each runs.
 
-use nexttodo_core::model::{AiJob, Attachment, BuiltIn, Change, Effect, Enabled, JobState, Link, MutationId, Updated};
+use nexttodo_core::model::{
+    AiJob, BuiltIn, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated,
+};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
@@ -75,12 +77,12 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::Completion(Link::Added(r)) => store::insert_completion(c, r)?,
         Effect::Completion(Link::Removed(r)) => store::delete_completion(c, r)?,
         Effect::Attachment(Change::Created(a)) => {
-            shared_file(c, user, a, at)?;
+            shared_file(c, user, a.file, &a.media_type, a.size, at)?;
             store::insert_attachment(c, a)?;
         }
         Effect::Attachment(Change::Updated { before, after }) => {
             if after.file != before.file {
-                shared_file(c, user, after, at)?;
+                shared_file(c, user, after.file, &after.media_type, after.size, at)?;
             }
             store::update_attachment(c, before, after, at)?;
         }
@@ -96,8 +98,17 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         Effect::Prefs(Updated { after, .. }) => store::set_prefs(c, user, after)?,
         Effect::Device(Change::Created(d) | Change::Updated { after: d, .. }) => store::put_device(c, user, d)?,
         Effect::Device(Change::Deleted(d)) => store::delete_device(c, d.id)?,
-        Effect::Plugin(Change::Created(p) | Change::Updated { after: p, .. }) => store::put_plugin(c, user, p)?,
-        Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, &p.id)?,
+        Effect::Plugin(change @ (Change::Created(after) | Change::Updated { after, .. })) => {
+            let before = match change {
+                Change::Updated { before, .. } => Some(before),
+                _ => None,
+            };
+            if let Some(p) = &after.package {
+                shared_file(c, user, p.file, &Package::media_type(), p.size, at)?;
+            }
+            store::put_plugin(c, user, before, after, at)?;
+        }
+        Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, p, at)?,
         Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘中的改动不能包含共享"), None)),
     }
     Ok(())
@@ -109,13 +120,13 @@ fn numbered(c: &Connection, user: &str, number: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// The record of the file an attachment has, as the attachment says: every device has the same,
-/// whether it uploaded the file or not. One uploaded here is no longer this device's alone.
-fn shared_file(c: &Connection, user: &str, a: &Attachment, at: i64) -> rusqlite::Result<()> {
+/// The record of the file an attachment or a plugin's package has, as they say: every device has the
+/// same, whether it uploaded the file or not. One uploaded here is no longer this device's alone.
+fn shared_file(c: &Connection, user: &str, file: FileId, media_type: &MediaType, size: FileSize, at: i64) -> rusqlite::Result<()> {
     c.execute(
         "INSERT INTO files (id, owner_id, type, size, created_at, unused_at, staged) VALUES (?1, ?2, ?3, ?4, ?5, NULL, 0)
          ON CONFLICT (id) DO UPDATE SET type = ?3, size = ?4, created_at = iif(staged, ?5, created_at), staged = 0",
-        params![a.file, user, a.media_type, a.size, at],
+        params![file, user, media_type, size, at],
     )?;
     Ok(())
 }

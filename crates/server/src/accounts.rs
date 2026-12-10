@@ -115,7 +115,11 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     }
     tx.execute("DELETE FROM users WHERE id = ?1", [user])?;
     // Others' files on their tasks, cleared in time as any no longer used.
-    tx.execute("UPDATE files SET unused_at = ?1 WHERE unused_at IS NULL AND id NOT IN (SELECT file_id FROM attachments)", [now])?;
+    tx.execute(
+        "UPDATE files SET unused_at = ?1 WHERE unused_at IS NULL AND id NOT IN (SELECT file_id FROM attachments)
+             AND id NOT IN (SELECT package ->> '$.file' FROM plugins WHERE package IS NOT NULL)",
+        [now],
+    )?;
     let cut = db::skip_seq(&tx)?;
     tx.execute("UPDATE users SET pruned_seq = ?1", [cut])?;
     let mut told: Vec<String> = tx.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;

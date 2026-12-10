@@ -75,7 +75,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       settings === undefined ? (
         <Redirect to={settingsUrl()} replace />
       ) : (
-        <SettingsScreen key={settings.channel ?? settings.plugin ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
+        <SettingsScreen key={settings.channel ?? settings.plugin?.id ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
       );
   } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
   else if (folder && !board.folder(folder)) screen = <Redirect to="/folders" replace />;

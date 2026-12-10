@@ -26,6 +26,7 @@ pub mod mail;
 pub mod mcp;
 pub mod mutate;
 pub mod pairing;
+pub mod plugins;
 #[cfg(feature = "mail")]
 pub mod push;
 #[cfg(feature = "mail")]
@@ -269,6 +270,7 @@ pub fn app(state: AppState) -> Router {
         .route("/changes", get(sync::changes))
         .route("/mutations", post(sync::mutate))
         .route("/reminders", post(reminders::device))
+        .route("/plugins/check", post(plugins::check))
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))

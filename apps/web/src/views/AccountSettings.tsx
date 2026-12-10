@@ -172,7 +172,13 @@ function Backups() {
     setImporting(tr("正在导入"));
     try {
       const made = await sendImport(uploaded, current);
-      snack({ text: tr("已导入 {{tasks}} 个事项、{{folders}} 个文件夹", { tasks: made.tasks, folders: made.folders }), action: tr("撤销"), onAction: () => undo(uploaded.id) });
+      const named = (names: string[]) => names.map((name) => tr("“{{name}}”", { name })).join(tr("、"));
+      const text = [
+        tr("已导入 {{tasks}} 个事项、{{folders}} 个文件夹", { tasks: made.tasks, folders: made.folders }),
+        ...(made.plugins.length ? [tr("插件{{names}}未启用，启用时确认权限", { names: named(made.plugins) })] : []),
+        ...(made.skipped_plugins.length ? [tr("已有插件{{names}}，没有导入", { names: named(made.skipped_plugins) })] : []),
+      ].join(tr("；"));
+      snack({ text, action: tr("撤销"), onAction: () => undo(uploaded.id) });
     } catch (e) {
       // Unanswered, it may have gone in: sent again as the same change, it goes in once.
       const again = e instanceof ApiError && e.code === OFFLINE;

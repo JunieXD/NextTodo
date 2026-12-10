@@ -761,49 +761,70 @@ pub fn delete_device(c: &Connection, id: DeviceId) -> rusqlite::Result<()> {
 }
 
 fn plugin_row(r: &Row) -> rusqlite::Result<Plugin> {
-    let on: String = r.get(1)?;
-    Ok(Plugin {
-        id: r.get(0)?,
-        on: serde_json::from_str(&on)
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e)))?,
-    })
+    fn json<T: serde::de::DeserializeOwned>(i: usize, s: &str) -> rusqlite::Result<T> {
+        serde_json::from_str(s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e)))
+    }
+    let (on, package): (String, Option<String>) = (r.get(1)?, r.get(2)?);
+    Ok(Plugin { id: r.get(0)?, on: json(1, &on)?, package: package.map(|p| json(2, &p)).transpose()? })
 }
 
 /// The user's plugins whose being on is set.
 pub fn plugins(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin>> {
-    all(c, r#"SELECT id, "on" FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
+    all(c, r#"SELECT id, "on", package FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
 }
 
 pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<Plugin>> {
-    c.query_row(r#"SELECT id, "on" FROM plugins WHERE owner_id = ?1 AND id = ?2"#, params![owner, id], plugin_row).optional()
+    c.query_row(r#"SELECT id, "on", package FROM plugins WHERE owner_id = ?1 AND id = ?2"#, params![owner, id], plugin_row).optional()
 }
 
 /// Turns built-in plugin `b` on where `on` says, unless it is so: the change, if any.
 pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusqlite::Result<Option<Change<Plugin>>> {
     let id = PluginId::from(b);
     let before = load_plugin(c, owner, &id)?;
-    let after = Plugin { id, on };
+    let after = Plugin { id, on, package: None };
     if before.as_ref() == Some(&after) {
         return Ok(None);
     }
-    put_plugin(c, owner, &after)?;
+    put_plugin(c, owner, before.as_ref(), &after, 0)?;
     Ok(Some(match before {
         Some(before) => Change::Updated { before, after },
         None => Change::Created(after),
     }))
 }
 
-pub fn put_plugin(c: &Connection, owner: &str, p: &Plugin) -> rusqlite::Result<()> {
+/// Puts plugin `after` in place of `before`: the file of the package it has is in use, the one it had
+/// before no longer from `now` on.
+pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &Plugin, now: i64) -> rusqlite::Result<()> {
     c.execute(
-        r#"INSERT INTO plugins (owner_id, id, "on") VALUES (?1, ?2, ?3) ON CONFLICT (owner_id, id) DO UPDATE SET "on" = ?3"#,
-        params![owner, p.id, serde_json::to_string(&p.on).expect("plain data")],
+        r#"INSERT INTO plugins (owner_id, id, "on", package) VALUES (?1, ?2, ?3, ?4)
+           ON CONFLICT (owner_id, id) DO UPDATE SET "on" = ?3, package = ?4"#,
+        params![
+            owner,
+            after.id,
+            serde_json::to_string(&after.on).expect("plain data"),
+            after.package.as_ref().map(|p| serde_json::to_string(p).expect("plain data"))
+        ],
     )?;
+    let file = |p: Option<&Plugin>| Some(p?.package.as_ref()?.file);
+    let (was, is) = (file(before), file(Some(after)));
+    if was != is {
+        if let Some(was) = was {
+            unused(c, was, now)?;
+        }
+        if let Some(is) = is {
+            in_use(c, is)?;
+        }
+    }
     Ok(())
 }
 
-pub fn delete_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<()> {
-    c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, id])?;
-    Ok(())
+/// Deletes plugin `p`: its package's file is unused from `now` on.
+pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin, now: i64) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, p.id])?;
+    match &p.package {
+        Some(package) => unused(c, package.file, now),
+        None => Ok(()),
+    }
 }
 
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
@@ -883,6 +904,11 @@ fn in_use(c: &Connection, file: FileId) -> rusqlite::Result<()> {
     Ok(())
 }
 
+fn unused(c: &Connection, file: FileId, now: i64) -> rusqlite::Result<()> {
+    c.execute("UPDATE files SET unused_at = ?2 WHERE id = ?1", params![file, now])?;
+    Ok(())
+}
+
 /// Deletes the attachment; its file is unused from `now` on, kept as the attachment's for undoing it.
 pub fn delete_attachment(c: &Connection, a: &Attachment, now: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM attachments WHERE id = ?1", [a.id])?;
@@ -932,11 +958,12 @@ pub fn file_purged(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND purged)", [id], |r| r.get(0))
 }
 
-/// Whether file `id` is or was an attachment's: added with it, or having it now or before. A file is
-/// attached once.
+/// Whether file `id` is or was an attachment's: added with it, or having it now or before; or a plugin's
+/// package now. A file is used once.
 pub fn file_taken(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
     c.query_row(
-        "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 OR file_id = ?1) OR EXISTS (SELECT 1 FROM files WHERE id = ?1 AND old_of IS NOT NULL)",
+        "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 OR file_id = ?1) OR EXISTS (SELECT 1 FROM files WHERE id = ?1 AND old_of IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM plugins WHERE package ->> '$.file' = ?1)",
         [id],
         |r| r.get(0),
     )

@@ -1,25 +1,21 @@
-// The plugins (docs/ui/settings.md#插件): the built-in ones, each turned on or off on this device, and a page
-// of each for where it is on.
+// The plugins (docs/ui/settings.md#插件): the built-in ones and those installed, each turned on or off on this
+// device, and a page of each for where it is on.
 
-import { Switch as Toggle } from "radix-ui";
 import type { ReactNode } from "react";
 import { useLocation } from "wouter";
 import type { BuiltIn } from "../api/types/BuiltIn";
-import type { Enabled } from "../api/types/Enabled";
+import type { PluginId } from "../api/types/PluginId";
 import { app } from "../api/http";
-import { shownName, thisDevice, thisKind } from "../devices";
-import { Rejected } from "../domain/apply";
-import type { Board } from "../domain/board";
-import { BUILT_INS, builtInOn, covers, turned } from "../domain/plugins";
 import * as local from "../local";
 import { canLock } from "../lock";
-import { useSession, useView } from "../session";
-import { Action, Box, Select, Switch } from "../ui/controls";
-import { useFeedback } from "../ui/feedback";
+import { useView } from "../session";
+import { Action, Switch } from "../ui/controls";
 import { tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
+import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
-import { type SettingsSection, pluginUrl, settingsUrl } from "./nav";
+import { type SettingsSection, addPluginUrl, pluginUrl, settingsUrl } from "./nav";
+import { EnableGroup, PluginRow, Row, installedName, onHere } from "./plugin-switches";
 
 /** The built-in plugins each device turns on for itself alone, kept on it (docs/design/plugins.md#内置插件). */
 type Own = "system_calendar" | "privacy_lock";
@@ -54,7 +50,13 @@ const SETTINGS: Partial<Record<BuiltInPlugin, SettingsSection>> = {
   push: "reminders",
 };
 
-export const pluginTitle = (p: BuiltInPlugin) => ABOUT[p][0];
+/** A plugin's page, by the plugin's id, or the page to add one; with its title. */
+export interface PluginAt {
+  id: BuiltInPlugin | PluginId | "add";
+  title: string;
+}
+
+const isBuiltIn = (id: string): id is BuiltInPlugin => Object.hasOwn(ABOUT, id);
 
 /** Those this device has a use for: the daily summary in the apps, which notify; the system calendar in the
  * Android and HarmonyOS apps; the privacy lock in the browser and the desktop app; the calendar to subscribe
@@ -72,37 +74,15 @@ export function useBuiltIns(): BuiltInPlugin[] {
   return (Object.keys(ABOUT) as BuiltInPlugin[]).filter((p) => has[p] ?? true);
 }
 
-/** The plugin whose page is at `location`, if one here has it. */
-export function usePluginAt(location: string): BuiltInPlugin | null {
-  return useBuiltIns().find((p) => location === pluginUrl(p)) ?? null;
-}
-
-/** Turns built-in plugin `b` on where `on` says. Not in the history, and not undone. */
-function useEnable() {
-  const { store } = useSession();
-  const { snack } = useFeedback();
-  return (b: BuiltIn, on: Enabled) => {
-    try {
-      store.commit([{ op: "plugin.enable", plugin: b, on }]);
-    } catch (e) {
-      if (!(e instanceof Rejected)) throw e;
-      snack(e.message);
-    }
-  };
-}
-
-/** Turns `b` on or off on this device, as it is on the others. */
-function useTurn(b: BuiltIn) {
+/** The page at `location`, if it is a plugin's here or the page to add one. */
+export function usePluginAt(location: string): PluginAt | null {
   const { board } = useView();
-  const enable = useEnable();
-  return (here: boolean) => enable(b, turned(b, builtInOn(board.snapshot.plugins, b), thisDevice(board.me), thisKind, board.snapshot.devices ?? [], here));
+  const built = useBuiltIns().find((p) => location === pluginUrl(p));
+  if (built) return { id: built, title: ABOUT[built][0] };
+  if (location === addPluginUrl) return { id: "add", title: tr("添加插件") };
+  const p = board.snapshot.plugins.find((p) => p.package && location === pluginUrl(p.id));
+  return p?.package ? { id: p.id, title: installedName(p.package.manifest) } : null;
 }
-
-/** Whether `b` is on on this device; or where the server runs it, at all. */
-const onHere = (board: Board, b: BuiltIn) => {
-  const on = builtInOn(board.snapshot.plugins, b);
-  return BUILT_INS[b].server ? on === "all" : covers(on, thisDevice(board.me), thisKind);
-};
 
 /** How one of a device's own stands here: on, unknown until read; turning it, by `dialog` where one does
  * that; `note`, why it can't be turned on here. */
@@ -124,55 +104,26 @@ function useCalendar(): OwnState {
 }
 
 export function PluginsPage() {
+  const [, navigate] = useLocation();
   return (
     <>
       <h2 className="group-title">{tr("内置")}</h2>
       <div className="group settings">
-        {useBuiltIns().map((p) => (p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} b={p} />))}
+        {useBuiltIns().map((p) =>
+          p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} />,
+        )}
+      </div>
+      <InstalledGroup />
+      <div className="group settings">
+        <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
       </div>
     </>
   );
-}
-
-/** A plugin's row: its switch on the right, its page from anywhere else; `extra`, a line under what it is for;
- * `children`, what turning it opens. */
-function Row(r: { p: BuiltInPlugin; on: boolean; disabled?: boolean; sub?: string; extra?: string; onChange(on: boolean): void; children?: ReactNode }) {
-  const [, navigate] = useLocation();
-  const [name, about] = ABOUT[r.p];
-  return (
-    <>
-      <div className="row opens">
-        <button className="row-open" aria-label={name} onClick={() => navigate(pluginUrl(r.p))} />
-        <div className="row-inner">
-          <span className="folder-main">
-            <span>{name}</span>
-            <span className="folder-sub full">{r.sub ?? about}</span>
-            {r.extra && <span className="folder-sub full">{r.extra}</span>}
-          </span>
-          <Toggle.Root className="switch" aria-label={name} checked={r.on} disabled={r.disabled} onCheckedChange={r.onChange}>
-            <Toggle.Thumb />
-          </Toggle.Root>
-        </div>
-      </div>
-      {r.children}
-    </>
-  );
-}
-
-function PluginRow({ b }: { b: BuiltIn }) {
-  const { board } = useView();
-  const turn = useTurn(b);
-  const here = onHere(board, b);
-  const me = thisDevice(board.me);
-  const on = builtInOn(board.snapshot.plugins, b);
-  const others = here ? [] : (board.snapshot.devices ?? []).filter((d) => d.id !== me && covers(on, d.id, d.kind));
-  const extra = others.length === 1 ? tr("已在 {{device}} 上启用", { device: shownName(others[0]) }) : others.length > 1 ? tr("已在 {{count}} 台设备上启用", { count: others.length }) : undefined;
-  return <Row p={b} on={here} extra={extra} onChange={turn} />;
 }
 
 function OwnRow({ p, own }: { p: Own; own: OwnState }) {
   return (
-    <Row p={p} on={own.on === true} disabled={own.on === null || own.note !== undefined} sub={own.note} onChange={own.turn}>
+    <Row id={p} name={ABOUT[p][0]} sub={own.note ?? ABOUT[p][1]} on={own.on === true} disabled={own.on === null || own.note !== undefined} onChange={own.turn}>
       {own.dialog}
     </Row>
   );
@@ -192,9 +143,11 @@ function About({ p }: { p: BuiltInPlugin }) {
   );
 }
 
-/** A plugin's page: what it is, where it is on, and where its settings are. */
-export function PluginPage({ p }: { p: BuiltInPlugin }) {
-  return p === "privacy_lock" ? <LockPluginPage /> : p === "system_calendar" ? <CalendarPluginPage /> : <BuiltInPage b={p} />;
+/** A plugin's page: what it is, where it is on, and where its settings are; or the page to add one. */
+export function PluginPage({ at: { id } }: { at: PluginAt }) {
+  if (id === "add") return <AddPluginPage />;
+  if (!isBuiltIn(id)) return <InstalledPage id={id} />;
+  return id === "privacy_lock" ? <LockPluginPage /> : id === "system_calendar" ? <CalendarPluginPage /> : <BuiltInPage b={id} />;
 }
 
 /** One of a device's own: turned on and off here alone. */
@@ -222,67 +175,15 @@ function OwnPage({ p, own }: { p: Own; own: OwnState }) {
 const LockPluginPage = () => <OwnPage p="privacy_lock" own={useLock()} />;
 const CalendarPluginPage = () => <OwnPage p="system_calendar" own={useCalendar()} />;
 
-type Which = "all" | "phones" | "computers" | "devices" | "none";
-
 function BuiltInPage({ b }: { b: BuiltIn }) {
   const [, navigate] = useLocation();
   const { board } = useView();
-  const enable = useEnable();
-  const turn = useTurn(b);
-  const on = builtInOn(board.snapshot.plugins, b);
-  const devices = board.snapshot.devices ?? [];
-  const me = thisDevice(board.me);
-  const here = onHere(board, b);
   const settings = SETTINGS[b];
-  const picks = !BUILT_INS[b].server && devices.length > 1;
-  const choose = (w: Which) => {
-    if (w !== "devices") return enable(b, w);
-    const covered = devices.filter((d) => covers(on, d.id, d.kind)).map((d) => d.id);
-    enable(b, (covered.length ? covered : [me]).sort());
-  };
-  // Not those taken off the list since.
-  const tick = (id: string) => {
-    const ids = Array.isArray(on) ? on.filter((x) => devices.some((d) => d.id === x)) : [];
-    const next = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
-    enable(b, next.length ? next.sort() : "none");
-  };
   return (
     <>
       <About p={b} />
-      <h2 className="group-title">{tr("启用")}</h2>
-      <div className="group settings">
-        {picks ? (
-          <Select<Which>
-            look="row"
-            label={tr("启用于")}
-            items={[
-              ["all", tr("所有设备")],
-              ["phones", tr("所有手机")],
-              ["computers", tr("所有电脑")],
-              ["devices", tr("指定设备")],
-              ["none", tr("不启用")],
-            ]}
-            value={Array.isArray(on) ? "devices" : on}
-            onChange={choose}
-          />
-        ) : (
-          <Switch label={tr("启用")} on={here} onChange={turn} />
-        )}
-        {picks &&
-          Array.isArray(on) &&
-          devices.map((d) => (
-            <button key={d.id} className="row" role="checkbox" aria-checked={on.includes(d.id)} onClick={() => tick(d.id)}>
-              <div className="row-inner">
-                <span className="folder-main">
-                  <span>{d.id === me ? tr("{{device}}（本机）", { device: shownName(d) }) : shownName(d)}</span>
-                  <span className="folder-sub">{d.kind === "phone" ? tr("手机") : tr("电脑")}</span>
-                </span>
-                <Box checked={on.includes(d.id)} />
-              </div>
-            </button>
-          ))}
-      </div>
-      {settings && here && (
+      <EnableGroup id={b} />
+      {settings && onHere(board, b) && (
         <div className="group settings">
           <Action label={tr("设置")} onClick={() => navigate(settingsUrl(settings))} />
         </div>
@@ -290,3 +191,4 @@ function BuiltInPage({ b }: { b: BuiltIn }) {
     </>
   );
 }
+

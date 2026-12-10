@@ -44,7 +44,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `tags` | `tags` | | 我的[标签](design/tags.md)：看得到的事项上的和在设置里建的、设了颜色、标记的，用得多的在前，各有几项待办，所在的[分组](design/tags.md#分组和顺序)、颜色、是否在月历上标出和倒数日 |
 | `prefs` | `prefs` | | [跟着账号的设置](ui/settings.md#跟着账号的设置)：新事项默认带的提醒、主题色、日历的时间轴视图、放假补班的地区、所有事项显示倒数日、保留最近完成的事项数和一串做完前留不留在原处、快速添加放进的文件夹、标签的颜色和标记、保存的筛选 |
 | `jobs` | `jobs` | | [AI 整理](ai.md)的请求：等待、整理中和失败的，失败的带原因，以及建议待用户确认的整理文件夹；整理完的请求已经变成事项，不在这里 |
-| `plugins` | `plugins` | | 用户的[插件](design/plugins.md)：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、日历订阅、邮件和推送，各自的 ID 和在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；隐私锁和写入系统日历只能在那台设备上开关 |
+| `plugins` | `plugins` | | 用户的[插件](design/plugins.md)：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、日历订阅、邮件和推送，和装上的插件（名称、版本），各自的 ID 和在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）；隐私锁和写入系统日历只能在那台设备上开关 |
 | `devices` | `devices` | | 用户的设备：名称、手机还是电脑、哪种 App、ID。网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)，另写开没开隐私锁、锁着还是开着；锁定请求还没回应的写“正在锁定，等待该设备联网”，2 分钟内的解锁请求写“正在解锁”。手机有自己的锁屏，锁它报错 |
 | `ai_usage` | `usage [--days 天数] [--kind 种类] [--model 模型] [--before ID]` | `days?`、`kind?`、`model?`、`before?` | AI 整理调用模型的[用量](ai.md#用量)：近几天（默认 30，最多 90）的合计，和每次调用的种类、模型、token 数、用时和速度，新的在前，一次 50 条；`kind` 是 `organize`、`tidy` 或 `test`，`before` 只列这个 ID 之前的，用来往后翻 |
 | `attachment` | `download <附件 ID> [-o 路径]` | `id` | 读一个[附件](design/attachments.md)：PNG、JPEG、WebP、GIF 图片（5 MB 以内）在 MCP 里作为图片返回，agent 能直接看；UTF-8 的文本文件（`text/` 开头的和 JSON，1 MB 以内）返回内容；其他文件只给名称、类型和大小。命令行的 `download` 不经过这个工具，直接下载文件，存到 `-o` 给的文件或目录，不给时存到当前目录；存到目录时用附件的名称（按[桌面 App](desktop.md#附件)的规则改成能用的文件名）。已有同名文件时报错，不覆盖 |
@@ -71,6 +71,8 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `share` | `share <文件夹> <用户名…> [--view]` | `folder`、`users`、`view?` | 共享人把文件夹共享给这些人，或添加成员；已是成员的改成这次的[权限](design/sharing.md)：默认可编辑，`view` 时只读 |
 | `unshare` | `unshare <文件夹> [用户名…]` | `folder`、`users?` | 共享人移除这些成员，不写就是停止共享；成员不写用户名就是自己退出 |
 | `enable` | `enable <插件> <范围…>` | `plugin`、`on` | 设插件在哪些设备上启用：`plugin` 是 `plugins` 里的 ID 或名称；`on` 是 `all`（所有设备）、`phones`、`computers`（这三种包括以后登录的设备）、`none`（停用），或一台设备的名称或 ID、几台的列表（同 `lock` 的写法）；日历订阅、邮件和推送由服务端运行，只能 `all` 或 `none`。不进改动记录，不能撤销 |
+| `install` | `install <plugin.zip> [--on 范围…]` | `data`、`on?` | [从文件安装](design/plugins.md#安装和更新)插件，或给从文件装的同名插件换上这个版本：`data` 是插件包的 base64，最多 20 MB，检查同 [`POST /plugins/check`](api.md#插件)；`on` 写法同 `enable`，不给时新装的按插件适配的设备，只应在一台设备上运行的先不启用，换版本的不变。结果列出插件要的权限；装之前要向用户说明，经用户同意。不进改动记录，不能撤销 |
+| `uninstall` | `uninstall <插件>` | `plugin` | 删掉装上的插件，`plugin` 是 `plugins` 里的 ID 或名称；内置插件不能删，用 `enable` 停用。不进改动记录，不能撤销 |
 | `lock` | `lock <设备> [--unlock]` | `device`、`unlock?` | [远程锁定或解锁](design.md#远程锁定和解锁)一台设备，`device` 是 `devices` 里写的名称（起了名的是起的名）或 ID，同名的几台用 ID。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。锁屏上写的请求方是令牌名，用本人登录的命令行（如本机模式）写“命令行”。不进改动记录，不能撤销 |
 | `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
 
@@ -190,7 +192,7 @@ $ nexttodo graph 工作
 | `tags` | `{tags: [{name, open, all, group?, color?, mark?, countdown?}]}`：`open` 是带它的待办数，`all` 连已完成的；`group`、`color`、`mark`、`countdown` 设了才有；顺序同文字（我排的顺序在设置的 `tag_styles` 里） |
 | `prefs` | `{language, remind_timed, remind_dated, accent, theme, week_start, time_grid, holiday_region, task_colors, countdown_all, keep_done, keep_chains, add_to, new_tasks, hidden_from_next, calendar_only_mine, tidy_prompts, tag_styles, filters, ai_pictures}`，写法同 `set_prefs`，没设的是默认值；`tag_styles` 是 `[{name, group?, color?, mark?, countdown?}]`，按标签的顺序，`filters` 是 `[{name, folders, tags}]`，`folders` 是路径；`add_to` 是文件夹路径，不固定时为 `null`；固定的文件夹删了或退出了共享时也是 `null`，另有 `add_to_gone: true` |
 | `jobs` | `[{id, kind, start, folder, state, updated_at}]`，`kind` 是 `organize` 或 `tidy`，`start` 是原文开头，`state` 是 `waiting`、`running`、`failed`、`ready`，失败的另有 `error` |
-| `plugins` | `[{id, name, on}]`，`on` 是 `all`、`phones`、`computers`、`none` 或设备 ID 的列表 |
+| `plugins` | `[{id, name, on}]`，`on` 是 `all`、`phones`、`computers`、`none` 或设备 ID 的列表；装上的插件另有 `version`、`description`、`permissions`、`network`、`screens`，同 [`plugin.json`](design/plugins.md#插件包) |
 | `devices` | `[{id, name, app, kind, pin, alias?, locked, request?}]`，`alias` 是用户在已登录的设备里起的名字（文字里写它），`app` 是哪种 App，`kind` 是手机还是电脑，`pin` 是开了隐私锁（没开的锁上后用账号密码解锁），`request` 是还没回应的请求 `{lock, by, at}`：锁定还是解锁、请求方、请求的时间（毫秒） |
 | `ai_usage` | 同接口 `GET /ai/usage` 的回复，见[用量](ai.md#用量) |
 | `sync` | `{syncing, done, synced_at}`：`syncing` 是在不在借网盘同步，为 false 时没有另外两项；`done` 是这次在 15 秒内同步完没有；`synced_at` 是上次同步完的时间，毫秒 |

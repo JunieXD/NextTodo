@@ -7,8 +7,8 @@ use crate::holidays::Region;
 use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind, DeviceName,
     Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language,
-    LocalTime, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, Theme,
-    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
+    LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag, TagStyles,
+    TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
 };
 use crate::tr;
 
@@ -476,6 +476,22 @@ pub enum Op {
     /// Turns a plugin on where `on` says, off with `none` (docs/design/plugins.md#启用和设备).
     #[serde(rename = "plugin.enable")]
     PluginEnable { plugin: PluginId, on: Enabled },
+    /// Installs a plugin, or puts another version in place of the one installed: `file`, a package as
+    /// `POST /plugins/check` keeps it, with its `manifest` and `size`. Turned on where `on` says, or as its
+    /// screens say; an update stays where it was (docs/design/plugins.md#安装和更新).
+    #[serde(rename = "plugin.install")]
+    PluginInstall {
+        plugin: PluginId,
+        manifest: Box<Manifest>,
+        file: FileId,
+        size: FileSize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        on: Option<Enabled>,
+    },
+    /// Removes a plugin installed.
+    #[serde(rename = "plugin.remove")]
+    PluginRemove { plugin: PluginId },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

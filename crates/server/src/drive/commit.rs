@@ -57,7 +57,7 @@ pub(crate) enum Item {
 }
 
 impl Item {
-    /// The files it gives attachments, which go into the drive before it.
+    /// The files it gives attachments and plugins' packages, which go into the drive before it.
     pub(crate) fn attached(&self) -> impl Iterator<Item = FileId> + '_ {
         let effects = match self {
             Item::Mutation(m) => m.effects.as_slice(),
@@ -66,6 +66,10 @@ impl Item {
         effects.iter().filter_map(|e| match e {
             Effect::Attachment(Change::Created(a)) => Some(a.file),
             Effect::Attachment(Change::Updated { before, after }) if after.file != before.file => Some(after.file),
+            Effect::Plugin(Change::Created(p)) => p.package.as_ref().map(|p| p.file),
+            Effect::Plugin(Change::Updated { before, after }) => {
+                after.package.as_ref().map(|p| p.file).filter(|&f| before.package.as_ref().is_none_or(|b| b.file != f))
+            }
             _ => None,
         })
     }

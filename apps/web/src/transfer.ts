@@ -102,5 +102,7 @@ export async function uploadBackup(b: Backup, progress: (done: number, all: numb
  * says. */
 export async function sendImport(body: ImportBackup, current: () => boolean): Promise<Imported> {
   if (!current()) throw new UserError(SIGNED_OUT);
-  return api<Imported>("POST", "/import", body, IMPORT_TIMEOUT_MS);
+  // A server older than plugins names none.
+  const made = await api<Omit<Imported, "plugins" | "skipped_plugins"> & Partial<Imported>>("POST", "/import", body, IMPORT_TIMEOUT_MS);
+  return { ...made, plugins: made.plugins ?? [], skipped_plugins: made.skipped_plugins ?? [] };
 }

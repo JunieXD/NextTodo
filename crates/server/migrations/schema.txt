@@ -987,3 +987,11 @@ table plugins:
         "on" TEXT NOT NULL CHECK (json_valid("on")),
         PRIMARY KEY (owner_id, id)
     ) STRICT
+-- migration 60
+table plugins:
+    CREATE TABLE plugins (
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        id TEXT NOT NULL,
+        "on" TEXT NOT NULL CHECK (json_valid("on")), package TEXT CHECK (package IS NULL OR json_valid(package)),
+        PRIMARY KEY (owner_id, id)
+    ) STRICT

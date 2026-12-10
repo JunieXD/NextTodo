@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     AiJob, Attachment, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind, Filter,
-    Folder, Holder, JobKind, JobState, JobText, LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    Folder, Holder, JobKind, JobState, JobText, LockRequest, Package, Plugin, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -637,18 +637,70 @@ impl Cx<'_> {
                 None => Ok(()),
             },
             Op::PluginEnable { plugin, on } => {
-                let b = plugin.built_in().ok_or_else(|| ApiError::not_found(tr!("没有安装这个插件")))?;
-                if b.on_server() && !matches!(on, Enabled::Kind(EnabledKind::All | EnabledKind::None)) {
-                    return Err(ApiError::invalid(tr!("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"), None));
+                let before = store::load_plugin(self.c, self.user, plugin)?;
+                match plugin.built_in() {
+                    Some(b) if b.on_server() && !matches!(on, Enabled::Kind(EnabledKind::All | EnabledKind::None)) => {
+                        return Err(ApiError::invalid(tr!("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"), None));
+                    }
+                    None if before.is_none() => return Err(ApiError::not_found(tr!("没有安装这个插件"))),
+                    _ => {}
                 }
-                if let Enabled::Devices(ids) = on {
-                    for &id in ids {
-                        if store::load_device(self.c, self.user, id)?.is_none() {
-                            return Err(ApiError::not_found(tr!("设备 {{id}} 不在设备列表中", id = id)));
-                        }
+                self.on_devices(on)?;
+                let mut after = match &before {
+                    Some(p) => Plugin { on: on.clone(), ..p.clone() },
+                    None => Plugin { id: plugin.clone(), on: on.clone(), package: None },
+                };
+                // Turned on, what it may do is agreed to.
+                if let Some(k) = after.package.as_mut().filter(|_| *on != Enabled::OFF) {
+                    k.unconfirmed = false;
+                }
+                self.put_plugin(before, after)
+            }
+            Op::PluginInstall { plugin, manifest, file, size, on } => {
+                if plugin.built_in().is_some() {
+                    return Err(ApiError::invalid(tr!("内置插件不用安装"), Some("plugin".into())));
+                }
+                if *plugin != manifest.file_plugin() {
+                    return Err(ApiError::invalid(
+                        tr!("从文件安装的插件 ID 应为 {{id}}", id = manifest.file_plugin().as_str()),
+                        Some("plugin".into()),
+                    ));
+                }
+                let before = store::load_plugin(self.c, self.user, plugin)?;
+                let had = before.as_ref().and_then(|p| p.package.as_ref());
+                if had.is_none_or(|p| p.file != *file) {
+                    let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
+                    let f = store::load_file(self.c, *file)?.filter(|f| f.owner == self.user).ok_or_else(missing)?;
+                    if store::file_taken(self.c, *file)? {
+                        return Err(ApiError::conflict(tr!("这个文件已被使用")));
+                    }
+                    if f.media_type != Package::media_type() || f.size != *size {
+                        return Err(ApiError::invalid(tr!("插件包的类型或大小与上传的文件不一致"), Some("file".into())));
                     }
                 }
-                self.set_plugin(b, on.clone())
+                if let Some(on) = on {
+                    self.on_devices(on)?;
+                }
+                let now = self.now;
+                let package = Package {
+                    manifest: manifest.clone(),
+                    file: *file,
+                    size: *size,
+                    installed_at: had.map_or(now, |p| p.installed_at),
+                    updated_at: had.filter(|p| p.file == *file).map_or(now, |p| p.updated_at),
+                    unconfirmed: false,
+                };
+                let on = on.clone().or_else(|| before.as_ref().map(|p| p.on.clone())).unwrap_or_else(|| manifest.default_on());
+                self.put_plugin(before, Plugin { id: plugin.clone(), on, package: Some(package) })
+            }
+            Op::PluginRemove { plugin } => {
+                if plugin.built_in().is_some() {
+                    return Err(ApiError::invalid(tr!("内置插件不能删除，可以停用"), Some("plugin".into())));
+                }
+                match store::load_plugin(self.c, self.user, plugin)? {
+                    Some(p) => self.delete_plugin(p),
+                    None => Ok(()),
+                }
             }
             Op::Undo { mutation } => self.undo(*mutation),
         }
@@ -657,6 +709,18 @@ impl Cx<'_> {
 
 /// Sets `field` to what `to` gives, if anything; with `if_unset`, only if it is not set yet.
 impl Cx<'_> {
+    /// Checks that the devices `on` lists are the user's.
+    fn on_devices(&self, on: &Enabled) -> Result<(), ApiError> {
+        if let Enabled::Devices(ids) = on {
+            for &id in ids {
+                if store::load_device(self.c, self.user, id)?.is_none() {
+                    return Err(ApiError::not_found(tr!("设备 {{id}} 不在设备列表中", id = id)));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn set_prefs(&mut self, before: Prefs, after: Prefs) -> Result<(), ApiError> {
         if after == before {
             return Ok(());

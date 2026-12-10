@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use crate::common::{Reply, TestApp, id};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use nexttodo_server::attachments;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
@@ -295,6 +296,61 @@ async fn an_import_adds_the_backup_anew_and_is_undone_whole() {
 }
 
 #[tokio::test]
+async fn plugins_go_with_an_export_and_come_back_off() {
+    use crate::plugins::{check, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let (_, checked) = check(&t, &alice, &package("1.0.0")).await;
+    assert_eq!(t.mutate(&alice, json!([install(&checked)])).await.status, StatusCode::OK);
+    let tar = export(&t, &alice).await;
+    let package = checked["file"].as_str().unwrap();
+    assert!(entries(&tar).iter().any(|(name, _)| *name == format!("files/{package}")), "its package goes with it");
+
+    let me = t.user(&alice, "bob").await;
+    let (first, uploaded) = (id(), upload(&t, &me, &tar).await);
+    // One whose id is not the one its package gives, built in say, as installing it would not be.
+    let path = database(&tar);
+    for wrong in ["calendar", "file/tomato"] {
+        let edited = temp("db");
+        std::fs::copy(&path, &edited).unwrap();
+        Connection::open(&edited).unwrap().execute("UPDATE plugins SET id = ?1", [wrong]).unwrap();
+        let mut body = uploaded.clone();
+        body["database"] = id().into();
+        t.upload(&me, body["database"].as_str().unwrap(), "application/vnd.sqlite3", &std::fs::read(&edited).unwrap()).await;
+        let r = import(&t, &me, &id(), &body).await;
+        assert_eq!(
+            (r.status, r.body["message"].as_str()),
+            (StatusCode::BAD_REQUEST, Some("这不是 NextTodo 的备份，或文件已损坏")),
+            "{}",
+            r.body
+        );
+        let _ = std::fs::remove_file(edited);
+    }
+    let _ = std::fs::remove_file(path);
+    let r = import(&t, &me, &first, &uploaded).await;
+    assert_eq!((r.status, &r.body["plugins"], &r.body["skipped_plugins"]), (StatusCode::OK, &json!(["番茄钟"]), &json!([])), "{}", r.body);
+    let made = r.body;
+    let plugin = t.snapshot(&me).await["plugins"][0].clone();
+    assert_eq!((&plugin["id"], &plugin["on"], &plugin["package"]["unconfirmed"]), (&json!("file/pomodoro"), &json!("none"), &json!(true)));
+    let file = plugin["package"]["file"].as_str().unwrap().to_owned();
+    assert_eq!(file, uploaded["files"][package]);
+    let (db, files, later) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now() + 182 * 24 * 3600 * 1000);
+    db.call(move |c| attachments::clear(c, &files, later)).await.unwrap();
+    assert_eq!(t.download(&me, &file).await.0, StatusCode::OK, "in use, not cleared");
+
+    // Imported again: the one there stays as it was.
+    let r = import(&t, &me, &id(), &upload(&t, &me, &tar).await).await;
+    assert_eq!((&r.body["plugins"], &r.body["skipped_plugins"]), (&json!([]), &json!(["番茄钟"])), "{}", r.body);
+    // Undone, an import leaves its plugins, as plugins are never undone.
+    t.ok(&me, "undo", json!({ "batch": made["batch"] })).await;
+    assert_eq!(t.snapshot(&me).await["plugins"][0], plugin);
+
+    // Turned on, what it may do is agreed to.
+    assert_eq!(t.mutate(&me, json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": "all" }])).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&me).await["plugins"][0]["package"].get("unconfirmed"), None);
+}
+
+#[tokio::test]
 async fn an_import_that_wont_do_adds_nothing() {
     let s = source().await;
     let tar = export(&s.t, &s.alice).await;
@@ -310,12 +366,12 @@ async fn an_import_that_wont_do_adds_nothing() {
 
     let mut without = uploaded.clone();
     without["files"] = json!({});
-    refused(import(&t, &me, &id(), &without).await, "以下附件的文件未上传成功：清单.txt");
+    refused(import(&t, &me, &id(), &without).await, "以下附件或插件的文件未上传成功：清单.txt");
     let mut other = uploaded.clone();
     let wrong = id();
     t.upload(&me, &wrong, "application/octet-stream", b"eggs and milk").await;
     other["files"][&s.attachment] = wrong.into();
-    refused(import(&t, &me, &id(), &other).await, "以下附件的文件未上传成功：清单.txt");
+    refused(import(&t, &me, &id(), &other).await, "以下附件或插件的文件未上传成功：清单.txt");
     let mut missing = uploaded.clone();
     missing["database"] = id().into();
     refused(import(&t, &me, &id(), &missing).await, "备份的数据库未上传");

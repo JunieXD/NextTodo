@@ -26,6 +26,7 @@ import type { JobText } from "./JobText";
 import type { KeepDone } from "./KeepDone";
 import type { Language } from "./Language";
 import type { LocalTime } from "./LocalTime";
+import type { Manifest } from "./Manifest";
 import type { MediaType } from "./MediaType";
 import type { MutationId } from "./MutationId";
 import type { Name } from "./Name";
@@ -178,4 +179,4 @@ desktop?: boolean,
 /**
  * Left out with the privacy lock on, for an older server, which knows no other, to take it.
  */
-pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "plugin.enable", plugin: PluginId, on: Enabled, } | { "op": "undo", mutation: MutationId, };
+pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "plugin.enable", plugin: PluginId, on: Enabled, } | { "op": "plugin.install", plugin: PluginId, manifest: Manifest, file: FileId, size: FileSize, on?: Enabled, } | { "op": "plugin.remove", plugin: PluginId, } | { "op": "undo", mutation: MutationId, };

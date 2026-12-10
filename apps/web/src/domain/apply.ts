@@ -38,7 +38,7 @@ import { type Board, type Now, cmp, compareCompletion, comesRound, holdsUp } fro
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { BUILT_INS, builtIn } from "./plugins";
+import { BUILT_INS, builtIn, defaultOn } from "./plugins";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 import { UserError, tr } from "../i18n";
 
@@ -626,7 +626,7 @@ class Applier {
           ["holidays", op.holidays === undefined ? undefined : all(op.holidays !== false)],
           ["countdown", op.countdown === true ? "all" : undefined],
         ];
-        for (const [b, on] of older) if (on && !(op.if_unset && this.d.plugins.has(b))) this.setPlugin(b, on);
+        for (const [b, on] of older) if (on && !(op.if_unset && this.d.plugins.has(b))) this.setPlugin(this.d.plugins.get(b), { id: b, on });
         return;
       }
       case "tag.rename":
@@ -663,21 +663,37 @@ class Applier {
         return;
       }
       case "plugin.enable": {
-        const b = builtIn(op.plugin);
-        if (!b) throw new Rejected("not_found", tr("没有安装这个插件"));
-        if (BUILT_INS[b].server && op.on !== "all" && op.on !== "none") {
+        const [b, was] = [builtIn(op.plugin), this.d.plugins.get(op.plugin)];
+        if (!b && !was) throw new Rejected("not_found", tr("没有安装这个插件"));
+        if (b && BUILT_INS[b].server && op.on !== "all" && op.on !== "none") {
           throw new Rejected("invalid", tr("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"));
         }
-        if (!Array.isArray(op.on)) {
-          this.setPlugin(b, op.on);
-          return;
-        }
-        // As `Enabled::devices`: in order, each once.
-        if (op.on.length === 0) throw new Rejected("invalid", tr("设备 ID 的列表不能为空，不在任何设备上启用用 none"));
-        for (const id of op.on) {
-          if (!this.d.devices?.has(id)) throw new Rejected("not_found", tr("设备 {{id}} 不在设备列表中", { id }));
-        }
-        this.setPlugin(b, [...new Set(op.on)].sort());
+        const on = this.enabled(op.on);
+        // Turned on, what it may do is agreed to.
+        const package_ = was?.package && on !== "none" ? { ...was.package, unconfirmed: undefined } : was?.package;
+        this.setPlugin(was, { ...was, id: op.plugin, on, package: package_ });
+        return;
+      }
+      case "plugin.install": {
+        // Whether its file is there and is the user's, and its id the one its name gives, only the server knows.
+        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不用安装"));
+        const was = this.d.plugins.get(op.plugin);
+        const had = was?.package;
+        const package_ = {
+          manifest: op.manifest,
+          file: op.file,
+          size: op.size,
+          installed_at: had?.installed_at ?? now,
+          updated_at: had?.file === op.file ? had.updated_at : now,
+        };
+        const on = op.on !== undefined ? this.enabled(op.on) : (was?.on ?? defaultOn(op.manifest));
+        this.setPlugin(was, { id: op.plugin, on, package: package_ });
+        return;
+      }
+      case "plugin.remove": {
+        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不能删除，可以停用"));
+        const was = this.d.plugins.get(op.plugin);
+        if (was) this.push({ kind: "plugin", before: was, after: null });
         return;
       }
       case "undo":
@@ -686,9 +702,18 @@ class Applier {
     }
   }
 
-  private setPlugin(b: BuiltIn, on: Enabled) {
-    const [was, p] = [this.d.plugins.get(b), { id: b, on }];
+  private setPlugin(was: Plugin | undefined, p: Plugin) {
     if (!same(was, p)) this.push({ kind: "plugin", before: was ?? null, after: p });
+  }
+
+  /** `on` as `Enabled` keeps it: the devices listed in order, each once, the user's. */
+  private enabled(on: Enabled): Enabled {
+    if (!Array.isArray(on)) return on;
+    if (on.length === 0) throw new Rejected("invalid", tr("设备 ID 的列表不能为空，不在任何设备上启用用 none"));
+    for (const id of on) {
+      if (!this.d.devices?.has(id)) throw new Rejected("not_found", tr("设备 {{id}} 不在设备列表中", { id }));
+    }
+    return [...new Set(on)].sort();
   }
 
   private devices() {

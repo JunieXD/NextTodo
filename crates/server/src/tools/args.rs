@@ -735,6 +735,24 @@ pub struct EnableArgs {
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InstallArgs {
+    #[schemars(description = "插件包 plugin.zip 的 base64，最多 20 MB")]
+    pub data: String,
+    #[schemars(
+        description = "在哪些设备上启用，写法同 enable 的 on；不填时新装的按插件适配的设备，只应在一台设备上运行的先不启用；更新的保持原样"
+    )]
+    pub on: Option<OnArg>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct UninstallArgs {
+    #[schemars(description = "插件的 ID 或名称，见 plugins；内置插件不能删除，只能用 enable 停用")]
+    pub plugin: String,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum OnArg {
     One(String),

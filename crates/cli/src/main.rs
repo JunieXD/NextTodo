@@ -7,7 +7,7 @@ mod mcp;
 mod server;
 
 use crate::args::*;
-use crate::files::{attach, download, export, import};
+use crate::files::{attach, download, export, import, install};
 use crate::mcp::mcp;
 use crate::server::{Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
@@ -220,6 +220,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
             write("enable", json!({ "plugin": plugin, "on": on }), j)
         }
+        Command::Install(InstallArgs { file, on }) => install(&file, on, j),
+        Command::Uninstall(UninstallArgs { plugin }) => write("uninstall", json!({ "plugin": plugin }), j),
         Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
         Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)

@@ -15,6 +15,7 @@ mod language;
 mod local;
 #[cfg(feature = "mail")]
 mod mail;
+mod plugins;
 #[cfg(feature = "mail")]
 mod qq;
 mod reminders;

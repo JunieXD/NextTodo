@@ -75,6 +75,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT id, owner_id, actor, ops, effects, created_at FROM mutations ORDER BY id",
     "SELECT * FROM ai_notes ORDER BY folder_id",
     "SELECT * FROM ai_configs ORDER BY id",
+    "SELECT * FROM plugins ORDER BY owner_id, id",
 ];
 
 struct Device {
@@ -973,6 +974,28 @@ async fn an_attachment_added_on_one_device_is_read_on_another_from_the_drive() {
     assert_eq!(b.st.files.here(file(&f)).unwrap(), None);
     assert_eq!(b.st.files.read(file(&f), size("你好")).unwrap(), "你好".as_bytes());
     assert!(b.st.files.here(file(&f)).unwrap().is_some(), "kept here once fetched");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_drive() {
+    use base64::Engine;
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let zip = crate::plugins::tests::zipped(&[
+        ("plugin.json", crate::plugins::tests::MANIFEST),
+        ("icon.svg", "<svg/>"),
+        ("pages/week.html", "<p>hi</p>"),
+    ]);
+    let data = base64::engine::general_purpose::STANDARD.encode(zip);
+    a.tool("install", json!({ "data": data }), MutationId(Uuid::now_v7())).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    let [Value::Text(f), Value::Integer(n)] = &dump(b.db(), "SELECT package ->> '$.file', package ->> '$.size' FROM plugins")[0][..] else {
+        panic!("installed")
+    };
+    assert!(store.paths().contains(&format!("g/files/{f}")));
+    let kept = b.st.files.read(file(f), serde_json::from_value(json!(n)).unwrap()).unwrap();
+    assert!(crate::plugins::repack(&kept).is_ok());
 }
 
 #[tokio::test(flavor = "multi_thread")]

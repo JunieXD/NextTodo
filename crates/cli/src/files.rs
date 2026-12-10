@@ -60,6 +60,33 @@ fn attach_one(server: &Server, token: &str, task: &str, file: &Path, name: Optio
     server.tool("attach", token, Some(change), &args)
 }
 
+/// Installs the plugin in package `file`, or updates the one installed from a file under the same name:
+/// turned on where `on` says, or as the plugin and the one installed say.
+pub fn install(file: &Path, on: Vec<String>, out: &Out) -> anyhow::Result<()> {
+    let mut bytes = Vec::new();
+    File::open(file).and_then(|f| f.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)).context(tr!("无法读取"))?;
+    if bytes.len() > MAX_FILE_SIZE as usize {
+        bail!(tr!("超过 20 MB"));
+    }
+    let mut args = json!({ "data": BASE64.encode(&bytes) });
+    match <[String; 1]>::try_from(on) {
+        Ok([one]) => args["on"] = one.into(),
+        Err(on) if on.is_empty() => {}
+        Err(on) => args["on"] = on.into(),
+    }
+    here(&mut args);
+    let (mut server, token) = connect()?;
+    // 20 MB as base64 over a slow line.
+    server.timeout = Duration::from_secs(600);
+    let (text, data) = server.tool("install", &token, Some(&out.change()), &args).with_context(|| file.display().to_string())?;
+    if out.json {
+        println!("{}", serde_json::to_string_pretty(&data)?);
+    } else {
+        println!("{}", printable(&text));
+    }
+    Ok(())
+}
+
 /// Saves attachment `id`'s file to `output`: a file, or a directory to put it in under the
 /// attachment's name, as the server gives it. Never over a file already there.
 pub fn download(id: &str, output: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
@@ -281,6 +308,13 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
                 batch = made["batch"]
             )
         );
+        let names = |key: &str| made[key].as_array().map(|l| l.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(&tr!("、")));
+        if let Some(names) = names("plugins").filter(|n| !n.is_empty()) {
+            println!("{}", tr!("导入的插件未启用：{{names}}", names = names));
+        }
+        if let Some(names) = names("skipped_plugins").filter(|n| !n.is_empty()) {
+            println!("{}", tr!("已有的插件没有导入：{{names}}", names = names));
+        }
     }
     Ok(())
 }

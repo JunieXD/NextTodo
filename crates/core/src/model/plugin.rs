@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DeviceId, DeviceKind};
+use super::{DeviceId, DeviceKind, FileId, FileSize, Manifest, MediaType};
 use crate::tr;
 
 text_enum!(
@@ -160,10 +160,37 @@ impl Enabled {
     }
 }
 
-/// A plugin on the account: where it is turned on. A built-in one not here is where `default_on` says.
+/// A plugin on the account: where it is turned on; one of the community's, its package. A built-in one not here
+/// is where `default_on` says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Plugin {
     pub id: PluginId,
     pub on: Enabled,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub package: Option<Package>,
+}
+
+/// The version of a plugin installed: its `plugin.json`, and its package, kept as a file whose entries are
+/// stored as they are (docs/design/plugins.md#安装和更新).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Package {
+    pub manifest: Box<Manifest>,
+    pub file: FileId,
+    pub size: FileSize,
+    pub installed_at: i64,
+    pub updated_at: i64,
+    /// Brought in by an import, what it may do not agreed to yet: off till turned on, which asks first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub unconfirmed: bool,
+}
+
+impl Package {
+    /// What its file is.
+    pub fn media_type() -> MediaType {
+        MediaType::try_from("application/zip".to_owned()).expect("a media type")
+    }
 }

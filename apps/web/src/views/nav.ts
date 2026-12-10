@@ -38,6 +38,9 @@ export const channelUrl = (kind: ChannelKind) => `${settingsUrl("reminders")}/${
 /** A plugin's page, under “插件” (views/PluginSettings.tsx). */
 export const pluginUrl = (id: PluginId) => `${settingsUrl("plugins")}/${id}`;
 
+/** Where plugins are added: no plugin's id. */
+export const addPluginUrl = `${settingsUrl("plugins")}/add`;
+
 export function useSelection(): { selected: TaskId | null; select(id: TaskId): void; close(): void } {
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();

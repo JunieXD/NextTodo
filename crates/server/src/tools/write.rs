@@ -9,8 +9,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due, DueAfter,
-    Effect, Enabled, EnabledKind, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Plugin,
-    Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
+    Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name,
+    Package, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -21,8 +21,8 @@ use uuid::Uuid;
 
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, EnableArgs,
-    FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText,
-    Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
+    FilterArg, InstallArgs, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs,
+    RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -33,6 +33,7 @@ use crate::auth::Auth;
 use crate::error::ApiError;
 use crate::files::Files;
 use crate::mutate::{self, Actor};
+use crate::plugins;
 use crate::store::{self, StoredFile};
 
 /// What write tools build from.
@@ -190,7 +191,24 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 _ => None,
             })
             .collect();
-        lines.extend(now.iter().filter_map(|p| Some(text::plugin(p.id.built_in()?, &p.on, devices))));
+        for e in effects {
+            let (before, after) = match e {
+                Effect::Plugin(Change::Created(p)) => (None, p),
+                Effect::Plugin(Change::Updated { before, after }) => (before.package.as_ref(), after),
+                Effect::Plugin(Change::Deleted(p)) => {
+                    lines.push(tr!("已删除插件：{{name}}（{{id}}）", name = text::plugin_name(p), id = p.id.as_str()));
+                    continue;
+                }
+                _ => continue,
+            };
+            lines.push(text::plugin(after, devices));
+            // Installed, another version, or one imported turned on: what it may do now.
+            if let Some(k) = &after.package
+                && before.is_none_or(|b| b.file != k.file || b.unconfirmed)
+            {
+                lines.push(format!("  {}", tr!("权限：{{permissions}}", permissions = text::permissions(&k.manifest))));
+            }
+        }
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }
     if effects.is_empty() {
@@ -1415,22 +1433,55 @@ fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId,
 
 /// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
 pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
-    let b = BuiltIn::ALL
-        .iter()
-        .copied()
-        .find(|b| b.as_str() == a.plugin || b.name() == a.plugin)
-        .ok_or_else(|| ApiError::not_found(tr!("没有名为“{{plugin}}”的插件，见 plugins", plugin = a.plugin)))?;
-    let names = match a.on {
+    Ok(vec![Op::PluginEnable { plugin: plugin_named(w, &a.plugin)?, on: enabled(w, a.on)? }].into())
+}
+
+/// Installs a plugin from its package, or updates the one installed from a file under the same name.
+pub fn install(w: &WriteCx, a: InstallArgs) -> Result<Write, ApiError> {
+    let zip = BASE64.decode(a.data.as_bytes()).map_err(|_| ApiError::invalid(tr!("data 不是有效的 base64"), Some("data".into())))?;
+    let (manifest, kept) = plugins::repack(&zip).map_err(|m| ApiError::invalid(m, Some("data".into())))?;
+    let size = u32::try_from(kept.len()).map_or(Err(tr!("文件不能超过 20 MB")), FileSize::try_from);
+    let size = size.map_err(|m| ApiError::invalid(m, Some("data".into())))?;
+    let file = FileId(Uuid::now_v7());
+    // Rolled back with the rest when syncing through a drive: the change's commit records it.
+    store::insert_file(w.c, file, &StoredFile { owner: w.user.to_owned(), media_type: Package::media_type(), size }, w.now, false)?;
+    // Left for the daily sweep when the change fails after this.
+    w.files.write(file, &kept)?;
+    let on = a.on.map(|on| enabled(w, on)).transpose()?;
+    Ok(vec![Op::PluginInstall { plugin: manifest.file_plugin(), manifest: Box::new(manifest), file, size, on }].into())
+}
+
+pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {
+    Ok(vec![Op::PluginRemove { plugin: plugin_named(w, &a.plugin)? }].into())
+}
+
+/// The plugin with ID or name `name`: a built-in or one installed.
+fn plugin_named(w: &WriteCx, name: &str) -> Result<PluginId, ApiError> {
+    if let Some(&b) = BuiltIn::ALL.iter().find(|b| b.as_str() == name || b.name() == name) {
+        return Ok(b.into());
+    }
+    let installed = store::plugins(w.c, w.user)?;
+    let named: Vec<_> =
+        installed.into_iter().filter(|p| p.id.as_str() == name || p.package.as_ref().is_some_and(|k| k.manifest.name.says(name))).collect();
+    match <[_; 1]>::try_from(named) {
+        Ok([p]) => Ok(p.id),
+        Err(named) if named.is_empty() => Err(ApiError::not_found(tr!("没有名为“{{plugin}}”的插件，见 plugins", plugin = name))),
+        Err(_) => Err(ApiError::invalid(tr!("有多个插件均名为“{{plugin}}”，请使用 ID，见 plugins", plugin = name), Some("plugin".into()))),
+    }
+}
+
+/// Where the user said to turn a plugin on: on devices of one kind or all, none, or those named.
+fn enabled(w: &WriteCx, on: OnArg) -> Result<Enabled, ApiError> {
+    let names = match on {
         OnArg::One(s) => match EnabledKind::ALL.iter().find(|k| k.as_str() == s) {
-            Some(&k) => return Ok(vec![Op::PluginEnable { plugin: b.into(), on: Enabled::Kind(k) }].into()),
+            Some(&k) => return Ok(Enabled::Kind(k)),
             None => vec![s],
         },
         OnArg::Some(names) => names,
     };
     let devices = store::devices(w.c, w.user)?;
     let ids = names.iter().map(|n| device_named(&devices, n, "on")).collect::<Result<Vec<_>, _>>()?;
-    let on = Enabled::devices(ids).map_err(|e| ApiError::invalid(e, Some("on".into())))?;
-    Ok(vec![Op::PluginEnable { plugin: b.into(), on }].into())
+    Enabled::devices(ids).map_err(|e| ApiError::invalid(e, Some("on".into())))
 }
 
 pub fn undo(w: &WriteCx, a: UndoArgs) -> Result<Write, ApiError> {

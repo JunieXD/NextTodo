@@ -17,11 +17,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Folder, FolderId, JobState, Link, MutationId, Name, NoteText,
-    Person, Share, SortKey, Task, TaskId,
+    AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, JobState, Link, MutationId, Name,
+    NoteText, Package, Person, Plugin, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
-use nexttodo_core::tr;
+use nexttodo_core::{i18n, tr};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
@@ -236,6 +236,8 @@ pub struct Import {
     pub jobs: Vec<AiJob>,
     pub attachments: Vec<Attachment>,
     pub notes: Vec<(Option<FolderId>, NoteText)>,
+    /// Plugins installed, each with the file its package was uploaded as.
+    pub plugins: Vec<Plugin>,
 }
 
 /// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
@@ -277,16 +279,33 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         cx.create_job(j)?;
     }
     let mut not_uploaded = Vec::new();
+    let uploaded = |file, size| -> rusqlite::Result<bool> {
+        Ok(store::load_file(&tx, file)?.is_some_and(|f| f.owner == user && f.size == size) && !store::file_taken(&tx, file)?)
+    };
     for a in &import.attachments {
-        match store::load_file(&tx, a.file)? {
-            Some(f) if f.owner == user && f.size == a.size && !store::file_taken(&tx, a.file)? => {
-                // Uploaded as bytes alone: what they are is what the backup says.
-                store::set_file_type(&tx, a.file, &a.media_type)?;
-                let side = cx.holder_side(a.holder)?;
-                cx.create_attachment(a.clone(), side)?;
-            }
-            _ => not_uploaded.push(a.name.as_str()),
+        if !uploaded(a.file, a.size)? {
+            not_uploaded.push(a.name.as_str().to_owned());
+            continue;
         }
+        // Uploaded as bytes alone: what they are is what the backup says.
+        store::set_file_type(&tx, a.file, &a.media_type)?;
+        let side = cx.holder_side(a.holder)?;
+        cx.create_attachment(a.clone(), side)?;
+    }
+    // Those the account has already stay as they are; the others come off, to be agreed to as they are
+    // turned on (docs/design/plugins.md#插件的数据). Not undone with the rest, as plugins never are.
+    for p in import.plugins {
+        let Some(k) = p.package else { continue };
+        if store::load_plugin(&tx, user, &p.id)?.is_some() {
+            continue;
+        }
+        if !uploaded(k.file, k.size)? {
+            not_uploaded.push(k.manifest.name.of(i18n::speaking()).to_owned());
+            continue;
+        }
+        store::set_file_type(&tx, k.file, &Package::media_type())?;
+        let package = Package { installed_at: now, updated_at: now, unconfirmed: true, ..k };
+        cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package) })?;
     }
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));

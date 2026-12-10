@@ -15,9 +15,9 @@ use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, FileId, Folder, FolderId, Holder,
-    JobState, MutationId, NoteText, Task, TaskId,
+    JobState, MutationId, NoteText, Plugin, Task, TaskId,
 };
-use nexttodo_core::tr;
+use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
@@ -96,7 +96,8 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.ai_jobs SELECT * FROM main.ai_jobs WHERE owner_id = ?1 AND (folder_id IS NULL OR folder_id IN (SELECT id FROM out.folders))",
         // Uploaded by members too.
         "INSERT INTO out.files (id, owner_id, type, size, created_at) SELECT id, ?1, type, size, created_at FROM main.files
-         WHERE id IN (SELECT file_id FROM main.attachments WHERE task_id IN (SELECT id FROM out.tasks) OR job_id IN (SELECT id FROM out.ai_jobs))",
+         WHERE id IN (SELECT file_id FROM main.attachments WHERE task_id IN (SELECT id FROM out.tasks) OR job_id IN (SELECT id FROM out.ai_jobs))
+            OR id IN (SELECT package ->> '$.file' FROM out.plugins WHERE package IS NOT NULL)",
         "INSERT INTO out.attachments SELECT * FROM main.attachments WHERE file_id IN (SELECT id FROM out.files WHERE owner_id = ?1)",
         "INSERT INTO out.ai_notes SELECT * FROM main.ai_notes WHERE user_id = ?1 AND (folder_id IS NULL OR folder_id IN (SELECT id FROM out.folders))",
     ] {
@@ -125,6 +126,11 @@ pub struct ImportBackup {
 pub struct Imported {
     tasks: usize,
     folders: usize,
+    /// The names of the plugins it installed, off.
+    plugins: Vec<String>,
+    /// Those of the backup's plugins the account had already, left as they were. None when the reply is sent
+    /// again, the backup not being read again.
+    skipped_plugins: Vec<String>,
     batch: i64,
 }
 
@@ -141,7 +147,7 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
         .call(move |c| {
             let actor = Actor { user: &asked.user_id, token_id: &asked.token_id, via: asked.via() };
             // The reply was lost, say: nothing to read again.
-            let made = mutate::earlier(c, &actor, id)?.map(|applied| imported(&applied));
+            let made = mutate::earlier(c, &actor, id)?.map(|applied| imported(&applied, &[]));
             Ok((made, store::load_file(c, database)?.filter(|f| f.owner == asked.user_id)))
         })
         .await?;
@@ -163,20 +169,33 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
         .db
         .call(move |c| {
             let actor = Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via() };
+            let backed = import.plugins.clone();
             let (applied, to) = mutate::import(c, &actor, id, import, now)?;
             hub.notify(&to);
-            Ok(imported(&applied))
+            Ok(imported(&applied, &backed))
         })
         .await?;
     tracing::info!(tasks = made.tasks, folders = made.folders, "backup imported");
     Ok(Json(made))
 }
 
-fn imported(applied: &Applied) -> Imported {
+/// What `applied` imported, of a backup with plugins `backed`.
+fn imported(applied: &Applied, backed: &[Plugin]) -> Imported {
     let created = |f: fn(&Effect) -> bool| applied.effects.iter().filter(|e| f(e)).count();
+    let plugins: Vec<&Plugin> = applied
+        .effects
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Plugin(Change::Created(p)) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let name = |p: &Plugin| p.package.as_ref().expect("installed ones alone").manifest.name.of(i18n::speaking()).to_owned();
     Imported {
         tasks: created(|e| matches!(e, Effect::Task(Change::Created(_)))),
         folders: created(|e| matches!(e, Effect::Folder(Change::Created(_)))),
+        plugins: plugins.iter().map(|p| name(p)).collect(),
+        skipped_plugins: backed.iter().filter(|b| !plugins.iter().any(|p| p.id == b.id)).map(name).collect(),
         batch: applied.seq,
     }
 }
@@ -211,12 +230,28 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
 /// ones so that what came first still does, and each attachment with the file its file was uploaded
 /// as, as `files` has it.
 fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
-    let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, .. } = data;
+    let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, plugins, .. } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
     let task_ids = renew(tasks.iter().map(|t| t.id), TaskId);
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
     let attachment_ids = renew(attachments.iter().map(|a| a.id), AttachmentId);
-    let not_uploaded: Vec<&str> = attachments.iter().filter(|a| !files.contains_key(&a.file)).map(|a| a.name.as_str()).collect();
+    let plugins: Vec<Plugin> = plugins.into_iter().filter(|p| p.package.is_some()).collect();
+    // As installing it would: its id the one its package gives, built-in ones having none.
+    if plugins.iter().flat_map(|p| p.package.as_ref().map(|k| (&p.id, k))).any(|(id, k)| *id != k.manifest.file_plugin()) {
+        return Err(not_ours());
+    }
+    let not_uploaded: Vec<&str> = attachments
+        .iter()
+        .filter(|a| !files.contains_key(&a.file))
+        .map(|a| a.name.as_str())
+        .chain(
+            plugins
+                .iter()
+                .flat_map(|p| p.package.as_ref())
+                .filter(|k| !files.contains_key(&k.file))
+                .map(|k| k.manifest.name.of(i18n::speaking())),
+        )
+        .collect();
     if !not_uploaded.is_empty() {
         return Err(ApiError::not_uploaded(&not_uploaded));
     }
@@ -286,6 +321,15 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
             .filter_map(|(folder, text)| match folder {
                 None => Some((None, text)),
                 Some(f) => folder_ids.get(&f).map(|&f| (Some(f), text)),
+            })
+            .collect(),
+        plugins: plugins
+            .into_iter()
+            .map(|mut p| {
+                if let Some(k) = p.package.as_mut() {
+                    k.file = files[&k.file];
+                }
+                p
             })
             .collect(),
     })

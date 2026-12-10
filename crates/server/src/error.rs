@@ -74,14 +74,14 @@ impl ApiError {
         Self::new(StatusCode::NOT_FOUND, "file_missing", tr!("附件的文件不在服务器上，请重新上传"))
     }
 
-    /// Some of a backup's attachments' files were not uploaded for its import (docs/local/backup.md#导入),
-    /// or not as the backup has them: `names`.
-    pub fn not_uploaded(names: &[&str]) -> Self {
-        let shown = names.iter().take(5).copied().collect::<Vec<_>>().join(&tr!("、"));
+    /// Some of a backup's attachments' files or plugins' packages were not uploaded for its import
+    /// (docs/local/backup.md#导入), or not as the backup has them: `names`.
+    pub fn not_uploaded(names: &[impl AsRef<str>]) -> Self {
+        let shown = names.iter().take(5).map(AsRef::as_ref).collect::<Vec<_>>().join(&tr!("、"));
         let message = if names.len() > 5 {
-            tr!("以下附件的文件未上传成功：{{names}} 等 {{count}} 个", count = names.len(), names = shown)
+            tr!("以下附件或插件的文件未上传成功：{{names}} 等 {{count}} 个", count = names.len(), names = shown)
         } else {
-            tr!("以下附件的文件未上传成功：{{names}}", names = shown)
+            tr!("以下附件或插件的文件未上传成功：{{names}}", names = shown)
         };
         Self::invalid(message, Some("files".into()))
     }

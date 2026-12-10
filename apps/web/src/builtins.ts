@@ -5,7 +5,7 @@ import type { BuiltIn } from "./api/types/BuiltIn";
 import type { Region } from "./api/types/Region";
 import { thisDevice, thisKind } from "./devices";
 import type { Board } from "./domain/board";
-import { builtInOn, covers, turned } from "./domain/plugins";
+import { builtInOn, covers, enabling, turned } from "./domain/plugins";
 import { prefsOf, regionOf } from "./prefs";
 import { dailyDigest, setDailyDigest } from "./remind-settings";
 import { keepsAllDevices } from "./server-update";
@@ -37,9 +37,9 @@ export function watchOldDigest(session: Session): () => void {
     const me = thisDevice(board.me);
     const devices = board.snapshot.devices ?? [];
     if (saving || !on || moved.includes(board.me) || session.leaving || session.connection !== "online" || !keepsAllDevices() || !devices.some((d) => d.id === me)) return;
-    const was = builtInOn(board.snapshot.plugins, "daily_summary");
-    const next = turned("daily_summary", was, me, thisKind, devices, true);
-    if (next !== was) session.store.commit([{ op: "plugin.enable", plugin: "daily_summary", on: next }]);
+    const was = enabling(board.snapshot.plugins, "daily_summary");
+    const next = turned(was, me, thisKind, devices, true);
+    if (next !== was.on) session.store.commit([{ op: "plugin.enable", plugin: "daily_summary", on: next }]);
     saving = true;
     void session.store.saved().then((saved) => {
       saving = false;

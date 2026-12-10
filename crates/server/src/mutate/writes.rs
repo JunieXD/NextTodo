@@ -6,7 +6,7 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId, FileSize,
-    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
+    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginId, Role, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -475,11 +475,29 @@ impl Cx<'_> {
 
     /// Turns built-in plugin `b` on where `on` says.
     pub(super) fn set_plugin(&mut self, b: BuiltIn, on: Enabled) -> Result<(), ApiError> {
-        if let Some(change) = store::set_plugin(self.c, self.user, b, on)? {
-            let me = Side::of(vec![self.user.to_owned()]);
-            let was = if matches!(change, Change::Updated { .. }) { me.clone() } else { Side::default() };
-            self.push(Effect::Plugin(change), was, me, false);
+        let id = PluginId::from(b);
+        let before = store::load_plugin(self.c, self.user, &id)?;
+        self.put_plugin(before, Plugin { id, on, package: None })
+    }
+
+    /// Puts plugin `after` in place of `before`, the user's: installed, turned on elsewhere, updated.
+    pub(super) fn put_plugin(&mut self, before: Option<Plugin>, after: Plugin) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
         }
+        store::put_plugin(self.c, self.user, before.as_ref(), &after, self.now)?;
+        let me = Side::of(vec![self.user.to_owned()]);
+        let (change, was) = match before {
+            Some(before) => (Change::Updated { before, after }, me.clone()),
+            None => (Change::Created(after), Side::default()),
+        };
+        self.push(Effect::Plugin(change), was, me, false);
+        Ok(())
+    }
+
+    pub(super) fn delete_plugin(&mut self, p: Plugin) -> Result<(), ApiError> {
+        store::delete_plugin(self.c, self.user, &p, self.now)?;
+        self.push(Effect::Plugin(Change::Deleted(p)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 

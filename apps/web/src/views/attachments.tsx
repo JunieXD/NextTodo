@@ -53,7 +53,7 @@ import { tr } from "../i18n";
 const TABBED = new Set([...PICTURES, "application/pdf"]);
 
 /** `320 KB`, `1.2 MB`: as the server's tools say it (`crates/server/src/tools/text.rs`). */
-function sizeLabel(n: number): string {
+export function sizeLabel(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.ceil(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MB`;

@@ -158,6 +158,8 @@ tools! {
     Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，要么全部成功，要么全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览，展示给用户。";
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Write "install"(InstallArgs) => write::install, "从插件包 plugin.zip 安装插件，或更新从文件装的同名插件；文件内容以 base64 提供，最多 20 MB。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
 }
 

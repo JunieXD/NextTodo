@@ -1,17 +1,21 @@
-// What only the desktop app does: reminders, shown by the app while it runs, the panel of the
-// menu bar or tray icon and its shortcut, and the command line it carries. See docs/desktop.md.
+// What only the desktop app does: reminders, shown by the app while it runs, on the reminder card or as
+// notifications, the panel of the menu bar or tray icon and its shortcut, and the command line it carries.
+// See docs/desktop.md.
 
 import { Effect, getCurrentWindow } from "@tauri-apps/api/window";
 import { navigate } from "wouter/use-browser-location";
 import { app, desktopOs } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import type { AttachmentId } from "./api/types/AttachmentId";
+import type { DeviceReminder } from "./api/types/DeviceReminder";
 import type { Language } from "./api/types/Language";
+import type { Op } from "./api/types/Op";
 import type { AppIcon } from "./mobile";
-import { digestText, digests, reminders } from "./domain/reminders";
+import { isoDate } from "./domain/dates";
+import { deviceReminders, digestText, digests } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
 import { digestTime } from "./builtins";
-import { onRemindSettings, remindAgain, telling } from "./remind-settings";
+import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 import type { Scheme } from "./theme";
@@ -20,46 +24,60 @@ import type { Scheme } from "./theme";
  * them does not hold back a reminder. */
 const SETTLE_MS = 2000;
 
-/** How long after its time a reminder missed is still shown (docs/design/dates.md#提醒). */
-const CATCH_UP_MS = 72 * 3600 * 1000;
+/** A daily digest as the app takes it, of no task. */
+type Digest = { at: number; title: string; body: string; task: null };
 
-/** Hands the reminders to come to the app (`apps/desktop/src-tauri/src/reminders.rs`): the daily
- * digests too, of no task; and how often one not handled comes again. `fresh`, the time the app asked for
- * them anew that this answers, caught up. */
-const hand = (list: { title: string; body: string; at: number; task?: string }[], fresh?: number) =>
-  invoke("set_reminders", { reminders: list, again: remindAgain(), fresh });
+/** What the app shows, on the reminder card too: a task's reminder, as the phones take it, or a digest. */
+export type Reminder = DeviceReminder | Digest;
+
+/** Whether `r`'s task is still to start `now`, by this computer's clock. */
+export const starts = (r: DeviceReminder, now: Date) => r.start !== null && new Date(`${r.start}T${r.start_time ?? "00:00"}`) > now;
+
+/** Whether `r` can be done from the reminder card `now`: its task waits for nothing, nor to start. */
+export const ready = (r: DeviceReminder, now: Date) => r.completable && r.waiting === 0 && !starts(r, now);
+
+/** Hands the reminders to the app (`apps/desktop/src-tauri/src/reminders.rs`), and the daily
+ * digests; how often one not handled comes again, and whether they show on the reminder card. `fresh`, the
+ * time the app asked for them anew that this answers, caught up. */
+const hand = (list: Reminder[], fresh?: number) => invoke("set_reminders", { reminders: list, again: remindAgain(), card: cardShown(), fresh });
+
+/** What marks done the task of a reminder done on the card, as a tick in the app does: of its time, should it
+ * repeat, counted from today. */
+const doneFromCard = (r: DeviceReminder): Op[] => [{ op: "task.update", id: r.task, done: true, today: isoDate(new Date()), ...(r.occurrence && { occurrence: r.occurrence }) }];
 
 /** Keeps the app's reminders in step with the local copy, also when the window comes back: the time
  * has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
  * those missed meanwhile (docs/desktop.md#提醒). Asked anew as one comes due, hands them over once it has
- * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Returns how
- * to stop and clear them. */
+ * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Tasks done
+ * on the reminder card are marked done by `commit`. Returns how to stop and clear them. */
 export function watch(
   store: Store,
   settled: Promise<void>,
   caughtUp: () => Promise<void>,
+  commit: (ops: Op[]) => void,
   failed: (e: unknown) => void,
   widgetRemoved: (label: string) => void,
 ): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let handing = false;
+  // All of them, those long past too: the app shows those it has missed only if not long ago, and keeps
+  // those on the reminder card until handled.
   const update = (fresh?: number) => {
-    // Those due in the last `CATCH_UP_MS` too, which the app may not have shown yet, as while it was not
-    // running: it tells which it has, and shows those still wanted.
-    const after = Date.now() - CATCH_UP_MS;
     const { board } = store.getView();
-    // Locked, they say no more than that something is due (docs/design.md#隐私锁).
-    const says = telling(isLocked());
+    // Hidden, they say no more than that something is due, nor what it waits for or when it starts; locked
+    // (docs/design.md#隐私锁), nothing is done from the card without unlocking.
+    const locked = isLocked();
+    const says = telling(locked);
+    const now = new Date();
+    const told = (r: DeviceReminder): DeviceReminder =>
+      says === "hidden" ? { ...r, completable: !locked && ready(r, now), ...(locked && { occurrence: undefined }), waiting: 0, start: null } : r;
     const time = digestTime(board);
-    const list = [
-      ...reminders(board, says).map((r) => ({ title: r.title, body: [r.body, r.note].filter(Boolean).join("\n"), at: r.at, task: r.task.id })),
-      ...(time ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
+    const list: Reminder[] = [
+      ...deviceReminders(board, says).map(told),
+      ...(time ? digests(board, time).map((d): Digest => ({ at: d.at.getTime(), task: null, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
-    return hand(
-      list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after),
-      fresh,
-    );
+    return hand(list, fresh);
   };
   const changed = () => {
     if (!handing) return;
@@ -96,6 +114,15 @@ export function watch(
       });
     })
     .catch(failed);
+  const completed = getCurrentWindow()
+    .listen<DeviceReminder>("complete-reminder", ({ payload }) => {
+      try {
+        commit(doneFromCard(payload));
+      } catch (e) {
+        failed(e);
+      }
+    })
+    .catch(failed);
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -114,12 +141,15 @@ export function watch(
     clearTimeout(timer);
     (await unlisten)?.();
     (await asked)?.();
+    (await completed)?.();
     // Those due but not shown yet go too.
     await invoke("clear_reminders");
   };
 }
 
 const label = app === "desktop" ? getCurrentWindow().label : "main";
+/** In the reminder card's window (docs/desktop.md#弹窗提醒), which shows only the card. */
+export const inReminderCard = label === "reminders";
 export const widgetLabel = label.startsWith("widget-") ? label : null;
 export const inWidget = widgetLabel !== null;
 /** In the menu bar or tray panel (docs/desktop.md#菜单栏小窗), or the desktop widget, which shows the
@@ -146,6 +176,20 @@ export async function showDesktop(scheme: Scheme | undefined) {
 
 /** Tells the native part the interface's language, for the tray and reminders (docs/design/languages.md#用哪种). */
 export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
+
+/** The reminder card's (docs/desktop.md#弹窗提醒): what is on it, which its page is told has changed, and
+ * what is done with each, which takes it off. Placed `height` high once drawn, it shows; closed, the tray
+ * keeps what is on it. */
+export const reminderCard = {
+  list: () => invoke<Reminder[]>("reminder_cards"),
+  onChange: (changed: () => void) => getCurrentWindow().listen("cards-changed", changed),
+  place: (height: number) => invoke<void>("place_card", { height }),
+  close: () => invoke<void>("close_card"),
+  dismiss: (r: Reminder) => invoke<void>("dismiss_card", { task: r.task, at: r.at }),
+  complete: (r: DeviceReminder) => invoke<void>("complete_card", { task: r.task, at: r.at }),
+  snooze: (r: DeviceReminder, minutes: number) => invoke<void>("snooze_card", { task: r.task, at: r.at, minutes }),
+  open: (r: Reminder) => invoke<void>("open_card", { task: r.task, at: r.at }),
+};
 
 /** Shows `path` in the main window: the panel's task or page, which it closes for. */
 export const openMain = (path: string) => invoke<void>("open_main", { path });

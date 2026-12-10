@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 
 use crate::frame::{Frame, frame_of, on_screen, set_frame};
 
-mod dock;
+pub(crate) mod dock;
 
 const PREFIX: &str = "widget-";
 const LIMIT: usize = 6;
@@ -382,10 +382,10 @@ fn placement(app: &AppHandle, widgets: &[Widget]) -> Frame {
         .unwrap_or_else(|| corner(app, SIZE, 0))
 }
 
-/// The widget's NSWindow, found among the app's, on the main thread; none once it has closed. Tao has no
-/// setting for what it is asked here.
+/// The NSWindow of a widget, or of the reminder card, found among the app's, on the main thread; none once it
+/// has closed. Tao has no setting for what it is asked here.
 #[cfg(target_os = "macos")]
-fn ns_window(widget: &tauri::WebviewWindow) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+pub(crate) fn ns_window(widget: &tauri::WebviewWindow) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
     let ns = widget.ns_window().ok()?;
     let mtm = objc2::MainThreadMarker::new().expect("on the main thread");
     Some(

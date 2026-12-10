@@ -1,6 +1,7 @@
 // The settings of reminders every device has (docs/ui/settings.md): the reminders a task gets as it is given
-// a due date, and in the apps, which remind, whether reminders hide what they are of, and the daily
-// digest's time; the ways the server also sends them by, where it does.
+// a due date, and in the apps, which remind, whether reminders hide what they are of, the daily digest's
+// time, and on a computer whether they show on the app's own card; the ways the server also sends them by,
+// where it does.
 
 import { digestTime } from "../builtins";
 import { useBuiltIn, useSetPrefs, useView } from "../session";
@@ -8,7 +9,21 @@ import { type ReactNode, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import { app } from "../api/http";
 import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel, startRemindLabel } from "../domain/dates";
-import { AGAIN_MINUTES, setDailyDigest, setHideReminders, setRemindAgain, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindAgain, useRemindNotes } from "../remind-settings";
+import {
+  AGAIN_MINUTES,
+  cardHere,
+  setCardShown,
+  setDailyDigest,
+  setHideReminders,
+  setRemindAgain,
+  setRemindNotes,
+  defaultReminders,
+  useCardShown,
+  useDailyDigest,
+  useHideReminders,
+  useRemindAgain,
+  useRemindNotes,
+} from "../remind-settings";
 import { MultiSelect, Seg, Select, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ChannelRows } from "./Channels";
@@ -104,6 +119,7 @@ export function RemindSettings() {
   const notes = useRemindNotes();
   const digest = useDailyDigest();
   const again = useRemindAgain();
+  const card = useCardShown();
   const pushed = useBuiltIn("push");
   return (
     <>
@@ -154,6 +170,11 @@ export function RemindSettings() {
               </div>
               {again !== null && <p className="group-note">{tr("最多再提醒 5 次。打开通知、完成或稍后提醒后不再提醒。")}</p>}
             </>
+          )}
+          {cardHere && (
+            <div className="group settings">
+              <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕角落弹出卡片，直到手动关闭")} on={card} onChange={setCardShown} />
+            </div>
           )}
         </>
       )}

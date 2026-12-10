@@ -308,15 +308,15 @@ export function MultiSelect<T extends string>({
   );
 }
 
-/** Typed out of range, it takes the nearest bound rather than refusing it. */
-export function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange(n: number): void }) {
+/** Typed out of range, it takes the nearest bound rather than refusing it. Its buttons go `step` at a time. */
+export function Stepper({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange(n: number): void }) {
   // While typing, what is typed, empty say.
   const [typed, setTyped] = useState<string | null>(null);
   const digits = String(max).length;
   return (
     <span className="stepper">
       <Tip label={tr("减少")}>
-        <button disabled={value <= min} onClick={() => onChange(value - 1)}>
+        <button disabled={value - step < min} onClick={() => onChange(value - step)}>
           <Icon of={Minus} size={16} />
         </button>
       </Tip>
@@ -334,7 +334,7 @@ export function Stepper({ label, value, min, max, onChange }: { label: string; v
         onBlur={() => setTyped(null)}
       />
       <Tip label={tr("增加")}>
-        <button disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <button disabled={value + step > max} onClick={() => onChange(value + step)}>
           <Icon of={Plus} size={16} />
         </button>
       </Tip>

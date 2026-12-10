@@ -33,6 +33,10 @@ export const languageOf = (setting: LanguageSetting): Language => (setting === "
 
 export const language = languageOf(languageSetting());
 
+/** Calls `f` as another window keeps a setting that has the interface in another language than this page's. */
+export const onLanguageChange = (f: () => void) =>
+  addEventListener("storage", (e) => e.key === KEY && languageOf(languageSetting()) !== language && f());
+
 // Before the translation loads: the browser takes the page to be in the language it says as it loads,
 // and offers to translate it from that.
 document.documentElement.lang = language === "zh" ? "zh-CN" : language;

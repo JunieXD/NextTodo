@@ -6,6 +6,7 @@
 #[cfg(not(target_os = "linux"))]
 mod app_icon;
 mod attachments;
+mod card;
 mod cli;
 mod frame;
 mod lan;
@@ -146,13 +147,20 @@ fn linked(urls: &[tauri::Url]) -> Option<String> {
     urls.first().map(|url| reminders::page(reminders::task_of(url)))
 }
 
-/// The tray's menu, in the language spoken.
-fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+/// The tray's menu, in the language spoken; first, while `waiting` reminders on the card are not handled,
+/// the way back to it (docs/desktop.md#弹窗提醒).
+fn menu(app: &AppHandle, waiting: usize) -> tauri::Result<Menu<tauri::Wry>> {
     let add = MenuItem::with_id(app, "add", tr!("快速添加"), true, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", tr!("打开 NextTodo"), true, None::<&str>)?;
     let lock = MenuItem::with_id(app, "lock", tr!("锁定"), true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", tr!("退出"), true, None::<&str>)?;
-    Menu::with_items(app, &[&add, &open, &lock, &PredefinedMenuItem::separator(app)?, &quit])
+    let separator = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&add, &open, &lock, &separator, &quit])?;
+    if waiting > 0 {
+        let cards = MenuItem::with_id(app, "cards", tr!("查看提醒（{{count}}）", count = waiting), true, None::<&str>)?;
+        menu.prepend_items(&[&cards, &PredefinedMenuItem::separator(app)?])?;
+    }
+    Ok(menu)
 }
 
 /// The reminders' button, in the language spoken; a click on a reminder, or on it, opens its task.
@@ -162,12 +170,11 @@ fn actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
     app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])
 }
 
-/// Puts the tray's menu and the reminders' button in the language spoken, as it changes. The page can
-/// say its language before the tray is made, as making the windows pumps messages; it's made in it then.
+/// Puts the tray's menu and tooltip and the reminders' button in the language spoken, as it changes. The
+/// page can say its language before the tray is made, as making the windows pumps messages; it's made in it
+/// then.
 fn worded(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    if let Some(tray) = app.tray_by_id(TRAY) {
-        tray.set_menu(Some(menu(app)?))?;
-    }
+    card::mark(app, reminders::waiting(app))?;
     #[cfg(not(windows))]
     actions(app)?;
     Ok(())
@@ -183,11 +190,12 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         .icon(icon)
         .icon_as_template(true)
         .tooltip("NextTodo")
-        .menu(&menu(app)?)
+        .menu(&menu(app, 0)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "add" => panel::open(app),
             "open" => show(app),
+            "cards" => reminders::show_cards(app),
             // The page locks, or opens the privacy lock's settings when there is none.
             "lock" => {
                 let _ = app.emit_to("main", "lock", ());
@@ -204,7 +212,10 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
                 TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
                     if !DOUBLE.swap(false, Ordering::Relaxed) =>
                 {
-                    if tray_click::opens_main(app) {
+                    // Reminders on the card closed with ×, it shows them first.
+                    if reminders::cards_away(app) {
+                        reminders::show_cards(app)
+                    } else if tray_click::opens_main(app) {
                         show(app)
                     } else {
                         panel::clicked(app)
@@ -267,6 +278,13 @@ pub fn run() {
             panel::hide_panel,
             reminders::set_reminders,
             reminders::clear_reminders,
+            reminders::reminder_cards,
+            reminders::place_card,
+            reminders::close_card,
+            reminders::dismiss_card,
+            reminders::complete_card,
+            reminders::snooze_card,
+            reminders::open_card,
             language::set_language,
             updates::update,
             updates::restart,

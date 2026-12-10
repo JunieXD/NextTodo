@@ -14,7 +14,7 @@ import { onKept } from "./kept";
 import { onPaused, pausedHere } from "./plugins/safety";
 import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
-import { inPanel, showDesktop } from "./desktop";
+import { inPanel, inReminderCard, showDesktop } from "./desktop";
 import { ACCENT, THEME } from "./prefs";
 import { NextTodo, inCard } from "./mobile";
 
@@ -103,7 +103,7 @@ function behind(a: Accent, kind: Backdrop, night: boolean, url?: string): { surf
 
 /** What is behind the glass here: the desktop shows through the main window alone, the gradient through
  * the others. */
-const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "desktop" || inPanel) ? "gradient" : g.backdrop);
+const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "desktop" || inPanel || inReminderCard) ? "gradient" : g.backdrop);
 
 /** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
 let showing: Scheme | undefined;

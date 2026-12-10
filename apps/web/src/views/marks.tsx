@@ -28,7 +28,8 @@ const MarkingContext = createContext<Marking>(null!);
 export const useMarks = () => useContext(MarksContext);
 export const useMarking = () => useContext(MarkingContext);
 
-const LINGER_MS = 900;
+/** How long a task done stays where it was, ticked, before it goes; the reminder card's too. */
+export const LINGER_MS = 900;
 /** As long as `.task.leaving` takes to fold (styles/lists.css). */
 const LEAVE_MS = 300;
 const FLASH_MS = 1700;

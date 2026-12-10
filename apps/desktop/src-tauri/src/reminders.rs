@@ -1,7 +1,8 @@
 //! Reminders, and the daily digests, while the app runs. The web app hands over the ones to
 //! come whenever they change (`apps/web/src/desktop.ts`); a thread waits for the earliest, has the web
-//! app catch up and hand them over anew, and shows it. Those not shown yet are kept on disk, for the ones
-//! that come due while the app is not running.
+//! app catch up and hand them over anew, and shows it: on the reminder card (`card.rs`), or as a
+//! notification. Those not shown yet are kept on disk, for the ones that come due while the app is not
+//! running; and those on the card not handled yet, and those put off from it.
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -9,14 +10,20 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nexttodo_server::error::for_user;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
 #[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
+
+use crate::card;
 
 /// The longest wait between looks at the clock. The wait's own clock stops while the computer sleeps, so
 /// a reminder due meanwhile would otherwise come as late as the sleep was long.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
+
+/// How often the card waiting for the screen to be free looks again (docs/desktop.md#弹窗提醒).
+const LOOK_HELD: Duration = Duration::from_secs(5);
 
 /// How long after its time a reminder missed is still shown (docs/design/dates.md#提醒).
 const CATCH_UP_MS: i64 = 72 * 3600 * 1000;
@@ -31,14 +38,36 @@ const FRESH: &str = "reminders-due";
 const FRESH_WAIT: Duration = Duration::from_secs(5);
 const FRESH_WAIT_LOCAL: Duration = Duration::from_secs(15);
 
+/// What has the main window's page mark a task done from the card, its page having no copy of the data.
+const COMPLETE: &str = "complete-reminder";
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Reminder {
     title: String,
     body: String,
+    /// The first line of the task's description, when reminders show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
     /// When to show it, in Unix milliseconds.
     at: i64,
     /// The task, which a click on the reminder opens; none for a daily digest, which opens 接下来.
     task: Option<String>,
+    /// What else the card shows of the task, as the page hands it over (`DeviceReminder`): which time of
+    /// it, should it repeat, whether it can be done there, what it waits for. Only passed on.
+    #[serde(flatten)]
+    card: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Reminder {
+    /// What a notification says under the title: when and where, and the line of the description.
+    fn text(&self) -> String {
+        [Some(self.body.as_str()), self.note.as_deref()].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+
+    /// Whether it is `task`'s at `at`, or the daily digest's with none.
+    fn is(&self, task: Option<&str>, at: i64) -> bool {
+        self.task.as_deref() == task && self.at == at
+    }
 }
 
 #[derive(Default)]
@@ -55,8 +84,9 @@ struct Queue {
     /// Whether the web app has handed them over since the app started: until then, `list` is what was
     /// kept from before, which may have been done or changed since.
     handed: bool,
-    /// Where `list` is kept.
+    /// Where `list` is kept, and `cards`.
     file: Option<PathBuf>,
+    cards_file: Option<PathBuf>,
     /// Minutes after which a reminder shown and not handled comes again; none for never.
     every: Option<u32>,
     /// The reminders shown and not handled, one a task, to come again (docs/desktop.md#提醒).
@@ -64,6 +94,29 @@ struct Queue {
     /// How many times the page has been asked to hand them over anew, and the last it answered.
     asked: u64,
     answered: u64,
+    /// Whether they show on the reminder card rather than as notifications (docs/desktop.md#弹窗提醒).
+    card: bool,
+    cards: Cards,
+    /// Closed with ×: the card shows again as another comes, or from the tray.
+    away: bool,
+    /// Whether the card rings as it next shows: one has come since it last did.
+    ring: bool,
+    /// Whether it waits for the screen, which something full screen has.
+    held: bool,
+}
+
+/// The reminder card's: those shown and not handled yet, in the order they came, a task's latest and the
+/// latest daily digest; and those put off from it, to come again `until` then.
+#[derive(Default, Deserialize, Serialize)]
+struct Cards {
+    shown: Vec<Reminder>,
+    snoozed: Vec<Snoozed>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct Snoozed {
+    reminder: Reminder,
+    until: i64,
 }
 
 struct Again {
@@ -84,45 +137,95 @@ impl Queue {
         }
     }
 
-    /// The page handed over `reminders`, to come again `every` so many minutes. Those coming again go
-    /// on as handed over now; not those done, deleted or moved since, and none with the setting off or
-    /// another interval, which counts afresh from the next shown.
-    fn hand(&mut self, reminders: Vec<Reminder>, every: Option<u32>, now: i64) {
+    /// The page handed over `reminders`, to come again `every` so many minutes, on the `card` or not.
+    /// Those coming again, on the card and put off go on as handed over now; not those done, deleted or
+    /// moved since. None come again with the setting off or another interval, which counts afresh from the
+    /// next shown; the card turned off takes what is on it away.
+    fn hand(&mut self, reminders: Vec<Reminder>, every: Option<u32>, card: bool, now: i64) {
+        let handed = |r: &Reminder| reminders.iter().find(|h| h.is(r.task.as_deref(), r.at)).cloned();
         let again = std::mem::take(&mut self.again);
         if every.is_some() && every == self.every {
-            self.again = again
-                .into_iter()
-                .filter_map(|a| {
-                    let handed = reminders.iter().find(|r| r.task == a.reminder.task && r.at == a.reminder.at)?;
-                    Some(Again { reminder: handed.clone(), ..a })
-                })
-                .collect();
+            self.again = again.into_iter().filter_map(|a| Some(Again { reminder: handed(&a.reminder)?, ..a })).collect();
         }
         self.every = every;
+        let shown = std::mem::take(&mut self.cards.shown);
+        self.cards.shown = if card { shown.iter().filter_map(handed).collect() } else { Vec::new() };
+        let snoozed = std::mem::take(&mut self.cards.snoozed);
+        self.cards.snoozed = snoozed.into_iter().filter_map(|s| Some(Snoozed { reminder: handed(&s.reminder)?, ..s })).collect();
+        self.card = card;
         self.list = kept(&self.list, reminders, self.looked, now);
         self.handed = true;
     }
-}
 
-impl Queue {
+    /// Puts `r`, come due, on the card, in place of its task's there or the daily digest before, and has
+    /// the card show and ring; unless reminders are notifications here. Its task's reminder put off no
+    /// longer comes, this one come. Returns whether it went on the card.
+    fn on_card(&mut self, r: &Reminder) -> bool {
+        self.cards.snoozed.retain(|s| s.reminder.task != r.task);
+        if !self.card {
+            return false;
+        }
+        match self.cards.shown.iter_mut().find(|c| c.task == r.task) {
+            Some(on) => *on = r.clone(),
+            None => self.cards.shown.push(r.clone()),
+        }
+        self.away = false;
+        self.ring = true;
+        true
+    }
+
+    /// Takes `task`'s reminder at `at` off the card, handled: it no longer comes again.
+    fn handled(&mut self, task: Option<&str>, at: i64) -> Option<Reminder> {
+        let i = self.cards.shown.iter().position(|c| c.is(task, at))?;
+        self.again.retain(|a| a.reminder.task.as_deref() != task);
+        Some(self.cards.shown.remove(i))
+    }
+
+    /// Whether the card is to be in sight: there are reminders on it, and it wasn't closed.
+    fn showing(&self) -> bool {
+        !self.cards.shown.is_empty() && !self.away
+    }
+
     /// Writes the list down for the next start, which shows what of it came due meanwhile.
     fn keep(&self) -> std::io::Result<()> {
         let Some(file) = &self.file else { return Ok(()) };
         crate::write_json(file, &self.list)
     }
+
+    /// Writes the card's down, for them to be there after a restart too.
+    fn keep_cards(&self) {
+        let Some(file) = &self.cards_file else { return };
+        if let Err(e) = crate::write_json(file, &self.cards) {
+            tracing::warn!("reminder card not kept: {e}");
+        }
+    }
+
+    /// Has the card and the tray icon follow what is on it.
+    fn update(&self, app: &AppHandle) {
+        card::update(app, self.cards.shown.len(), self.showing());
+    }
 }
 
-/// The reminders kept, none when there are none or they can't be read.
-fn kept_before(file: &Path) -> Vec<Reminder> {
+/// Shows `r`, come due: on the card, or as a notification.
+fn remind(app: &AppHandle, queue: &mut Queue, r: &Reminder) {
+    if !queue.on_card(r)
+        && let Err(e) = notify(app, r)
+    {
+        tracing::warn!("reminder not shown: {e}");
+    }
+}
+
+/// What was kept in `file`, `T`'s default when there is nothing or it can't be read.
+fn kept_before<T: DeserializeOwned + Default>(file: &Path) -> T {
     match std::fs::read(file) {
         Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
-            tracing::warn!("reminders kept unreadable: {e}");
-            Vec::new()
+            tracing::warn!("{} unreadable: {e}", file.display());
+            T::default()
         }),
-        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) if e.kind() == ErrorKind::NotFound => T::default(),
         Err(e) => {
-            tracing::warn!("reminders kept not read: {e}");
-            Vec::new()
+            tracing::warn!("{} not read: {e}", file.display());
+            T::default()
         }
     }
 }
@@ -160,7 +263,7 @@ pub fn task_of(url: &tauri::Url) -> Option<&str> {
 /// task: on macOS the notification plugin hears the click (`lib.rs`).
 #[cfg(not(windows))]
 fn notify(app: &AppHandle, r: &Reminder) -> tauri_plugin_notification::Result<()> {
-    app.notification().builder().title(&r.title).body(&r.body).action_type_id(KIND).extra("task", &r.task).show()
+    app.notification().builder().title(&r.title).body(r.text()).action_type_id(KIND).extra("task", &r.task).show()
 }
 
 #[cfg(windows)]
@@ -176,7 +279,7 @@ fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
     )))?;
     let texts = toast.GetElementsByTagName(h!("text"))?;
     texts.Item(0)?.SetInnerText(&HSTRING::from(&r.title))?;
-    texts.Item(1)?.SetInnerText(&HSTRING::from(&r.body))?;
+    texts.Item(1)?.SetInnerText(&HSTRING::from(r.text()))?;
     let open = toast.GetElementsByTagName(h!("action"))?.Item(0)?.cast::<XmlElement>()?;
     open.SetAttribute(h!("content"), &HSTRING::from(nexttodo_core::tr!("打开")))?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
@@ -216,8 +319,10 @@ pub fn tell_started_hidden(app: &AppHandle) {
     let notice = Reminder {
         title: nexttodo_core::tr!("NextTodo 已在后台运行"),
         body: nexttodo_core::tr!("图标位于右下角，收在“^”中时可拖到任务栏上"),
+        note: None,
         at: now_ms(),
         task: None,
+        card: serde_json::Map::new(),
     };
     if let Err(e) = notify(app, &notice) {
         return tracing::warn!("not told where the app is: {e}");
@@ -229,13 +334,22 @@ pub fn tell_started_hidden(app: &AppHandle) {
 
 /// Takes over the reminders to come, and those due since the last handover that are still wanted. Not
 /// written down, they are shown all the same while the app runs. `fresh`, the time the page was asked to
-/// hand them over anew that this answers, caught up.
+/// hand them over anew that this answers, caught up; `card`, whether they show on the reminder card.
 #[tauri::command]
-pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>, again: Option<u32>, fresh: Option<u64>) -> Result<(), String> {
+pub fn set_reminders(
+    app: AppHandle,
+    state: State<Reminders>,
+    reminders: Vec<Reminder>,
+    again: Option<u32>,
+    card: bool,
+    fresh: Option<u64>,
+) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
-    queue.hand(reminders, again, now_ms());
+    queue.hand(reminders, again, card, now_ms());
     queue.answered = queue.answered.max(fresh.unwrap_or(0));
     state.changed.notify_one();
+    queue.keep_cards();
+    queue.update(&app);
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("保存提醒"), &e))
 }
 
@@ -246,16 +360,19 @@ pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>, again: O
 /// back since.
 fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> Vec<Reminder> {
     let shown = looked.min(now).max(now - CATCH_UP_MS);
-    let scheduled = |r: &Reminder| list.iter().any(|s| s.task == r.task && s.at == r.at);
+    let scheduled = |r: &Reminder| list.iter().any(|s| s.is(r.task.as_deref(), r.at));
     reminders.into_iter().filter(|r| r.at > now || (r.at > shown && scheduled(r))).collect()
 }
 
-/// Takes back every reminder, those due but not shown yet too: signed out.
+/// Takes back every reminder, those due but not shown yet too, and those on the card: signed out.
 #[tauri::command]
-pub fn clear_reminders(state: State<Reminders>) -> Result<(), String> {
+pub fn clear_reminders(app: AppHandle, state: State<Reminders>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list.clear();
     queue.again.clear();
+    queue.cards = Cards::default();
+    queue.keep_cards();
+    queue.update(&app);
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
 }
 
@@ -266,20 +383,128 @@ pub fn opened(app: &AppHandle, task: Option<&str>) {
     state.queue.lock().expect("never poisoned").again.retain(|a| a.reminder.task.as_deref() != Some(task));
 }
 
+/// What is on the reminder card, for its page.
+#[tauri::command]
+pub fn reminder_cards(state: State<Reminders>) -> Vec<Reminder> {
+    state.queue.lock().expect("never poisoned").cards.shown.clone()
+}
+
+/// The card's page has drawn it `height` high: placed so, it shows, ringing for one come since, unless it
+/// is not to be in sight, or something full screen has the screen meanwhile, which it waits out.
+#[tauri::command]
+pub fn place_card(card: WebviewWindow, state: State<Reminders>, height: f64) {
+    if let Err(e) = card::place(&card, height) {
+        tracing::warn!("reminder card not placed: {e}");
+    }
+    let mut queue = state.queue.lock().expect("never poisoned");
+    let held = queue.held;
+    queue.held = queue.showing() && card::busy();
+    if !queue.showing() || queue.held {
+        // From now on the thread looks again every few seconds.
+        if queue.held && !held {
+            state.changed.notify_one();
+        }
+        return;
+    }
+    if let Err(e) = card::show(&card) {
+        tracing::warn!("reminder card not shown: {e}");
+    }
+    if std::mem::take(&mut queue.ring) {
+        card::ring();
+    }
+}
+
+/// Closes the card: with ×, the reminders on it left to the tray; or once its page has nothing left to show.
+#[tauri::command]
+pub fn close_card(app: AppHandle, state: State<Reminders>) {
+    let mut queue = state.queue.lock().expect("never poisoned");
+    queue.away = true;
+    queue.update(&app);
+}
+
+/// Brings the card back, from the tray: not ringing, nothing having come.
+pub fn show_cards(app: &AppHandle) {
+    let state = app.state::<Reminders>();
+    let mut queue = state.queue.lock().expect("never poisoned");
+    queue.away = false;
+    queue.update(app);
+}
+
+/// Whether there are reminders on the card, and it is closed: a click on the tray icon brings it back.
+pub fn cards_away(app: &AppHandle) -> bool {
+    let state = app.state::<Reminders>();
+    let queue = state.queue.lock().expect("never poisoned");
+    !queue.cards.shown.is_empty() && queue.away
+}
+
+/// How many reminders on the card wait to be handled, for the tray; none until the page has said which of
+/// those kept from before it still wants.
+pub fn waiting(app: &AppHandle) -> usize {
+    let state = app.state::<Reminders>();
+    let queue = state.queue.lock().expect("never poisoned");
+    if queue.handed { queue.cards.shown.len() } else { 0 }
+}
+
+/// Takes `task`'s reminder at `at` off the card, handled, and does `then` with it.
+fn handle(app: &AppHandle, task: Option<&str>, at: i64, then: impl FnOnce(&mut Queue, Reminder)) {
+    let state = app.state::<Reminders>();
+    let mut queue = state.queue.lock().expect("never poisoned");
+    // Gone meanwhile, as done elsewhere.
+    let Some(r) = queue.handled(task, at) else { return };
+    then(&mut queue, r);
+    state.changed.notify_one();
+    queue.keep_cards();
+    queue.update(app);
+}
+
+/// “知道了”: the reminder has been seen.
+#[tauri::command]
+pub fn dismiss_card(app: AppHandle, task: Option<String>, at: i64) {
+    handle(&app, task.as_deref(), at, |_, _| {});
+}
+
+/// Marks the reminder's task done, by the main window's page, which has the data.
+#[tauri::command]
+pub fn complete_card(app: AppHandle, task: String, at: i64) {
+    handle(&app, Some(&task), at, |_, r| {
+        if let Err(e) = app.emit_to("main", COMPLETE, r) {
+            tracing::warn!("task not marked done from the reminder card: {e}");
+        }
+    });
+}
+
+/// Puts the reminder off `minutes`, on this computer only, in place of the task's put off before.
+#[tauri::command]
+pub fn snooze_card(app: AppHandle, task: String, at: i64, minutes: u32) {
+    handle(&app, Some(&task), at, |queue, reminder| {
+        queue.cards.snoozed.retain(|s| s.reminder.task.as_deref() != Some(&task));
+        queue.cards.snoozed.push(Snoozed { reminder, until: now_ms() + i64::from(minutes) * 60_000 });
+    });
+}
+
+/// Opens the reminder's task in the main window, or 接下来 for a daily digest.
+#[tauri::command]
+pub fn open_card(app: AppHandle, task: Option<String>, at: i64) {
+    handle(&app, task.as_deref(), at, |_, _| crate::open_main(app.clone(), page(task.as_deref())));
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_millis() as i64
 }
 
 /// Takes back the reminders kept from before, which the web app's first handover is checked against: so
-/// before any window is made, whose page may hand them over at once.
+/// before any window is made, whose page may hand them over at once. And those on the card, which show
+/// once it has.
 pub fn load(app: &AppHandle) {
     let state = app.state::<Reminders>();
     let mut queue = state.queue.lock().expect("never poisoned");
     match app.path().app_data_dir() {
         Ok(dir) => {
-            let file = dir.join("reminders.json");
+            let (file, cards) = (dir.join("reminders.json"), dir.join("cards.json"));
             queue.list = kept_before(&file);
+            queue.cards = kept_before(&cards);
             queue.file = Some(file);
+            queue.cards_file = Some(cards);
         }
         Err(e) => tracing::warn!("reminders not kept, no data directory: {e}"),
     }
@@ -294,9 +519,16 @@ pub fn start(app: AppHandle) {
         let state = app.state::<Reminders>();
         let mut queue = state.changed.wait_while(state.queue.lock().expect("never poisoned"), |q| !q.handed).expect("never poisoned");
         loop {
+            // Something full screen may have left it.
+            if queue.held {
+                queue.update(&app);
+            }
             let now = now_ms();
             let due = |at: i64| at <= now && at > now - CATCH_UP_MS;
-            if queue.list.iter().any(|r| due(r.at)) || queue.again.iter().any(|a| due(a.at)) {
+            if queue.list.iter().any(|r| due(r.at))
+                || queue.again.iter().any(|a| due(a.at))
+                || queue.cards.snoozed.iter().any(|s| due(s.until))
+            {
                 queue.asked += 1;
                 let asked = queue.asked;
                 // Handovers meanwhile may be of the page's copy before it caught up.
@@ -317,26 +549,44 @@ pub fn start(app: AppHandle) {
             let due: Vec<_> = due.into_iter().filter(|r| r.at > now - CATCH_UP_MS).collect();
             // Of the daily digests come due while the computer slept, the last: the others are of days gone.
             let digest = due.iter().filter(|r| r.task.is_none()).map(|r| r.at).max();
-            for r in due.into_iter().filter(|r| r.task.is_some() || Some(r.at) == digest) {
-                if let Err(e) = notify(&app, &r) {
-                    tracing::warn!("reminder not shown: {e}");
-                }
-                if r.task.is_some() {
-                    queue.shown(&r, 0, now);
-                }
-            }
+            let due: Vec<_> = due.into_iter().filter(|r| r.task.is_some() || Some(r.at) == digest).collect();
             // Once, should several times have gone by while the computer slept; not missed long ago, as the
             // reminders are not.
             let (again, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut queue.again).into_iter().partition(|a| a.at <= now);
             queue.again = rest;
-            for a in again.into_iter().filter(|a| a.at > now - CATCH_UP_MS) {
-                if let Err(e) = notify(&app, &a.reminder) {
-                    tracing::warn!("reminder not shown again: {e}");
-                }
+            let again: Vec<_> = again.into_iter().filter(|a| a.at > now - CATCH_UP_MS).collect();
+            let (snoozed, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut queue.cards.snoozed).into_iter().partition(|s| s.until <= now);
+            queue.cards.snoozed = rest;
+            let came = !due.is_empty() || !again.is_empty() || !snoozed.is_empty();
+            // The oldest first, for a task's reminder come anew to take the place of its own put off or come
+            // again, should they come at once. Come again, a reminder put off comes again as one come anew does.
+            for s in snoozed {
+                remind(&app, &mut queue, &s.reminder);
+                queue.shown(&s.reminder, 0, now);
+            }
+            for a in again {
+                remind(&app, &mut queue, &a.reminder);
                 queue.shown(&a.reminder, a.n, now);
             }
-            let next = queue.list.iter().map(|r| r.at).chain(queue.again.iter().map(|a| a.at)).min();
-            let wait = next.map_or(LOOK_AGAIN, |at| LOOK_AGAIN.min(Duration::from_millis((at - now) as u64)));
+            for r in due {
+                remind(&app, &mut queue, &r);
+                if r.task.is_some() {
+                    queue.shown(&r, 0, now);
+                }
+            }
+            if came {
+                queue.keep_cards();
+                queue.update(&app);
+            }
+            let next = queue
+                .list
+                .iter()
+                .map(|r| r.at)
+                .chain(queue.again.iter().map(|a| a.at))
+                .chain(queue.cards.snoozed.iter().map(|s| s.until))
+                .min();
+            let most = if queue.held { LOOK_HELD } else { LOOK_AGAIN };
+            let wait = next.map_or(most, |at| most.min(Duration::from_millis((at - now) as u64)));
             queue = state.changed.wait_timeout(queue, wait).expect("never poisoned").0;
         }
     });
@@ -347,7 +597,7 @@ mod tests {
     use super::*;
 
     fn reminder(task: &str, at: i64) -> Reminder {
-        Reminder { title: task.into(), body: String::new(), at, task: Some(task.into()) }
+        Reminder { title: task.into(), body: String::new(), note: None, at, task: Some(task.into()), card: serde_json::Map::new() }
     }
 
     fn tasks(list: Vec<Reminder>) -> Vec<String> {
@@ -405,9 +655,9 @@ mod tests {
         let mut queue = Queue { every: Some(5), ..Queue::default() };
         queue.shown(&reminder("a", 100), 0, 1000);
         queue.shown(&reminder("b", 100), 0, 1000);
-        queue.hand(vec![reminder("a", 100)], Some(5), 2000);
+        queue.hand(vec![reminder("a", 100)], Some(5), false, 2000);
         assert_eq!(queue.again.iter().map(|a| a.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("a")]);
-        queue.hand(vec![reminder("a", 100)], Some(10), 3000);
+        queue.hand(vec![reminder("a", 100)], Some(10), false, 3000);
         assert!(queue.again.is_empty());
     }
 
@@ -415,5 +665,71 @@ mod tests {
     fn clock_gone_back_keeps_only_what_is_to_come() {
         let list = [reminder("a", 150)];
         assert_eq!(tasks(kept(&list, vec![reminder("a", 150), reminder("b", 250)], 300, 200)), ["b"]);
+    }
+
+    /// A queue showing on the card, as the page has it.
+    fn on_card() -> Queue {
+        Queue { card: true, ..Queue::default() }
+    }
+
+    fn digest(at: i64) -> Reminder {
+        Reminder { task: None, ..reminder("digest", at) }
+    }
+
+    fn shown(queue: &Queue) -> Vec<(Option<&str>, i64)> {
+        queue.cards.shown.iter().map(|r| (r.task.as_deref(), r.at)).collect()
+    }
+
+    #[test]
+    fn the_card_has_a_tasks_latest_reminder_and_the_latest_digest_in_the_order_they_came() {
+        let mut queue = on_card();
+        for r in [reminder("a", 100), digest(150), reminder("b", 200), reminder("a", 300), digest(400)] {
+            assert!(queue.on_card(&r));
+        }
+        assert_eq!(shown(&queue), [(Some("a"), 300), (None, 400), (Some("b"), 200)]);
+        // Notifications here, it is for one.
+        assert!(!Queue::default().on_card(&reminder("a", 100)));
+    }
+
+    #[test]
+    fn the_card_goes_on_as_handed_over_and_without_what_is_done_or_moved() {
+        let mut queue = on_card();
+        for r in [reminder("kept", 100), reminder("done", 100), reminder("moved", 100), digest(100)] {
+            queue.on_card(&r);
+        }
+        queue.cards.snoozed =
+            vec![Snoozed { reminder: reminder("put-off", 100), until: 500 }, Snoozed { reminder: reminder("deleted", 100), until: 500 }];
+        let renamed = Reminder { title: "renamed".into(), ..reminder("kept", 100) };
+        let handed = vec![renamed, reminder("moved", 200), digest(100), reminder("put-off", 100)];
+        queue.hand(handed.clone(), None, true, 300);
+        assert_eq!(shown(&queue), [(Some("kept"), 100), (None, 100)]);
+        assert_eq!(queue.cards.shown[0].title, "renamed");
+        assert_eq!(queue.cards.snoozed.iter().map(|s| (s.reminder.task.as_deref(), s.until)).collect::<Vec<_>>(), [(Some("put-off"), 500)]);
+        // Turned off, the card shows nothing; what is put off still comes, as a notification.
+        queue.hand(handed, None, false, 300);
+        assert!(queue.cards.shown.is_empty());
+        assert_eq!(queue.cards.snoozed.len(), 1);
+    }
+
+    #[test]
+    fn handled_it_leaves_the_card_and_comes_no_more_again() {
+        let mut queue = Queue { every: Some(5), ..on_card() };
+        for r in [reminder("a", 100), reminder("b", 100)] {
+            queue.on_card(&r);
+            queue.shown(&r, 0, 1000);
+        }
+        assert!(queue.handled(Some("a"), 200).is_none());
+        assert_eq!(queue.handled(Some("a"), 100).map(|r| r.at), Some(100));
+        assert_eq!(shown(&queue), [(Some("b"), 100)]);
+        assert_eq!(queue.again.iter().map(|a| a.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("b")]);
+    }
+
+    #[test]
+    fn a_tasks_reminder_come_takes_the_place_of_its_put_off_one() {
+        let mut queue = on_card();
+        queue.cards.snoozed =
+            vec![Snoozed { reminder: reminder("a", 100), until: 500 }, Snoozed { reminder: reminder("b", 100), until: 500 }];
+        queue.on_card(&reminder("a", 300));
+        assert_eq!(queue.cards.snoozed.iter().map(|s| s.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("b")]);
     }
 }

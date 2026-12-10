@@ -105,19 +105,35 @@ fn put_on(app: &AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
     .map_err(|e| for_user(&tr!("更换图标"), &e))
 }
 
+/// The picture `png` of an icon, or the app's own with none.
+#[cfg(windows)]
+fn image(app: &AppHandle, png: Option<Vec<u8>>) -> Result<tauri::image::Image<'static>, String> {
+    match png {
+        Some(png) => tauri::image::Image::from_bytes(&png).map(tauri::image::Image::to_owned).map_err(|e| for_user(&tr!("读取图标"), &e)),
+        None => Ok(app.default_window_icon().expect("tauri.conf.json has the app icon").clone().to_owned()),
+    }
+}
+
+/// The icon chosen, for the tray, which marks it (card.rs); the app's own where it can't be read, as the log
+/// says.
+#[cfg(windows)]
+pub fn chosen(app: &AppHandle) -> tauri::image::Image<'static> {
+    saved(app).and_then(|icon| picture(app, &icon)).and_then(|png| image(app, png)).unwrap_or_else(|e| {
+        tracing::warn!("app icon not read for the tray: {e}");
+        image(app, None).expect("the app's own")
+    })
+}
+
 /// On the main window and the tray; the app's own again with none.
 #[cfg(windows)]
 fn put_on(app: &AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
-    let image = match png {
-        Some(png) => tauri::image::Image::from_bytes(&png).map_err(|e| for_user(&tr!("读取图标"), &e))?,
-        None => app.default_window_icon().expect("tauri.conf.json has the app icon").clone(),
-    };
+    let image = image(app, png)?;
     let set = |e: tauri::Error| for_user(&tr!("更换图标"), &e);
     app.get_webview_window("main").expect("the main window is made as the app starts").set_icon(image.clone()).map_err(set)?;
     // The main window's page can change it before the tray is made, as making the windows pumps messages;
     // `start` puts the saved one on the tray then.
     match app.tray_by_id(crate::TRAY) {
-        Some(tray) => tray.set_icon(Some(image)).map_err(set),
+        Some(tray) => tray.set_icon(Some(crate::card::tray_icon(image, crate::reminders::waiting(app)))).map_err(set),
         None => Ok(()),
     }
 }

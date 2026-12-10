@@ -443,13 +443,13 @@ pub fn way(label: &str) -> Option<Way> {
 
 /// Whether the system is set to reduce motion.
 #[cfg(target_os = "macos")]
-fn still() -> bool {
+pub(crate) fn still() -> bool {
     objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
 #[cfg(windows)]
 #[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one writes a BOOL")]
-fn still() -> bool {
+pub(crate) fn still() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
     let mut animated = windows::core::BOOL(1);
     // SAFETY: the BOOL this action writes, alive for the call.
@@ -461,7 +461,7 @@ fn still() -> bool {
 
 /// No desktop widgets there.
 #[cfg(target_os = "linux")]
-fn still() -> bool {
+pub(crate) fn still() -> bool {
     false
 }
 

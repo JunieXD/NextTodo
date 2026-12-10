@@ -1,7 +1,7 @@
 // What is done about reminders (docs/design/dates.md#提醒): those a task gets as it is given a due date, which
 // go with the account (`prefs.ts`); and, which each device keeps its own of, as it does the theme,
-// whether reminders show the task's description or hide what they are of, the daily digest, and
-// how often a reminder left unhandled comes again.
+// whether reminders show the task's description or hide what they are of, the daily digest, how often a
+// reminder left unhandled comes again, and in the desktop app whether reminders show on its own card.
 
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
@@ -13,12 +13,13 @@ import { keep, onKept } from "./kept";
 import type { Board } from "./domain/board";
 import { prefsOf } from "./prefs";
 import type { Telling } from "./api/types/Telling";
+import { app, desktopOs } from "./api/http";
 const HIDE = "nexttodo.hideReminders";
 const NOTES = "nexttodo.remindNotes";
 
 /** Calls `f` each time these settings change; returns how to stop. */
 export const onRemindSettings = (f: () => void) =>
-  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN) && f());
+  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN || key === CARD) && f());
 
 /** Reads what is kept under `key`, or else `none`: the same object until what is kept changes, here
  * or in another window, as React wants of what it subscribes to. */
@@ -106,7 +107,19 @@ export const remindAgain = (): number | null => {
 
 export const setRemindAgain = (minutes: number | null) => keep(AGAIN, minutes === null ? null : String(minutes));
 
+/** The desktop app's own reminder card, on macOS and Windows, where it is on unless turned off
+ * (docs/desktop.md#弹窗提醒); Linux under Wayland can't place a window or keep it on top. */
+export const cardHere = app === "desktop" && desktopOs !== "Linux";
+
+const CARD = "nexttodo.reminderCard";
+
+/** Whether reminders show on the card here, rather than as notifications. */
+export const cardShown = () => cardHere && localStorage.getItem(CARD) !== "off";
+
+export const setCardShown = (on: boolean) => keep(CARD, on ? null : "off");
+
 export const useHideReminders = () => useSyncExternalStore(onRemindSettings, hideReminders);
 export const useRemindNotes = () => useSyncExternalStore(onRemindSettings, remindNotes);
 export const useDailyDigest = () => useSyncExternalStore(onRemindSettings, dailyDigest);
 export const useRemindAgain = () => useSyncExternalStore(onRemindSettings, remindAgain);
+export const useCardShown = () => useSyncExternalStore(onRemindSettings, cardShown);

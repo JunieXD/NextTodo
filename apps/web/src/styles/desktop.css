@@ -103,6 +103,33 @@
 .macos .panel { border-radius: 12px; border: .5px solid var(--outline-variant); }
 /* Linux draws no shadow around it: a border a whole pixel wide marks its edge. */
 .linux .panel { border-radius: 12px; border: 1px solid var(--outline-variant); }
+/* ---------- the desktop app's reminder card (docs/desktop.md#弹窗提醒) ---------- */
+/* The window is as high as the card; on macOS clear outside its rounded corners, as the panel's. */
+.macos.in-reminder-card, .macos.in-reminder-card body { background: transparent; }
+.reminder-card { padding: 8px 8px 16px 12px; overflow: hidden; background: var(--surface-low); }
+.macos .reminder-card { border-radius: 12px; border: .5px solid var(--outline-variant); }
+.rc-head { display: flex; align-items: flex-start; gap: 4px; }
+/* What is beside the title is 44 high, centred on its first line, 24 high below 10 of padding. */
+.rc-check { width: 40px; height: 44px; display: grid; place-items: center; flex: none; }
+.rc-head > .icon-btn { flex: none; margin-block: 2px; }
+.rc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 4px; border-radius: 12px; text-align: left; transition: background-color .15s; }
+.rc-text:hover:not(:disabled) { background: var(--press); }
+.rc-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; line-height: 24px; font-weight: 600; color: var(--on-surface); transition: color .2s; }
+.rc-title.done { color: var(--outline); text-decoration: line-through; }
+.rc-meta { font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 13px; color: var(--on-surface-variant); }
+.rc-more { font-size: 13px; line-height: 44px; color: var(--on-surface-variant); white-space: nowrap; }
+.rc-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-right: 8px; }
+.rc-gap { flex: 1; }
+.rc-snooze { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 0 8px 0 4px; }
+.rc-amount { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 0 8px 0 4px; }
+/* Another reminder after the first slides in from the right; on the same one, what takes the place of what
+   was there fades in: the snooze choices, the circle and the back button. The card is as high as it at once. */
+.rc-next > * { animation: page-forth .3s var(--ease); }
+.reminder-card .rc-swap { animation: fade .2s var(--ease); }
+/* Put off: said in place of the buttons, as long as one done stays ticked. */
+.rc-later { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 12px 0 0; padding: 0 8px 0 10px; font-size: 15px; color: var(--on-surface-variant); }
+.rc-later svg { color: var(--primary); }
 /* The desktop widget (docs/desktop.md#桌面小组件): a card in the colour and opacity chosen (widget.ts),
    its lists and fields clear on it, in its text colour. Menus and dialogs keep the theme's. */
 .in-widget, .in-widget body { background: transparent; }

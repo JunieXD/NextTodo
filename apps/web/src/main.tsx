@@ -20,9 +20,10 @@ import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
 import { arrive } from "./reload";
 import { restorePage } from "./views/Panel";
+import { ReminderCard } from "./views/ReminderCard";
 import "./index.css";
 import { applyTheme } from "./theme";
-import { language } from "./i18n";
+import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { measureTextScale } from "./text-scale";
 import { applyZoom } from "./zoom";
@@ -33,7 +34,7 @@ document.documentElement.dataset.running = "";
 listenForFailures();
 arrive();
 if (phoneApp) void mobile.NextTodo.setLanguage({ language });
-if (app === "desktop") void desktop.setLanguage(language);
+if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(language);
 applyTheme();
 measureTextScale();
 limitBrowserMenu();
@@ -41,7 +42,8 @@ refuseStrayDrops();
 // The macOS app draws under the title bar, around the window's buttons.
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
-if (app === "desktop") void applyZoom();
+// The reminder card is drawn at its own size, which the app sizes its window by.
+if (app === "desktop" && !desktop.inReminderCard) void applyZoom();
 if (desktop.inPanel) {
   document.documentElement.classList.add("in-panel");
   if (desktop.inWidget) {
@@ -59,6 +61,7 @@ if (desktop.inPanel) {
 // Android's quick add card shows the app it is over around its sheet. The app icon follows the accent
 // from the main window on a computer, there from start to end.
 if (mobile.inCard) document.documentElement.classList.add("in-card");
+else if (desktop.inReminderCard) document.documentElement.classList.add("in-reminder-card");
 else if (iconChanges && !desktop.inPanel) followAccent();
 // The app carries its files in the package; only the web app needs a service worker for offline use, and
 // only as built: Vite serves the files in development. None where the page is not a secure context.
@@ -74,23 +77,35 @@ async function start() {
 }
 
 const root = createRoot(document.getElementById("app")!);
-start().then(
-  () => {
-    root.render(
-      <StrictMode>
-        <ErrorBoundary>
-          {/* The app page is in a folder of the website (docs/local/web.md): its paths are under it. */}
-          <Router base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-            <App />
-          </Router>
-        </ErrorBoundary>
-      </StrictMode>,
-    );
-    preloadMarkdown();
-  },
-  // Not started, it shows the page a crash does, rather than nothing.
-  (e: unknown) => {
-    console.error(e);
-    root.render(<ErrorBoundary error={e instanceof Error ? e : new Error(String(e))} />);
-  },
-);
+// The reminder card's page shows only what the app has on it: no account, data or sync of its own. It has
+// no session to follow the account's language by, as the other windows do: it hears of it from them.
+if (desktop.inReminderCard) {
+  onLanguageChange(() => location.reload());
+  root.render(
+    <StrictMode>
+      <ErrorBoundary>
+        <ReminderCard />
+      </ErrorBoundary>
+    </StrictMode>,
+  );
+} else
+  start().then(
+    () => {
+      root.render(
+        <StrictMode>
+          <ErrorBoundary>
+            {/* The app page is in a folder of the website (docs/local/web.md): its paths are under it. */}
+            <Router base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+              <App />
+            </Router>
+          </ErrorBoundary>
+        </StrictMode>,
+      );
+      preloadMarkdown();
+    },
+    // Not started, it shows the page a crash does, rather than nothing.
+    (e: unknown) => {
+      console.error(e);
+      root.render(<ErrorBoundary error={e instanceof Error ? e : new Error(String(e))} />);
+    },
+  );

@@ -231,7 +231,12 @@ export class Session {
         this.socket.reconnect();
         return this.settled();
       };
-      this.unwatch = desktop.watch(this.store, this.settled(), caughtUp, failed, (label) => {
+      // Done on the reminder card, as when ticked here.
+      const commit = (ops: Op[]) => {
+        const made = this.store.commit(ops);
+        madeByUser(this.store, user.id, made.id, made.effects);
+      };
+      this.unwatch = desktop.watch(this.store, this.settled(), caughtUp, commit, failed, (label) => {
         forgetWidgetFilter(label);
         forgetWidgetFolders(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));

@@ -95,6 +95,8 @@
 .macos .desk .main-tools > *, .macos .phone .nav > *, .macos .viewer-bar > * { translate: 0 calc(28px / var(--zoom) - 28px); }
 .macos .side-closed .main-tools { padding-left: calc(84px / var(--zoom)); }
 .macos .phone .nav, .macos .viewer-bar { padding-left: calc(84px / var(--zoom)); }
+/* A banner takes the top of the window, the buttons too: beside them, as high as the phone layout's bar. */
+.macos .banners > .banner:first-child { min-height: calc(56px / var(--zoom)); padding-left: calc(84px / var(--zoom)); }
 
 /* ---------- the desktop app's menu bar or tray panel ---------- */
 /* On macOS and Linux the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */

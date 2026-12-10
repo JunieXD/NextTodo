@@ -103,6 +103,8 @@ export interface Nt {
   data(): Promise<Data>;
   /** Made together, one step to undo; with `write`. */
   apply(ops: PluginOp[]): Promise<void>;
+  /** A new id for what `apply` creates: a UUIDv7, the only kind the server takes. */
+  id(): string;
   /** The plugin's own data, up to 1 MB, on all the user's devices. */
   storage: {
     get(key: string): Promise<Json | undefined>;

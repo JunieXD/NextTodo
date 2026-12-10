@@ -28,6 +28,8 @@ const LEADING = new Set(["properties", "items", "prefixItems", "$ref", "anyOf", 
 
 export type Read = { ok: true; ops: PluginOp[] } | { ok: false; code: "forbidden" | "invalid"; message: string };
 
+const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("")}…` : s);
 
 const invalid = (message: string): Read => ({ ok: false, code: "invalid", message });
@@ -55,6 +57,13 @@ async function load() {
       else if (c.value !== s) why = tr("应写作“{{value}}”", { value: short(c.value) });
       return c.ok && c.value === s;
     };
+  // The ids, which the schema writes as any UUID: the server takes UUIDv7 only, and this device keeps them as the
+  // server writes them, in lower case.
+  format.uuid = (s) => {
+    if (V7.test(s)) return true;
+    why = tr("ID 应为 nt.id() 生成的 UUIDv7");
+    return false;
+  };
   return (ops: unknown): Read => {
     if (!Array.isArray(ops)) return invalid(tr("应为一组操作"));
     if (ops.length > MAX_OPS) return invalid(tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));

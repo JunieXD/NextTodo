@@ -62,6 +62,7 @@
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录、共享和成员；要 `read` |
 | `nt.on(事件, 函数)` | `context`；`data`：读得到的数据变了，用来重画；`task.created`、`task.completed`、`task.updated`、`task.deleted`：在这台设备的界面里做的改动，要 `read`。返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：一起生效，算一步撤销；要 `write` |
+| `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON，最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`list()` 列出加过的 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |

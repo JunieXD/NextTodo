@@ -62,6 +62,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions, shares and people; needs `read` |
 | `nt.on(event, listener)` | `context`; `data`: what it can read changed, to draw again; `task.created`, `task.completed`, `task.updated`, `task.deleted`: changes made in this device's interface, with `read`. Returns how to stop listening |
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API, all or none, undone in one step; needs `write` |
+| `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values, up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `list()` lists those it put |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |

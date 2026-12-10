@@ -50,6 +50,13 @@ const nt: Nt = {
   },
   data: () => call("data"),
   apply: (ops) => call("apply", ops),
+  // UUIDv7: the time in milliseconds, the version, random bits with the variant's two in front.
+  id: () => {
+    const time = Date.now().toString(16).padStart(12, "0");
+    const random = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const variant = ((parseInt(random[3], 16) & 3) | 8).toString(16);
+    return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-${variant}${random.slice(4, 7)}-${random.slice(7, 19)}`;
+  },
   storage: {
     get: (key) => call("storage.get", key),
     set: (key, value) => call("storage.set", key, value),

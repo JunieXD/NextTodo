@@ -270,6 +270,7 @@
   "Google 日历：网页版“其他日历”中选“通过网址添加”。Outlook：“添加日历”中选“从 Internet 订阅”。": "Google Calendar: on the web, under “Other calendars”, choose “From URL”. Outlook: under “Add calendar”, choose “Subscribe from web”.",
   "Google 日历和 Outlook 经其服务器读取链接，事项标题会经过其服务器，更新可能延迟数小时。": "Google Calendar and Outlook read the link through their servers, so task titles pass through them, and updates may take hours.",
   "https://github.com/所有者/仓库名": "https://github.com/owner/repo",
+  "ID 应为 nt.id() 生成的 UUIDv7": "IDs must be UUIDv7, as nt.id() makes them",
   "macOS、Linux": "macOS, Linux",
   "MinIO 这类自建的选路径": "Path for self-hosted ones such as MinIO",
   "NextTodo · 内置": "NextTodo · Built-in",

@@ -130,6 +130,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | `nt.data()` | 本机副本里的 `user`、`folders`、`tasks`、`dependencies`、`completions`、`shares`、`people`，格式同 [`/snapshot`](../api.md#端点) 和 [API 的实体](../api.md#实体)，事项带[派生状态](../design.md#派生状态)；插件照主体的规则判断“我的事项”和只读的共享文件夹；`nt.on("data")` 在它读得到的数据变了时调用（有 `read` 的是这些和它自己的数据，没有的只是它自己的数据），不论改动从哪来，只给显示着的界面，用来重画；后台收不到，要最新的数据时调 `nt.data()` |
 | `nt.on(事件)` | 除了上面两个，还有 `task.created`、`task.completed`、`task.updated`、`task.deleted`，带着事项。只在插件运行着时、由这台设备的界面里做的改动触发：别的设备同步来的、agent 和插件做的都不触发，所以几台设备不会各做一遍，插件之间也不会你改我、我改你没完。这台设备上别的页面（标签页、窗口）里做的，等服务端存下、这一页也同步到了才触发，那时 `nt.data()` 里已经有它；离线时等联网后。错过的不补：插件按数据算（打卡读完成记录），事件只当作“该看看了”。要 `read` |
 | `nt.apply(ops)` | 提交一组[操作](../api.md#改动)，同界面的改动：一起生效或一起不生效，算一步撤销；能提交哪些见[权限](#权限)，被拒绝时带着原因抛出 |
+| `nt.id()` | 新建事项、文件夹用的 ID：UUIDv7，服务端只收这种。`nt.apply` 里新建的 ID 不是小写的 UUIDv7 时当场报错，不等同步时被服务端拒收 |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，见[插件的数据](#插件的数据) |
 | `nt.badges` | `set(事项 ID, {text, color})` 给事项加小标签，`text` 最多 8 个字，`color` 是主题里的 `primary`、`error`、`warn`、`neutral` 之一；`set(事项 ID, null)` 去掉；`list()` 列出它在用户看得到的事项上加的。每个插件在每个事项上最多一个 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消，要 `notify`，见下面的“插件的通知”。网页不能发通知：`nt.context.can.notify` 是 `false`，调用时抛出 `unsupported` |

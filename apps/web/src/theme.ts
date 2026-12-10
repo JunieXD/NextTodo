@@ -108,6 +108,12 @@ const kindHere = (g: Glass): Backdrop => (g.backdrop === "desktop" && (app !== "
 /** How the desktop shows through this window now, light, dark or as the system; not at all if undefined. */
 let showing: Scheme | undefined;
 
+/** How much the glass blurs and how opaque its cards are. */
+const glassLook = (g: Glass) => ({
+  "--glass": g.blur ? `blur(${(g.blur * 0.44).toFixed(1)}px) saturate(1.8)` : "none",
+  "--glass-alpha": String(g.opacity / 100),
+});
+
 /** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
  * the accent makes it, and the glass's background, but for a picture, which is read later. */
 function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
@@ -135,12 +141,7 @@ export function applyTheme() {
   if (g) {
     if (g.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
     const shown = behind(a, kindHere(g), night, picture?.url);
-    Object.assign(made, {
-      "--surface": shown.surface,
-      "--backdrop": shown.backdrop,
-      "--glass": g.blur ? `blur(${(g.blur * 0.44).toFixed(1)}px) saturate(1.8)` : "none",
-      "--glass-alpha": String(g.opacity / 100),
-    });
+    Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
   }
   root.dataset.scheme = night ? "dark" : "light";
   if (t === "default") delete root.dataset.theme;
@@ -199,7 +200,11 @@ export function setScheme(s: Scheme) {
 /** The glass theme's look changed: shown at once, as a slider is dragged. */
 export function setGlass(g: Partial<Glass>) {
   localStorage.setItem(GLASS, JSON.stringify({ ...glass(), ...g }));
-  changed();
+  // A step of the blur's or the opacity's slider changes those two alone: the rest of the theme, worked
+  // out again, would hold up each step.
+  if (theme() !== "glass" || Object.keys(g).some((k) => k !== "blur" && k !== "opacity")) return changed();
+  for (const [name, value] of Object.entries(glassLook(glass()))) document.documentElement.style.setProperty(name, value);
+  for (const l of listeners) l();
 }
 /** A colour of the user's own as it is being picked: shown at once, not cross-faded, and kept in the
  * account once the user lets go of it. */

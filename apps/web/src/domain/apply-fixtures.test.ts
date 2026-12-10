@@ -81,7 +81,7 @@ function given(c: Case): Data {
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
     devices: [],
-    plugins: [],
+    plugins: [], plugin_data: [], plugin_badges: [],
   });
 }
 

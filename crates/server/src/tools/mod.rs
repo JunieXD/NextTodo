@@ -130,6 +130,7 @@ tools! {
     Read "tags"(NoArgs) => read::tags, "用户的标签：可见事项上的标签，以及新建或设置了颜色、标记、倒数日的标签，常用的在前；列出各自的待办数、颜色、是否在月历上标出和倒数日。添加标签前先查看已有哪些，沿用已有的写法。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认附带的提醒、主题色、日历的时间轴和节假日的地区、保留的最近完成事项数、快速添加放入的文件夹。插件的启用见 plugins。";
     Read "devices"(NoArgs) => read::devices, "用户的设备：名称、手机还是电脑、哪种 App、ID；网页和桌面 App 可远程锁定，另写是否开启隐私锁、当前已锁定还是已解锁，正在锁定或解锁的也注明。";
+    Read "plugin_data"(PluginDataArgs) => read::plugin_data, "插件自己存的数据：每个键和它的 JSON 值，同插件里的 nt.storage。";
     Read "plugins"(NoArgs) => read::plugins, "用户的插件：内置的日历、农历、节假日、倒数日、AI 整理、每日汇总、日历订阅、邮件和推送，各自在哪些设备上启用（所有设备、所有手机、所有电脑、未启用，或列出的几台）。隐私锁和写入系统日历只能在那台设备上开关。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待中、正在整理、失败的，以及建议待用户确认的；失败的附带原因。已整理并变成事项的不在此列出。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近若干天（默认 30 天）的次数和 token 合计，以及每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，每次 50 条。用户询问 AI 整理用了多少 token、哪个模型更快时使用。";
@@ -159,7 +160,8 @@ tools! {
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "install"(InstallArgs) => write::install, "从插件包 plugin.zip 安装插件，或更新从文件装的同名插件；文件内容以 base64 提供，最多 20 MB。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
-    Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Write "plugin_set"(PluginSetArgs) => write::plugin_set, "写插件自己的数据，同插件里的 nt.storage.set：一个键一个 JSON 值，null 删掉这个键；每个插件最多 1 MB。先用 plugin_data 看它存了什么、怎么存的。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
 }
 

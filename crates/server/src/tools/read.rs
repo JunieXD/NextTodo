@@ -8,8 +8,8 @@ use nexttodo_core::board::{Board, Status};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{
-    Attachment, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, Share, Tag, Task, TaskId,
-    UNLOCK_WITHIN_MS,
+    Attachment, BuiltIn, Completion, Date, Effect, Enabled, FolderId, Holder, JobState, Localized, Plugin, PluginId, Share, Tag, Task,
+    TaskId, UNLOCK_WITHIN_MS,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags::{Query, Uses, used};
@@ -19,9 +19,10 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::args::{AgendaArgs, AttachmentArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, SearchArgs, ShowArgs};
+use super::args::{AgendaArgs, AttachmentArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, PluginDataArgs, SearchArgs, ShowArgs};
 use super::log::{self, LogItem, Names};
 use super::text::{self, ago, job_item, mention, status_tag, task_line, task_view, usernames};
+use super::write::plugin_or_kept;
 use super::{Cx, Output, find_folder, find_task};
 use crate::ai::usage::{self, UsageArgs};
 use crate::attachments::showable_image;
@@ -704,8 +705,25 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             "permissions": m.permissions, "network": m.network, "screens": m.screens,
         }));
     }
+    let mut kept: Vec<PluginId> = store::plugin_data(c, cx.user)?.into_iter().map(|d| d.plugin).collect();
+    kept.dedup();
+    kept.retain(|id| !plugins.iter().any(|p| p.id == *id));
+    if !kept.is_empty() {
+        let ids: Vec<&str> = kept.iter().map(PluginId::as_str).collect();
+        lines.push(tr!("已删除、留着数据的插件：{{ids}}", ids = ids.join(&tr!("、"))));
+    }
     lines.push(tr!("隐私锁、写入系统日历：只能在那台设备上开关"));
     Ok(Output { text: lines.join("\n"), data: json!(data) })
+}
+
+/// What a plugin keeps: each key and its value.
+pub fn plugin_data(c: &Connection, cx: &Cx, a: PluginDataArgs) -> Result<Output, ApiError> {
+    let id = plugin_or_kept(c, cx.user, &a.plugin)?;
+    let data = store::data_of(c, cx.user, &id)?;
+    let mut lines = vec![tr!("{{plugin}} 的数据，{{count}} 项：", count = data.len(), plugin = id.as_str())];
+    lines.extend(data.iter().map(|d| format!("{}: {}", d.key.as_str(), d.value)));
+    let values: serde_json::Map<String, Value> = data.into_iter().map(|d| (d.key.into(), d.value)).collect();
+    Ok(Output { text: lines.join("\n"), data: json!({ "plugin": id, "data": values }) })
 }
 
 /// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
@@ -819,7 +837,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
          FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
          WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5)
-           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove', 'plugin.enable', 'plugin.install', 'plugin.remove')))
+           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove', 'plugin.enable', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null'))

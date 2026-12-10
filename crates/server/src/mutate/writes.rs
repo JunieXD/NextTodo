@@ -6,7 +6,8 @@ use std::iter::successors;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Dependency, Device, DeviceId, Effect, Enabled, FileId, FileSize,
-    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginId, Role, Share, SortKey, Task, TaskId,
+    Folder, FolderId, Holder, JobKind, Link, MediaType, NewTasks, Person, Plugin, PluginBadge, PluginData, PluginId, Role, Share, SortKey,
+    Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -77,6 +78,14 @@ impl Cx<'_> {
         let found = store::load_task(self.c, id)?;
         match found {
             Some((t, owner)) if owner == self.user || self.space(&owner, t.folder_id)?.sees(self.user) => Ok((t, owner)),
+            _ => Err(ApiError::not_found(tr!("事项不存在"))),
+        }
+    }
+
+    /// A task the user sees, even where they can only view it.
+    pub(super) fn seen_task(&self, id: TaskId) -> Result<Task, ApiError> {
+        match store::load_task(self.c, id)? {
+            Some((t, owner)) if owner == self.user || self.place(&owner, t.folder_id)?.sees(self.user) => Ok(t),
             _ => Err(ApiError::not_found(tr!("事项不存在"))),
         }
     }
@@ -276,7 +285,16 @@ impl Cx<'_> {
         for r in store::subtree_completions(self.c, id)? {
             self.push(Effect::Completion(Link::Added(r)), from.side(), to.side(), true);
         }
+        for (owner, b) in store::subtree_badges(self.c, id)? {
+            self.carry_badge(&owner, b, &from.side(), &to.side());
+        }
         Ok(())
+    }
+
+    /// Takes `owner`'s badge `b` along with its task from `from` to `to`: to them if they see it now, from
+    /// them if they don't.
+    fn carry_badge(&mut self, owner: &str, b: PluginBadge, from: &Side, to: &Side) {
+        self.push(Effect::PluginBadge(Change::Updated { before: b.clone(), after: b }), from.only(owner), to.only(owner), true);
     }
 
     /// Takes a job of `owner`'s out of a folder they can no longer change: organizing goes on at their root,
@@ -320,6 +338,10 @@ impl Cx<'_> {
         }
         for r in store::subtree_completions(self.c, id)? {
             self.push(Effect::Completion(Link::Removed(r)), space.side(), Side::default(), false);
+        }
+        // Gone with their tasks.
+        for (owner, b) in store::subtree_badges(self.c, id)? {
+            self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner]), Side::default(), false);
         }
         for t in store::subtree_tasks(self.c, id)? {
             self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -387,6 +409,9 @@ impl Cx<'_> {
             for r in store::task_completions(self.c, id)? {
                 self.push(Effect::Completion(Link::Added(r)), from.side(), to.side(), true);
             }
+            for (owner, b) in store::task_badges(self.c, id)? {
+                self.carry_badge(&owner, b, &from.side(), &to.side());
+            }
         }
         Ok(())
     }
@@ -411,6 +436,9 @@ impl Cx<'_> {
         }
         for r in store::task_completions(self.c, id)? {
             self.push(Effect::Completion(Link::Removed(r)), space.side(), Side::default(), false);
+        }
+        for (owner, b) in store::task_badges(self.c, id)? {
+            self.delete_plugin_badge(&owner, b)?;
         }
         store::delete_task(self.c, id)?;
         self.push(Effect::Task(Change::Deleted(Box::new(t))), space.side(), Side::default(), false);
@@ -486,12 +514,7 @@ impl Cx<'_> {
             return Ok(());
         }
         store::put_plugin(self.c, self.user, before.as_ref(), &after, self.now)?;
-        let me = Side::of(vec![self.user.to_owned()]);
-        let (change, was) = match before {
-            Some(before) => (Change::Updated { before, after }, me.clone()),
-            None => (Change::Created(after), Side::default()),
-        };
-        self.push(Effect::Plugin(change), was, me, false);
+        self.push_own(Effect::Plugin, before, after);
         Ok(())
     }
 
@@ -499,6 +522,50 @@ impl Cx<'_> {
         store::delete_plugin(self.c, self.user, &p, self.now)?;
         self.push(Effect::Plugin(Change::Deleted(p)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
+    }
+
+    /// Keeps `after` in place of `before`, a value of one of the user's plugins, as it is read back.
+    pub(super) fn put_plugin_data(&mut self, before: Option<PluginData>, after: PluginData) -> Result<(), ApiError> {
+        let after = after.kept();
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_plugin_data(self.c, self.user, &after)?;
+        self.push_own(Effect::PluginData, before, after);
+        Ok(())
+    }
+
+    pub(super) fn delete_plugin_data(&mut self, d: PluginData) -> Result<(), ApiError> {
+        store::delete_plugin_data(self.c, self.user, &d)?;
+        self.push(Effect::PluginData(Change::Deleted(d)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Puts `after` in place of `before`, a badge of one of the user's plugins.
+    pub(super) fn put_plugin_badge(&mut self, before: Option<PluginBadge>, after: PluginBadge) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_plugin_badge(self.c, self.user, &after)?;
+        self.push_own(Effect::PluginBadge, before, after);
+        Ok(())
+    }
+
+    /// Takes badge `b` off, `owner`'s: the user's, or anyone's as its task goes.
+    pub(super) fn delete_plugin_badge(&mut self, owner: &str, b: PluginBadge) -> Result<(), ApiError> {
+        store::delete_plugin_badge(self.c, owner, &b)?;
+        self.push(Effect::PluginBadge(Change::Deleted(b)), Side::of(vec![owner.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// Notes `after` taking the place of `before`, the user's and seen by them alone.
+    fn push_own<T: Clone>(&mut self, effect: fn(Change<T>) -> Effect, before: Option<T>, after: T) {
+        let me = Side::of(vec![self.user.to_owned()]);
+        let (change, was) = match before {
+            Some(before) => (Change::Updated { before, after }, me.clone()),
+            None => (Change::Created(after), Side::default()),
+        };
+        self.push(effect(change), was, me, false);
     }
 
     pub(super) fn create_attachment(&mut self, a: Attachment, side: Side) -> Result<(), ApiError> {

@@ -134,3 +134,168 @@ async fn agents_install_list_turn_on_and_uninstall_plugins() {
     assert!(r["text"].as_str().unwrap().contains("已删除插件：番茄钟 1.0.0（file/pomodoro）"), "{}", r["text"]);
     assert_eq!(t.tool(&s, "uninstall", json!({ "plugin": "lunar" })).await.status, StatusCode::BAD_REQUEST);
 }
+
+/// Pomodoro installed for `s`: its generation.
+async fn installed(t: &TestApp, s: &str) -> Value {
+    let (_, checked) = check(t, s, &package("1.0.0")).await;
+    assert_eq!(t.mutate(s, json!([install(&checked)])).await.status, StatusCode::OK);
+    checked["file"].clone()
+}
+
+fn set(generation: &Value, key: &str, value: Value) -> Value {
+    json!({ "op": "plugin.set", "plugin": "file/pomodoro", "generation": generation, "key": key, "value": value })
+}
+
+#[tokio::test]
+async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let bob = t.user(&s, "bob").await;
+    assert_eq!(t.mutate(&s, json!([set(&json!(id()), "k", json!(1))])).await.status, StatusCode::NOT_FOUND, "not installed");
+    let generation = installed(&t, &s).await;
+
+    let r = t.mutate(&s, json!([set(&generation, "week", json!({ "done": [1, 2] })), set(&generation, "count", json!(3))])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let data = |snap: &Value| {
+        snap["plugin_data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| (d["key"].as_str().unwrap().to_owned(), d["value"].clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(data(&t.snapshot(&s).await), [("count".to_owned(), json!(3)), ("week".to_owned(), json!({ "done": [1, 2] }))]);
+    assert_eq!(t.snapshot(&bob).await["plugin_data"], json!([]), "the user's alone");
+    t.mutate(&s, json!([set(&generation, "count", Value::Null)])).await;
+    assert_eq!(data(&t.snapshot(&s).await).len(), 1, "null takes it away");
+
+    // Written for other data, as after it was installed again: refused.
+    assert_eq!(t.mutate(&s, json!([set(&json!(id()), "count", json!(4))])).await.status, StatusCode::CONFLICT);
+    let big = "x".repeat(600_000);
+    assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK);
+    let r = t.mutate(&s, json!([set(&generation, "b", json!(big))])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("插件的数据不能超过 1 MB")));
+    assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK, "in place of itself");
+    // Not changes to the todos: the history leaves them out.
+    assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]));
+}
+
+#[tokio::test]
+async fn badges_go_on_tasks_the_user_sees_and_with_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let bob = t.user(&s, "bob").await;
+    let generation = installed(&t, &s).await;
+    let (mine, theirs) = (id(), id());
+    t.mutate(&s, json!([{ "op": "task.create", "id": mine, "title": "写" }])).await;
+    t.mutate(&bob, json!([{ "op": "task.create", "id": theirs, "title": "Bob 的" }])).await;
+    let badge = |task: &str, badge: Value| json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": generation, "task": task, "badge": badge });
+
+    let r = t.mutate(&s, json!([badge(&mine, json!({ "text": "🍅 3", "color": "primary" }))])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(
+        t.snapshot(&s).await["plugin_badges"],
+        json!([{ "plugin": "file/pomodoro", "task": mine, "text": "🍅 3", "color": "primary" }])
+    );
+    assert_eq!(t.mutate(&s, json!([badge(&theirs, json!({ "text": "x", "color": "warn" }))])).await.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        t.mutate(&s, json!([badge(&mine, json!({ "text": "九个字的小标签啊啊", "color": "warn" }))])).await.status,
+        StatusCode::BAD_REQUEST
+    );
+
+    t.mutate(&s, json!([badge(&mine, Value::Null)])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_badges"], json!([]));
+    t.mutate(&s, json!([badge(&mine, json!({ "text": "1", "color": "neutral" }))])).await;
+    let r = t.mutate(&s, json!([{ "op": "task.delete", "id": mine }])).await;
+    assert!(r.body["effects"].as_array().unwrap().iter().any(|e| e["kind"] == "plugin_badge" && e["after"].is_null()), "{}", r.body);
+    assert_eq!(t.snapshot(&s).await["plugin_badges"], json!([]));
+}
+
+#[tokio::test]
+async fn a_member_badges_what_they_see_and_the_badge_comes_and_goes_with_it() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    let (home, private, sub, task) = (id(), id(), id(), id());
+    let r = t
+        .mutate(
+            &alice,
+            json!([
+                { "op": "folder.create", "id": home, "name": "装修" },
+                { "op": "folder.create", "id": private, "name": "私人" },
+                { "op": "folder.create", "id": sub, "name": "水电", "parent_id": private },
+                { "op": "task.create", "id": task, "title": "量尺寸", "folder_id": home },
+            ]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.ok(&alice, "share", json!({ "folder": "/装修", "users": ["bob"], "view": true })).await;
+    let generation = installed(&t, &bob).await;
+    let badge = json!({ "plugin": "file/pomodoro", "task": task, "text": "3", "color": "primary" });
+    let op = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
+    let r = t.mutate(&bob, json!([op])).await;
+    assert_eq!(r.status, StatusCode::OK, "only viewing it, his own badge: {}", r.body);
+
+    // Bob's badge effects of what Alice does next.
+    let badges = async |ops: Value| {
+        let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
+        assert_eq!(t.mutate(&alice, ops).await.status, StatusCode::OK);
+        let changes = t.call("GET", &format!("/changes?since={since}"), Some(&bob), None).await.body;
+        let effects = changes["changes"].as_array().unwrap().iter().flat_map(|c| c["effects"].as_array().unwrap().clone());
+        effects.filter(|e| e["kind"] == "plugin_badge").map(|e| (e["before"].clone(), e["after"].clone())).collect::<Vec<_>>()
+    };
+    let moved = |to: &str| json!([{ "op": "task.update", "id": task, "folder_id": to }]);
+    assert_eq!(badges(moved(&private)).await, [(badge.clone(), Value::Null)], "out of his sight");
+    assert_eq!(badges(moved(&home)).await, [(Value::Null, badge.clone())], "back in it");
+    badges(moved(&sub)).await;
+    let carried = json!([{ "op": "folder.update", "id": sub, "parent_id": home }]);
+    assert_eq!(badges(carried).await, [(Value::Null, badge.clone())], "with its folder");
+    assert_eq!(t.snapshot(&bob).await["plugin_badges"], json!([badge]));
+    assert_eq!(badges(json!([{ "op": "folder.delete", "id": home }])).await, [(badge, Value::Null)], "gone with its folder");
+    assert_eq!(t.snapshot(&bob).await["plugin_badges"], json!([]));
+}
+
+#[tokio::test]
+async fn removing_a_plugin_takes_its_badges_and_its_data_unless_kept() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let generation = installed(&t, &s).await;
+    let task = id();
+    t.mutate(&s, json!([{ "op": "task.create", "id": task, "title": "写" }])).await;
+    let badge = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": generation, "task": task, "badge": { "text": "1", "color": "primary" } });
+    t.mutate(&s, json!([set(&generation, "count", json!(3)), badge])).await;
+
+    let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&s).await;
+    assert_eq!(
+        (snap["plugins"].as_array().unwrap().len(), snap["plugin_data"].as_array().unwrap().len(), &snap["plugin_badges"]),
+        (0, 1, &json!([]))
+    );
+    let listed = t.ok(&s, "plugins", json!({})).await;
+    assert!(listed["text"].as_str().unwrap().contains("已删除、留着数据的插件：file/pomodoro"), "{}", listed["text"]);
+
+    // Installed again, it goes on with its data, as other data: what was written for the one before is refused.
+    let again = installed(&t, &s).await;
+    assert_eq!(t.snapshot(&s).await["plugin_data"][0]["value"], 3);
+    assert_eq!(t.mutate(&s, json!([set(&generation, "count", json!(4))])).await.status, StatusCode::CONFLICT);
+    assert_eq!(t.mutate(&s, json!([set(&again, "count", json!(4))])).await.status, StatusCode::OK);
+    t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro" }])).await;
+    assert_eq!(t.snapshot(&s).await["plugin_data"], json!([]));
+}
+
+#[tokio::test]
+async fn agents_read_and_write_a_plugins_data() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let r = t.ok(&s, "plugin_set", json!({ "plugin": "番茄钟", "key": "goal", "value": { "daily": 8 } })).await;
+    assert!(r["text"].as_str().unwrap().contains("已保存插件的数据：goal"), "{}", r["text"]);
+    let r = t.ok(&s, "plugin_data", json!({ "plugin": "Pomodoro" })).await;
+    assert_eq!(r["data"], json!({ "plugin": "file/pomodoro", "data": { "goal": { "daily": 8 } } }));
+    let r = t.ok(&s, "uninstall", json!({ "plugin": "番茄钟", "keep_data": true })).await;
+    assert!(!r["text"].as_str().unwrap().contains("已删除插件的数据"), "{}", r["text"]);
+    assert_eq!(t.ok(&s, "plugin_data", json!({ "plugin": "file/pomodoro" })).await["data"]["data"]["goal"]["daily"], 8);
+    let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
+    assert!(r["text"].as_str().unwrap().contains("已删除插件的数据 1 项"), "{}", r["text"]);
+}

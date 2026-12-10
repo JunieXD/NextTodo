@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, JobState, Link, MutationId, Name,
-    NoteText, Package, Person, Plugin, Share, SortKey, Task, TaskId,
+    NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -238,6 +238,9 @@ pub struct Import {
     pub notes: Vec<(Option<FolderId>, NoteText)>,
     /// Plugins installed, each with the file its package was uploaded as.
     pub plugins: Vec<Plugin>,
+    /// What those keep, and their badges on the tasks.
+    pub plugin_data: Vec<PluginData>,
+    pub plugin_badges: Vec<PluginBadge>,
 }
 
 /// Adds `import` to the actor's data as change `id`, made and undone as one: the tasks numbered after
@@ -296,7 +299,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     // turned on (docs/design/plugins.md#插件的数据). Not undone with the rest, as plugins never are.
     for p in import.plugins {
         let Some(k) = p.package else { continue };
-        if store::load_plugin(&tx, user, &p.id)?.is_some() {
+        if store::load_plugin(&tx, user, &p.id)?.is_some() || store::has_plugin_data(&tx, user, &p.id)? {
             continue;
         }
         if !uploaded(k.file, k.size)? {
@@ -304,7 +307,17 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             continue;
         }
         store::set_file_type(&tx, k.file, &Package::media_type())?;
-        let package = Package { installed_at: now, updated_at: now, unconfirmed: true, ..k };
+        let package = Package { installed_at: now, updated_at: now, generation: k.file, unconfirmed: true, ..k };
+        let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
+        if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
+            return Err(ApiError::invalid(tr!("插件的数据不能超过 1 MB"), None));
+        }
+        for d in data {
+            cx.put_plugin_data(None, d.clone())?;
+        }
+        for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
+            cx.put_plugin_badge(None, b.clone())?;
+        }
         cx.put_plugin(None, Plugin { id: p.id, on: Enabled::OFF, package: Some(package) })?;
     }
     if !not_uploaded.is_empty() {
@@ -353,6 +366,11 @@ impl Side {
 
     fn has(&self, user: &str) -> bool {
         self.users.iter().any(|u| u == user)
+    }
+
+    /// `user` alone, if on this side.
+    fn only(&self, user: &str) -> Side {
+        Side::of(if self.has(user) { vec![user.to_owned()] } else { Vec::new() })
     }
 
     /// The folder as `user` sees it.
@@ -416,6 +434,8 @@ impl Done {
                     Effect::Prefs(u) => (b && a && !s.kept).then(|| Effect::Prefs(u.clone())),
                     Effect::Device(change) => sided(change, b, a, s.kept).map(Effect::Device),
                     Effect::Plugin(change) => sided(change, b, a, s.kept).map(Effect::Plugin),
+                    Effect::PluginData(change) => sided(change, b, a, s.kept).map(Effect::PluginData),
+                    Effect::PluginBadge(change) => sided(change, b, a, s.kept).map(Effect::PluginBadge),
                     Effect::Dependency(link) => linked(link, b, a, s.kept).map(Effect::Dependency),
                     Effect::Completion(link) => linked(link, b, a, s.kept).map(Effect::Completion),
                 }

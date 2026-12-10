@@ -124,7 +124,9 @@ impl Names {
             | Effect::Person(_)
             | Effect::Prefs(_)
             | Effect::Device(_)
-            | Effect::Plugin(_) => {}
+            | Effect::Plugin(_)
+            | Effect::PluginData(_)
+            | Effect::PluginBadge(_) => {}
         }
     }
 
@@ -574,7 +576,13 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         )],
         // Someone met in a folder shared since: what is new is the sharing.
         // The task's change says it was done.
-        Effect::Person(_) | Effect::Completion(_) | Effect::Prefs(_) | Effect::Device(_) | Effect::Plugin(_) => Vec::new(),
+        Effect::Person(_)
+        | Effect::Completion(_)
+        | Effect::Prefs(_)
+        | Effect::Device(_)
+        | Effect::Plugin(_)
+        | Effect::PluginData(_)
+        | Effect::PluginBadge(_) => Vec::new(),
         Effect::AiJob(Change::Created(j)) => vec![(Kind::JobCreated, job_item(j), json!({ "job": j.id }))],
         Effect::AiJob(Change::Updated { after: j, .. }) => vec![match j.state {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
@@ -598,7 +606,9 @@ fn number(e: &Effect, n: &Names) -> Option<i64> {
         | Effect::Person(_)
         | Effect::Prefs(_)
         | Effect::Device(_)
-        | Effect::Plugin(_) => None,
+        | Effect::Plugin(_)
+        | Effect::PluginData(_)
+        | Effect::PluginBadge(_) => None,
         Effect::Completion(Link::Added(r) | Link::Removed(r)) => n.tasks.get(&r.task_id).map(|(number, _)| *number),
         Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)) => Some(t.number),
         Effect::Dependency(Link::Added(d) | Link::Removed(d)) => n.tasks.get(&d.before).map(|(number, _)| *number),
@@ -955,7 +965,9 @@ fn detail(e: &Effect, n: &Names) -> Vec<LogItem> {
         | Effect::Completion(_)
         | Effect::Prefs(_)
         | Effect::Device(_)
-        | Effect::Plugin(_) => {
+        | Effect::Plugin(_)
+        | Effect::PluginData(_)
+        | Effect::PluginBadge(_) => {
             return found
                 .into_iter()
                 .map(|(kind, text, _)| LogItem {

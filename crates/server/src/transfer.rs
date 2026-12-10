@@ -14,12 +14,13 @@ use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, FileId, Folder, FolderId, Holder,
-    JobState, MutationId, NoteText, Plugin, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, DataKey, Date, Dependency, Description, Effect, FileId, Folder, FolderId,
+    Holder, JobState, MutationId, NoteText, Plugin, PluginBadge, PluginData, PluginId, Task, TaskId,
 };
 use nexttodo_core::{i18n, tr};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use ts_rs::TS;
@@ -90,6 +91,8 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.tasks SELECT * FROM main.tasks WHERE owner_id = ?1",
         // The one user there: the members who added or changed some are not.
         "UPDATE out.tasks SET created_by = ?1, updated_by = ?1",
+        "INSERT INTO out.plugin_data SELECT * FROM main.plugin_data WHERE owner_id = ?1",
+        "INSERT INTO out.plugin_badges SELECT * FROM main.plugin_badges WHERE owner_id = ?1 AND task_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.dependencies SELECT * FROM main.dependencies
          WHERE owner_id = ?1 AND before_id IN (SELECT id FROM out.tasks) AND after_id IN (SELECT id FROM out.tasks)",
         "INSERT INTO out.completions SELECT * FROM main.completions WHERE task_id IN (SELECT id FROM out.tasks WHERE owner_id = ?1)",
@@ -230,7 +233,7 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
 /// ones so that what came first still does, and each attachment with the file its file was uploaded
 /// as, as `files` has it.
 fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &HashMap<FileId, FileId>) -> Result<Import, ApiError> {
-    let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, plugins, .. } = data;
+    let Snapshot { folders, mut tasks, dependencies, completions, attachments, ai_jobs, plugins, plugin_data, plugin_badges, .. } = data;
     let folder_ids = renew(folders.iter().map(|f| f.id), FolderId);
     let task_ids = renew(tasks.iter().map(|t| t.id), TaskId);
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
@@ -258,6 +261,29 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
     if !acyclic(&dependencies.iter().map(|d| (d.before, d.after)).collect::<Vec<_>>()) {
         return Err(not_ours());
     }
+    // A plugin keeps them as they are (docs/design/plugins.md#插件的数据): its data's keys, its objects' keys
+    // and its strings that are one of them are the new one.
+    let renewed: HashMap<String, String> = (folder_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
+        .chain(task_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
+        .chain(job_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
+        .chain(attachment_ids.iter().map(|(o, n)| (o.to_string(), n.to_string())))
+        .collect();
+    let imported = |id: &PluginId| plugins.iter().any(|p| p.id == *id);
+    let plugin_data = plugin_data
+        .into_iter()
+        .filter(|d| imported(&d.plugin))
+        .map(|d| PluginData {
+            key: DataKey::try_from(renamed(Value::String(d.key.into()), &renewed).as_str().expect("a string").to_owned())
+                .expect("an id is a key"),
+            value: renamed(d.value, &renewed),
+            ..d
+        })
+        .collect();
+    let plugin_badges = plugin_badges
+        .into_iter()
+        .filter(|b| imported(&b.plugin))
+        .filter_map(|b| Some(PluginBadge { task: *task_ids.get(&b.task)?, ..b }))
+        .collect();
     let links: Vec<(String, String)> =
         attachments.iter().map(|a| (format!("attachment:{}", a.id), format!("attachment:{}", attachment_ids[&a.id]))).collect();
     // Numbered in the order they were.
@@ -332,7 +358,20 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
                 p
             })
             .collect(),
+        plugin_data,
+        plugin_badges,
     })
+}
+
+/// `v` with each string and object key that is one of `ids` made the new one.
+fn renamed(v: Value, ids: &HashMap<String, String>) -> Value {
+    let id = |s: String| ids.get(&s).cloned().unwrap_or(s);
+    match v {
+        Value::String(s) => Value::String(id(s)),
+        Value::Array(a) => Value::Array(a.into_iter().map(|v| renamed(v, ids)).collect()),
+        Value::Object(o) => Value::Object(o.into_iter().map(|(k, v)| (id(k), renamed(v, ids))).collect()),
+        v => v,
+    }
 }
 
 /// A new id for each of `old`, made in their order.

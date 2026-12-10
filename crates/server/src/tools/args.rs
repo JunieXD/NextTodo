@@ -748,8 +748,30 @@ pub struct InstallArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct UninstallArgs {
-    #[schemars(description = "插件的 ID 或名称，见 plugins；内置插件不能删除，只能用 enable 停用")]
+    #[schemars(
+        description = "插件的 ID 或名称，见 plugins；内置插件不能删除，只能用 enable 停用；删除了、留着数据的用它的 ID，删掉留着的数据"
+    )]
     pub plugin: String,
+    #[schemars(description = "为 true 时留着插件的数据，重新安装后接着用；默认一起删除。小标签总是一起去掉")]
+    pub keep_data: Option<bool>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginDataArgs {
+    #[schemars(description = "插件的 ID 或名称，见 plugins；删除了、留着数据的用它的 ID")]
+    pub plugin: String,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PluginSetArgs {
+    #[schemars(description = "安装了的插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+    #[schemars(description = "键，1 到 200 个字")]
+    pub key: String,
+    #[schemars(description = "存的值，任意 JSON；null 删掉这个键")]
+    pub value: serde_json::Value,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

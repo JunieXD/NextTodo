@@ -9,6 +9,11 @@ import type { Manifest } from "./Manifest";
  */
 export type Package = { manifest: Manifest, file: FileId, size: FileSize, installed_at: number, updated_at: number, 
 /**
+ * Which data its data is, a write made for other data being refused (docs/design/plugins.md#插件的数据):
+ * a file new as the data starts anew, its package's as it is installed or imported.
+ */
+generation: FileId, 
+/**
  * Brought in by an import, what it may do not agreed to yet: off till turned on, which asks first.
  */
 unconfirmed?: boolean, };

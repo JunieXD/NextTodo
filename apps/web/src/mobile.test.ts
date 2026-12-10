@@ -23,7 +23,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
       task(4, "写周报", { folder_id: id(10), due: { date: "2026-11-13" }, done_at: 1 }),
       task(5, "旧报告", { folder_id: id(10), due: { date: "2026-09-27" } }),
     ],
-    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [],
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [],
   };
   const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] });
   // October's six weeks begin on Monday 28 September.
@@ -44,7 +44,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
       task(3, "收集数据", {}),
     ],
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [],
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [],
   };
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] });
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
@@ -64,7 +64,7 @@ test("a “接下来” widget lists what is to be made within the days picked, 
       task(7, "定稿", { due: { date: "2026-11-13" } }),
     ],
     dependencies: [{ before: id(6), after: id(7), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [],
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [], plugins: [], plugin_data: [], plugin_badges: [],
   };
   const board = new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME);
   const titles = (within?: 0 | 7) =>

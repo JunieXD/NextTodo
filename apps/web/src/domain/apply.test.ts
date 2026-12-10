@@ -4,7 +4,7 @@ import type { Op } from "../api/types/Op";
 import type { Manifest } from "../api/types/Manifest";
 import type { Repeat } from "../api/types/Repeat";
 import cases from "../../../../fixtures/undo-done.json";
-import { type Data, Rejected, apply, fromSnapshot, replay, revert, stillLast } from "./apply";
+import { type Data, Rejected, apply, badgeKey, dataKey, fromSnapshot, replay, revert, stillLast } from "./apply";
 
 test.each(cases)("a time done is still the last as the fixtures say: $name", ({ done, later, last }) => {
   expect(stillLast(done[0], done[1], later as [number, number][])).toBe(last);
@@ -24,7 +24,7 @@ const cx = {
 };
 
 function empty(): Data {
-  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [] });
+  return fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] });
 }
 
 /** Applies a mutation and remembers its effects under `mutation`, for undo. */
@@ -745,11 +745,47 @@ test("no more tag styles are kept than the server takes, as it says before it is
 
 test("an imported plugin turned on has what it may do agreed to, and off it stays unagreed", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], permissions: ["read"], pages: [] };
-  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, unconfirmed: true };
-  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }] });
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [] });
   const unconfirmed = () => d.plugins.get("file/pomodoro")!.package!.unconfirmed;
   run(d, 1, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "none" }]);
   expect(unconfirmed()).toBe(true);
   run(d, 2, [{ op: "plugin.enable", plugin: "file/pomodoro", on: "all" }]);
   expect(unconfirmed()).toBeUndefined();
+});
+
+test("a plugin keeps data and badges as of its generation, and its removal takes them unless the data is kept", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const d = empty();
+  const [file, task] = [id(91), id(92)];
+  run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }, { op: "task.create", id: task, title: "跑步" }]);
+  expect(d.plugins.get("file/pomodoro")!.package!.generation).toBe(file);
+  const set = (key: string, value: unknown, generation = file): Op => ({ op: "plugin.set", plugin: "file/pomodoro", generation, key, value });
+  run(d, 11, [set("count", 3), { op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: " 3 ", color: "primary" } }]);
+  expect(d.pluginData.get(dataKey("file/pomodoro", "count"))!.value).toBe(3);
+  expect(d.badges.get(badgeKey("file/pomodoro", task))!.text).toBe("3");
+  expect(() => run(d, 12, [set("count", 4, id(93))])).toThrow(Rejected);
+  expect(() => run(d, 12, [set("big", "x".repeat(1 << 20))])).toThrow(Rejected);
+  run(d, 12, [set("count", null)]);
+  expect(d.pluginData.size).toBe(0);
+
+  run(d, 13, [set("goal", 8), { op: "task.delete", id: task }]);
+  expect(d.badges.size).toBe(0);
+  run(d, 14, [{ op: "plugin.remove", plugin: "file/pomodoro", keep_data: true }]);
+  expect([d.plugins.size, d.pluginData.size]).toEqual([0, 1]);
+  run(d, 15, [{ op: "plugin.remove", plugin: "file/pomodoro" }]);
+  expect(d.pluginData.size).toBe(0);
+});
+
+test("sharing: a member badges what they see, viewing it only, and the badges go with the folder", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const d = sharing();
+  const file = id(91);
+  run(d, 300, [{ op: "plugin.install", plugin: "file/pomodoro", manifest, file, size: 10 }]);
+  d.shares.set(id(6), { ...d.shares.get(id(6))!, viewers: [ME] });
+  const badge = (task: string): Op => ({ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } });
+  run(d, 301, [badge(id(7)), badge(id(3))]);
+  expect(d.badges.size).toBe(2);
+  run(d, 302, [{ op: "folder.delete", id: id(1) }]);
+  expect([...d.badges.values()].map((b) => b.task)).toEqual([id(7)]);
 });

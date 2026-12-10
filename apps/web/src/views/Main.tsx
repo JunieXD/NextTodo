@@ -109,9 +109,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       arrived(entries) {
         const board = session.store.getView().board;
         // Not a job starting or failing: its row shows that; nor settings, which show as they are.
-        // Nor the devices the privacy lock locks from elsewhere, which say so themselves; nor the plugins turned on
-        // or off, which show so.
-        const told = (e: LogEntry) => e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin"));
+        // Nor the devices the privacy lock locks from elsewhere, which say so themselves; nor what plugins have
+        // and keep, which shows so and isn't undone.
+        const told = (e: LogEntry) =>
+          e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device" || x.kind === "plugin" || x.kind === "plugin_data" || x.kind === "plugin_badge"));
         // The latest worth telling.
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {

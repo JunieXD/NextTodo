@@ -157,8 +157,8 @@ type SavedEffect =
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins"> &
-  Partial<Pick<Copy["base"], "ai_jobs" | "plugins">> & {
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges"> &
+  Partial<Pick<Copy["base"], "ai_jobs" | "plugins" | "plugin_data" | "plugin_badges">> & {
     devices?: OlderDevice[];
     tasks: SavedTask[];
     folders: SavedFolder[];
@@ -202,6 +202,8 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
     ai_jobs: (saved.base.ai_jobs ?? []).map(jobOf),
     devices: saved.base.devices?.map(device),
     plugins: saved.base.plugins ?? [],
+    plugin_data: saved.base.plugin_data ?? [],
+    plugin_badges: saved.base.plugin_badges ?? [],
   };
   if (!saved.base.people) {
     const tasks = saved.base.tasks.map((t) => taskOf({ ...t, assignees: [], created_by: id, updated_by: id }));

@@ -221,7 +221,14 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("enable", json!({ "plugin": plugin, "on": on }), j)
         }
         Command::Install(InstallArgs { file, on }) => install(&file, on, j),
-        Command::Uninstall(UninstallArgs { plugin }) => write("uninstall", json!({ "plugin": plugin }), j),
+        Command::Uninstall(UninstallArgs { plugin, keep_data }) => {
+            write("uninstall", json!({ "plugin": plugin, "keep_data": keep_data }), j)
+        }
+        Command::PluginData(PluginDataArgs { plugin }) => read("plugin_data", json!({ "plugin": plugin }), j),
+        Command::PluginSet(PluginSetArgs { plugin, key, value }) => {
+            let value: Value = serde_json::from_str(&value).map_err(|e| anyhow!(tr!("值不是有效的 JSON：{{e}}", e = e)))?;
+            write("plugin_set", json!({ "plugin": plugin, "key": key, "value": value }), j)
+        }
         Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
         Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)

@@ -350,6 +350,67 @@ async fn plugins_go_with_an_export_and_come_back_off() {
     assert_eq!(t.snapshot(&me).await["plugins"][0]["package"].get("unconfirmed"), None);
 }
 
+/// What Pomodoro keeps, of `task` in `folder`: keyed by the task, the folder in it, the task in some text.
+fn kept(task: &str, folder: &str) -> Value {
+    let mut value = Map::new();
+    value.insert("folder".into(), folder.into());
+    value.insert("note".into(), format!("见 {task}").into());
+    value.insert(task.into(), json!([task]));
+    value.into()
+}
+
+#[tokio::test]
+async fn a_plugins_data_and_badges_come_with_it_by_the_new_ids() {
+    use crate::plugins::{check, install, package};
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let installed = async |s: &str| {
+        let (_, checked) = check(&t, s, &package("1.0.0")).await;
+        assert_eq!(t.mutate(s, json!([install(&checked)])).await.status, StatusCode::OK);
+        checked["file"].clone()
+    };
+    let set = |generation: &Value, key: &str, value: Value| json!({ "op": "plugin.set", "plugin": "file/pomodoro", "generation": generation, "key": key, "value": value });
+    let generation = installed(&alice).await;
+    let (folder, task) = (id(), id());
+    let badge = json!({ "op": "plugin.badge", "plugin": "file/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
+    let r = t
+        .mutate(
+            &alice,
+            json!([
+                { "op": "folder.create", "id": folder, "name": "习惯" },
+                { "op": "task.create", "id": task, "title": "跑步", "folder_id": folder },
+                set(&generation, &task, kept(&task, &folder)),
+                badge,
+            ]),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let tar = export(&t, &alice).await;
+
+    let me = t.user(&alice, "bob").await;
+    let r = import(&t, &me, &id(), &upload(&t, &me, &tar).await).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&me).await;
+    let (folder2, task2) =
+        (find(&snap, "folders", "name", "习惯")["id"].as_str().unwrap(), find(&snap, "tasks", "title", "跑步")["id"].as_str().unwrap());
+    let mut renewed = kept(task2, folder2);
+    // Within other text, it is as it was.
+    renewed["note"] = format!("见 {task}").into();
+    assert_eq!(snap["plugin_data"], json!([{ "plugin": "file/pomodoro", "key": task2, "value": renewed }]));
+    assert_eq!(snap["plugin_badges"], json!([{ "plugin": "file/pomodoro", "task": task2, "text": "3", "color": "primary" }]));
+    assert_eq!(snap["plugins"][0]["package"]["generation"], snap["plugins"][0]["package"]["file"], "its data as of its package");
+
+    // Removed with its data kept, a plugin is there still: not imported over it.
+    let carol = t.user(&alice, "carol").await;
+    let generation = installed(&carol).await;
+    t.mutate(&carol, json!([set(&generation, "goal", json!(8))])).await;
+    t.mutate(&carol, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
+    let r = import(&t, &carol, &id(), &upload(&t, &carol, &tar).await).await;
+    assert_eq!((&r.body["plugins"], &r.body["skipped_plugins"]), (&json!([]), &json!(["番茄钟"])), "{}", r.body);
+    let snap = t.snapshot(&carol).await;
+    assert_eq!((&snap["plugins"], snap["plugin_data"].as_array().unwrap().len(), &snap["plugin_badges"]), (&json!([]), 1, &json!([])));
+}
+
 #[tokio::test]
 async fn an_import_that_wont_do_adds_nothing() {
     let s = source().await;

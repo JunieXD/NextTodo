@@ -554,10 +554,11 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins } = await download(user.id);
+  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges } =
+    await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins } });
+    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges } });
   });
 }
 
@@ -597,8 +598,8 @@ async function finishSignOut(out: SignOut) {
  * members could only view, shares without viewers; one from before remote locking, no devices, as it
  * keeps none. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
+  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges"> &
+    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
   return {
@@ -608,6 +609,8 @@ async function download(user: string) {
     shares: snapshot.shares.map(older.share),
     devices: snapshot.devices?.map(older.device),
     plugins: snapshot.plugins ?? [],
+    plugin_data: snapshot.plugin_data ?? [],
+    plugin_badges: snapshot.plugin_badges ?? [],
   };
 }
 

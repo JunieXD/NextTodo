@@ -5,10 +5,10 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind, DeviceName,
-    Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language,
-    LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag, TagStyles,
-    TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
+    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
+    DeviceName, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone,
+    Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag,
+    TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
 };
 use crate::tr;
 
@@ -489,9 +489,27 @@ pub enum Op {
         #[ts(optional)]
         on: Option<Enabled>,
     },
-    /// Removes a plugin installed.
+    /// Removes a plugin installed, with its badges; its data too unless `keep_data`.
     #[serde(rename = "plugin.remove")]
-    PluginRemove { plugin: PluginId },
+    PluginRemove {
+        plugin: PluginId,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        keep_data: bool,
+    },
+    /// Keeps `value` under `key` in plugin `plugin`'s data, `null` taking the key away; written for its data
+    /// as of `generation` (docs/design/plugins.md#插件的数据).
+    #[serde(rename = "plugin.set")]
+    PluginSet {
+        plugin: PluginId,
+        generation: FileId,
+        key: DataKey,
+        #[ts(type = "unknown")]
+        value: serde_json::Value,
+    },
+    /// Puts plugin `plugin`'s badge on `task`, or takes it off with `null`.
+    #[serde(rename = "plugin.badge")]
+    PluginBadge { plugin: PluginId, generation: FileId, task: TaskId, badge: Option<Badge> },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

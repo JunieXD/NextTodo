@@ -5,8 +5,9 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind, Filter,
-    Folder, Holder, JobKind, JobState, JobText, LockRequest, Package, Plugin, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind,
+    FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginData,
+    PluginId, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -688,18 +689,53 @@ impl Cx<'_> {
                     size: *size,
                     installed_at: had.map_or(now, |p| p.installed_at),
                     updated_at: had.filter(|p| p.file == *file).map_or(now, |p| p.updated_at),
+                    generation: had.map_or(*file, |p| p.generation),
                     unconfirmed: false,
                 };
                 let on = on.clone().or_else(|| before.as_ref().map(|p| p.on.clone())).unwrap_or_else(|| manifest.default_on());
                 self.put_plugin(before, Plugin { id: plugin.clone(), on, package: Some(package) })
             }
-            Op::PluginRemove { plugin } => {
+            Op::PluginRemove { plugin, keep_data } => {
                 if plugin.built_in().is_some() {
                     return Err(ApiError::invalid(tr!("内置插件不能删除，可以停用"), Some("plugin".into())));
+                }
+                for b in store::badges_of(self.c, self.user, plugin)? {
+                    self.delete_plugin_badge(self.user, b)?;
+                }
+                // Kept from a removal before, the data goes now unless kept again.
+                if !keep_data {
+                    for d in store::data_of(self.c, self.user, plugin)? {
+                        self.delete_plugin_data(d)?;
+                    }
                 }
                 match store::load_plugin(self.c, self.user, plugin)? {
                     Some(p) => self.delete_plugin(p),
                     None => Ok(()),
+                }
+            }
+            Op::PluginSet { plugin, generation, key, value } => {
+                self.installed(plugin, *generation)?;
+                let before = store::load_plugin_data(self.c, self.user, plugin, key)?;
+                if value.is_null() {
+                    return before.map_or(Ok(()), |d| self.delete_plugin_data(d));
+                }
+                let after = PluginData { plugin: plugin.clone(), key: key.clone(), value: value.clone() };
+                if store::data_size(self.c, self.user, plugin, key)? + after.size() > PLUGIN_DATA_MAX {
+                    return Err(ApiError::invalid(tr!("插件的数据不能超过 1 MB"), Some("value".into())));
+                }
+                self.put_plugin_data(before, after)
+            }
+            Op::PluginBadge { plugin, generation, task, badge } => {
+                self.installed(plugin, *generation)?;
+                // Their own, as seeing the task is enough.
+                self.seen_task(*task)?;
+                let before = store::load_plugin_badge(self.c, self.user, plugin, *task)?;
+                match badge {
+                    Some(Badge { text, color }) => {
+                        let after = PluginBadge { plugin: plugin.clone(), task: *task, text: text.clone(), color: *color };
+                        self.put_plugin_badge(before, after)
+                    }
+                    None => before.map_or(Ok(()), |b| self.delete_plugin_badge(self.user, b)),
                 }
             }
             Op::Undo { mutation } => self.undo(*mutation),
@@ -709,6 +745,15 @@ impl Cx<'_> {
 
 /// Sets `field` to what `to` gives, if anything; with `if_unset`, only if it is not set yet.
 impl Cx<'_> {
+    /// Checks that plugin `id` is installed, its data that of `generation`.
+    fn installed(&self, id: &PluginId, generation: FileId) -> Result<(), ApiError> {
+        match store::load_plugin(self.c, self.user, id)?.and_then(|p| p.package) {
+            None => Err(ApiError::not_found(tr!("没有安装这个插件"))),
+            Some(k) if k.generation != generation => Err(ApiError::conflict(tr!("插件的数据已经换过，这次的改动没有保存"))),
+            Some(_) => Ok(()),
+        }
+    }
+
     /// Checks that the devices `on` lists are the user's.
     fn on_devices(&self, on: &Enabled) -> Result<(), ApiError> {
         if let Enabled::Devices(ids) = on {

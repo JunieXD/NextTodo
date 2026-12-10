@@ -6,9 +6,10 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName,
-    Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Plugin,
-    PluginId, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
+    DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person,
+    Plugin, PluginBadge, PluginData, PluginId, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId,
+    Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -827,6 +828,128 @@ pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin, now: i64) -> rusql
     }
 }
 
+fn plugin_data_row(r: &Row) -> rusqlite::Result<PluginData> {
+    let value: String = r.get(2)?;
+    let value =
+        serde_json::from_str(&value).map_err(|e| rusqlite::Error::FromSqlConversionFailure(2, rusqlite::types::Type::Text, Box::new(e)))?;
+    Ok(PluginData { plugin: r.get(0)?, key: r.get(1)?, value })
+}
+
+/// What the user's plugins keep, by plugin and key.
+pub fn plugin_data(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginData>> {
+    all(c, "SELECT plugin_id, key, value FROM plugin_data WHERE owner_id = ?1 ORDER BY plugin_id, key", [owner], plugin_data_row)
+}
+
+/// What plugin `plugin` keeps, by key.
+pub fn data_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<Vec<PluginData>> {
+    all(
+        c,
+        "SELECT plugin_id, key, value FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2 ORDER BY key",
+        params![owner, plugin],
+        plugin_data_row,
+    )
+}
+
+/// Whether plugin `plugin` keeps anything, installed or removed with its data kept.
+pub fn has_plugin_data(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2)", params![owner, plugin], |r| r.get(0))
+}
+
+pub fn load_plugin_data(c: &Connection, owner: &str, plugin: &PluginId, key: &DataKey) -> rusqlite::Result<Option<PluginData>> {
+    c.query_row(
+        "SELECT plugin_id, key, value FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2 AND key = ?3",
+        params![owner, plugin, key],
+        plugin_data_row,
+    )
+    .optional()
+}
+
+/// How much plugin `plugin` keeps under keys other than `key`, as `PluginData::size` counts it.
+pub fn data_size(c: &Connection, owner: &str, plugin: &PluginId, key: &DataKey) -> rusqlite::Result<usize> {
+    c.query_row(
+        "SELECT coalesce(sum(length(CAST(key AS BLOB)) + length(CAST(value AS BLOB))), 0) FROM plugin_data
+         WHERE owner_id = ?1 AND plugin_id = ?2 AND key != ?3",
+        params![owner, plugin, key],
+        |r| r.get::<_, i64>(0).map(|n| usize::try_from(n).expect("a size")),
+    )
+}
+
+pub fn put_plugin_data(c: &Connection, owner: &str, d: &PluginData) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO plugin_data (owner_id, plugin_id, key, value) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (owner_id, plugin_id, key) DO UPDATE SET value = ?4",
+        params![owner, d.plugin, d.key, d.text()],
+    )?;
+    Ok(())
+}
+
+pub fn delete_plugin_data(c: &Connection, owner: &str, d: &PluginData) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugin_data WHERE owner_id = ?1 AND plugin_id = ?2 AND key = ?3", params![owner, d.plugin, d.key])?;
+    Ok(())
+}
+
+fn plugin_badge_row(r: &Row) -> rusqlite::Result<PluginBadge> {
+    Ok(PluginBadge { plugin: r.get(0)?, task: r.get(1)?, text: r.get(2)?, color: r.get(3)? })
+}
+
+const BADGES: &str = "SELECT plugin_id, task_id, text, color FROM plugin_badges";
+
+/// The user's plugins' badges, on whichever tasks.
+pub fn plugin_badges(c: &Connection, owner: &str) -> rusqlite::Result<Vec<PluginBadge>> {
+    all(c, &format!("{BADGES} WHERE owner_id = ?1 ORDER BY task_id, plugin_id"), [owner], plugin_badge_row)
+}
+
+/// The badges on task `task`, with whose each is.
+pub fn task_badges(c: &Connection, task: TaskId) -> rusqlite::Result<Vec<(String, PluginBadge)>> {
+    all(
+        c,
+        "SELECT plugin_id, task_id, text, color, owner_id FROM plugin_badges WHERE task_id = ?1 ORDER BY owner_id, plugin_id",
+        [task],
+        |r| Ok((r.get(4)?, plugin_badge_row(r)?)),
+    )
+}
+
+/// The badges on the tasks in the subtree rooted at `id`, with whose they are.
+pub fn subtree_badges(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<(String, PluginBadge)>> {
+    all(
+        c,
+        &format!(
+            "{SUBTREE} SELECT plugin_id, task_id, text, color, owner_id FROM plugin_badges
+             WHERE task_id IN (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub)) ORDER BY task_id, owner_id, plugin_id"
+        ),
+        [id],
+        |r| Ok((r.get(4)?, plugin_badge_row(r)?)),
+    )
+}
+
+/// Plugin `plugin`'s badges.
+pub fn badges_of(c: &Connection, owner: &str, plugin: &PluginId) -> rusqlite::Result<Vec<PluginBadge>> {
+    all(c, &format!("{BADGES} WHERE owner_id = ?1 AND plugin_id = ?2 ORDER BY task_id"), params![owner, plugin], plugin_badge_row)
+}
+
+pub fn load_plugin_badge(c: &Connection, owner: &str, plugin: &PluginId, task: TaskId) -> rusqlite::Result<Option<PluginBadge>> {
+    c.query_row(
+        &format!("{BADGES} WHERE owner_id = ?1 AND plugin_id = ?2 AND task_id = ?3"),
+        params![owner, plugin, task],
+        plugin_badge_row,
+    )
+    .optional()
+}
+
+pub fn put_plugin_badge(c: &Connection, owner: &str, b: &PluginBadge) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO plugin_badges (owner_id, plugin_id, task_id, text, color) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (owner_id, plugin_id, task_id) DO UPDATE SET text = ?4, color = ?5",
+        params![owner, b.plugin, b.task, b.text, b.color],
+    )?;
+    Ok(())
+}
+
+pub fn delete_plugin_badge(c: &Connection, owner: &str, b: &PluginBadge) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM plugin_badges WHERE owner_id = ?1 AND plugin_id = ?2 AND task_id = ?3", params![owner, b.plugin, b.task])?;
+    Ok(())
+}
+
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
@@ -1170,6 +1293,15 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         prefs: prefs(c, user)?,
         devices: devices(c, user)?,
         plugins: plugins(c, user)?,
+        plugin_data: plugin_data(c, user)?,
+        plugin_badges: all(
+            c,
+            &format!(
+                "{SHARED} {BADGES} WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE {visible}) ORDER BY task_id, plugin_id"
+            ),
+            [user],
+            plugin_badge_row,
+        )?,
     })
 }
 

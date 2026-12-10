@@ -76,6 +76,8 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT * FROM ai_notes ORDER BY folder_id",
     "SELECT * FROM ai_configs ORDER BY id",
     "SELECT * FROM plugins ORDER BY owner_id, id",
+    "SELECT * FROM plugin_data ORDER BY owner_id, plugin_id, key",
+    "SELECT * FROM plugin_badges ORDER BY owner_id, plugin_id, task_id",
 ];
 
 struct Device {
@@ -996,6 +998,17 @@ async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_dr
     assert!(store.paths().contains(&format!("g/files/{f}")));
     let kept = b.st.files.read(file(f), serde_json::from_value(json!(n)).unwrap()).unwrap();
     assert!(crate::plugins::repack(&kept).is_ok());
+
+    // What it keeps, and its badges, go along too.
+    let task = id();
+    let badge = json!({ "op": "plugin.badge", "plugin": "file/habit-tracker", "generation": f, "task": task, "badge": { "text": "3", "color": "primary" } });
+    a.made(json!([{ "op": "task.create", "id": task, "title": "跑步" }, badge])).await.unwrap();
+    a.tool("plugin_set", json!({ "plugin": "file/habit-tracker", "key": "week", "value": [1, 2] }), MutationId(Uuid::now_v7()))
+        .await
+        .unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((b.count("SELECT count(*) FROM plugin_data"), b.count("SELECT count(*) FROM plugin_badges")), (1, 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]

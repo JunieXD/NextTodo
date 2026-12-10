@@ -23,7 +23,10 @@ import type { Op } from "../api/types/Op";
 import type { Person } from "../api/types/Person";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Enabled } from "../api/types/Enabled";
+import type { FileId } from "../api/types/FileId";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginBadge } from "../api/types/PluginBadge";
+import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
 import type { Remind } from "../api/types/Remind";
@@ -63,10 +66,23 @@ export interface Data {
   prefs?: Prefs;
   devices?: Map<DeviceId, Device>;
   plugins: Map<PluginId, Plugin>;
+  /** By `dataKey`. */
+  pluginData: Map<string, PluginData>;
+  /** By `badgeKey`. */
+  badges: Map<string, PluginBadge>;
 }
 
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
 export const MAX_OPS = 1000;
+
+/** The most a plugin keeps, as `PLUGIN_DATA_MAX` in crates/core/src/model/plugin.rs has it and counts it. */
+const PLUGIN_DATA_MAX = 1 << 20;
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const dataSize = (d: PluginData) => bytes(d.key) + bytes(JSON.stringify(d.value));
+
+// Plugin ids have no spaces.
+export const dataKey = (plugin: PluginId, key: string) => `${plugin} ${key}`;
+export const badgeKey = (plugin: PluginId, task: TaskId) => `${plugin} ${task}`;
 
 const depKey = (before: TaskId, after: TaskId) => `${before}>${after}`;
 export const completionKey = (c: Pick<Completion, "task_id" | "due" | "again">) => `${c.task_id} ${c.due} ${c.again}`;
@@ -89,6 +105,8 @@ export function fromSnapshot(s: Base): Data {
     prefs: s.prefs,
     devices: s.devices && new Map(s.devices.map((d) => [d.id, d])),
     plugins: new Map(s.plugins.map((p) => [p.id, p])),
+    pluginData: new Map(s.plugin_data.map((d) => [dataKey(d.plugin, d.key), d])),
+    badges: new Map(s.plugin_badges.map((b) => [badgeKey(b.plugin, b.task), b])),
   };
 }
 
@@ -105,6 +123,8 @@ export function toSnapshot(d: Data): Base {
     prefs: d.prefs,
     devices: d.devices && [...d.devices.values()],
     plugins: [...d.plugins.values()],
+    plugin_data: [...d.pluginData.values()],
+    plugin_badges: [...d.badges.values()],
   };
 }
 
@@ -121,6 +141,8 @@ export function copy(d: Data): Data {
     prefs: d.prefs,
     devices: d.devices && new Map(d.devices),
     plugins: new Map(d.plugins),
+    pluginData: new Map(d.pluginData),
+    badges: new Map(d.badges),
   };
 }
 
@@ -198,6 +220,18 @@ function set(d: Data, e: Effect, side: "before" | "after") {
       const [id, v] = [(e.before ?? e.after)!.id, e[side]];
       if (v) d.plugins.set(id, v);
       else d.plugins.delete(id);
+      return;
+    }
+    case "plugin_data": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.pluginData.set(dataKey(was.plugin, was.key), v);
+      else d.pluginData.delete(dataKey(was.plugin, was.key));
+      return;
+    }
+    case "plugin_badge": {
+      const [was, v] = [(e.before ?? e.after)!, e[side]];
+      if (v) d.badges.set(badgeKey(was.plugin, was.task), v);
+      else d.badges.delete(badgeKey(was.plugin, was.task));
     }
   }
 }
@@ -685,6 +719,7 @@ class Applier {
           size: op.size,
           installed_at: had?.installed_at ?? now,
           updated_at: had?.file === op.file ? had.updated_at : now,
+          generation: had?.generation ?? op.file,
         };
         const on = op.on !== undefined ? this.enabled(op.on) : (was?.on ?? defaultOn(op.manifest));
         this.setPlugin(was, { id: op.plugin, on, package: package_ });
@@ -692,14 +727,54 @@ class Applier {
       }
       case "plugin.remove": {
         if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不能删除，可以停用"));
+        for (const b of [...this.d.badges.values()]) if (b.plugin === op.plugin) this.push({ kind: "plugin_badge", before: b, after: null });
+        // Kept from a removal before, the data goes now unless kept again.
+        if (!op.keep_data) for (const d of [...this.d.pluginData.values()]) if (d.plugin === op.plugin) this.push({ kind: "plugin_data", before: d, after: null });
         const was = this.d.plugins.get(op.plugin);
         if (was) this.push({ kind: "plugin", before: was, after: null });
+        return;
+      }
+      case "plugin.set": {
+        this.installed(op.plugin, op.generation);
+        const was = this.d.pluginData.get(dataKey(op.plugin, op.key));
+        if (op.value === null) {
+          if (was) this.push({ kind: "plugin_data", before: was, after: null });
+          return;
+        }
+        const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value };
+        const others = [...this.d.pluginData.values()].filter((d) => d.plugin === op.plugin && d.key !== op.key);
+        if (others.reduce((n, d) => n + dataSize(d), dataSize(after)) > PLUGIN_DATA_MAX) {
+          throw new Rejected("invalid", tr("插件的数据不能超过 1 MB"), "value");
+        }
+        if (!same(was, after)) this.push({ kind: "plugin_data", before: was ?? null, after });
+        return;
+      }
+      case "plugin.badge": {
+        this.installed(op.plugin, op.generation);
+        // Their own, as seeing the task is enough.
+        if (!this.d.tasks.has(op.task)) throw new Rejected("not_found", tr("事项不存在"));
+        const was = this.d.badges.get(badgeKey(op.plugin, op.task));
+        if (!op.badge) {
+          if (was) this.push({ kind: "plugin_badge", before: was, after: null });
+          return;
+        }
+        const text = op.badge.text.trim();
+        if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，只有一行"), "badge");
+        const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color };
+        if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
       }
       case "undo":
         this.undo(op.mutation);
         return;
     }
+  }
+
+  /** Checks that plugin `id` is installed, its data that of `generation`. */
+  private installed(id: PluginId, generation: FileId) {
+    const k = this.d.plugins.get(id)?.package;
+    if (!k) throw new Rejected("not_found", tr("没有安装这个插件"));
+    if (k.generation !== generation) throw new Rejected("conflict", tr("插件的数据已经换过，这次的改动没有保存"));
   }
 
   private setPlugin(was: Plugin | undefined, p: Plugin) {
@@ -987,6 +1062,7 @@ class Applier {
     }
     for (const a of [...this.d.attachments.values()].filter((a) => a.task_id !== null && ids.has(a.task_id))) this.deleteAttachment(a);
     for (const c of [...this.d.completions.values()]) if (ids.has(c.task_id)) this.deleteCompletion(c);
+    for (const b of [...this.d.badges.values()]) if (ids.has(b.task)) this.push({ kind: "plugin_badge", before: b, after: null });
     for (const t of tasks) this.push({ kind: "task", before: t, after: null });
     for (const j of [...this.d.jobs.values()].filter((j) => j.folder_id !== null && depth.has(j.folder_id))) this.deleteJob(j);
     const folders = [...depth].sort((a, b) => b[1] - a[1]).map(([f]) => this.d.folders.get(f)!);
@@ -1023,6 +1099,7 @@ class Applier {
     }
     for (const a of [...this.d.attachments.values()]) if (a.task_id === id) this.deleteAttachment(a);
     for (const c of [...this.d.completions.values()]) if (c.task_id === id) this.deleteCompletion(c);
+    for (const b of [...this.d.badges.values()]) if (b.task === id) this.push({ kind: "plugin_badge", before: b, after: null });
     this.push({ kind: "task", before: this.task(id), after: null });
   }
 
@@ -1291,7 +1368,7 @@ class Applier {
         };
         checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin") {
+      } else if (e.kind === "person" || e.kind === "device" || e.kind === "plugin" || e.kind === "plugin_data" || e.kind === "plugin_badge") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));

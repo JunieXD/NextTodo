@@ -55,6 +55,10 @@ pub enum Command {
     Install(InstallArgs),
     #[command(about = tr!("删除安装的插件"))]
     Uninstall(UninstallArgs),
+    #[command(name = "plugin-data", about = tr!("插件自己存的数据：每个键和它的 JSON 值"))]
+    PluginData(PluginDataArgs),
+    #[command(name = "plugin-set", about = tr!("写插件自己的数据：一个键一个 JSON 值，null 删掉这个键"))]
+    PluginSet(PluginSetArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
     #[command(about = tr!("跟着账号的设置：不指定选项时列出，指定时修改指定项，各设备随之变化"))]
@@ -620,6 +624,24 @@ pub struct InstallArgs {
 pub struct UninstallArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
+    #[arg(long, help = tr!("留着插件的数据，重新安装后接着用；默认一起删除"))]
+    pub keep_data: bool,
+}
+
+#[derive(Args)]
+pub struct PluginDataArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+}
+
+#[derive(Args)]
+pub struct PluginSetArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
+    #[arg(help = tr!("键"))]
+    pub key: String,
+    #[arg(help = tr!("JSON 值，如 3、\"文字\"、{\"a\":1}；null 删掉这个键"))]
+    pub value: String,
 }
 
 #[derive(Args)]

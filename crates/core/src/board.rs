@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, Prefs, Share,
-    SortKey, Task, TaskId, Time,
+    AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, PluginBadge,
+    PluginData, Prefs, Share, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -42,6 +42,12 @@ pub struct Snapshot {
     /// The user's plugins whose being on is set: a built-in one not here is where it is by default.
     #[serde(default)]
     pub plugins: Vec<Plugin>,
+    /// What the user's plugins keep, installed or removed with it kept.
+    #[serde(default)]
+    pub plugin_data: Vec<PluginData>,
+    /// The user's plugins' badges on the tasks the user sees.
+    #[serde(default)]
+    pub plugin_badges: Vec<PluginBadge>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

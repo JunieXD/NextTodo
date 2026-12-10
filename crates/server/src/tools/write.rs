@@ -8,9 +8,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
-    AddTo, Attachment, AttachmentId, BuiltIn, Change, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due, DueAfter,
-    Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name,
-    Package, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
+    AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
+    DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
+    Name, Package, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -21,8 +21,9 @@ use uuid::Uuid;
 
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, EnableArgs,
-    FilterArg, InstallArgs, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs,
-    RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
+    FilterArg, InstallArgs, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText,
+    RenameArgs, RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs,
+    task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -182,8 +183,8 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
         });
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
     }
-    // Where plugins are on, which is not undone either: as it is now.
-    if !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_))) {
+    // Where plugins are on and what they keep, which is not undone either: as it is now.
+    if !effects.is_empty() && effects.iter().all(|e| matches!(e, Effect::Plugin(_) | Effect::PluginData(_) | Effect::PluginBadge(_))) {
         let now: Vec<&Plugin> = effects
             .iter()
             .filter_map(|e| match e {
@@ -191,8 +192,21 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
                 _ => None,
             })
             .collect();
+        let (mut data_gone, mut badges_gone) = (0, 0);
         for e in effects {
             let (before, after) = match e {
+                Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) => {
+                    lines.push(tr!("已保存插件的数据：{{key}}", key = d.key.as_str()));
+                    continue;
+                }
+                Effect::PluginData(Change::Deleted(_)) => {
+                    data_gone += 1;
+                    continue;
+                }
+                Effect::PluginBadge(Change::Deleted(_)) => {
+                    badges_gone += 1;
+                    continue;
+                }
                 Effect::Plugin(Change::Created(p)) => (None, p),
                 Effect::Plugin(Change::Updated { before, after }) => (before.package.as_ref(), after),
                 Effect::Plugin(Change::Deleted(p)) => {
@@ -208,6 +222,12 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
             {
                 lines.push(format!("  {}", tr!("权限：{{permissions}}", permissions = text::permissions(&k.manifest))));
             }
+        }
+        if data_gone > 0 {
+            lines.push(tr!("已删除插件的数据 {{count}} 项", count = data_gone));
+        }
+        if badges_gone > 0 {
+            lines.push(tr!("已去掉插件的小标签 {{count}} 个", count = badges_gone));
         }
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }
@@ -1433,7 +1453,7 @@ fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId,
 
 /// Turns a plugin on where the user said: on devices of one kind or all, none, or those named.
 pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
-    Ok(vec![Op::PluginEnable { plugin: plugin_named(w, &a.plugin)?, on: enabled(w, a.on)? }].into())
+    Ok(vec![Op::PluginEnable { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: enabled(w, a.on)? }].into())
 }
 
 /// Installs a plugin from its package, or updates the one installed from a file under the same name.
@@ -1452,15 +1472,31 @@ pub fn install(w: &WriteCx, a: InstallArgs) -> Result<Write, ApiError> {
 }
 
 pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {
-    Ok(vec![Op::PluginRemove { plugin: plugin_named(w, &a.plugin)? }].into())
+    Ok(vec![Op::PluginRemove { plugin: plugin_or_kept(w.c, w.user, &a.plugin)?, keep_data: a.keep_data.unwrap_or(false) }].into())
+}
+
+pub fn plugin_set(w: &WriteCx, a: PluginSetArgs) -> Result<Write, ApiError> {
+    let plugin = plugin_named(w.c, w.user, &a.plugin)?;
+    let installed = store::load_plugin(w.c, w.user, &plugin)?.and_then(|p| p.package);
+    let generation = installed.ok_or_else(|| ApiError::not_found(tr!("没有安装这个插件")))?.generation;
+    let key = DataKey::try_from(a.key).map_err(|e| ApiError::invalid(e, Some("key".into())))?;
+    Ok(vec![Op::PluginSet { plugin, generation, key, value: a.value }].into())
+}
+
+/// The plugin with ID or name `name`, as `plugin_named` finds it; or by its ID one removed, its data kept.
+pub(super) fn plugin_or_kept(c: &Connection, user: &str, name: &str) -> Result<PluginId, ApiError> {
+    plugin_named(c, user, name).or_else(|e| match PluginId::try_from(name.to_owned()) {
+        Ok(id) if store::has_plugin_data(c, user, &id)? => Ok(id),
+        _ => Err(e),
+    })
 }
 
 /// The plugin with ID or name `name`: a built-in or one installed.
-fn plugin_named(w: &WriteCx, name: &str) -> Result<PluginId, ApiError> {
+pub(super) fn plugin_named(c: &Connection, user: &str, name: &str) -> Result<PluginId, ApiError> {
     if let Some(&b) = BuiltIn::ALL.iter().find(|b| b.as_str() == name || b.name() == name) {
         return Ok(b.into());
     }
-    let installed = store::plugins(w.c, w.user)?;
+    let installed = store::plugins(c, user)?;
     let named: Vec<_> =
         installed.into_iter().filter(|p| p.id.as_str() == name || p.package.as_ref().is_some_and(|k| k.manifest.name.says(name))).collect();
     match <[_; 1]>::try_from(named) {

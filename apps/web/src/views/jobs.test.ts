@@ -27,7 +27,7 @@ test.each([
     updated_at: 0,
     ...calendar,
   };
-  const snapshot = { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [job], shares: [], people: [], plugins: [], prefs: { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "09:00" }] } } };
+  const snapshot = { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [job], shares: [], people: [], plugins: [], plugin_data: [], plugin_badges: [], prefs: { reminders: { timed: [{ before: 30 }], dated: [{ days: 1, time: "09:00" }] } } };
   const local = { today: "2026-11-05" };
   const board = new Board(snapshot, local, me);
   const data = fromSnapshot(snapshot);

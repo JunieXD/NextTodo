@@ -13,7 +13,7 @@ const task = (n: number, title: string, extra: Partial<Task>): Task => ({
   created_at: 0, updated_at: 0, assignees: [], created_by: ME, updated_by: ME, created_via: null, updated_via: null, ...extra,
 });
 const board = (tasks: Task[], completions: Completion[] = []) =>
-  new Board({ folders: [], tasks, dependencies: [], completions, attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [] }, { today: "2026-11-20" }, ME);
+  new Board({ folders: [], tasks, dependencies: [], completions, attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] }, { today: "2026-11-20" }, ME);
 
 test("a repeating task is due each time on, as if done on the day, up to the day it repeats until", () => {
   const b = board([
@@ -163,7 +163,7 @@ test("of tasks due as early on a marked day, the first to do next is marked", ()
     task(3, "寄贺卡", { due: { date: "2026-11-22" } }),
   ];
   const b = new Board(
-    { folders: [], tasks, dependencies: [{ before: id(2), after: id(3), created_at: 0 }], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [] },
+    { folders: [], tasks, dependencies: [{ before: id(2), after: id(3), created_at: 0 }], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] },
     { today: "2026-11-20" },
     ME,
   );
@@ -177,7 +177,7 @@ test("a day with several marked tags shows the first of them in the user's order
     task(1, "结婚纪念", { tags: ["纪念日"], due: { date: "2026-11-25", time: "09:00" } }),
     task(2, "妈妈生日", { tags: ["家里", "生日"], due: { date: "2026-11-25", time: "20:00" } }),
   ];
-  const b = new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [] }, { today: "2026-11-20" }, ME);
+  const b = new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] }, { today: "2026-11-20" }, ME);
   expect(markedBetween(b, "2026-11-25", "2026-11-25", ["生日", "纪念日"], showsAll(b, () => true)).get("2026-11-25")).toMatchObject({ tag: "生日" });
   expect(markedBetween(b, "2026-11-25", "2026-11-25", ["纪念日", "生日"], showsAll(b, () => true)).get("2026-11-25")).toMatchObject({ tag: "纪念日" });
 });

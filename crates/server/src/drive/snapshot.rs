@@ -63,6 +63,8 @@ const TABLES: &[(&str, Kept)] = &[
     ("attachments", Kept::Shared),
     ("ai_notes", Kept::Shared),
     ("plugins", Kept::Shared),
+    ("plugin_data", Kept::Shared),
+    ("plugin_badges", Kept::Shared),
     // Which session registered it is this computer's, whose sessions are its own.
     (
         "devices",

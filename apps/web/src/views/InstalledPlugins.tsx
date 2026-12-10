@@ -57,16 +57,24 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const [, navigate] = useLocation();
   const { board } = useView();
   const { store } = useSession();
-  const { confirm } = useFeedback();
+  const { confirm, choose } = useFeedback();
   const update = useInstall(id);
   const k = board.snapshot.plugins.find((p) => p.id === id)?.package;
   if (!k) return null;
   const m = k.manifest;
   const now = new Date();
   const remove = async () => {
-    const body = tr("各设备上的“{{name}}”随之停用和删除。", { name: installedName(m) });
-    if (!(await confirm({ title: tr("删除插件？"), body, ok: tr("删除"), danger: true }))) return;
-    store.commit([{ op: "plugin.remove", plugin: id }]);
+    const name = installedName(m);
+    let keep = false;
+    if (board.snapshot.plugin_data.some((d) => d.plugin === id)) {
+      const body = tr("各设备上的“{{name}}”随之停用和删除。留着它的数据的话，重新安装后接着用。", { name });
+      const chosen = await choose({ title: tr("删除插件？"), body, options: [tr("连数据一起删除"), tr("删除，留着数据")] });
+      if (chosen === null) return;
+      keep = chosen === 1;
+    } else if (!(await confirm({ title: tr("删除插件？"), body: tr("各设备上的“{{name}}”随之停用和删除。", { name }), ok: tr("删除"), danger: true }))) {
+      return;
+    }
+    store.commit([{ op: "plugin.remove", plugin: id, ...(keep && { keep_data: true }) }]);
     navigate(settingsUrl("plugins"), { replace: true });
   };
   return (

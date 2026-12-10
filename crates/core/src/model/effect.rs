@@ -1,6 +1,6 @@
 //! What a change did, entity by entity, before and after.
 
-use super::{AiJob, Attachment, Completion, Dependency, Device, Folder, Person, Plugin, Prefs, Share, Task};
+use super::{AiJob, Attachment, Completion, Dependency, Device, Folder, Person, Plugin, PluginBadge, PluginData, Prefs, Share, Task};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -25,6 +25,10 @@ pub enum Effect {
     Device(Change<Device>),
     /// Where one of the user's plugins is turned on, seen by the user alone.
     Plugin(Change<Plugin>),
+    /// A value one of the user's plugins keeps, seen by the user alone.
+    PluginData(Change<PluginData>),
+    /// A badge of one of the user's plugins, seen by the user alone.
+    PluginBadge(Change<PluginBadge>),
 }
 
 impl Effect {

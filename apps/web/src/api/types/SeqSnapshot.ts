@@ -7,6 +7,8 @@ import type { Device } from "./Device";
 import type { Folder } from "./Folder";
 import type { Person } from "./Person";
 import type { Plugin } from "./Plugin";
+import type { PluginBadge } from "./PluginBadge";
+import type { PluginData } from "./PluginData";
 import type { Prefs } from "./Prefs";
 import type { Share } from "./Share";
 import type { Task } from "./Task";
@@ -44,4 +46,12 @@ devices: Array<Device>,
 /**
  * The user's plugins whose being on is set: a built-in one not here is where it is by default.
  */
-plugins: Array<Plugin>, };
+plugins: Array<Plugin>, 
+/**
+ * What the user's plugins keep, installed or removed with it kept.
+ */
+plugin_data: Array<PluginData>, 
+/**
+ * The user's plugins' badges on the tasks the user sees.
+ */
+plugin_badges: Array<PluginBadge>, };

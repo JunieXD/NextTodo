@@ -333,7 +333,30 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | owner_id | TEXT → users | |
 | id | TEXT | 插件 ID，和 `owner_id` 一起是主键。内置插件是 `calendar`、`lunar`、`holidays`、`countdown`、`ai`、`daily_summary`、`ical`、`push` |
 | on | TEXT（JSON） | `"all"`、`"phones"`、`"computers"`、`"none"`，或[设备](#devices) ID 的列表（排好序、不重复、至少一台）。迁移 059 把原来设置里关掉的农历、节假日记为 `"none"`，原来所有事项或某个标签开着倒数日的，倒数日记为 `"all"` |
-| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。内置插件为空 |
+| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`generation` 是插件的数据的[代](design/plugins.md#插件的数据)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。内置插件为空 |
+
+### plugin_data
+
+插件自己的[数据](design/plugins.md#插件的数据)，每个键一行，属于装它的用户。删除插件时留着数据的，插件没了这里还在。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| owner_id | TEXT → users | |
+| plugin_id | TEXT | 插件 ID |
+| key | TEXT | 键，1 到 200 个字；和 `owner_id`、`plugin_id` 一起是主键 |
+| value | TEXT（JSON） | 值，按 JavaScript 的 `JSON.stringify` 写（数字 `1.0` 写成 `1`），网页本地算的大小和服务端一样。每个插件的键和值（UTF-8 字节）合起来最多 1 MB，导入时也查 |
+
+### plugin_badges
+
+插件在事项上的[小标签](design/plugins.md#插件的数据)，属于加它的用户；事项删掉时一起删。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| owner_id | TEXT → users | |
+| plugin_id | TEXT | 插件 ID |
+| task_id | TEXT → tasks | 和 `owner_id`、`plugin_id` 一起是主键：每个插件在每个事项上最多一个 |
+| text | TEXT | 文字，1 到 8 个字，一行 |
+| color | TEXT | `primary`、`error`、`warn`、`neutral` |
 
 ### mutations
 

@@ -276,6 +276,10 @@
 .fold > div { min-height: 0; min-width: 0; }
 .fold.opening { overflow: hidden; animation: unfold .25s var(--ease-move); }
 .fold.closing { overflow: hidden; pointer-events: none; animation: fold-away .2s var(--ease-move) forwards; }
+/* A card folding away under its title: the card itself grows and shrinks, its corners, edge and shadow with
+   it, clipping what is in it, rather than cut straight across by the fold and its shadow coming at the end. */
+.fold:is(.opening, .closing):has(> div > .group:only-child) { overflow: visible; }
+.fold:is(.opening, .closing) > div > .group:only-child { height: 100%; }
 @keyframes unfold { from { grid-template-rows: 0fr; opacity: 0; } }
 @keyframes fold-away { to { grid-template-rows: 0fr; opacity: 0; } }
 .empty { margin: 8px 16px; color: var(--on-surface-variant); font-size: 15px; line-height: 1.6; }

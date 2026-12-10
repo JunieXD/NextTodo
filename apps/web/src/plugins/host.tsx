@@ -5,6 +5,8 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { ApiError } from "../api/http";
+import type { Badge } from "../api/types/Badge";
+import type { BadgeColor } from "../api/types/BadgeColor";
 import type { Due } from "../api/types/Due";
 import type { FileId } from "../api/types/FileId";
 import type { FolderId } from "../api/types/FolderId";
@@ -15,7 +17,7 @@ import type { Plugin } from "../api/types/Plugin";
 import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
-import { Rejected } from "../domain/apply";
+import { MAX_OPS, Rejected } from "../domain/apply";
 import { dateOf, day, dueLabel, isoDate } from "../domain/dates";
 import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { language, tr } from "../i18n";
@@ -128,6 +130,17 @@ function due(v: unknown): Due {
   const d = v as Partial<Due> | null;
   if (typeof d !== "object" || d === null) throw new Refused("invalid", tr("截止应为 {date, time?}"));
   return { date: checked(d.date, checkDate), ...(d.time !== undefined && { time: checked(d.time, checkTime) }) };
+}
+
+const COLORS: BadgeColor[] = ["primary", "error", "warn", "neutral"];
+
+/** `v`, a badge as `nt.badges.set` takes it, its text left for the store to check as the server does. */
+function badge(v: unknown): Badge | null {
+  if (v === null) return null;
+  const b = v as Partial<Record<keyof Badge, unknown>> | undefined;
+  const color = COLORS.find((c) => c === b?.color);
+  if (typeof b?.text !== "string" || !color) throw new Refused("invalid", tr("小标签应为 {text, color} 或 null，color 是 primary、error、warn、neutral 之一"));
+  return { text: b.text, color };
 }
 
 /** Whether `v` is JSON as it is: what a frame sends may be any value a structured clone carries. */
@@ -286,10 +299,13 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       case "badges.list":
         return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color }) => ({ task, badge: { text, color } }));
       case "badges.set": {
-        const [task, badge] = args as [unknown, { text?: unknown; color?: unknown } | null];
-        const shown = badge === null ? null : { text: text(badge?.text, 8), color: badge?.color as "primary" };
+        const given = typeof args[0] === "string" ? { [args[0]]: args[1] } : args[0];
+        if (typeof given !== "object" || given === null || Array.isArray(given)) throw new Refused("invalid", tr("应为事项 ID 和小标签，或一组 {事项 ID: 小标签}"));
+        const ops: Op[] = Object.entries(given).map(([task, b]) => ({ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task, badge: badge(b) }));
+        if (ops.length > MAX_OPS) throw new Refused("invalid", tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
+        if (!ops.length) return;
         await wrote(plugin.id, signal);
-        return void commit([{ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task: text(task, 36), badge: shown }], signal);
+        return void commit(ops, signal);
       }
       case "notify.schedule":
       case "notify.cancel": {

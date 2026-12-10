@@ -64,20 +64,20 @@
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：一起生效，算一步撤销；要 `write` |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON，最多 1 MB，同步到用户的各台设备 |
-| `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`list()` 列出加过的 |
+| `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |
 | `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
 
-每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次。
+每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
 ```ts
-// 给今天截止的事项加上小标签
+// 给今天截止的事项加上小标签，一次给完
 const { tasks } = await nt.data();
 const today = new Date().toISOString().slice(0, 10);
-for (const t of tasks) {
-  if (t.due?.date === today && t.status !== "done") await nt.badges.set(t.id, { text: "今天", color: "warn" });
-}
+const badge = { text: "今天", color: "warn" } as const;
+const due = tasks.filter((t) => t.due?.date === today && t.status !== "done");
+await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 ```
 
 ### 通知

@@ -64,20 +64,20 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API, all or none, undone in one step; needs `write` |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
 | `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values, up to 1 MB, synced to the user's devices |
-| `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `list()` lists those it put |
+| `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog |
 | `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
 
-On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute.
+On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
 ```ts
-// Badges on the tasks due today
+// Badges on the tasks due today, in one call
 const { tasks } = await nt.data();
 const today = new Date().toISOString().slice(0, 10);
-for (const t of tasks) {
-  if (t.due?.date === today && t.status !== "done") await nt.badges.set(t.id, { text: "Today", color: "warn" });
-}
+const badge = { text: "Today", color: "warn" } as const;
+const due = tasks.filter((t) => t.due?.date === today && t.status !== "done");
+await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 ```
 
 ### Notifications

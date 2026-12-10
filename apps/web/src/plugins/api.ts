@@ -2,6 +2,7 @@
 // plugins as it is, within a major version of the API only added to; published with the entities' types
 // as @nexttodo/plugin (packages/plugin).
 
+import type { BadgeColor } from "../api/types/BadgeColor.js";
 import type { Completion } from "../api/types/Completion.js";
 import type { Dependency } from "../api/types/Dependency.js";
 import type { Due } from "../api/types/Due.js";
@@ -59,7 +60,7 @@ export type PluginOp = Extract<Op, { op: `folder.${string}` | `task.${string}` |
 /** A badge on a task's row and in its details: drawn by NextTodo, the text at most 8 characters. */
 export interface Badge {
   text: string;
-  color: "primary" | "error" | "warn" | "neutral";
+  color: BadgeColor;
 }
 
 export interface Notification {
@@ -115,6 +116,8 @@ export interface Nt {
   badges: {
     /** One per task and plugin; null takes it off. */
     set(task: TaskId, badge: Badge | null): Promise<void>;
+    /** Several tasks' at once, a single write. */
+    set(badges: Record<TaskId, Badge | null>): Promise<void>;
     /** Those it has on the tasks the user sees. */
     list(): Promise<{ task: TaskId; badge: Badge }[]>;
   };

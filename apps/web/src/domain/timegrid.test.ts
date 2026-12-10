@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, type Drawn, firstLook, fit, layOut, opensAt, type Placed, resized, slotOf, slotTime, spanOf, type Timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, type Timed, weekBlocks } from "./timegrid";
+import { showsAll } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -164,4 +165,59 @@ test("a block's edge dragged: over just the half hours dragged to, minutes kept,
     expect(got, `${b.start ?? "-"}–${b.time} ${edge} to ${slot}`).toEqual(want);
     if (got) expect(spanOf({ ...b, time: got.due, start: got.start })).toEqual(span);
   }
+});
+
+test("the spans of the days: tasks starting days before they are due, open or ended, and the times they repeat", () => {
+  const b = board([
+    task(1, "写方案", { start: "2026-11-20", due: { date: "2026-11-24" } }),
+    task(2, "装修", { start: "2026-11-25", due: { date: "2026-12-02" } }),
+    task(3, "当天", { start: "2026-11-26", due: { date: "2026-11-26", time: "18:00" } }),
+    // Weekly, starting two days before: the next time starts within the days, due after them.
+    task(4, "周报", { start: "2026-11-22", due: { date: "2026-11-24", repeat: { every: 1, unit: "week", from: "due" } } }),
+    task(5, "备课", { start: "2026-11-23", due: { date: "2026-11-25" }, done_at: 1 }),
+    task(6, "以后", { start: "2026-11-30", due: { date: "2026-12-03" } }),
+  ]);
+  const spans = (shows = showsAll(b)) => spansBetween(b, WEEK[0], WEEK[6], NOW, shows).map((s) => `${s.block.task.title} ${s.from}→${s.to} ${s.block.look}`);
+  expect(spans()).toEqual([
+    "写方案 2026-11-20→2026-11-24 overdue",
+    "装修 2026-11-25→2026-12-02 ready",
+    "周报 2026-11-22→2026-11-24 overdue",
+    "周报 2026-11-29→2026-12-01 later",
+    "备课 2026-11-23→2026-11-25 done",
+  ]);
+  expect(spans({ ...showsAll(b), later: false, ended: false })).toEqual(["写方案 2026-11-20→2026-11-24 overdue", "装修 2026-11-25→2026-12-02 ready", "周报 2026-11-22→2026-11-24 overdue"]);
+});
+
+test("spans in lanes, week by week: the first to start on top, the longer of those, lanes kept for those below", () => {
+  const span = (title: string, from: string, to: string): Span => ({ block: { task: task(0, title, {}), look: "ready", time: null }, from, to });
+  const days = [...WEEK, "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"];
+  const { lanes, over } = laneSpans(
+    [
+      span("短", "2026-11-24", "2026-11-25"),
+      span("长", "2026-11-24", "2026-12-01"),
+      span("后", "2026-11-26", "2026-11-27"),
+      span("挤", "2026-11-26", "2026-11-26"),
+      span("前", "2026-11-20", "2026-11-23"),
+      // Starting on the next week's first day, below the one going on there.
+      span("新", "2026-11-30", "2026-12-04"),
+    ],
+    days,
+    2,
+  );
+  const drawn = Object.fromEntries([...lanes].filter(([, l]) => l.length).map(([d, l]) => [d.slice(5), l.map((p) => (p ? `${p.span.block.task.title}${p.days}${p.from ? "(" : ""}${p.to ? ")" : ""}` : "·"))]));
+  expect(drawn).toEqual({
+    "11-23": ["前1)"],
+    "11-24": ["长6(", "短2()"],
+    "11-25": ["·", "·"],
+    "11-26": ["·", "后2()"],
+    "11-27": ["·", "·"],
+    "11-28": ["·"],
+    "11-29": ["·"],
+    "11-30": ["长2)", "新5()"],
+    "12-01": ["·", "·"],
+    "12-02": ["·", "·"],
+    "12-03": ["·", "·"],
+    "12-04": ["·", "·"],
+  });
+  expect(Object.fromEntries(over)).toEqual({ "2026-11-26": 1 });
 });

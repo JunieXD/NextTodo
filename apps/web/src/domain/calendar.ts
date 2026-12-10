@@ -37,10 +37,12 @@ export interface Shows {
   task: (t: Task) => boolean;
   later: boolean;
   ended: boolean;
+  /** Those starting days before they are due drawn across those days, in the month with titles. */
+  spans: boolean;
 }
 
 /** All of the tasks `task` lets through, by default those on the user's calendar (`Board.onCalendar`). */
-export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)): Shows => ({ task, later: true, ended: true });
+export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)): Shows => ({ task, later: true, ended: true, spans: false });
 
 /** The tasks the calendar `shows` due from `from` to `to` (`YYYY-MM-DD`, both in), by day: those with a time first
  * by the time, then in folder order and manual order. A repeating one is due again each time on from

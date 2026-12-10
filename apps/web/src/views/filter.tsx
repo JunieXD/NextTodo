@@ -38,6 +38,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   // The calendar's, what it leaves out besides; not a desktop widget's, which has no such choice.
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
+  const spans = useShown(board.me, "spans");
   const left = [!later && tr("不含以后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || within !== undefined || left.length > 0;
@@ -55,7 +56,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
           filter={filter}
           set={(to) => setFilter(board.me, page, to)}
           within={widget ? { value: within, set: (to) => setWithin(board.me, widget, to) } : undefined}
-          besides={page === "calendar" && widgetLabel === null ? { later, ended, set: (part, to) => setShown(board.me, part, to) } : undefined}
+          besides={page === "calendar" && widgetLabel === null ? { later, ended, spans, set: (part, to) => setShown(board.me, part, to) } : undefined}
           saving
           onClose={() => setOpen(false)}
         />
@@ -81,7 +82,7 @@ export function FilterPanel({
   set(to: Partial<NextFilter>): void;
   saving?: boolean;
   within?: { value: Within | undefined; set(to: Within | undefined): void };
-  besides?: { later: boolean; ended: boolean; set(part: Shown, on: boolean): void };
+  besides?: { later: boolean; ended: boolean; spans: boolean; set(part: Shown, on: boolean): void };
   onClose(): void;
 }) {
   const { board } = useView();
@@ -176,6 +177,7 @@ export function FilterPanel({
           <div className="group">
             <Switch label={tr("重复事项以后的几次")} on={besides.later} onChange={(on) => besides.set("later", on)} />
             <Switch label={tr("已完成的事项")} on={besides.ended} onChange={(on) => besides.set("ended", on)} />
+            <Switch label={tr("跨天的事项画成横条")} on={besides.spans} onChange={(on) => besides.set("spans", on)} />
           </div>
         </section>
       )}

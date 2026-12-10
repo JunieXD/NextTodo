@@ -7,6 +7,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { minutesOf, timeAt } from "../domain/dates";
+import { shifted } from "../domain/repeat";
 import { type Drawn, resized, spanOf } from "../domain/timegrid";
 import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
 
@@ -81,17 +82,20 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       side: number;
       turning?: ReturnType<typeof setTimeout>;
       following: number;
+      /** For a bar across days, the day it was taken by: moved as many days as the pointer is. */
+      by?: string;
     } | null = null;
 
+    // The day of what is on top at a point; on a bar, drawn in the first of its days, the day under it.
+    const dayAt = (x: number, y: number) => {
+      const hit = document.elementsFromPoint(x, y).filter((e): e is HTMLElement => el.contains(e) && e instanceof HTMLElement);
+      return (hit[0]?.closest(".tg-span") ? hit.find((e) => "day" in e.dataset) : hit[0]?.closest<HTMLElement>("[data-day]")) ?? null;
+    };
     // What it is over, lit or framed; the page turning while it is held at a side.
     const aim = () => {
       const s = l!;
       s.ghost.style.transform = `translate(${s.x - s.grab.x}px, ${s.y - s.grab.y}px)`;
-      const on =
-        document
-          .elementsFromPoint(s.x, s.y)
-          .find((e) => el.contains(e))
-          ?.closest<HTMLElement>("[data-day]") ?? null;
+      const on = dayAt(s.x, s.y);
       const column = on?.classList.contains("tg-col") ? on : null;
       if (on !== s.on) {
         if (s.on) delete s.on.dataset.drop;
@@ -158,7 +162,8 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
           const at = (slot: number) => minutesOf(due) + (slot - from) * 30;
           placed = { slots, last: Math.min(SLOTS - slots, from + Math.floor((DAY - 1 - minutesOf(due)) / 30)), at };
         }
-        l = { task, row, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, ...placed, x, y, on: null, frame: null, side: 0, following: 0 };
+        const by = row.classList.contains("tg-span") ? dayAt(x, y)?.dataset.day : undefined;
+        l = { task, row, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, ...placed, x, y, on: null, frame: null, side: 0, following: 0, by };
         aim();
         l.following = requestAnimationFrame(follow);
       },
@@ -183,7 +188,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         // Done, given up or moved meanwhile, elsewhere: the time lifted is gone.
         const now = latest.current.can(s.task.id);
         if (!drop || !s.on || !now || moved(now, s.task)) return;
-        const day = s.on.dataset.day!;
+        const day = s.by && now.due ? shifted(now.due.date, s.by, s.on.dataset.day!) : s.on.dataset.day!;
         if (s.slot === undefined) return latest.current.drop(now, day, "allday" in s.on.dataset ? null : undefined);
         latest.current.drop(now, day, timeAt(s.at(s.slot)));
       },

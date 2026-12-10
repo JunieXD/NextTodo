@@ -140,7 +140,7 @@
 .cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cal-titled { position: relative; min-width: 0; height: calc(96px * var(--text-scale)); display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 0; border-top: 1px solid var(--outline-variant); overflow: hidden; cursor: pointer; }
 .cal-titled.today::before { content: ""; position: absolute; inset: 0; background: var(--primary); opacity: .05; pointer-events: none; }
-.cal-titled.picked::after { content: ""; position: absolute; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
+.cal-titled.picked::after { content: ""; position: absolute; z-index: 2; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
 /* What is written with the day under its number: a phone's cells, and a computer's beside both side
    panes, are too narrow for “国庆节” beside “15”. */
 .cal-titled-day { display: flex; flex-direction: column; align-items: center; padding: 0 3px; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }
@@ -151,6 +151,17 @@
 .cal-titled.out { color: var(--outline); }
 .cal-titled.out small { color: inherit; }
 .cal-titled .tg-label { flex: none; text-align: start; }
+/* A task across days (docs/ui/calendar.md): drawn in its first day over the next, which keep its lane
+   empty, the days letting it out sideways; above the days after it, as titles are above the tint of
+   today, the outline of the day picked over it. Where `clip` is unknown, the days keep it in, cut at
+   the first. */
+.cal-titled { overflow: visible clip; }
+.cal-titled .tg-span { z-index: 1; border-radius: 0; }
+.cal-titled .tg-span.from { border-top-left-radius: 5px; border-bottom-left-radius: 5px; }
+.cal-titled .tg-span.to { border-top-right-radius: 5px; border-bottom-right-radius: 5px; }
+.cal-titled .tg-lane { flex: none; height: calc(18px * var(--text-scale)); }
+/* Lifted, what is under it is where it goes. */
+.cal-page .tg-span[data-lifted] { pointer-events: none; }
 /* The panel's and the desktop widgets', as Android's month widget: the weeks share the window's height,
    what is written with a day beside its number, so that six weeks with a title each fit as they open. */
 /* Turned from anywhere on it, below a short list too, under the phone's title row; a month filling a wide

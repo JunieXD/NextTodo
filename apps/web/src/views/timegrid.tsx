@@ -7,7 +7,7 @@ import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useSt
 import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, firstLook, layOut, opensAt, slotOf, slotTime, spanOf, timed, weekBlocks } from "../domain/timegrid";
+import { type Block, type Piece, firstLook, layOut, opensAt, slotOf, slotTime, spanOf, timed, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
@@ -236,9 +236,30 @@ export function DayBlock({
   actions,
   label,
   ...rest
-}: { block: Block; now: Date; actions: RowActions; label?: boolean } & Pick<ComponentProps<"button">, "style" | "tabIndex">) {
+}: { block: Block; now: Date; actions: RowActions; label?: boolean } & Pick<ComponentProps<"button">, "className" | "style" | "tabIndex">) {
   const button = <BlockButton {...rest} block={block} label={label || !block.time} onOpen={() => actions.open(block.task)} />;
   return block.later || block.record ? button : <TaskMenu block={block} now={now} actions={actions}>{button}</TaskMenu>;
+}
+
+/** A span's piece in the month with titles (docs/ui/calendar.md): a label across its days in the week, drawn
+ * in the first of them. Rounded where it starts and is due, else to the edge, going on in the week before or
+ * after. On a phone, as the labels, not one to aim at; on a computer it opens its task. */
+export function SpanBar({ piece, now, actions, precise, tabIndex }: { piece: Piece; now: Date; actions: RowActions; precise: boolean; tabIndex: number }) {
+  const color = useTaskColor();
+  const { block } = piece.span;
+  const className = `tg-span${piece.from ? " from" : ""}${piece.to ? " to" : ""}`;
+  // The days' width, the 2 each day keeps on either side between them, and out to the edge at an open end.
+  const style = {
+    width: `calc(${piece.days * 100}% + ${(piece.days - 1) * 4 + (piece.from ? 0 : 2) + (piece.to ? 0 : 2)}px)`,
+    marginLeft: piece.from ? 0 : -2,
+  };
+  if (precise) return <DayBlock block={block} now={now} actions={actions} label className={className} style={style} tabIndex={tabIndex} />;
+  const look = blockTint(`tg-label ${className} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
+  return (
+    <span data-task={block.later || block.record ? undefined : block.task.id} className={look.className} style={{ ...style, ...look.style }}>
+      {block.task.title}
+    </span>
+  );
 }
 
 /** A block or a label; `rest`, where it goes and what a menu around it adds. */
@@ -252,7 +273,7 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
     <button
       {...rest}
       type="button"
-      className={look.className}
+      className={rest.className ? `${look.className} ${rest.className}` : look.className}
       style={{ ...rest.style, ...look.style }}
       title={block.task.title}
       // Dragged to another day or time (docs/ui/drag.md): the task as it is, not another time of it.

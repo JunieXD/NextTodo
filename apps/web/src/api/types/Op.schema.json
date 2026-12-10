@@ -911,6 +911,17 @@
           "type": "string",
           "const": "prefs.set"
         },
+        "plugin_theme": {
+          "description": "A plugin's theme, given with its base as `theme`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PluginThemeId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reminders": {
           "anyOf": [
             {
@@ -948,6 +959,7 @@
           ]
         },
         "theme": {
+          "description": "One of NextTodo's own themes; given without `plugin_theme`, it is in use instead of a plugin's.",
           "anyOf": [
             {
               "$ref": "#/$defs/Theme"
@@ -2006,6 +2018,23 @@
         "base",
         "light",
         "dark"
+      ]
+    },
+    "PluginThemeId": {
+      "description": "Which plugin's theme, by the plugin's ID and the theme's.",
+      "type": "object",
+      "properties": {
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "theme": {
+          "$ref": "#/$defs/PlaceId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "plugin",
+        "theme"
       ]
     },
     "PluginVersion": {

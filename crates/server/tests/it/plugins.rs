@@ -39,6 +39,22 @@ fn asking(version: &str, permissions: &[&str]) -> Vec<u8> {
     z.finish().unwrap().into_inner()
 }
 
+/// A package of a theme alone, Forest: dark green over plain.
+fn forest() -> Vec<u8> {
+    let values = json!({ "font": "Kaiti SC" });
+    let manifest = json!({
+        "name": { "zh": "森林", "en": "Forest" }, "description": { "zh": "深绿色" }, "author": { "name": "A" }, "version": "1.0.0",
+        "api": "1.0", "categories": ["theme"], "icon": "icon.svg", "screens": ["phone", "computer"],
+        "themes": [{ "id": "forest", "name": { "zh": "深林", "en": "Deep forest" }, "base": "plain", "light": values, "dark": values }]
+    });
+    let mut z = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, text) in [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into())] {
+        z.start_file(name, SimpleFileOptions::default()).unwrap();
+        z.write_all(text.as_bytes()).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
 /// Uploads `zip` and has it checked: what `plugin.install` takes, or what was wrong.
 pub(crate) async fn check(t: &TestApp, s: &str, zip: &[u8]) -> (StatusCode, Value) {
     let uploaded = id();
@@ -148,6 +164,26 @@ async fn agents_install_list_turn_on_and_uninstall_plugins() {
     let r = t.ok(&s, "uninstall", json!({ "plugin": "番茄钟" })).await;
     assert!(r["text"].as_str().unwrap().contains("已删除插件：番茄钟 1.0.0（file/pomodoro）"), "{}", r["text"]);
     assert_eq!(t.tool(&s, "uninstall", json!({ "plugin": "lunar" })).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn agents_pick_a_plugins_theme_and_go_back_to_one_of_nexttodos_own() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "install", json!({ "data": BASE64.encode(forest()) })).await;
+    let r = t.ok(&s, "plugins", json!({})).await;
+    assert!(r["text"].as_str().unwrap().contains("主题：深林（forest）"), "{}", r["text"]);
+
+    let missing = json!({ "plugin_theme": { "plugin": "森林", "theme": "沙漠" } });
+    assert_eq!(t.tool(&s, "set_prefs", missing).await.status, StatusCode::NOT_FOUND);
+    let r = t.ok(&s, "set_prefs", json!({ "plugin_theme": { "plugin": "森林", "theme": "深林" } })).await;
+    assert!(r["text"].as_str().unwrap().contains("主题：深林（插件 file/forest 的，用不了它的设备上是简洁）"), "{}", r["text"]);
+    let prefs = &t.snapshot(&s).await["prefs"];
+    assert_eq!((&prefs["theme"], &prefs["plugin_theme"]), (&json!("plain"), &json!({ "plugin": "file/forest", "theme": "forest" })));
+
+    t.ok(&s, "set_prefs", json!({ "theme": "paper" })).await;
+    let prefs = &t.snapshot(&s).await["prefs"];
+    assert_eq!((&prefs["theme"], &prefs["plugin_theme"]), (&json!("paper"), &Value::Null));
 }
 
 /// Pomodoro installed for `s`: its generation.

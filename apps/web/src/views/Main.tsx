@@ -22,6 +22,7 @@ import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
+import { KeptPluginTheme } from "../plugins/theme";
 import { useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
@@ -74,6 +75,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             {webLocal && <WebBanners />}
             <PluginsPaused />
           </Banners>
+          <KeptPluginTheme />
           {!inPanel && !inCard && <PluginBackgrounds />}
           <Events onSignedOut={onSignedOut} />
           {/* The main window's, done once; the card hands AI jobs over itself. */}

@@ -11,6 +11,7 @@ mod effect;
 mod entity;
 mod manifest;
 mod plugin;
+mod plugin_theme;
 mod prefs;
 mod repeat;
 
@@ -22,6 +23,7 @@ pub use self::effect::*;
 pub use self::entity::*;
 pub use self::manifest::*;
 pub use self::plugin::*;
+pub use self::plugin_theme::*;
 pub use self::prefs::*;
 pub use self::repeat::*;
 pub use crate::sort_key::SortKey;

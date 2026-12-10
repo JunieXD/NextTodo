@@ -637,6 +637,8 @@ class Applier {
           reminders: to(was.reminders, op.reminders),
           accent: to(was.accent, op.accent),
           theme: to(was.theme, op.theme),
+          // One of NextTodo's own themes picked puts it back.
+          plugin_theme: op.theme !== undefined && op.plugin_theme === undefined && !op.if_unset ? undefined : to(was.plugin_theme, op.plugin_theme),
           week_start: to(was.week_start, op.week_start),
           time_grid: to(was.time_grid, op.time_grid),
           holiday_region: to(was.holiday_region, op.holiday_region),

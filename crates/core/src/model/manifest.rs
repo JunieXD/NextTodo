@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::{DeviceKind, Enabled, EnabledKind, Language, PluginId, Theme};
+use super::{DeviceKind, Enabled, EnabledKind, Language, PluginId, PluginTheme};
 use crate::tr;
 
 /// What a plugin says in the languages NextTodo has, one at least: where it says nothing in one, the
@@ -200,18 +200,6 @@ pub struct Menu {
     pub file: PackagePath,
 }
 
-/// A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
-pub struct PluginTheme {
-    pub id: PlaceId,
-    pub name: Localized,
-    pub base: Theme,
-    pub light: BTreeMap<String, String>,
-    pub dark: BTreeMap<String, String>,
-}
-
 /// A plugin's `plugin.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(remote = "Self", deny_unknown_fields)]
@@ -316,8 +304,8 @@ impl Manifest {
         if !self.homepage.iter().chain(&self.author.url).all(|u| web_link(u)) {
             return Err(tr!("主页和作者的链接应为 http 或 https 网址"));
         }
-        if self.themes.iter().any(|t| t.base == Theme::Glass) {
-            return Err(tr!("主题不能基于玻璃"));
+        for theme in &self.themes {
+            theme.check()?;
         }
         let places = [self.pages.len(), self.views.len(), self.panels.len(), self.menus.len(), self.themes.len()];
         if places.iter().all(|&n| n == 0) && self.settings.is_none() && self.background.is_none() {

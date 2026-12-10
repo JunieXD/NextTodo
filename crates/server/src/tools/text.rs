@@ -178,19 +178,28 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         (false, Some(path)) => path.clone(),
         (false, None) => tr!("上次选的文件夹"),
     };
+    let own = match p.theme.unwrap_or_default() {
+        Theme::Default => tr!("默认"),
+        Theme::Plain => tr!("简洁"),
+        Theme::Paper => tr!("纸张"),
+        Theme::Glass => tr!("玻璃"),
+    };
+    // As the devices have it: the plugin's where it is installed, else the one picked with it.
+    let plugin_theme = p.plugin_theme.as_ref().and_then(|id| Some((id, b.plugin_themes(&id.plugin).iter().find(|t| t.id == id.theme)?)));
+    let theme = match plugin_theme {
+        Some((id, t)) => tr!(
+            "{{theme}}（插件 {{plugin}} 的，用不了它的设备上是{{base}}）",
+            theme = t.name.of(i18n::speaking()),
+            plugin = id.plugin.as_str(),
+            base = own
+        ),
+        None => own,
+    };
     let lines = vec![
         tr!("语言：{{language}}", language = language),
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
         tr!("仅有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
-        tr!(
-            "主题：{{theme}}",
-            theme = match p.theme.unwrap_or_default() {
-                Theme::Default => tr!("默认"),
-                Theme::Plain => tr!("简洁"),
-                Theme::Paper => tr!("纸张"),
-                Theme::Glass => tr!("玻璃"),
-            }
-        ),
+        tr!("主题：{{theme}}", theme = theme),
         tr!("主题色：{{accent}}", accent = accent),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
         tr!("时间轴视图：{{on}}", on = words(on(p.time_grid))),
@@ -227,6 +236,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "remind_dated": typed(&dated),
         "accent": accent,
         "theme": p.theme.unwrap_or_default(),
+        "plugin_theme": plugin_theme.map(|(id, _)| id),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
         "time_grid": on(p.time_grid),
         "holiday_region": p.region(),

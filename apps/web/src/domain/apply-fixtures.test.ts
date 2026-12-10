@@ -107,6 +107,7 @@ const seen = (d: Data) => ({
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
   order: [...d.tasks.values()].map((t) => [t.sort_key, t.id]).toSorted().map(([, id]) => id),
   prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
+  theme: { theme: d.prefs?.theme ?? null, plugin_theme: d.prefs?.plugin_theme ?? null },
   devices: Object.fromEntries(
     [...d.devices!.values()].map((v) => [v.id, { app: v.app, kind: v.kind, locked: v.locked, request: v.request ? { lock: v.request.lock, by: v.request.by } : null }]),
   ),

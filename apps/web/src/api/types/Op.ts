@@ -35,6 +35,7 @@ import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { Occurrence } from "./Occurrence.js";
 import type { PluginId } from "./PluginId.js";
+import type { PluginThemeId } from "./PluginThemeId.js";
 import type { Region } from "./Region.js";
 import type { Remind } from "./Remind.js";
 import type { RemindAt } from "./RemindAt.js";
@@ -156,7 +157,15 @@ if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: 
 /**
  * Edit when not given.
  */
-role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, language?: Language | null, accent?: Accent | null, theme?: Theme | null, week_start?: WeekStart | null, time_grid?: boolean | null, 
+role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, language?: Language | null, accent?: Accent | null, 
+/**
+ * One of NextTodo's own themes; given without `plugin_theme`, it is in use instead of a plugin's.
+ */
+theme?: Theme | null, 
+/**
+ * A plugin's theme, given with its base as `theme`.
+ */
+plugin_theme?: PluginThemeId | null, week_start?: WeekStart | null, time_grid?: boolean | null, 
 /**
  * Older apps': the holidays plugin on all devices (`true`, `null`) or none.
  */

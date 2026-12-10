@@ -253,6 +253,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             accent,
             no_accent,
             theme,
+            plugin_theme,
             week_start,
             time_grid,
             holiday_region,
@@ -309,6 +310,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             ];
             let set = [
                 ("theme", theme.map(Value::from)),
+                ("plugin_theme", plugin_theme.map(|v| json!({ "plugin": v[0], "theme": v[1] }))),
                 ("week_start", week_start.map(Value::from)),
                 ("time_grid", time_grid.map(Value::from)),
                 ("holiday_region", holiday_region.map(Value::from)),

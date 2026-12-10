@@ -535,6 +535,7 @@ impl Cx<'_> {
                 reminders,
                 accent,
                 theme,
+                plugin_theme,
                 week_start,
                 time_grid,
                 holidays,
@@ -563,6 +564,11 @@ impl Cx<'_> {
                 set(&mut p.reminders, reminders, *if_unset);
                 set(&mut p.accent, accent, *if_unset);
                 set(&mut p.theme, theme, *if_unset);
+                set(&mut p.plugin_theme, plugin_theme, *if_unset);
+                // One of NextTodo's own themes picked.
+                if theme.is_some() && plugin_theme.is_none() && !*if_unset {
+                    p.plugin_theme = None;
+                }
                 set(&mut p.week_start, week_start, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
                 set(&mut p.holiday_region, holiday_region, *if_unset);

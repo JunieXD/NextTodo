@@ -8,6 +8,7 @@ import type { FolderId } from "./FolderId.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
 import type { NewTasks } from "./NewTasks.js";
+import type { PluginThemeId } from "./PluginThemeId.js";
 import type { Region } from "./Region.js";
 import type { TagStyles } from "./TagStyles.js";
 import type { Theme } from "./Theme.js";
@@ -26,7 +27,12 @@ language?: Language,
 /**
  * The reminders a task gets as it is given a due date.
  */
-reminders?: DefaultReminders, accent?: Accent, theme?: Theme, week_start?: WeekStart, 
+reminders?: DefaultReminders, accent?: Accent, theme?: Theme, 
+/**
+ * A plugin's theme, used where it can be; where it can't, `theme`, its base when it was picked
+ * (docs/design/plugins.md#主题变量和组件).
+ */
+plugin_theme?: PluginThemeId, week_start?: WeekStart, 
 /**
  * Whether the calendar offers the time grid.
  */

@@ -249,6 +249,8 @@ pub struct PrefsArgs {
     pub no_accent: bool,
     #[arg(long, value_parser = ["default", "plain", "paper", "glass"], help = tr!("主题：default 默认、plain 简洁、paper 纸张、glass 玻璃"))]
     pub theme: Option<String>,
+    #[arg(long, num_args = 2, value_names = [tr!("插件"), tr!("主题")], conflicts_with = "theme", help = tr!("插件的主题：插件和主题的 ID 或名字，见 plugins"))]
+    pub plugin_theme: Option<Vec<String>>,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("日历中是否有时间轴视图"))]

@@ -100,6 +100,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `reminders` | `{timed, dated, timed_start?, dated_start?}`：截止有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`；`timed_start`、`dated_start` 是按开始算的，同样按开始有没有几点分，空的不写；写法同事项的[提醒](data-model.md#tasks)，怎么带上见[默认提醒](design/dates.md#提醒) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
 | `theme` | [主题](ui/themes.md)：`default`、`plain`（简洁）、`paper`（纸张）、`glass`（玻璃） | `default` |
+| `plugin_theme` | 选的[插件的主题](design/plugins.md#主题变量和组件) `{plugin, theme}`，插件 ID 和主题 ID；用不了它的设备上用 `theme`，选它时 `theme` 是它的 `base` | 不用 |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
 | `time_grid` | 日历有没有时间轴视图 | `true` |
 | `holiday_region` | 标哪里的[节假日](design/repeat.md#其他地区)，也是之后设的每个法定工作日按的地区：`CN`（中国大陆）、`HK`、`MO`、`TW`、`SG`、`MY`、`JP`、`KR`、`TH`、`VN`、`ID`、`PH`、`IN`、`AE`、`US`、`CA`、`MX`、`BR`、`GB`、`IE`、`FR`、`DE`、`IT`、`ES`、`NL`、`CH`、`SE`、`RU`、`AU`、`NZ` | `CN` |
@@ -234,7 +235,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `share.role` | `folder_id`、`user_id`、`role` | 共享人改成员的[权限](design/sharing.md)：`edit` 或 `view`。改成 `view` 时从他负责的事项上去掉他 |
 | `tag.rename` | `from`、`to` | 把我能编辑的事项上的标签 `from` 改成 `to`，`to` 已有时合并；连同我的 `tag_styles`、`filters` 里的这个名字，见[标签](design/tags.md#颜色和日历标记) |
 | `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
-| `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
+| `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。给了 `theme` 没给 `plugin_theme`（不带 `if_unset`）时去掉 `plugin_theme`，即换回自带的主题。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `plugin.enable` | `plugin`、`on` | 设插件 `plugin`（内置的或装上的，ID 见[插件](data-model.md#plugins)）在哪里启用：`all`、`phones`、`computers`、`none`，或设备 ID 的列表（至少一台，都要在[设备列表](data-model.md#devices)里，不在返回 404）。日历订阅（`ical`）、邮件和推送（`push`）由服务端运行，只能是 `all` 或 `none`。没有这个插件返回 404；在[停用名单](design/plugins.md#安装和更新)上的不能启用，返回 400。不进改动记录，不能撤销 |
 | `plugin.install` | `plugin`、`manifest`、`file`、`size`、`on?` | 装上插件，或给装上的换一个版本：`file` 是 `POST /plugins/check` 留下的包，`plugin`、`manifest`、`size` 照它的回复填，见[插件](#插件)；插件 ID 是 GitHub 仓库的，包要是服务端从这个仓库下载的，不是的返回 400，装上时记下它的 Release。新装的按 `on` 启用，不给时按 `manifest` 适配的设备（`screens` 两种都有是 `all`，只有一种是 `phones` 或 `computers`），`one_device` 的是 `none`；换版本的不给 `on` 时启用范围不变。内置插件返回 400；包不是自己的返回 404，已被附件或别的插件用着返回 409（这个插件等同意的新版本 `pending` 的包除外，用它就是同意更新）。换了版本的，原来的包、数据和小标签记为上一个版本（`previous`，见[插件](data-model.md#plugins)），更早的包没人用了，同删掉的附件的文件按时清理；同时清掉等同意的新版本、退掉的版本和停用的原因。[导入](local/backup.md#导入)的插件，装上后启用了才算同意了权限，还停着的照旧等启用时确认。不进改动记录，不能撤销 |
 | `plugin.rollback` | `plugin`、`generation` | 把插件 `plugin` [退回上一个版本](design/plugins.md#安装和更新)：换回 `previous` 的包，插件的数据和小标签换成更新前的（小标签只回到还看得到的事项上），数据的代换成 `generation`（客户端新生成的 ID，同现在的代返回 400），之后不再自动更新到退掉的版本。没装返回 404，没有上一个版本返回 409。不进改动记录，不能撤销 |

@@ -64,6 +64,15 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 - `nt.storage` 的同一个键，几台设备都写时以后到服务端的为准，离线时写的联网后才到。所以一个键存一件事，不把一整份列表或计数放进一个键：两台设备各打一次卡，后到的整份会盖掉先到的。
 - 一件事只该记一次时（比如一个番茄结束），给它一个开始时就定下的 ID，用 ID 作键写一条记录：几台设备、几个页面都写，也只是同一个键的同一个值；计数从记录算，不另存。
 
+## 主题
+
+`plugin.json` 的 `themes` 里每个主题 `{id, name, base, light, dark}`：`base` 是 `default`、`plain`、`paper` 之一，圆角、间距和动效跟着它；`light`、`dark` 给同样的变量，要么只给字体，要么连颜色一起给，颜色一个不少：
+
+- 颜色：`surface`、`surface-low`、`surface-container`、`surface-high`、`group`、`text`、`text-variant`、`outline`、`outline-variant`、`warn`、`on-warn`、`error`、`error-container`，写 `#RRGGBB`
+- 字体：`font`，逗号隔开的 1 到 5 个字体名，不加引号
+
+对比度不够的 `nexttodo-plugin check` 直接报错、装不上：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1。主色跟着用户选的主题色，主题不给，但它也要看得清：主色在五层底色上至少 4.5:1，文字在主题色的容器色（月历里有完成记录的日子）上 `text` 至少 4.5:1、`text-variant` 至少 3:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
+
 ## 发布前自查
 
 1. `npm run build` 没有类型错误，`npm run check -- --strict` 没有一条提示。

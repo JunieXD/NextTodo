@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use ts_rs::TS;
 
-use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
+use super::{DefaultReminders, FolderColor, FolderId, JobText, PlaceId, PluginId, Tag, line};
 use crate::holidays::Region;
 use crate::{i18n, tr};
 
@@ -29,6 +29,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub theme: Option<Theme>,
+    /// A plugin's theme, used where it can be; where it can't, `theme`, its base when it was picked
+    /// (docs/design/plugins.md#主题变量和组件).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin_theme: Option<PluginThemeId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub week_start: Option<WeekStart>,
@@ -196,6 +201,15 @@ pub enum Theme {
     Plain,
     Paper,
     Glass,
+}
+
+/// Which plugin's theme, by the plugin's ID and the theme's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct PluginThemeId {
+    pub plugin: PluginId,
+    pub theme: PlaceId,
 }
 
 /// What becomes of the pictures the model saw once a request is organized: put with the tasks like

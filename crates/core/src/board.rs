@@ -10,7 +10,7 @@ use ts_rs::TS;
 
 use crate::model::{
     AiJob, Attachment, BuiltIn, Completion, Date, Dependency, Device, Due, Enabled, Folder, FolderId, Holder, Person, Plugin, PluginBadge,
-    PluginData, Prefs, Share, SortKey, Task, TaskId, Time,
+    PluginData, PluginId, PluginTheme, Prefs, Share, SortKey, Task, TaskId, Time,
 };
 use crate::tr;
 
@@ -235,6 +235,12 @@ impl<'a> Board<'a> {
     /// Where built-in plugin `b` is turned on.
     pub fn built_in(&self, b: BuiltIn) -> Enabled {
         b.on(self.plugins)
+    }
+
+    /// The themes of plugin `id` as installed, none for one not.
+    pub fn plugin_themes(&self, id: &PluginId) -> &'a [PluginTheme] {
+        let installed = self.plugins.iter().find(|p| p.id == *id).and_then(|p| p.package.as_ref());
+        installed.map_or(&[], |k| &k.manifest.themes)
     }
 
     pub fn now(&self) -> &Now {

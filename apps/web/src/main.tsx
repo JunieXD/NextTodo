@@ -70,7 +70,7 @@ async function start() {
   if (app) await (phoneApp ? mobile : desktop).listen();
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);
-  startSafety();
+  await startSafety();
 }
 
 const root = createRoot(document.getElementById("app")!);

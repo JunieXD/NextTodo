@@ -8,8 +8,8 @@ use crate::holidays::Region;
 use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
     DeviceName, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone,
-    Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag,
-    TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
+    Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, PluginThemeId, Remind, RemindAt, Role,
+    SortKey, Tag, TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -390,10 +390,16 @@ pub enum Op {
         #[schemars(transform = or_null)]
         #[ts(optional)]
         accent: Option<Option<Accent>>,
+        /// One of NextTodo's own themes; given without `plugin_theme`, it is in use instead of a plugin's.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]
         theme: Option<Option<Theme>>,
+        /// A plugin's theme, given with its base as `theme`.
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
+        #[ts(optional)]
+        plugin_theme: Option<Option<PluginThemeId>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[schemars(transform = or_null)]
         #[ts(optional)]

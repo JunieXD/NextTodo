@@ -5,10 +5,14 @@
 import { SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { useSyncExternalStore } from "react";
 import { app } from "./api/http";
+import type { PlaceId } from "./api/types/PlaceId";
+import type { PluginId } from "./api/types/PluginId";
 import type { Theme } from "./api/types/Theme";
 import { type Accent, accentOf, backdrop, colors, hueOf } from "./domain/accent";
 import { type Hex, parseHex } from "./domain/color";
 import { onKept } from "./kept";
+import { onPaused, pausedHere } from "./plugins/safety";
+import { ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { inPanel, showDesktop } from "./desktop";
 import { ACCENT, THEME } from "./prefs";
@@ -22,9 +26,24 @@ const listeners = new Set<() => void>();
 
 const THEMES: readonly Theme[] = ["default", "plain", "paper", "glass"];
 
+/** A plugin's theme picked and usable on this device, kept for every page by plugins/theme.ts: its values,
+ * light and dark, over its `base`. */
+export type PluginLook = { plugin: PluginId; theme: PlaceId; base: Theme; light: Record<string, string>; dark: Record<string, string> };
+export const PLUGIN_THEME = "nexttodo.pluginTheme";
+let lookKept: [string | null, PluginLook | null] = [null, null];
+const keptLook = (): PluginLook | null => {
+  const kept = localStorage.getItem(PLUGIN_THEME);
+  if (kept !== lookKept[0]) lookKept = [kept, kept === null ? null : (JSON.parse(kept) as PluginLook)];
+  return lookKept[1];
+};
+/** The plugin's theme this page is in: none where loading plugins is paused. */
+export const pluginLook = (): PluginLook | null => (pausedHere() ? null : keptLook());
+
 const scheme = (): Scheme => (localStorage.getItem(SCHEME) as Scheme | null) ?? "system";
 export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
 export const theme = (): Theme => {
+  const look = pluginLook();
+  if (look) return look.base;
   const kept = localStorage.getItem(THEME);
   return THEMES.find((t) => t === kept) ?? "default";
 };
@@ -92,6 +111,9 @@ let showing: Scheme | undefined;
 /** What index.html paints a load with before the app's code runs, in light or `night`: the surface where
  * the accent makes it, and the glass's background, but for a picture, which is read later. */
 function firstPaint(a: Accent, t: Theme, night: boolean): { surface?: string; backdrop?: string } {
+  // The other pages', where this one has paused plugins.
+  const surface = keptLook()?.[night ? "dark" : "light"].surface;
+  if (surface) return { surface };
   if (t === "glass") return behind(a, kindHere(glass()), night);
   return t === "default" && a !== "emerald" ? { surface: colors(hueOf(a), night)["--surface"] } : {};
 }
@@ -130,6 +152,9 @@ export function applyTheme() {
     void showDesktop(through);
   }
   for (const name of applied) root.style.removeProperty(name);
+  const look = pluginLook();
+  // Over the base theme's font, read once its own are back.
+  if (look) Object.assign(made, ownOf(look[night ? "dark" : "light"], night, getComputedStyle(root).getPropertyValue("--font").trim()));
   for (const [name, value] of Object.entries(made)) root.style.setProperty(name, value);
   applied = Object.keys(made);
   // Older engines keep the space before a custom property's value.
@@ -196,7 +221,8 @@ addEventListener(
 );
 // Switched in another tab, the desktop app's other window, or, the theme and the accent, on another
 // device.
-onKept((key) => (key === GLASS ? changed() : (key === null || key === SCHEME || key === THEME || key === ACCENT) && crossFade(changed)));
+onKept((key) => (key === GLASS ? changed() : (key === null || key === SCHEME || key === THEME || key === PLUGIN_THEME || key === ACCENT) && crossFade(changed)));
+onPaused(() => crossFade(changed));
 
 /** Calls `l` each time the scheme, the theme, the glass's look or the accent changes; returns how to
  * stop. */
@@ -210,3 +236,4 @@ export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);
 export const useGlass = () => useSyncExternalStore(onThemeChange, glass);
+export const usePluginLook = () => useSyncExternalStore(onThemeChange, pluginLook);

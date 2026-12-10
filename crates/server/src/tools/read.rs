@@ -775,6 +775,16 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             "id": p.id, "name": said(&m.name), "on": p.on, "version": m.version, "description": said(&m.description),
             "permissions": m.permissions, "network": m.network, "screens": m.screens,
         });
+        if !m.themes.is_empty() {
+            let themes = m
+                .themes
+                .iter()
+                .map(|t| tr!("{{name}}（{{id}}）", name = said(&t.name), id = t.id.as_str()))
+                .collect::<Vec<_>>()
+                .join(&tr!("、"));
+            line += &tr!("；主题：{{themes}}", themes = themes);
+            d["themes"] = m.themes.iter().map(|t| json!({ "id": t.id, "name": said(&t.name) })).collect();
+        }
         if let Some(why) = &k.blocked {
             line += &tr!("；在停用名单上，已停用：{{why}}", why = said(why));
             d["blocked"] = json!(said(why));

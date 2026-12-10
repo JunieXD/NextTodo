@@ -273,7 +273,7 @@ local/
 - 格式 19：[设备的列表](design.md#远程锁定和解锁)里也有没开隐私锁的网页和桌面 App（`devices` 的 `pin`）。数据库升到版本 51，会话可以改名（`tokens.renamed`），设备记下登记它的会话（`devices.session_id`）。
 - 格式 20：跟着账号的设置有[一串做完前留在原处](ui/settings.md) `keep_chains`。数据库升到版本 55（表不变），理由同上。
 - 格式 21：[默认提醒](design/dates.md#提醒)多了按开始算的两组 `timed_start`、`dated_start`。数据库升到版本 56（表不变），理由同上。
-- 格式 22：附件在电脑上改了可以[自动存回](design/attachments.md#电脑上改了自动存回)，附件多了它现在用的文件 `file`，改动多了 `attachment.save`；每个 App 和浏览器都在设备列表里，设备多了哪种 App `app` 和手机还是电脑 `kind`；[内置插件](design/plugins.md#内置插件)按设备启用，多了插件 `plugin` 和改动 `plugin.enable`，跟着账号的设置去掉 `lunar`、`holidays`，`countdown` 改叫 `countdown_all`，更早格式的提交读入时，按它实际改了的这几项换成插件的启用：农历、节假日关掉的停用；打开农历、节假日，或所有事项、某个标签开了倒数日的，那个插件在哪都没启用时改为所有设备，同迁移 059。数据库升到版本 59，附件记下用的文件（`attachments.file_id`），文件记下是哪个附件的旧内容（`files.old_of`），设备换掉 `desktop` 记下 `app` 和 `kind`，插件在哪里启用记在 `plugins` 表。文件夹多了[描述](ui.md#文件夹的描述) `description`，`folder.create`、`folder.update` 可以带它；数据库升到版本 64，文件夹记下描述（`folders.description`）。
+- 格式 22：附件在电脑上改了可以[自动存回](design/attachments.md#电脑上改了自动存回)，附件多了它现在用的文件 `file`，改动多了 `attachment.save`；每个 App 和浏览器都在设备列表里，设备多了哪种 App `app` 和手机还是电脑 `kind`；[内置插件](design/plugins.md#内置插件)按设备启用，多了插件 `plugin` 和改动 `plugin.enable`，跟着账号的设置去掉 `lunar`、`holidays`，`countdown` 改叫 `countdown_all`，更早格式的提交读入时，按它实际改了的这几项换成插件的启用：农历、节假日关掉的停用；打开农历、节假日，或所有事项、某个标签开了倒数日的，那个插件在哪都没启用时改为所有设备，同迁移 059。数据库升到版本 59，附件记下用的文件（`attachments.file_id`），文件记下是哪个附件的旧内容（`files.old_of`），设备换掉 `desktop` 记下 `app` 和 `kind`，插件在哪里启用记在 `plugins` 表。文件夹多了[描述](ui.md#文件夹的描述) `description`，`folder.create`、`folder.update` 可以带它；数据库升到版本 64，文件夹记下描述（`folders.description`）。跟着账号的设置多了[插件的主题](design/plugins.md#主题变量和组件) `plugin_theme`。
 
 ## 不做
 

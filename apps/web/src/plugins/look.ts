@@ -1,36 +1,12 @@
 // How plugins' frames look like NextTodo (docs/design/plugins.md#主题变量和组件): the public theme variables,
 // `--nt-` and the name, their values those of NextTodo's own as its theme, scheme and accent make them now.
-// What NextTodo's own are called is its business; only the public names are promised.
 
 import { Hct, TonalPalette, argbFromHex } from "@material/material-color-utilities";
 import { hexOfArgb } from "../domain/color";
 import { FOLDER_COLORS } from "../domain/folder-color";
 import { isDark } from "../theme";
 import type { Look } from "./protocol";
-
-/** Each public variable of a colour, and NextTodo's own it is. */
-const COLORS: Record<string, string> = {
-  surface: "--surface",
-  "surface-low": "--surface-low",
-  "surface-container": "--surface-container",
-  "surface-high": "--surface-high",
-  group: "--group-bg",
-  text: "--on-surface",
-  "text-variant": "--on-surface-variant",
-  outline: "--outline",
-  "outline-variant": "--outline-variant",
-  primary: "--primary",
-  "on-primary": "--on-primary",
-  "primary-container": "--primary-container",
-  "on-primary-container": "--on-primary-container",
-  success: "--primary",
-  warn: "--warn",
-  "on-warn": "--on-warn",
-  error: "--error",
-  "error-container": "--error-container",
-  press: "--press",
-  font: "--font",
-};
+import { OWN } from "./variables";
 
 /** Lengths, the same in every theme. */
 const LENGTHS = { radius: "16px", "radius-small": "10px", space: "16px", "font-size": "16px", "line-height": "1.4" };
@@ -49,7 +25,7 @@ export function look(): Look {
   const css = getComputedStyle(document.documentElement);
   const dark = isDark();
   const variables: Record<string, string> = {};
-  for (const [name, own] of Object.entries(COLORS)) variables[`--nt-${name}`] = css.getPropertyValue(own).trim();
+  for (const [name, own] of Object.entries(OWN)) variables[`--nt-${name}`] = css.getPropertyValue(own).trim();
   for (const [name, value] of Object.entries(LENGTHS)) variables[`--nt-${name}`] = value;
   CHART.forEach((hex, i) => (variables[`--nt-chart-${i + 1}`] = chartTone(hex, dark)));
   return { dark, variables };

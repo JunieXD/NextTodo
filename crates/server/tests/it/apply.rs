@@ -222,6 +222,7 @@ impl World {
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
+        seen.insert("theme".into(), json!({ "theme": prefs["theme"], "plugin_theme": prefs["plugin_theme"] }));
         let request = |r: &Value| if r.is_null() { Value::Null } else { json!({ "lock": r["lock"], "by": r["by"] }) };
         seen.insert(
             "devices".into(),

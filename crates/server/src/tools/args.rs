@@ -475,6 +475,15 @@ pub struct StyleArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PluginThemeArg {
+    #[schemars(description = "插件的 ID 或名字")]
+    pub plugin: String,
+    #[schemars(description = "主题的 ID 或名字")]
+    pub theme: String,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
@@ -505,6 +514,8 @@ pub struct SetPrefsArgs {
         description = "主题，即整套界面的样式：default（默认）、plain（简洁）、paper（纸张）、glass（玻璃）；未提供则不修改"
     )]
     pub theme: Option<Theme>,
+    #[schemars(description = "插件的主题，plugins 列出各插件的主题；换回自带的主题用 theme；未提供则不修改")]
+    pub plugin_theme: Option<PluginThemeArg>,
     #[schemars(with = "Option<String>", description = "日历中一周的第一天：monday（默认）或 sunday；未提供则不修改")]
     pub week_start: Option<WeekStart>,
     #[schemars(description = "日历中是否提供时间轴视图，默认 true")]

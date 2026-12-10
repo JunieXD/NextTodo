@@ -7,7 +7,7 @@ import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { regionOf } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
-import { useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
 import { keepPicture } from "../backdrop";
@@ -15,7 +15,24 @@ import { desktopShows } from "../desktop";
 import { type Hex } from "../domain/color";
 import { type Preset, backdrop, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
 import type { AppIcon, IconBase, IconColour } from "../mobile";
-import { type Backdrop, type Scheme, setGlass, setScheme, startOwn, tuneAccent, useAccent, useDark, useGlass, useScheme, useTheme } from "../theme";
+import {
+  type Backdrop,
+  type PluginLook,
+  type Scheme,
+  setGlass,
+  setScheme,
+  startOwn,
+  tuneAccent,
+  useAccent,
+  useDark,
+  useGlass,
+  usePluginLook,
+  useScheme,
+  useTheme,
+} from "../theme";
+import { usePaused } from "../plugins/safety";
+import { themesHere } from "../plugins/theme";
+import { said } from "./plugin-switches";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
@@ -66,6 +83,8 @@ let resting: number | undefined;
 export function Appearance() {
   const scheme = useScheme();
   const theme = useTheme();
+  const look = usePluginLook();
+  const pluginThemes = themesHere(useView().board, usePaused());
   const grid = useTimeGridOn();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
@@ -103,23 +122,36 @@ export function Appearance() {
         />
       </div>
       <h2 className="group-title">{tr("主题")}</h2>
-      <RadioGroup.Root className="theme-tiles" aria-label={tr("主题")} value={theme} onValueChange={(t) => setPrefs({ theme: t as Theme })}>
+      <RadioGroup.Root
+        className="theme-tiles"
+        aria-label={tr("主题")}
+        value={look ? pickedKey(look) : theme}
+        onValueChange={(v) => {
+          const picked = pluginThemes.find((t) => pickedKey(t.look) === v)?.look;
+          setPrefs(picked ? { theme: picked.base, plugin_theme: { plugin: picked.plugin, theme: picked.theme } } : { theme: v as Theme });
+        }}
+      >
         {THEMES.map(([t, name]) => (
           <RadioGroup.Item key={t} value={t} className={`theme-tile ${t}`}>
-            <span className="theme-shot" style={t === "glass" ? { "--shot-bg": glassShot(accent, dark) } : undefined}>
-              <b>Aa</b>
-              <span>
-                <i />
-                <i />
-                <i />
-              </span>
-              <u>
-                <i />
-              </u>
-            </span>
+            <Shot style={t === "glass" ? { "--shot-bg": glassShot(accent, dark) } : undefined} />
             {name}
           </RadioGroup.Item>
         ))}
+        {pluginThemes.map(({ look: l, name }) => {
+          const values = l[dark ? "dark" : "light"];
+          const colors = values.surface && {
+            "--shot-bg": values.surface,
+            "--shot-ink": values.text,
+            "--shot-card": values.group,
+            "--shot-line": values["outline-variant"],
+          };
+          return (
+            <RadioGroup.Item key={pickedKey(l)} value={pickedKey(l)} className={`theme-tile ${l.base}`}>
+              <Shot style={colors || undefined} font={values.font} />
+              {said(name)}
+            </RadioGroup.Item>
+          );
+        })}
       </RadioGroup.Root>
       <h2 className="group-title">{tr("明暗")}</h2>
       <div style={{ margin: "0 16px" }}>
@@ -176,6 +208,26 @@ export function Appearance() {
         {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setPrefs({ time_grid: on })} />}
       </div>
     </>
+  );
+}
+
+/** A plugin's theme as the tiles tell it from NextTodo's own. */
+const pickedKey = (l: PluginLook) => JSON.stringify([l.plugin, l.theme]);
+
+/** A theme's tile: its background, a card with three tasks and the tab bar, in its colours and font. */
+function Shot({ style, font }: { style?: CSSProperties; font?: string }) {
+  return (
+    <span className="theme-shot" style={style}>
+      <b style={font ? { fontFamily: font } : undefined}>Aa</b>
+      <span>
+        <i />
+        <i />
+        <i />
+      </span>
+      <u>
+        <i />
+      </u>
+    </span>
   );
 }
 

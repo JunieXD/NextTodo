@@ -28,7 +28,8 @@
 .d-where .icon-btn { flex: none; }
 .d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
-.d-head .check { margin-top: 3px; }
+/* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */
+.d-head .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
 .d-title-wrap { flex: 1; min-width: 0; }
 .d-title { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
 .d-title button { text-align: left; }

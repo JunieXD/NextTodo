@@ -474,9 +474,12 @@ label.row { cursor: pointer; }
 /* A plugin's place (docs/ui/plugins.md): its frame takes the room given it. */
 .plugin-page { flex: 1; min-height: 0; display: flex; }
 .plugin-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: transparent; }
-.plugin-panel { margin: 12px 16px; }
-.panel-scroll .plugin-panel { margin: 12px; }
-.plugin-panel .plugin-frame { display: block; max-height: 50vh; }
+/* A panel's room above and below on what it shows, none while that is nothing. */
+.plugin-panel { padding: 0 16px; }
+.panel-scroll .plugin-panel { padding: 0 12px; }
+.plugin-panel > .plugin-frame, .plugin-panel > .plugin-failed { margin: 12px 0; }
+.plugin-panel > .plugin-frame { display: block; max-height: 50vh; }
+.plugin-panel > .plugin-frame[data-empty] { margin: 0; }
 .plugin-icon { flex: none; object-fit: contain; }
 .plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }

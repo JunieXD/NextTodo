@@ -404,7 +404,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   if (doc === null) return null;
   return (
     <>
-      <iframe ref={frame} className="plugin-frame" style={fit ? { height: tall } : undefined} sandbox="allow-scripts" srcDoc={doc} title={said(m.name)} />
+      <iframe ref={frame} className="plugin-frame" style={fit ? { height: tall } : undefined} data-empty={(fit && tall === 0) || undefined} sandbox="allow-scripts" srcDoc={doc} title={said(m.name)} />
       {picking?.kind === "task" && <TaskPicker onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
       {picking?.kind === "folder" && <FolderPicker mode="plugin" onPick={picking.done} onClose={() => picking.done(null)} />}
       {picking?.kind === "date" && <PickDate onDone={picking.done} />}

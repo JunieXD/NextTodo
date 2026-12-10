@@ -14,4 +14,4 @@
 .sb-item[data-drop] { background: var(--primary-container); color: var(--on-primary-container); }
 .sb-item[data-lifted] { position: relative; z-index: 4; box-shadow: var(--shadow-3); opacity: .6; }
 .sb-item[data-lifted]:not(.on) { background: var(--surface-high); }
-.sb-line { position: absolute; z-index: 5; left: calc(42px + var(--depth) * 18px); right: 8px; height: 2px; margin-top: -2px; border-radius: 1px; background: var(--primary); pointer-events: none; }
+.sb-line { position: absolute; z-index: 5; left: calc(42px + var(--depth) * 12px); right: 8px; height: 2px; margin-top: -2px; border-radius: 1px; background: var(--primary); pointer-events: none; }

@@ -389,7 +389,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
         <FolderContextMenu folder={id}>
           <button
             className={`sb-item${at === (id ?? "root") ? " on" : ""}`}
-            style={{ paddingLeft: 10 + depth * 18 }}
+            style={{ paddingLeft: 10 + depth * 12 }}
             data-into={id ?? ""}
             data-parent={parent ?? ""}
             data-depth={depth}

@@ -20,7 +20,7 @@
 - 页面来自 Tauri 的本地地址，和服务器不同源。HTTP 经 `@tauri-apps/plugin-http` 由 Rust 发出，不受跨域限制，服务端不需要 CORS。
 - 令牌和服务器地址用 Capacitor Preferences 存（不在 Capacitor 里时它就是 `localStorage`），和 Android 共用一套代码；桌面没有小组件要读它。
 - HTTP 插件关掉了默认的 Cookie：服务端登录时照样设 Cookie，App 不存也不发，只用令牌。
-- 页面只有监听事件、开机自启和 HTTP 请求这几项权限（`capabilities/default.json`），[提醒卡片](#弹窗提醒)的页面只能监听事件（`capabilities/reminder-card.json`）。HTTP 请求可以发往任意 `http(s)://` 地址和端口，因为服务器由用户填；范围里不写端口（`https://*`）时插件只放行默认端口。
+- 页面只有监听事件、开机自启和 HTTP 请求这几项权限（`capabilities/default.json`），[提醒卡片](#弹窗提醒)的页面只能监听事件（`capabilities/reminder-card.json`）；macOS 和 Linux 上每个页面还能查有没有通知权限（`capabilities/notifications.json`）：通知插件给每个页面加的脚本一加载就查，不允许就报错。Windows 上不用这个插件。HTTP 请求可以发往任意 `http(s)://` 地址和端口，因为服务器由用户填；范围里不写端口（`https://*`）时插件只放行默认端口。
 
 ## 窗口和图标
 

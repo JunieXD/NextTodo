@@ -25,12 +25,12 @@ function toggleLine(source: string, line: number): string {
 
 /** Whether a checklist item is ticked: its box, first in it, or in its first paragraph where blank lines
  * part the items. */
-const ticked = (n: NonNullable<ExtraProps["node"]>): boolean =>
+export const ticked = (n: NonNullable<ExtraProps["node"]>): boolean =>
   n.children.some((c) => c.type === "element" && (c.tagName === "input" ? !!c.properties.checked : c.tagName === "p" && ticked(c)));
 
 /** A checklist item's own words, struck through once it is ticked, apart from the lists in it, whose
  * items are ticked on their own. */
-function own(children: ReactNode): ReactNode[] {
+export function own(children: ReactNode): ReactNode[] {
   const parts: ReactNode[][] = [[]];
   for (const c of Children.toArray(children)) {
     if (isValidElement(c) && (c.type === "ul" || c.type === "ol")) parts.push([c], []);
@@ -46,7 +46,7 @@ type Node = { type: string; value?: string; children?: Node[] };
 const LINE = /\r\n?|\n/;
 
 /** A line break typed is one shown, as in GitHub's comments: Markdown takes a single one for a space. */
-function breaks() {
+export function breaks() {
   const within = (node: Node): Node[] => {
     if (node.type === "text" && LINE.test(node.value!)) {
       return node.value!.split(LINE).flatMap((line, i) => [...(i ? [{ type: "break" }] : []), { type: "text", value: line }]);
@@ -89,7 +89,7 @@ function scheme(href: string): string | null {
 
 /** Links of all but the refused schemes, references, and paths on a computer: links only, a picture loading
  * only from where react-markdown allows. */
-const urlTransform = (url: string, key: string) => {
+export const urlTransform = (url: string, key: string) => {
   if (url.startsWith(REFERENCE) || (key === "href" && localPath(url))) return url;
   const s = key === "href" ? scheme(url) : null;
   return s === null ? defaultUrlTransform(url) : REFUSED.includes(s) ? "" : url;

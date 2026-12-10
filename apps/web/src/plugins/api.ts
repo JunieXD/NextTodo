@@ -143,5 +143,7 @@ export interface Nt {
     date(date: string): Promise<string>;
     /** As a task's row writes its due date, “11月27日截止” or, `countdown`, “还剩 5 天”. */
     due(due: Due, countdown?: boolean): Promise<string>;
+    /** Markdown, a description say, as NextTodo shows it: HTML with no script in it, for `<nt-markdown>`. */
+    markdown(text: string): Promise<string>;
   };
 }

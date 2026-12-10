@@ -48,6 +48,10 @@ async function draw() {
   if (day) await nt.ui.toast(await nt.format.date(day));
   const due = ready.find((t) => t.due)?.due;
   if (due) console.log(await nt.format.due(due), await nt.format.due(due, true));
+  const notes = document.querySelector("nt-markdown")!;
+  notes.setAttribute("text", ready[0]?.description || "- [ ] 写初稿");
+  console.log(await nt.format.markdown("**粗体**"));
+  notes.addEventListener("change", (e) => console.log((e as CustomEvent<{ text: string }>).detail.text));
   if (await nt.ui.confirm("打开主页？")) await nt.ui.openUrl("https://example.com");
   await nt.ui.close();
 }

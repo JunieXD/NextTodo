@@ -67,7 +67,7 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 | `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `list()` lists those it put |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog |
-| `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left" |
+| `nt.format` | Writes dates and due dates as NextTodo does: `date("2026-11-27")` is "Nov 27", `due(due, true)` "5 days left"; `markdown(text)` turns Markdown into HTML as a task's description shows it |
 
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute.
 
@@ -104,7 +104,7 @@ Shared folders keep their members' permissions: a plugin can't change a folder i
 
 - Scripts, styles and pictures go into the page (`npm run build` does it); don't load scripts from the internet.
 - Forms in a page can't be submitted: use a button's click and the Enter key in an input (check `e.isComposing`, so as not to cut an input method short).
-- Build the interface with the components NextTodo puts in the page: `<nt-button variant="tonal|text|danger">`, `<nt-row clickable chevron>` (slots `sub` and `end`), `<nt-switch checked>`, `<nt-segmented value>` (with `<option>`s inside), `<nt-badge color>`, `<nt-icon name>`, `<nt-empty icon>` (slot `sub`), and a task's row as the lists have it, `<nt-task task="task ID">` (with `read`). Plain `button`, `input` and `select` already look like NextTodo's.
+- Build the interface with the components NextTodo puts in the page: `<nt-button variant="tonal|text|danger">`, `<nt-row clickable chevron>` (slots `sub` and `end`), `<nt-switch checked>`, `<nt-segmented value>` (with `<option>`s inside), `<nt-badge color>`, `<nt-icon name>`, `<nt-empty icon>` (slot `sub`), and a task's row as the lists have it, `<nt-task task="task ID">` (with `read`), and Markdown as a task's description shows it, `<nt-markdown text="…" checkable>` (with `checkable`, a checkbox clicked changes the text and fires a `change` event whose `detail.text` is the new text, for you to save). Plain `button`, `input` and `select` already look like NextTodo's.
 - For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-container`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, and `--nt-font`, `--nt-font-size`, `--nt-line-height`, `--nt-radius`, `--nt-radius-small`, `--nt-space`. The page then follows the theme, light or dark and the text size.
 
 ## Themes

@@ -17,7 +17,7 @@ import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
 import { Rejected } from "../domain/apply";
 import { dateOf, day, dueLabel, isoDate } from "../domain/dates";
-import { type Checked, checkDate, checkTime } from "../domain/text";
+import { type Checked, checkDate, checkDescription, checkTime } from "../domain/text";
 import { language, tr } from "../i18n";
 import { input } from "../lock";
 import { useSession, useUndo, useView } from "../session";
@@ -344,6 +344,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         return dateOf(day(checked(args[0], checkDate)), new Date());
       case "format.due":
         return dueLabel(due(args[0]), new Date(), args[1] === true);
+      case "format.markdown":
+        return (await import("./markdown")).markdownHtml(checked(args[0], checkDescription));
       default:
         throw new Refused("unsupported", tr("这台设备上的 NextTodo 还不支持 {{call}}", { call }));
     }

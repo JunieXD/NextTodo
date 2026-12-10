@@ -50,7 +50,7 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 - 每个页面一个 HTML 文件，脚本、样式和图片都打进页面（模板的 build 会做），不从网上加载脚本。
 - 联网只能用 HTTPS，连 `network` 写明的网站。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（回车时看 `e.isComposing`，别打断输入法）。
-- 界面用 NextTodo 放进页面的组件，不自己画：`<nt-button variant="tonal|text|danger">`、`<nt-row clickable chevron>`（插槽 `sub`、`end`）、`<nt-switch checked>`、`<nt-segmented value>`（里面放 `<option>`）、`<nt-badge color="primary|error|warn|neutral">`、`<nt-icon name>`、`<nt-empty icon>`（插槽 `sub`）、`<nt-task task="事项 ID">`（要 `read`）。普通的 `button`、`input`、`select` 也已经是 NextTodo 的样子。
+- 界面用 NextTodo 放进页面的组件，不自己画：`<nt-button variant="tonal|text|danger">`、`<nt-row clickable chevron>`（插槽 `sub`、`end`）、`<nt-switch checked>`、`<nt-segmented value>`（里面放 `<option>`）、`<nt-badge color="primary|error|warn|neutral">`、`<nt-icon name>`、`<nt-empty icon>`（插槽 `sub`）、`<nt-task task="事项 ID">`（要 `read`）、`<nt-markdown text="…" checkable>`（显示事项描述这类 Markdown，不要自己转 HTML；`checkable` 时点勾选框发出 `change`，`detail.text` 是改后的文字，插件自己存）。普通的 `button`、`input`、`select` 也已经是 NextTodo 的样子。
 - 颜色、字号、圆角和间距只用主题变量，不写死颜色：`--nt-surface`、`--nt-surface-container`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-radius`、`--nt-radius-small`、`--nt-space`。这样换主题、深浅色和字号时跟着变。
 - 先按手机单手操作设计，点按的地方不小于 44 px；`nt.context.layout` 是 `narrow` 还是 `wide`，窄的和宽的都要能用。这台设备做不到的（`nt.context.can`），把入口藏起来。
 - 界面文字跟着 `nt.context.language`（`zh`、`en`），用 NextTodo 的叫法：事项、文件夹、截止、开始、完成。提示、确认、选事项、文件夹和日子用 `nt.ui`，日期用 `nt.format` 写。

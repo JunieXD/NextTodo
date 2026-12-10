@@ -24,7 +24,8 @@ export type Call =
   | "ui.openUrl"
   | "ui.close"
   | "format.date"
-  | "format.due";
+  | "format.due"
+  | "format.markdown";
 
 export type FromFrame =
   | { nt: "call"; id: number; call: Call; args: unknown[] }

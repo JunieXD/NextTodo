@@ -292,8 +292,87 @@ class NtTask extends HTMLElement {
 }
 customElements.define("nt-task", NtTask);
 
+/** A checklist item's line, as ui/Markdown.tsx ticks it: this frame can't load its code. */
+const ITEM = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
+
+/** Markdown, a description say, as NextTodo shows it (`nt.format.markdown`): its `text`. Links open with
+ * `nt.ui.openUrl`. With `checkable`, a box clicked ticks its item: the element takes the text so changed
+ * and says so with a `change` event, `detail.text`, for the plugin to save. */
+class NtMarkdown extends HTMLElement {
+  static observedAttributes = ["text"];
+  #root: ShadowRoot | undefined;
+  #asked = 0;
+  /** The text what is shown was made of, its items' lines those of this text. */
+  #shown = "";
+  connectedCallback() {
+    if (this.#root) return;
+    this.#root = this.attachShadow({ mode: "closed" });
+    this.#root.addEventListener("click", (e) => {
+      const at = e.target instanceof Element ? e.target : null;
+      const link = at?.closest("a");
+      if (link) {
+        e.preventDefault();
+        return void nt.ui.openUrl(link.getAttribute("href")!);
+      }
+      const box = at?.closest<HTMLElement>(".box");
+      const item = box?.closest<HTMLElement>("li.ck");
+      // While another text is on its way, what is shown has the old one's lines.
+      if (!box || !item || !this.hasAttribute("checkable") || this.getAttribute("text") !== this.#shown) return;
+      const lines = this.#shown.split("\n");
+      const n = Number(item.dataset.line) - 1;
+      lines[n] = lines[n].replace(ITEM, (_, open: string, mark: string, close: string) => `${open}${mark === " " ? "x" : " "}${close}`);
+      // Ticked at once, and ready for the next click before the text comes back drawn.
+      box.dataset.checked = String(item.classList.toggle("on"));
+      this.#shown = lines.join("\n");
+      this.setAttribute("text", this.#shown);
+      this.dispatchEvent(new CustomEvent("change", { detail: { text: this.#shown } }));
+    });
+    void this.draw();
+  }
+  attributeChangedCallback() {
+    void this.draw();
+  }
+  async draw() {
+    if (!this.#root) return;
+    const asked = ++this.#asked;
+    const text = this.getAttribute("text") ?? "";
+    const html = await nt.format.markdown(text);
+    // What a later text asked for is on its way.
+    if (asked !== this.#asked) return;
+    this.#shown = text;
+    this.#root.innerHTML = `<style>
+      :host { display: block; line-height: 1.65; overflow-wrap: anywhere; }
+      ${HIDDEN}
+      * { box-sizing: border-box; }
+      .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
+      :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: inherit; font-weight: 600; }
+      p { margin: 6px 0; }
+      :is(ul, ol) { margin: 6px 0; padding-left: 20px; }
+      a { color: var(--nt-primary); text-decoration: underline; cursor: pointer; }
+      pre { overflow-x: auto; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--nt-surface-container); }
+      code { font: 13px ui-monospace, Menlo, monospace; background: var(--nt-surface-container); padding: 1px 5px; border-radius: 5px; }
+      pre code { padding: 0; background: none; }
+      hr { border: 0; border-top: .5px solid var(--nt-outline-variant); margin: 12px 0; }
+      table { border-collapse: collapse; } :is(th, td) { border: .5px solid var(--nt-outline-variant); padding: 4px 8px; }
+      blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--nt-primary-container); color: var(--nt-text-variant); }
+      ul.contains-task-list { list-style: none; padding-left: 0; }
+      li.ck { position: relative; padding-left: 28px; list-style: none; }
+      li.ck > .ck-own { padding: 3px 0; }
+      li.ck.on > .ck-own { color: var(--nt-outline); text-decoration: line-through; }
+      li > :is(ul, ol) { margin: 0; }
+      .box { position: absolute; left: 0; top: 7px; width: 18px; height: 18px; border-radius: 5px; border: 1.8px solid var(--nt-outline); display: grid; place-items: center; color: transparent; }
+      .box[data-checked="true"] { background: var(--nt-primary); border-color: var(--nt-primary); color: var(--nt-on-primary); }
+      :host([checkable]) .box { cursor: pointer; }
+      :host([checkable]) .box::before { content: ""; position: absolute; inset: -13px; }
+      @media (pointer: fine) { :host([checkable]) .box::before { inset: 0; } }
+    </style><div class="md">${html}</div>`;
+  }
+}
+customElements.define("nt-markdown", NtMarkdown);
+
 declare global {
   interface HTMLElementTagNameMap {
     "nt-task": NtTask;
+    "nt-markdown": NtMarkdown;
   }
 }

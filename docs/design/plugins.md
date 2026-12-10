@@ -135,7 +135,7 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | `nt.badges` | `set(事项 ID, {text, color})` 给事项加小标签，`text` 最多 8 个字，`color` 是主题里的 `primary`、`error`、`warn`、`neutral` 之一；`set(事项 ID, null)` 去掉；`list()` 列出它在用户看得到的事项上加的。每个插件在每个事项上最多一个 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消，要 `notify`，见下面的“插件的通知”。网页不能发通知：`nt.context.can.notify` 是 `false`，调用时抛出 `unsupported` |
 | `nt.ui` | `open(ID)` 在主体里打开这个事项或文件夹；`toast(文字)` 底部提示条；`confirm(文字)` 确认框；`pickTask()`、`pickFolder()`、`pickDate()` 主体的选择面板；`openUrl(网址)` 先显示网址请用户确认，再用系统浏览器打开（读到的内容可能写在网址里），后台不能用；`close()` 关掉自己的对话框 |
-| `nt.format` | 按主体的写法写日期、时间、截止和剩余天数，如“11月27日截止”“还剩 5 天”，跟着界面语言 |
+| `nt.format` | 按主体的写法写日期、时间、截止和剩余天数，如“11月27日截止”“还剩 5 天”，跟着界面语言；`markdown(文字)` 把 Markdown 按事项描述的写法转成 HTML，给 `<nt-markdown>` 用 |
 
 - 写得太快的报错：每个插件在每台设备上，`nt.apply`、`nt.storage`、`nt.badges` 和 `nt.notify` 的写入合起来每分钟最多 60 次，超了直接抛出，免得有 bug 的插件刷爆同步和改动记录。
 - 插件的通知（`nt.notify`）：
@@ -151,7 +151,8 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 这些由 NextTodo 在加载插件时放进 iframe，不打包进插件：NextTodo 改版、换主题，各插件跟着变，不用发新版本。插件用得越多，越像 NextTodo 的一部分。
 
 - 主题变量：一组公开的 CSS 变量，`--nt-` 开头：各层的底色、文字、分隔线、主色、主题色、成功、警告、错误，图表的数据色 `--nt-chart-1` 到 `--nt-chart-5`；字体、字号、行高、圆角、间距。值由主体按当前的主题、明暗、主题色和[系统字号](../ui.md#字体和字号)算出，变了 iframe 里跟着变。主体内部的变量怎么改名、怎么重组都行，只改这一处对应。
-- 组件：`<nt-button>`、`<nt-row>`、`<nt-segmented>`、`<nt-switch>`、`<nt-badge>`、`<nt-icon>`、`<nt-empty>`，还有和列表里一样的事项行 `<nt-task>`。公开的只有名字和属性，里面怎么画是主体的事，插件改不了它们内部的样式。普通的 `button`、`input`、`select` 也是主体的样子。
+- 组件：`<nt-button>`、`<nt-row>`、`<nt-segmented>`、`<nt-switch>`、`<nt-badge>`、`<nt-icon>`、`<nt-empty>`，还有和列表里一样的事项行 `<nt-task>`，和事项描述一样显示 Markdown 的 `<nt-markdown>`。公开的只有名字和属性，里面怎么画是主体的事，插件改不了它们内部的样式。普通的 `button`、`input`、`select` 也是主体的样子。
+- `<nt-markdown text="…">` 按[描述](../ui.md#详情)的规则显示，不带原始 HTML 和脚本：只有网页链接能点，点了走 `nt.ui.openUrl`；图片只写它的说明文字。带 `checkable` 时点清单的勾选框，它改好自己的 `text`，发出 `change` 事件（`detail.text` 是改后的文字），由插件存下；不带时勾选框只显示。
 - 主体的弹窗和写法：提示条、确认框，选事项、文件夹和日子的面板见 `nt.ui`，日期的写法见 `nt.format`，插件不自己画。
 - 插件自己的排版随意，颜色、字号和间距用变量；检查工具查出写死的颜色。
 - 主题插件只给颜色和字体，在 `base` 那套自带的主题上改；圆角、间距、卡片和动效是每套自带主题自己的设计，跟着 `base`。主色和主题色也不给，同自带的主题，用用户选的主题色。浅色和深色给同样的变量，要么只给字体，要么连颜色一起给；颜色一个不少，这样每种文字在它所在的底色上看不看得清都算得出来：

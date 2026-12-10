@@ -81,6 +81,7 @@ const nt: Nt = {
   format: {
     date: (date) => call("format.date", date),
     due: (due, countdown) => call("format.due", due, countdown ?? false),
+    markdown: (text) => call("format.markdown", text),
   },
 };
 Object.defineProperty(globalThis, "nt", { value: nt });

@@ -43,8 +43,10 @@ export function LogPage() {
   const [deleted, setDeleted] = useState(false);
   /** Whether those older than a week show too. */
   const [older, setOlder] = useState(false);
-  /** The batches shown and whether there are older ones; none while the first page comes. */
-  const [shown, setShown] = useState<{ batches: LogBatch[]; more: boolean } | null>(null);
+  /** The batches shown, of all or the deleted, and whether there are older ones; none while the first page
+   * comes. Those of the other kept while these are asked for, so that the page doesn't empty meanwhile. */
+  const [shown, setShown] = useState<{ deleted: boolean; batches: LogBatch[]; more: boolean } | null>(null);
+  const current = shown?.deleted === deleted;
   const batches = shown?.batches ?? null;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
@@ -65,15 +67,16 @@ export function LogPage() {
   /** Answers to what was asked for another list are dropped: before the filter changed, changes
    * came in or the first page came. */
   const asked = useRef(0);
-  /** The oldest batch shown: changes coming in fetch the list again as far back, keeping the place. */
-  const oldest = useRef<number>(undefined);
+  /** The oldest batch shown, and of which list: changes coming in fetch it again as far back, keeping the
+   * place. */
+  const oldest = useRef<{ deleted: boolean; batch?: number }>(undefined);
   useEffect(() => {
-    oldest.current = batches?.at(-1)?.batch;
-  }, [batches]);
+    oldest.current = shown ? { deleted: shown.deleted, batch: shown.batches.at(-1)?.batch } : undefined;
+  }, [shown]);
 
   useEffect(() => {
     const at = ++asked.current;
-    const back = oldest.current;
+    const back = oldest.current?.deleted === deleted ? oldest.current.batch : undefined;
     void (async () => {
       let list = await page(deleted);
       let full = list.length === PAGE;
@@ -90,13 +93,18 @@ export function LogPage() {
         asked.current++;
         // A page loaded meanwhile stays, and whether there are more after it.
         setShown((s) =>
-          back !== undefined && s?.batches.length && s.batches[s.batches.length - 1].batch < back
-            ? { batches: [...fresh, ...s.batches.filter((b) => b.batch < back)], more: s.more }
-            : { batches: fresh, more },
+          back !== undefined && s?.deleted === deleted && s.batches.length && s.batches[s.batches.length - 1].batch < back
+            ? { deleted, batches: [...fresh, ...s.batches.filter((b) => b.batch < back)], more: s.more }
+            : { deleted, batches: fresh, more },
         );
         setFailed(null);
       },
-      (e: unknown) => at === asked.current && setFailed(forUser(tr("读取改动记录"), e)),
+      (e: unknown) => {
+        if (at !== asked.current) return;
+        // Not the other list under this one's error.
+        setShown((s) => (s?.deleted === deleted ? s : null));
+        setFailed(forUser(tr("读取改动记录"), e));
+      },
     );
   }, [deleted, seq, tries]);
 
@@ -107,7 +115,7 @@ export function LogPage() {
       .then(
         (next) => {
           if (at !== asked.current) return;
-          setShown((s) => s && { batches: [...s.batches, ...next], more: next.length === PAGE });
+          setShown((s) => s && { ...s, batches: [...s.batches, ...next], more: next.length === PAGE });
         },
         (e: unknown) => at === asked.current && snack(forUser(tr("读取改动记录"), e)),
       )
@@ -165,7 +173,6 @@ export function LogPage() {
           ]}
           value={deleted ? "deleted" : "all"}
           onChange={(v) => {
-            setShown(null);
             setOlder(false);
             setDeleted(v === "deleted");
           }}
@@ -180,6 +187,7 @@ export function LogPage() {
           </button>
         </p>
       ) : (
+        current &&
         recent &&
         !recent.length && (
           <p className="empty">{hidden ? (deleted ? tr("7 天内暂无删除") : tr("7 天内暂无改动")) : deleted ? tr("90 天内暂无删除") : tr("90 天内暂无改动")}</p>
@@ -226,7 +234,8 @@ export function LogPage() {
           {tr("查看 7 天前的改动")}
         </button>
       ) : (
-        shown?.more && (
+        current &&
+        shown.more && (
           <button className="text-btn log-more" disabled={loading} onClick={() => loadMore(shown.batches)}>
             {tr("加载更多")}
           </button>

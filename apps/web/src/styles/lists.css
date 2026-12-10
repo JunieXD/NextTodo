@@ -238,6 +238,9 @@
 /* The change log: what was done as an icon, to what, how and by whom, and when on the right. */
 .log-list { --sep-left: 60px; }
 .log-row > .row-inner { width: 100%; text-align: start; }
+/* A run's batches unfolded under it, a step in (docs/ui/history.md). */
+.log-list .fold { --sep-left: 76px; }
+.log-list .fold .log-row > .row-inner { padding-left: 32px; }
 .log-icon { width: 32px; height: 32px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-highest); color: var(--on-surface-variant); }
 .log-icon.done { background: var(--primary-container); color: var(--on-primary-container); }
 .log-icon.deleted { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }

@@ -13,7 +13,7 @@ A plugin is a GitHub repository, and each version is a release whose `plugin.zip
 
 Developer mode finds the installed plugin by the English name in `plugin.json` and only swaps its pages: after changing `plugin.json` (its name, permissions or pages), run `npm run build` and install from the file again. Phones have no developer mode: build and install from the file after every change.
 
-Two complete examples use the background, panels, badges and task events: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits).
+Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel and `nt.storage`.
 
 ## plugin.json
 

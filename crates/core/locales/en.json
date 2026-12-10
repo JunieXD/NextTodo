@@ -458,6 +458,7 @@
   "周一": "Monday",
   "周日": "Sunday",
   "命令行": "Command line",
+  "哪个 skill：nexttodo 管理待办，nexttodo-plugin 写插件": "Which skill: nexttodo manages to-dos, nexttodo-plugin writes plugins",
   "回复被服务商的内容审核拦下": "The answer was blocked by the provider's content moderation",
   "固定的文件夹已不在，改用默认位置": "The set folder is gone; using the default",
   "国庆节": "National Day",

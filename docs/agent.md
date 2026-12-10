@@ -319,13 +319,13 @@ bearer_token_env_var = "NEXTTODO_TOKEN"
 
 ## Skill
 
-`skills/nexttodo/SKILL.md` 教 agent 什么时候用、怎么用 NextTodo。命令行带着同一版本的一份，用它安装：
+`skills/nexttodo/SKILL.md` 教 agent 什么时候用、怎么用 NextTodo，`skills/nexttodo-plugin/SKILL.md` 教它写 NextTodo 的[插件](design/plugins.md#开发)。命令行带着同一版本的这两份，用它安装：
 
 ```sh
 nexttodo skill install                   # 装到本机已有的 Claude Code、Codex：~/.claude/skills、~/.codex/skills
 nexttodo skill install --dir <目录>       # 装到其他 agent 的 skill 目录，可以给多个
 ```
 
-- 写到 `<目录>/nexttodo/SKILL.md`，覆盖已有的；升级命令行后再运行一次。
-- 不支持 skill 的 agent 运行 `nexttodo skill show`，它打印同一份内容，由 agent 记进自己的长期记忆或规则文件。
-- `<目录>/nexttodo` 是链接时跳过，比如开发时把它链接到了仓库里的 `skills/nexttodo`。
+- 写到 `<目录>/nexttodo/SKILL.md` 和 `<目录>/nexttodo-plugin/SKILL.md`，覆盖已有的；升级命令行后再运行一次。
+- 不支持 skill 的 agent 运行 `nexttodo skill show`（写插件的是 `nexttodo skill show nexttodo-plugin`），它打印同一份内容，由 agent 记进自己的长期记忆或规则文件。
+- `<目录>/<名字>` 是链接时跳过，比如开发时把它链接到了仓库里的 `skills/nexttodo`。

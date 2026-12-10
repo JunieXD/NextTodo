@@ -700,7 +700,10 @@ pub enum Skill {
         dir: Vec<PathBuf>,
     },
     #[command(about = tr!("输出 skill 的内容，供不支持 skill 的 agent 写入长期记忆或规则文件"))]
-    Show,
+    Show {
+        #[arg(default_value = "nexttodo", value_parser = clap::builder::PossibleValuesParser::new(crate::SKILLS.map(|(name, _)| name)), help = tr!("哪个 skill：nexttodo 管理待办，nexttodo-plugin 写插件"))]
+        name: String,
+    },
 }
 
 #[derive(Subcommand)]

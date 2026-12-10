@@ -12,6 +12,7 @@ export type Call =
   | "storage.remove"
   | "storage.keys"
   | "badges.set"
+  | "badges.list"
   | "notify.schedule"
   | "notify.cancel"
   | "ui.open"

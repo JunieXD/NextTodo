@@ -56,7 +56,7 @@ const nt: Nt = {
     remove: (key) => call("storage.remove", key),
     keys: () => call("storage.keys"),
   },
-  badges: { set: (task, badge) => call("badges.set", task, badge) },
+  badges: { set: (task, badge) => call("badges.set", task, badge), list: () => call("badges.list") },
   notify: {
     schedule: (n) => call("notify.schedule", n),
     cancel: (id) => call("notify.cancel", id),

@@ -25,7 +25,11 @@ const VERSION: &str = match option_env!("NEXTTODO_VERSION") {
 };
 
 /// The skill of this version, which `skill install` puts where agents find it.
-const SKILL: &str = include_str!("../../../skills/nexttodo/SKILL.md");
+/// The skills for agents, by name: using NextTodo, and writing its plugins.
+const SKILLS: [(&str, &str); 2] = [
+    ("nexttodo", include_str!("../../../skills/nexttodo/SKILL.md")),
+    ("nexttodo-plugin", include_str!("../../../skills/nexttodo-plugin/SKILL.md")),
+];
 
 /// The day and time here, in a tool's arguments: starts come by them, and repeating tasks done move on
 /// from the day (docs/agent.md#引用).
@@ -102,8 +106,8 @@ fn password_login(server: Server, name: &str, read_only: bool) -> anyhow::Result
     Ok(Config { url: server.url, token })
 }
 
-/// Writes the skill into `<dir>/nexttodo/SKILL.md` for each skill directory: those given, or those
-/// of the agents found here.
+/// Writes the skills into `<dir>/<name>/SKILL.md` for each skill directory: those given, or those of the
+/// agents found here.
 fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
     let dirs = if dirs.is_empty() {
         let home = std::env::home_dir().context(tr!("无法找到用户主目录"))?;
@@ -117,16 +121,18 @@ fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
         dirs
     };
     for dir in dirs {
-        let target = dir.join("nexttodo");
-        // Linked to a copy kept up to date some other way, such as the repository's.
-        if target.is_symlink() {
-            println!("{}", printable(&tr!("跳过 {{path}}：它是链接", path = target.display())));
-            continue;
+        for (name, skill) in SKILLS {
+            let target = dir.join(name);
+            // Linked to a copy kept up to date some other way, such as the repository's.
+            if target.is_symlink() {
+                println!("{}", printable(&tr!("跳过 {{path}}：它是链接", path = target.display())));
+                continue;
+            }
+            std::fs::create_dir_all(&target).with_context(|| tr!("无法创建 {{path}}", path = target.display()))?;
+            let file = target.join("SKILL.md");
+            std::fs::write(&file, skill).with_context(|| tr!("无法写入 {{path}}", path = file.display()))?;
+            println!("{}", printable(&tr!("已安装到 {{path}}", path = file.display())));
         }
-        std::fs::create_dir_all(&target).with_context(|| tr!("无法创建 {{path}}", path = target.display()))?;
-        let file = target.join("SKILL.md");
-        std::fs::write(&file, SKILL).with_context(|| tr!("无法写入 {{path}}", path = file.display()))?;
-        println!("{}", printable(&tr!("已安装到 {{path}}", path = file.display())));
     }
     Ok(())
 }
@@ -522,8 +528,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Undo(UndoArgs { batch }) => write("undo", json!({ "batch": batch }), j),
         Command::Mcp => mcp(),
         Command::Skill { command: Skill::Install { dir } } => install_skill(dir),
-        Command::Skill { command: Skill::Show } => {
-            print!("{SKILL}");
+        Command::Skill { command: Skill::Show { name } } => {
+            let (_, skill) = SKILLS.iter().find(|(n, _)| *n == name).expect("one of the names clap allows");
+            print!("{skill}");
             Ok(())
         }
     }

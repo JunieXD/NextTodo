@@ -12,6 +12,7 @@ import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
 import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { TaskId } from "../api/types/TaskId";
 import { Rejected } from "../domain/apply";
@@ -268,6 +269,8 @@ export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Show
         await wrote(plugin.id, signal);
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal);
       }
+      case "badges.list":
+        return store.getView().board.snapshot.plugin_badges.filter((b) => b.plugin === plugin.id).map(({ task, text, color }) => ({ task, badge: { text, color } }));
       case "badges.set": {
         const [task, badge] = args as [unknown, { text?: unknown; color?: unknown } | null];
         const shown = badge === null ? null : { text: text(badge?.text, 8), color: badge?.color as "primary" };
@@ -352,11 +355,15 @@ export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Show
   useEffect(() => {
     if (reads) return onTaskEvents(store, user.id, (events) => events.forEach(([event, value]) => send({ nt: "event", event, value })));
   }, [reads, store, user.id]);
-  // Drawn again as the data changes, whatever changed it; the background is not shown.
-  const shown = at.place !== "background" && may("read");
+  // Drawn again as the data it can read changes, whatever changed it: all of it with `read`, else its own;
+  // the background is not shown.
+  const own = useRef<PluginData[]>(undefined);
   useEffect(() => {
-    if (shown) send({ nt: "event", event: "data", value: undefined });
-  }, [shown, board]);
+    if (at.place === "background") return;
+    const [was, now] = [own.current, board.snapshot.plugin_data.filter((d) => d.plugin === plugin.id)];
+    own.current = now;
+    if (reads || !was || now.length !== was.length || now.some((d, i) => d !== was[i])) send({ nt: "event", event: "data", value: undefined });
+  }, [at.place, reads, board, plugin.id]);
 
   if (doc === null) return null;
   return (

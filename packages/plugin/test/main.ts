@@ -31,6 +31,8 @@ async function draw() {
   const badge: Badge = { text: "3", color: "primary" };
   for (const t of ready) await nt.badges.set(t.id, badge);
   if (ready[0]) await nt.badges.set(ready[0].id, null);
+  const shown: Badge[] = (await nt.badges.list()).filter(({ task }) => task !== ready[0]?.id).map(({ badge }) => badge);
+  console.log(shown);
 
   if (nt.context.can.notify) {
     await nt.notify.schedule({ id: "break", at: Date.now() + 5 * 60_000, title: "休息一下", body: "5 分钟" });

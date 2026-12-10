@@ -86,7 +86,8 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 export interface Events {
   /** The context changed; only frames on show hear it. */
   context: Context;
-  /** The data changed, from anywhere; only frames on show hear it, to draw again. */
+  /** The data it can read changed, from anywhere: with `read` any of it, without its own; only frames on show
+   * hear it, to draw again. */
   data: undefined;
   /** Done in this device's interface while the plugin runs; with `read`. */
   "task.created": Task;
@@ -112,6 +113,8 @@ export interface Nt {
   badges: {
     /** One per task and plugin; null takes it off. */
     set(task: TaskId, badge: Badge | null): Promise<void>;
+    /** Those it has on the tasks the user sees. */
+    list(): Promise<{ task: TaskId; badge: Badge }[]>;
   };
   /** With `notify`, where `context.can.notify`. */
   notify: {

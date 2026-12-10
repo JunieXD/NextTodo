@@ -123,11 +123,11 @@ NextTodo 另外记下作者改不了的：这个版本的发布日期和更新�
 | 接口 | 说明 |
 |---|---|
 | `nt.context` | 在哪个位置、哪个事项或文件夹的 ID、当前用户的 ID、界面语言、主题、布局（`narrow`、`wide`，同主体的窄屏和宽屏）、这台设备能做什么（`can`，如 `can.notify`）；`nt.on("context")` 在它变了时调用，只给显示着的界面 |
-| `nt.data()` | 本机副本里的 `user`、`folders`、`tasks`、`dependencies`、`completions`、`shares`、`people`，格式同 [`/snapshot`](../api.md#端点) 和 [API 的实体](../api.md#实体)，事项带[派生状态](../design.md#派生状态)；插件照主体的规则判断“我的事项”和只读的共享文件夹；`nt.on("data")` 在数据变了时调用，不论改动从哪来，只给显示着的界面，用来重画；后台收不到，要最新的数据时调 `nt.data()` |
+| `nt.data()` | 本机副本里的 `user`、`folders`、`tasks`、`dependencies`、`completions`、`shares`、`people`，格式同 [`/snapshot`](../api.md#端点) 和 [API 的实体](../api.md#实体)，事项带[派生状态](../design.md#派生状态)；插件照主体的规则判断“我的事项”和只读的共享文件夹；`nt.on("data")` 在它读得到的数据变了时调用（有 `read` 的是这些和它自己的数据，没有的只是它自己的数据），不论改动从哪来，只给显示着的界面，用来重画；后台收不到，要最新的数据时调 `nt.data()` |
 | `nt.on(事件)` | 除了上面两个，还有 `task.created`、`task.completed`、`task.updated`、`task.deleted`，带着事项。只在插件运行着时、由这台设备的界面里做的改动触发：别的设备同步来的、agent 和插件做的都不触发，所以几台设备不会各做一遍，插件之间也不会你改我、我改你没完。这台设备上别的页面（标签页、窗口）里做的，等服务端存下、这一页也同步到了才触发，那时 `nt.data()` 里已经有它；离线时等联网后。错过的不补：插件按数据算（打卡读完成记录），事件只当作“该看看了”。要 `read` |
 | `nt.apply(ops)` | 提交一组[操作](../api.md#改动)，同界面的改动：一起生效或一起不生效，算一步撤销；能提交哪些见[权限](#权限)，被拒绝时带着原因抛出 |
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，见[插件的数据](#插件的数据) |
-| `nt.badges` | `set(事项 ID, {text, color})` 给事项加小标签，`text` 最多 8 个字，`color` 是主题里的 `primary`、`error`、`warn`、`neutral` 之一；`set(事项 ID, null)` 去掉。每个插件在每个事项上最多一个 |
+| `nt.badges` | `set(事项 ID, {text, color})` 给事项加小标签，`text` 最多 8 个字，`color` 是主题里的 `primary`、`error`、`warn`、`neutral` 之一；`set(事项 ID, null)` 去掉；`list()` 列出它在用户看得到的事项上加的。每个插件在每个事项上最多一个 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消，要 `notify`。Android、iOS 和桌面 App 同[提醒](dates.md#提醒)的做法，点开打开插件的页面（没有页面的打开它的设置页）；鸿蒙同提醒由系统日历发出，点开的是日历里的日程；网页不能发通知，`nt.context.can.notify` 是 `false`，调用时抛出 `unsupported`。隐藏通知内容和锁定时只写插件的名字。通知归主体管：插件在这台设备上停用、被删除、进安全模式或退出登录时，排着的和已经弹出的一起收回 |
 | `nt.ui` | `open(ID)` 在主体里打开这个事项或文件夹；`toast(文字)` 底部提示条；`confirm(文字)` 确认框；`pickTask()`、`pickFolder()`、`pickDate()` 主体的选择面板；`openUrl(网址)` 先显示网址请用户确认，再用系统浏览器打开（读到的内容可能写在网址里），后台不能用；`close()` 关掉自己的对话框 |
 | `nt.format` | 按主体的写法写日期、时间、截止和剩余天数，如“11月27日截止”“还剩 5 天”，跟着界面语言 |

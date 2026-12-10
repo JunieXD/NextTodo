@@ -140,6 +140,10 @@
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 0 0 .5px rgba(255, 255, 255, .7);
   --glass-shadow: 0 10px 30px -12px rgba(10, 30, 25, .28);
   --bar-rim: inset 0 0 0 .5px rgba(255, 255, 255, .85), inset 0 1px 1px rgba(255, 255, 255, .9);
+  /* The lens over what is picked: lit from above, its rim catching the light, lifted off the row. */
+  --lens: linear-gradient(rgba(255, 255, 255, .98), rgba(255, 255, 255, .74));
+  --lens-edge: inset 0 1px 0 #FFF, inset 0 -.5px 0 rgba(0, 0, 0, .06), 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 2px rgba(0, 0, 0, .06), 0 4px 12px -4px rgba(0, 0, 0, .2);
+  --lens-tint: linear-gradient(rgba(255, 255, 255, .5), rgba(255, 255, 255, .08));
 }
 :root[data-theme="glass"][data-scheme="dark"] {
   --group-bg: rgba(30, 36, 40, var(--glass-alpha));
@@ -151,6 +155,9 @@
   --glass-edge: inset 0 1px 0 rgba(255, 255, 255, .18), inset 0 0 0 .5px rgba(255, 255, 255, .1);
   --glass-shadow: 0 10px 30px -12px rgba(0, 0, 0, .7);
   --bar-rim: inset 0 0 0 .5px rgba(255, 255, 255, .14), inset 0 1px 1px rgba(255, 255, 255, .12);
+  --lens: linear-gradient(rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
+  --lens-edge: inset 0 1px 0 rgba(255, 255, 255, .3), 0 0 0 .5px rgba(255, 255, 255, .08), 0 4px 12px -4px rgba(0, 0, 0, .6);
+  --lens-tint: linear-gradient(rgba(255, 255, 255, .16), rgba(255, 255, 255, .02));
 }
 /* The backdrop behind the page; in a window clear around its panel or card, on that. The desktop widget
    keeps its own colour. */
@@ -162,16 +169,26 @@
 /* Rows clear on their card, not a second layer of it; pressed and chosen as ever. */
 :root[data-theme="glass"] :where(.row-inner, .chain-item) { background: transparent; }
 :root[data-theme="glass"] .row.swiping > .row-inner { background: var(--surface); }
-:root[data-theme="glass"] :is(.group, .modal, .sheet, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
+:root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu) { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--glass-edge), var(--glass-shadow); }
 :root[data-theme="glass"] .group { border-radius: 24px; }
 :root[data-theme="glass"] .group-title { margin-inline: 30px; }
-:root[data-theme="glass"] :is(.modal, .sheet) { background: var(--group-bg); border-radius: 28px 28px 0 0; }
-:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog) { background: var(--surface-high); border-radius: 28px; }
+/* What opens over the page is thicker glass than the cards, whatever their opacity: what is under it doesn't
+   read through, nor does the dimming under a sheet made full darken it. */
+:root[data-theme="glass"] :is(.modal, .sheet, .editor, .dialog) { background: var(--surface-high); }
+:root[data-theme="glass"] :is(.modal, .sheet) { border-radius: 28px 28px 0 0; }
+:root[data-theme="glass"] :is(.desk .modal, .desk .editor, .dialog) { border-radius: 28px; }
 :root[data-theme="glass"] .check { border-width: 1.5px; background: rgba(255, 255, 255, .6); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .9), 0 1px 3px rgba(0, 0, 0, .08); }
 :root[data-theme="glass"][data-scheme="dark"] .check { background: rgba(255, 255, 255, .08); box-shadow: inset 0 1px 1px rgba(255, 255, 255, .2), 0 1px 3px rgba(0, 0, 0, .08); }
-:root[data-theme="glass"] :is(.check.done, .check.dropped) { background: var(--primary); }
+/* Filled, the colour all of it, without the light on the empty box's rim. */
+:root[data-theme="glass"] :is(.check.done, .check.dropped) { background: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 :root[data-theme="glass"] .check.dropped { background: var(--outline); }
 :root[data-theme="glass"] .screen.scrolled .nav { background: var(--bar-bg); }
+/* What stays put over what scrolls under it is a bar of glass, not the colour under the background; the
+   headers of the calendar's columns, in the column, a strip with round ends. Not in the desktop widget, which
+   is in its own colour. */
+:root[data-theme="glass"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
+  background: var(--bar-bg); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
+:root[data-theme="glass"]:not(.in-widget) :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
 /* The two bars, the same glass. */
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }
@@ -196,7 +213,7 @@
   :root[data-theme="glass"] { --group-bg: #FFFFFF; --surface-low: #F5FBF6; --surface-high: #FFFFFF; --bar-bg: #F5FBF6; --bar-tint: #FFFFFF; }
   :root[data-theme="glass"][data-scheme="dark"] { --group-bg: #1B211E; --surface-low: #171D1A; --surface-high: #252B28; --bar-bg: #171D1A; --bar-tint: #1B211E; }
   /* Whatever blur this device's glass is set to (theme.ts). */
-  :root[data-theme="glass"] :is(.group, .modal, .sheet, .dialog, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-theme="glass"] :is(.group, .modal, .sheet, .editor, .dialog, .menu, .quick-add, .tabbar, .sidebar, .detail-pane) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* ---------- Motion ---------- */
@@ -228,32 +245,35 @@
 @keyframes paper-in { from { transform: translateY(18px); opacity: 0; } }
 @keyframes paper-out { to { transform: translateY(10px); opacity: 0; } }
 
-/* 玻璃: an elastic lens. It springs to what is picked, a little past it and back, and follows a finger
-   dragged across (ui/lens.ts); what is pressed swells a little; dialogs and menus grow out of what was
-   tapped. */
-:root[data-theme="glass"] { --spring: cubic-bezier(.34, 1.56, .64, 1); }
+/* 玻璃: a lens gliding. It slides to what is picked, slowing to a stop, never past it, and follows a finger
+   dragged across inside its row (ui/lens.ts); what is pressed swells a little; dialogs and menus grow out of
+   what was tapped. */
+:root[data-theme="glass"] { --glide: cubic-bezier(.22, 1, .36, 1); }
 :root[data-theme="glass"] :is(.seg, .tabbar) { touch-action: pan-y; }
-:root[data-theme="glass"] .seg::before { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 2px 8px -2px rgba(0, 0, 0, .18); transition: transform .5s var(--spring), scale .3s var(--spring); }
+:root[data-theme="glass"] .seg::before { background: var(--lens); box-shadow: var(--lens-edge); transition: transform .4s var(--glide); }
 :root[data-theme="glass"] .tabbar:not(.batch-bar)::before { content: ""; position: absolute; top: 4px; bottom: calc(var(--safe-bottom) + 4px); left: 4px; width: calc((100% - 8px) / var(--n));
-  border-radius: 28px; background: color-mix(in srgb, var(--primary) 13%, transparent); transform: translateX(calc(var(--i) * 100%)); transition: transform .5s var(--spring), scale .3s var(--spring); pointer-events: none; }
+  border-radius: 28px; background: var(--lens-tint), color-mix(in srgb, var(--primary) 13%, transparent); box-shadow: var(--bar-rim); transform: translateX(calc(var(--i) * 100%));
+  transition: transform .4s var(--glide); pointer-events: none; }
 :root[data-theme="glass"][data-floating] .tabbar::before { bottom: 4px; }
-:root[data-theme="glass"] :is(.seg, .tabbar).dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear, scale .3s var(--spring); scale: 1.08; }
-:root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .45s var(--spring); }
-:root[data-theme="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .45s var(--spring); }
-:root[data-theme="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .45s var(--spring); }
-:root[data-theme="glass"] .switch { transition: background .2s, scale .45s var(--spring); }
-:root[data-theme="glass"] :is(.filled-btn, .tonal-btn, .icon-btn, .check, .switch):not(:disabled):active { scale: 1.08; }
+:root[data-theme="glass"] :is(.seg, .tabbar).dragging::before { transform: translateX(var(--drag)); transition: transform .06s linear; }
+:root[data-theme="glass"] :is(.filled-btn, .tonal-btn) { transition: box-shadow .15s, scale .3s var(--glide); }
+:root[data-theme="glass"] .icon-btn { transition: background-color .15s, box-shadow .15s, scale .3s var(--glide); }
+:root[data-theme="glass"] .check { transition: background .2s, border-color .2s, color .15s, scale .3s var(--glide); }
+:root[data-theme="glass"] .switch { transition: background .2s, scale .3s var(--glide); }
+/* A wide button swells less, not out over what it sits in. */
+:root[data-theme="glass"] :is(.icon-btn, .check, .switch):not(:disabled):active { scale: 1.08; }
+:root[data-theme="glass"] :is(.filled-btn, .tonal-btn):not(:disabled):active { scale: 1.02; }
 /* A switch's knob stretches as it is held. */
-:root[data-theme="glass"] .switch span { transition: transform .45s var(--spring), width .45s var(--spring); }
+:root[data-theme="glass"] .switch span { transition: transform .3s var(--glide), width .3s var(--glide); }
 :root[data-theme="glass"] .switch:active span { width: 26px; }
 :root[data-theme="glass"] .switch:active span[data-state="checked"] { transform: translateX(12px); }
 /* Out of where the last tap was (`--tap-x`, `--tap-y`, theme.ts); the desktop's dialogs are a little above
    the middle. */
-:root[data-theme="glass"] .dialog-scrim.enter .dialog { animation: grow .45s var(--spring); }
-:root[data-theme="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow .45s var(--spring); }
-:root[data-theme="glass"] .menu[data-state="open"] { animation: lens-open .4s var(--spring); }
+:root[data-theme="glass"] .dialog-scrim.enter .dialog { animation: grow .35s var(--glide); }
+:root[data-theme="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow .35s var(--glide); }
+:root[data-theme="glass"] .menu[data-state="open"] { animation: lens-open .25s var(--glide); }
 @keyframes grow { from { opacity: 0; transform: translate(calc(var(--tap-x, 50vw) - 50vw), calc(var(--tap-y, 50vh) - 50vh)) scale(.2); } }
-@keyframes lens-open { from { opacity: 0; transform: scale(.4); } }
+@keyframes lens-open { from { opacity: 0; transform: scale(.6); } }
 
 /* ---------- The themes to choose from, in 外观 ---------- */
 .theme-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 120px)); justify-content: space-between; gap: 10px; margin: 0 16px; }

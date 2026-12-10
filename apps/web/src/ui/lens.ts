@@ -10,12 +10,12 @@ const SLOP = 6;
 export function lens(el: HTMLElement | null) {
   if (!el) return;
   const buttons = () => [...el.querySelectorAll<HTMLButtonElement>(":scope > button")];
-  // Where the lens's middle is, along the row, a button wide; and which button that is.
+  // Where the lens is with its middle at `x`, from where it starts to where it ends, inside the row's
+  // edges as the CSS places it; and which button that is.
   const at = (x: number) => {
-    const box = el.getBoundingClientRect();
-    const n = buttons().length;
-    const width = box.width / n;
-    const left = Math.min(Math.max(x - box.left - width / 2, 0), box.width - width);
+    const lens = getComputedStyle(el, "::before");
+    const width = parseFloat(lens.width);
+    const left = Math.min(Math.max(x - el.getBoundingClientRect().left - parseFloat(lens.left) - width / 2, 0), (buttons().length - 1) * width);
     return { left, i: Math.round(left / width) };
   };
   let pressed: { x: number; id: number } | undefined;

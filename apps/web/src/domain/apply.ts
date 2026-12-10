@@ -709,17 +709,20 @@ class Applier {
         return;
       }
       case "plugin.install": {
-        // Whether its file is there and is the user's, and its id the one its name gives, only the server knows.
+        // Whether its file is there and is the user's, its id the one its name or where it was downloaded from
+        // gives, and the release it is, only the server knows.
         if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不用安装"));
         const was = this.d.plugins.get(op.plugin);
         const had = was?.package;
+        const same = had?.file === op.file;
         const package_ = {
           manifest: op.manifest,
           file: op.file,
           size: op.size,
           installed_at: had?.installed_at ?? now,
-          updated_at: had?.file === op.file ? had.updated_at : now,
+          updated_at: same ? had.updated_at : now,
           generation: had?.generation ?? op.file,
+          ...(same && had.release && { release: had.release }),
         };
         const on = op.on !== undefined ? this.enabled(op.on) : (was?.on ?? defaultOn(op.manifest));
         this.setPlugin(was, { id: op.plugin, on, package: package_ });

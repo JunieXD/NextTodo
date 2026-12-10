@@ -926,7 +926,7 @@ async fn plugins_are_turned_on_by_device_and_older_apps_switches_turn_the_built_
         (on("ai", json!("tablets")), StatusCode::BAD_REQUEST),
         (on("ai", json!([gone])), StatusCode::NOT_FOUND),
         (on("ical", json!("phones")), StatusCode::BAD_REQUEST),
-        (on("JunieXD/pomodoro", json!("all")), StatusCode::NOT_FOUND),
+        (on("juniexd/pomodoro", json!("all")), StatusCode::NOT_FOUND),
         (on("privacy_lock", json!("all")), StatusCode::BAD_REQUEST),
     ] {
         assert_eq!(set(bad.clone()).await.status, status, "{bad}");

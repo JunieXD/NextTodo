@@ -8,10 +8,11 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, BuiltIn, Change, Completion, Completions, DataKey, Date, Dependency, Device, DeviceId,
     DeviceName, Due, Enabled, Every, FileId, FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person,
-    Plugin, PluginBadge, PluginData, PluginId, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId,
-    Time, Weekdays,
+    Plugin, PluginBadge, PluginData, PluginId, Prefs, Release, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task,
+    TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
+use serde::{Deserialize, Serialize};
 
 const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon";
 const JOB_COLUMNS: &str =
@@ -1062,6 +1063,30 @@ pub fn insert_file(c: &Connection, id: FileId, f: &StoredFile, now: i64, staged:
         params![id, f.owner, f.media_type, f.size, now, staged],
     )?;
     Ok(())
+}
+
+/// A plugin's package the server downloaded from a release of GitHub repository `plugin`.
+#[derive(Serialize, Deserialize)]
+pub struct Fetched {
+    pub plugin: PluginId,
+    #[serde(flatten)]
+    pub release: Release,
+}
+
+/// Records that file `id` is the package `fetched` says.
+pub fn set_fetched(c: &Connection, id: FileId, fetched: &Fetched) -> rusqlite::Result<()> {
+    c.execute("UPDATE files SET release = ?2 WHERE id = ?1", params![id, serde_json::to_string(fetched).expect("plain data")])?;
+    Ok(())
+}
+
+/// Where file `id` was downloaded from, if the server downloaded it.
+pub fn fetched(c: &Connection, id: FileId) -> rusqlite::Result<Option<Fetched>> {
+    let release: Option<String> = c.query_row("SELECT release FROM files WHERE id = ?1", [id], |r| r.get(0)).optional()?.flatten();
+    release
+        .map(|s| {
+            serde_json::from_str(&s).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(e)))
+        })
+        .transpose()
 }
 
 /// Gives file `id` the type `media_type`, for what its bytes were uploaded without one.

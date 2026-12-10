@@ -223,7 +223,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let on = if on.len() == 1 { Value::from(on.remove(0)) } else { Value::from(on) };
             write("enable", json!({ "plugin": plugin, "on": on }), j)
         }
-        Command::Install(InstallArgs { file, on }) => install(&file, on, j),
+        Command::Install(InstallArgs { from, on }) => install(&from, on, j),
         Command::Uninstall(UninstallArgs { plugin, keep_data }) => {
             write("uninstall", json!({ "plugin": plugin, "keep_data": keep_data }), j)
         }

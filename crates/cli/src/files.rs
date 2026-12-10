@@ -62,13 +62,20 @@ fn attach_one(server: &Server, token: &str, task: &str, file: &Path, name: Optio
 
 /// Installs the plugin in package `file`, or updates the one installed from a file under the same name:
 /// turned on where `on` says, or as the plugin and the one installed say.
-pub fn install(file: &Path, on: Vec<String>, out: &Out) -> anyhow::Result<()> {
-    let mut bytes = Vec::new();
-    File::open(file).and_then(|f| f.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)).context(tr!("无法读取"))?;
-    if bytes.len() > MAX_FILE_SIZE as usize {
-        bail!(tr!("超过 20 MB"));
-    }
-    let mut args = json!({ "data": BASE64.encode(&bytes) });
+/// Installs the plugin package in file `from`, or else the latest release of GitHub repository `from`.
+pub fn install(from: &str, on: Vec<String>, out: &Out) -> anyhow::Result<()> {
+    let file = Path::new(from);
+    // A zip that is not there is a mistyped file, not a repository.
+    let mut args = if file.is_file() || from.ends_with(".zip") {
+        let mut bytes = Vec::new();
+        File::open(file).and_then(|f| f.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)).context(tr!("无法读取"))?;
+        if bytes.len() > MAX_FILE_SIZE as usize {
+            bail!(tr!("超过 20 MB"));
+        }
+        json!({ "data": BASE64.encode(&bytes) })
+    } else {
+        json!({ "repo": from })
+    };
     match <[String; 1]>::try_from(on) {
         Ok([one]) => args["on"] = one.into(),
         Err(on) if on.is_empty() => {}
@@ -76,9 +83,9 @@ pub fn install(file: &Path, on: Vec<String>, out: &Out) -> anyhow::Result<()> {
     }
     here(&mut args);
     let (mut server, token) = connect()?;
-    // 20 MB as base64 over a slow line.
+    // 20 MB as base64 over a slow line, or downloaded from GitHub.
     server.timeout = Duration::from_secs(600);
-    let (text, data) = server.tool("install", &token, Some(&out.change()), &args).with_context(|| file.display().to_string())?;
+    let (text, data) = server.tool("install", &token, Some(&out.change()), &args).with_context(|| from.to_owned())?;
     if out.json {
         println!("{}", serde_json::to_string_pretty(&data)?);
     } else {

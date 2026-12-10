@@ -303,10 +303,11 @@ mod tests {
         assert_eq!(ids.iter().map(ToString::to_string).collect::<Vec<_>>(), [a, b]);
         assert!(from_value::<Enabled>(json!([])).is_err(), "off is none");
         assert!(from_value::<Enabled>(json!("tablets")).is_err());
-        for ok in ["lunar", "JunieXD/nexttodo-pomodoro", "file/my-timer"] {
+        for ok in ["lunar", "juniexd/nexttodo-pomodoro", "file/my-timer"] {
             assert!(from_value::<PluginId>(json!(ok)).is_ok(), "{ok}");
         }
-        for bad in ["privacy_lock", "a/b/c", "-a/b", "a/..", "file/My Timer", "file/"] {
+        // A repository in lowercase alone, as GitHub doesn't tell the cases apart.
+        for bad in ["privacy_lock", "a/b/c", "-a/b", "a/..", "JunieXD/nexttodo-pomodoro", "file/My Timer", "file/"] {
             assert!(from_value::<PluginId>(json!(bad)).is_err(), "{bad}");
         }
     }

@@ -5,8 +5,12 @@ use std::collections::BTreeSet;
 use std::io::{Cursor, Read, Write};
 
 use axum::Json;
+#[cfg(not(target_family = "wasm"))]
+use axum::extract::Query;
 use axum::extract::State;
-use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE, Manifest, Package, PackagePath, PluginId};
+#[cfg(not(target_family = "wasm"))]
+use nexttodo_core::model::{Author, Category, Date, DeviceKind, Localized, web_link};
+use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE, Manifest, Package, PackagePath, PluginId, Release};
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -18,59 +22,219 @@ use crate::AppState;
 use crate::auth::Auth;
 use crate::drive::Route;
 use crate::error::ApiError;
-use crate::store::{self, StoredFile};
+use crate::store::{self, Fetched, StoredFile};
 
 /// The most files a package may have.
 const MAX_FILES: usize = 1000;
+/// The most of a release's notes kept, in characters.
+#[cfg(not(target_family = "wasm"))]
+const MAX_NOTES: usize = 10_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Checking {
     /// The package as uploaded, a zip file.
-    file: FileId,
+    file: Option<FileId>,
+    /// A GitHub repository, as the user wrote it, whose latest release has it.
+    repo: Option<String>,
 }
 
 /// A package checked, as `plugin.install` takes it.
-#[derive(Serialize, TS)]
+#[derive(Clone, Serialize, TS)]
 #[ts(export)]
 pub struct CheckedPackage {
-    plugin: PluginId,
-    manifest: Manifest,
+    pub plugin: PluginId,
+    pub manifest: Manifest,
     /// The package kept as installed: another file than the one uploaded.
-    file: FileId,
-    size: FileSize,
+    pub file: FileId,
+    pub size: FileSize,
+    /// Downloaded from GitHub, the release it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub release: Option<Release>,
 }
 
-/// Checks the package the user uploaded and keeps it as installed, not in use until `plugin.install` takes
-/// it; one from a file is known by its English name, or else its other.
+/// Where a package to install comes from.
+pub enum Source {
+    /// Uploaded as file `FileId`.
+    Uploaded(FileId),
+    /// Handed over as it is, by an agent.
+    Zip(Vec<u8>),
+    /// The latest release of a GitHub repository, as the user wrote it.
+    GitHub(String),
+}
+
+/// Checks the package the user uploaded, or downloads it from GitHub and checks it, and keeps it as
+/// installed, not in use until `plugin.install` takes it.
 pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Checking>) -> Result<Json<CheckedPackage>, ApiError> {
     auth.require_write()?;
-    let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
-    let (user, from) = (auth.user_id.clone(), asked.file);
-    let uploaded = st.db.call(move |c| Ok(store::load_file(c, from)?)).await?.filter(|f| f.owner == user).ok_or_else(missing)?;
-    let files = st.files.clone();
-    let (manifest, kept) = crate::spawn_blocking(move || -> Result<_, ApiError> {
-        let zip = files.read(from, uploaded.size)?;
-        repack(&zip).map_err(|m| ApiError::invalid(m, Some("file".into())))
-    })
-    .await
-    .expect("checking a package panicked")?;
-    let size = FileSize::try_from(u32::try_from(kept.len()).unwrap_or(u32::MAX)).map_err(|m| ApiError::invalid(m, None))?;
-    let plugin = manifest.file_plugin();
+    let from = match (asked.file, asked.repo) {
+        (Some(file), None) => Source::Uploaded(file),
+        (None, Some(repo)) => Source::GitHub(repo),
+        _ => return Err(ApiError::invalid(tr!("file 和 repo 要给一个，且只给一个"), None)),
+    };
+    Ok(Json(checked(&st, &auth.user_id, from).await?))
+}
+
+/// The package from `from` checked and kept for `user`: one from a file known by its English name, one
+/// from GitHub by its repository.
+pub async fn checked(st: &AppState, user: &str, from: Source) -> Result<CheckedPackage, ApiError> {
+    let field = match from {
+        Source::Uploaded(_) => "file",
+        Source::Zip(_) => "data",
+        Source::GitHub(_) => "repo",
+    };
+    let (zip, fetched) = match from {
+        Source::Uploaded(file) => {
+            let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
+            let owner = user.to_owned();
+            let found = st.db.call(move |c| Ok(store::load_file(c, file)?)).await?.filter(|f| f.owner == owner).ok_or_else(missing)?;
+            let files = st.files.clone();
+            (crate::spawn_blocking(move || files.read(file, found.size)).await.expect("reading a package panicked")?, None)
+        }
+        Source::Zip(zip) => (zip, None),
+        Source::GitHub(said) => {
+            let (zip, fetched, tag) = from_github(st, &said).await?;
+            (zip, Some((fetched, tag)))
+        }
+    };
+    let (manifest, kept) = crate::spawn_blocking(move || repack(&zip))
+        .await
+        .expect("checking a package panicked")
+        .map_err(|m| ApiError::invalid(m, Some(field.into())))?;
+    if let Some((_, tag)) = &fetched
+        && tag.strip_prefix('v').unwrap_or(tag) != manifest.version.as_str()
+    {
+        let m = tr!("plugin.json 的版本 {{version}} 和 Release 的标签 {{tag}} 不一致", version = manifest.version.as_str(), tag = tag);
+        return Err(ApiError::invalid(m, Some(field.into())));
+    }
+    let fetched = fetched.map(|(f, _)| f);
+    let size = FileSize::try_from(u32::try_from(kept.len()).unwrap_or(u32::MAX)).map_err(|m| ApiError::invalid(m, Some(field.into())))?;
+    let plugin = fetched.as_ref().map_or_else(|| manifest.file_plugin(), |f| f.plugin.clone());
+    let release = fetched.as_ref().map(|f| f.release.clone());
     let file = FileId(Uuid::now_v7());
     let staged = matches!(st.drive.route().await, Route::Drive(_));
-    let (files, now, user) = (st.files.clone(), st.clock.now(), auth.user_id);
+    let (files, now, user) = (st.files.clone(), st.clock.now(), user.to_owned());
     st.db
         .call(move |c| {
             let tx = c.transaction()?;
             store::insert_file(&tx, file, &StoredFile { owner: user, media_type: Package::media_type(), size }, now, staged)?;
+            if let Some(f) = &fetched {
+                store::set_fetched(&tx, file, f)?;
+            }
             files.write(file, &kept)?;
             tx.commit()?;
             Ok(())
         })
         .await?;
     tracing::info!(%file, plugin = plugin.as_str(), "plugin package checked");
-    Ok(Json(CheckedPackage { plugin, manifest, file, size }))
+    Ok(CheckedPackage { plugin, manifest, file, size, release })
+}
+
+/// The package of the latest release of GitHub repository `said`, where it is from, and the release's tag.
+#[cfg(not(target_family = "wasm"))]
+async fn from_github(st: &AppState, said: &str) -> Result<(Vec<u8>, Fetched, String), ApiError> {
+    let plugin = PluginId::repository(said).map_err(|m| ApiError::invalid(m, Some("repo".into())))?;
+    let github = st.github.clone();
+    crate::spawn_blocking(move || {
+        let release = github.release(&plugin)?;
+        let asset = release.assets.iter().find(|a| a.name == "plugin.zip").ok_or_else(|| {
+            ApiError::invalid(
+                tr!("{{repo}} 的 {{tag}} 版本里没有 plugin.zip", repo = plugin.as_str(), tag = &release.tag_name),
+                Some("repo".into()),
+            )
+        })?;
+        let zip = github.download(asset)?;
+        let notes = release.body.unwrap_or_default();
+        let notes = match notes.char_indices().nth(MAX_NOTES) {
+            Some((cut, _)) => format!("{}…", &notes[..cut]),
+            None => notes,
+        };
+        let fetched = Fetched { plugin, release: Release { published_at: release.published_at, notes } };
+        Ok((zip, fetched, release.tag_name))
+    })
+    .await
+    .expect("downloading a package panicked")
+}
+
+#[cfg(target_family = "wasm")]
+async fn from_github(_: &AppState, _: &str) -> Result<(Vec<u8>, Fetched, String), ApiError> {
+    Err(ApiError::invalid(tr!("网页的本机模式只能从文件安装插件"), Some("repo".into())))
+}
+
+/// A plugin on the community list (docs/design/plugins.md#安装和更新).
+#[cfg(not(target_family = "wasm"))]
+#[derive(Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ListedPlugin {
+    id: PluginId,
+    name: Localized,
+    description: Localized,
+    author: Author,
+    categories: BTreeSet<Category>,
+    screens: BTreeSet<DeviceKind>,
+    added: Date,
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct CommunityList {
+    plugins: Vec<ListedPlugin>,
+}
+
+/// The community list, as it is on GitHub.
+#[cfg(not(target_family = "wasm"))]
+pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<CommunityList>, ApiError> {
+    #[derive(Deserialize)]
+    struct List {
+        plugins: Vec<serde_json::Value>,
+    }
+    let github = st.github.clone();
+    let body = crate::spawn_blocking(move || github.listed("plugins.json")).await.expect("reading the list panicked")?;
+    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("社区列表读不懂：{{e}}", e = e.to_string())))?;
+    // One written as later versions of the list have it is left out, the rest shown.
+    let plugins = list
+        .plugins
+        .into_iter()
+        .filter_map(|p| serde_json::from_value::<ListedPlugin>(p).ok())
+        .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
+        .collect();
+    Ok(Json(CommunityList { plugins }))
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[derive(Deserialize)]
+pub struct Asking {
+    plugin: PluginId,
+}
+
+/// What GitHub says of a plugin's repository, as its page shows it.
+#[cfg(not(target_family = "wasm"))]
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct PluginRepository {
+    stars: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    homepage: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    license: Option<String>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub async fn repository(State(st): State<AppState>, _: Auth, Query(asked): Query<Asking>) -> Result<Json<PluginRepository>, ApiError> {
+    if !asked.plugin.github() {
+        return Err(ApiError::invalid(tr!("只有从 GitHub 安装的插件有仓库"), Some("plugin".into())));
+    }
+    let github = st.github.clone();
+    let r = crate::spawn_blocking(move || github.repository(&asked.plugin)).await.expect("reading a repository panicked")?;
+    Ok(Json(PluginRepository {
+        stars: r.stargazers_count,
+        homepage: r.homepage.filter(|h| web_link(h)),
+        license: r.license.and_then(|l| l.spdx_id).filter(|l| l != "NOASSERTION"),
+    }))
 }
 
 /// `zip`'s `plugin.json`, and the package with its files stored as they are, or what is wrong with it: not a

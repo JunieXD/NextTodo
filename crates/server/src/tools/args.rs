@@ -739,8 +739,10 @@ pub struct EnableArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct InstallArgs {
-    #[schemars(description = "插件包 plugin.zip 的 base64，最多 20 MB")]
-    pub data: String,
+    #[schemars(description = "插件包 plugin.zip 的 base64，最多 20 MB：从文件安装。和 repo 只给一个")]
+    pub data: Option<String>,
+    #[schemars(description = "GitHub 仓库，“所有者/仓库名”或仓库的地址：安装它最新的 Release。和 data 只给一个")]
+    pub repo: Option<String>,
     #[schemars(
         description = "在哪些设备上启用，写法同 enable 的 on；不填时新装的按插件适配的设备，只应在一台设备上运行的先不启用；更新的保持原样"
     )]

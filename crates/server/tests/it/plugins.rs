@@ -1,10 +1,15 @@
-//! Plugins installed from a file: checked, installed, updated and removed, with the files of their
-//! packages kept while in use.
+//! Plugins installed from a file or from GitHub: checked, installed, updated and removed, with the files of
+//! their packages kept while in use.
 
 use std::io::{Cursor, Write};
+use std::sync::{Arc, Mutex};
 
 use crate::common::{TestApp, id};
-use axum::http::StatusCode;
+use axum::Router;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_server::attachments;
@@ -322,4 +327,111 @@ async fn agents_read_and_write_a_plugins_data() {
     assert_eq!(t.ok(&s, "plugin_data", json!({ "plugin": "file/pomodoro" })).await["data"]["data"]["goal"]["daily"], 8);
     let r = t.ok(&s, "uninstall", json!({ "plugin": "file/pomodoro" })).await;
     assert!(r["text"].as_str().unwrap().contains("已删除插件的数据 1 项"), "{}", r["text"]);
+}
+
+/// The latest release of the stand-in for GitHub's repository `juniexd/pomodoro`: its tag and the package
+/// attached, if any.
+type Latest = Arc<Mutex<(String, Option<Vec<u8>>)>>;
+
+/// A stand-in for GitHub's API, at the address it gives: `juniexd/pomodoro` and the community list.
+async fn github(latest: Latest) -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new()
+        .route("/repos/juniexd/pomodoro/releases/latest", get(release))
+        .route("/assets/1", get(asset))
+        .route(
+            "/repos/juniexd/pomodoro",
+            get(|| async {
+                axum::Json(json!({ "stargazers_count": 12, "homepage": "javascript:alert(1)", "license": { "spdx_id": "MIT" } }))
+            }),
+        )
+        .route(
+            "/repos/JunieXD/nexttodo-plugins/contents/plugins.json",
+            get(|| async {
+                json!({ "plugins": [
+                { "id": "juniexd/pomodoro", "name": { "zh": "番茄钟" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" },
+                  "categories": ["focus"], "screens": ["phone"], "added": "2026-12-01" },
+                { "id": "juniexd/later", "name": { "zh": "以后的" }, "description": { "zh": "新写法" }, "author": { "name": "B" },
+                  "categories": ["someday"], "screens": ["phone"], "added": "2026-12-02" }
+            ] })
+                .to_string()
+            }),
+        )
+        .with_state((latest, base.clone()));
+    nexttodo_server::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+async fn release(State((latest, base)): State<(Latest, String)>) -> Response {
+    let (tag, zip) = latest.lock().unwrap().clone();
+    let assets: Vec<Value> =
+        zip.iter().map(|z| json!({ "name": "plugin.zip", "url": format!("{base}/assets/1"), "size": z.len() })).collect();
+    axum::Json(json!({ "tag_name": tag, "published_at": "2026-12-01T08:00:00Z", "body": "修好了计时", "assets": assets })).into_response()
+}
+
+async fn asset(State((latest, _)): State<(Latest, String)>, headers: HeaderMap) -> Response {
+    if headers.get(header::ACCEPT).is_none_or(|a| a != "application/octet-stream") {
+        return StatusCode::NOT_ACCEPTABLE.into_response();
+    }
+    latest.lock().unwrap().1.clone().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
+}
+
+async fn from_github(t: &TestApp, s: &str, repo: &str) -> (StatusCode, Value) {
+    let r = t.call("POST", "/plugins/check", Some(s), Some(json!({ "repo": repo }))).await;
+    (r.status, r.body)
+}
+
+#[tokio::test]
+async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() {
+    let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
+    let t = TestApp::with_github(&github(latest.clone()).await);
+    let s = t.admin().await;
+    let (status, v1) = from_github(&t, &s, "https://github.com/JunieXD/Pomodoro").await;
+    assert_eq!(status, StatusCode::OK, "{v1}");
+    assert_eq!(
+        (&v1["plugin"], &v1["release"]),
+        (&json!("juniexd/pomodoro"), &json!({ "published_at": 1_796_112_000_000_i64, "notes": "修好了计时" }))
+    );
+
+    // A package uploaded is not one from GitHub, whatever it is called.
+    let (_, uploaded) = check(&t, &s, &package("1.0.0")).await;
+    let posing = json!({ "op": "plugin.install", "plugin": "juniexd/pomodoro", "manifest": uploaded["manifest"], "file": uploaded["file"], "size": uploaded["size"] });
+    let r = t.mutate(&s, json!([posing])).await;
+    assert_eq!((r.status, &r.body["details"]["field"]), (StatusCode::BAD_REQUEST, &json!("file")), "{}", r.body);
+
+    assert_eq!(t.mutate(&s, json!([install(&v1)])).await.status, StatusCode::OK);
+    let package_ = &t.snapshot(&s).await["plugins"][0]["package"];
+    assert_eq!((&package_["manifest"]["version"], &package_["release"]["notes"]), (&json!("1.0.0"), &json!("修好了计时")));
+
+    // A release whose plugin.json says another version, or without a package, is turned down.
+    *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.0.0")));
+    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!((status, &body["details"]["field"]), (StatusCode::BAD_REQUEST, &json!("repo")), "{body}");
+    *latest.lock().unwrap() = ("1.1.0".into(), None);
+    assert_eq!(from_github(&t, &s, "juniexd/pomodoro").await.0, StatusCode::BAD_REQUEST);
+    assert_eq!(from_github(&t, &s, "juniexd/none").await.0, StatusCode::NOT_FOUND);
+
+    // Agents install from GitHub too: the newer release here.
+    *latest.lock().unwrap() = ("1.1.0".into(), Some(package("1.1.0")));
+    let request = id();
+    let r = t.ok(&s, "install", json!({ "repo": "juniexd/pomodoro", "request_id": request })).await;
+    assert!(r["text"].as_str().unwrap().contains("番茄钟 1.1.0（juniexd/pomodoro）"), "{}", r["text"]);
+    // Sent again, it is answered as it was, whatever GitHub has now.
+    *latest.lock().unwrap() = ("1.2.0".into(), None);
+    assert_eq!(t.ok(&s, "install", json!({ "repo": "juniexd/pomodoro", "request_id": request })).await["text"], r["text"]);
+    assert_eq!(t.tool(&s, "install", json!({})).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn the_community_list_and_a_repository_are_read_from_github() {
+    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), None)))).await);
+    let s = t.admin().await;
+    let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
+    // The one written as a later list has it is left out.
+    let ids: Vec<&Value> = r.body["plugins"].as_array().unwrap().iter().map(|p| &p["id"]).collect();
+    assert_eq!(ids, [&json!("juniexd/pomodoro")], "{}", r.body);
+    let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
+    // Not a web address, the homepage is left out.
+    assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));
 }

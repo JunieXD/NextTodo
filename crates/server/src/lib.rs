@@ -14,6 +14,8 @@ pub mod db;
 pub mod drive;
 pub mod error;
 pub mod files;
+#[cfg(not(target_family = "wasm"))]
+pub mod github;
 #[cfg(feature = "mail")]
 mod hooks;
 pub mod ical;
@@ -131,6 +133,9 @@ pub struct AppState {
     #[cfg(not(target_family = "wasm"))]
     pub upgrade: Option<Arc<upgrade::Upgrade>>,
     pub files: Arc<Files>,
+    /// Where plugins are installed from; none in the browser, which can't download them (docs/design/plugins.md#安装和更新).
+    #[cfg(not(target_family = "wasm"))]
+    pub github: Arc<github::GitHub>,
     /// In the app, for its one user, with its data directory (docs/local.md).
     pub local: Option<PathBuf>,
     /// The daily snapshots of the database (docs/deploy.md#备份和恢复). None in the browser: beside the
@@ -173,6 +178,8 @@ impl AppState {
             #[cfg(not(target_family = "wasm"))]
             upgrade: None,
             files: Arc::new(files),
+            #[cfg(not(target_family = "wasm"))]
+            github: Arc::new(github::GitHub::new("https://api.github.com")),
             local: None,
             #[cfg(not(target_family = "wasm"))]
             snapshots: None,
@@ -204,6 +211,12 @@ impl AppState {
     #[cfg(not(target_family = "wasm"))]
     pub fn with_upgrade(self, upgrade: Arc<upgrade::Upgrade>) -> Self {
         AppState { upgrade: Some(upgrade), ..self }
+    }
+
+    /// Reaching GitHub's API at `base`, or what stands in for it.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn with_github(self, base: &str) -> Self {
+        AppState { github: Arc::new(github::GitHub::new(base)), ..self }
     }
 
     /// Whether the server sends email reminders.
@@ -298,7 +311,9 @@ pub fn app(state: AppState) -> Router {
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
-        .route("/local/sync/now", post(drive::setup::sync_now));
+        .route("/local/sync/now", post(drive::setup::sync_now))
+        .route("/plugins/listed", get(plugins::listed))
+        .route("/plugins/repository", get(plugins::repository));
     #[cfg(feature = "mail")]
     let api = api
         .route("/me/email", post(mail::send_code))

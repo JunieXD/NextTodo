@@ -61,7 +61,9 @@
 | PUT | `/files/{id}` | 上传附件的文件，见[附件](#附件) |
 | GET | `/files/{id}` | 下载附件的文件 |
 | GET | `/attachments/{id}` | 下载附件现在的文件，按附件的 ID，见[附件](#附件) |
-| POST | `/plugins/check` | 检查上传的插件包 `{file}` → `{plugin, manifest, file, size}`，见[插件](#插件) |
+| POST | `/plugins/check` | 检查上传的插件包 `{file}`，或下载 GitHub 仓库最新的插件包 `{repo}` → `{plugin, manifest, file, size, release?}`，见[插件](#插件) |
+| GET | `/plugins/listed` | [社区列表](design/plugins.md#安装和更新) → `{plugins}`，见[插件](#插件) |
+| GET | `/plugins/repository?plugin=所有者/仓库名` | 插件的 GitHub 仓库 → `{stars, homepage?, license?}`，见[插件](#插件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
 | GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
@@ -137,11 +139,21 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 插件
 
-[从文件安装插件](design/plugins.md#安装和更新)分三步：上传、检查、装上。
+[安装插件](design/plugins.md#安装和更新)分两步：服务端取来包、检查，再装上。
 
-1. `PUT /files/{id}` 上传 `plugin.zip`，同[附件](#附件)。
-2. `POST /plugins/check` `{file}`：服务端读这个文件，按 [`plugin.json`](design/plugins.md#插件包) 的规定检查：是 zip，不超过 1000 个文件、解开后不超过 20 MB，路径都在包里，根目录有合规定的 `plugin.json`，里面写到的文件都在。合规定的重新打成一个文件都不压缩的 zip，另存为一个新文件（`application/zip`），回复 `{plugin, manifest, file, size}`：插件 ID（`file/` 加英文名的小写字母、数字和短横线）、读出的 `plugin.json`、新文件的 ID 和大小。不合的返回 400（`field` 是 `file`），错误信息写哪里不对；文件不是自己的返回 404；只读令牌返回 403。新文件还没人用，不装就按时清理；上传的原文件也一样。
-3. 提交改动 [`plugin.install`](#改动)，照回复填。
+1. `POST /plugins/check`，二选一：
+   - `{file}`：从文件安装，先 `PUT /files/{id}` 上传 `plugin.zip`，同[附件](#附件)。
+   - `{repo}`：从 GitHub 安装，`repo` 是 `所有者/仓库名` 或仓库的地址（`https://github.com/所有者/仓库名`），服务端下载它最新的 Release 里的 `plugin.zip`。
+
+   服务端按 [`plugin.json`](design/plugins.md#插件包) 的规定检查：是 zip，不超过 1000 个文件、解开后不超过 20 MB，路径都在包里，根目录有合规定的 `plugin.json`，里面写到的文件都在；从 GitHub 下载的，`version` 还要同 Release 的标签（可带 `v`）。合规定的重新打成一个文件都不压缩的 zip，另存为一个新文件（`application/zip`），回复 `{plugin, manifest, file, size, release?}`：插件 ID（从文件的是 `file/` 加英文名的小写字母、数字和短横线，从 GitHub 的是小写的 `所有者/仓库名`）、读出的 `plugin.json`、新文件的 ID 和大小；`release` 是从 GitHub 下载的 Release `{published_at, notes}`，发布的时间（毫秒）和更新说明（Markdown，可为空，最多 1 万字，多的截掉）。不合的返回 400（`field` 是 `file` 或 `repo`），错误信息写哪里不对；文件不是自己的返回 404；仓库不存在或还没有发布版本返回 404；连不上 GitHub、GitHub 出错或限制了访问次数返回 502；网页端的本机模式不能从 GitHub 安装，返回 400；只读令牌返回 403。新文件还没人用，不装就按时清理；上传的原文件也一样。
+2. 提交改动 [`plugin.install`](#改动)，照回复填。
+
+服务端访问 GitHub 一律匿名，回答缓存一天：检查从 GitHub 安装时总是重新取最新的 Release。另外两个接口给“添加插件”页和详情页，网页端的本机模式没有：
+
+- `GET /plugins/listed`：社区列表 `{plugins: [{id, name, description, author, categories, screens, added}]}`，字段见[社区列表](design/plugins.md#安装和更新)，照列表里的顺序。
+- `GET /plugins/repository?plugin=所有者/仓库名`：仓库的星标数、主页和许可证 `{stars, homepage?, license?}`，GitHub 上没写的不给。
+
+都要登录，只读令牌也行；GitHub 的错误同检查。
 
 设备读包里的文件不用解压：每个文件原样存着，`GET /files/{id}` 下载后按本地文件头逐个取出。包也在 `files` 表里，上传的人能下载，备份和借网盘同步都同附件的文件。
 
@@ -224,7 +236,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
 | `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。旧版本的 App 给的 `lunar`、`holidays` 换成这个[内置插件](design/plugins.md#内置插件)的启用：`false` 是不启用，其余是所有设备；`countdown` 是 `countdown_all`，为 `true` 时倒数日插件也在所有设备上启用；带 `if_unset` 时改过启用的插件不变。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `plugin.enable` | `plugin`、`on` | 设插件 `plugin`（内置的或装上的，ID 见[插件](data-model.md#plugins)）在哪里启用：`all`、`phones`、`computers`、`none`，或设备 ID 的列表（至少一台，都要在[设备列表](data-model.md#devices)里，不在返回 404）。日历订阅（`ical`）、邮件和推送（`push`）由服务端运行，只能是 `all` 或 `none`。没有这个插件返回 404。不进改动记录，不能撤销 |
-| `plugin.install` | `plugin`、`manifest`、`file`、`size`、`on?` | 装上插件，或给装上的换一个版本：`file` 是 `POST /plugins/check` 留下的包，`plugin`、`manifest`、`size` 照它的回复填，见[插件](#插件)。新装的按 `on` 启用，不给时按 `manifest` 适配的设备（`screens` 两种都有是 `all`，只有一种是 `phones` 或 `computers`），`one_device` 的是 `none`；换版本的不给 `on` 时启用范围不变。内置插件返回 400；包不是自己的返回 404，已被附件或别的插件用着返回 409。换下来的包没人用了，同删掉的附件的文件按时清理。不进改动记录，不能撤销 |
+| `plugin.install` | `plugin`、`manifest`、`file`、`size`、`on?` | 装上插件，或给装上的换一个版本：`file` 是 `POST /plugins/check` 留下的包，`plugin`、`manifest`、`size` 照它的回复填，见[插件](#插件)；插件 ID 是 GitHub 仓库的，包要是服务端从这个仓库下载的，不是的返回 400，装上时记下它的 Release。新装的按 `on` 启用，不给时按 `manifest` 适配的设备（`screens` 两种都有是 `all`，只有一种是 `phones` 或 `computers`），`one_device` 的是 `none`；换版本的不给 `on` 时启用范围不变。内置插件返回 400；包不是自己的返回 404，已被附件或别的插件用着返回 409。换下来的包没人用了，同删掉的附件的文件按时清理。不进改动记录，不能撤销 |
 | `plugin.remove` | `plugin`、`keep_data?` | 删掉装上的插件和它的小标签，包没人用了，按时清理；它的数据一起删掉，`keep_data` 为 `true` 时留着，重新安装后接着用。没装的只删留着的数据（`keep_data` 时什么都不做），内置插件返回 400。不进改动记录，不能撤销 |
 | `plugin.set` | `plugin`、`generation`、`key`、`value` | 在装上的插件 `plugin` 的数据里把键 `key`（1 到 200 个字）设为 JSON 值 `value`，`null` 删掉这个键。`generation` 是写的时候插件的[数据的代](design/plugins.md#插件的数据)（包的 `generation`），不对的返回 409；没装返回 404；键和值合起来超过 1 MB 返回 400。不进改动记录，不能撤销 |
 | `plugin.badge` | `plugin`、`generation`、`task`、`badge` | 给看得到的事项 `task` 加插件 `plugin` 的小标签 `{text, color}`，`text` 1 到 8 个字、一行，`color` 是 `primary`、`error`、`warn`、`neutral`；`badge` 为 `null` 时去掉。`generation` 同 `plugin.set`。事项看不到返回 404。不进改动记录，不能撤销 |

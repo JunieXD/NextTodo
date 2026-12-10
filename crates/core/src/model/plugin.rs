@@ -51,22 +51,14 @@ impl BuiltIn {
 }
 
 text_type!(
-    /// A plugin's id: a built-in's name, a GitHub repository `owner/name`, or `file/<name>` for one
-    /// installed from a file (docs/design/plugins.md#插件包).
+    /// A plugin's id: a built-in's name, a GitHub repository `owner/name` in lowercase, or `file/<name>` for
+    /// one installed from a file (docs/design/plugins.md#插件包).
     PluginId,
     |s| {
         let ok = BuiltIn::ALL.iter().any(|b| b.as_str() == s)
             || match s.split_once('/') {
                 Some(("file", name)) => slug(name),
-                Some((owner, repo)) => {
-                    owner.len() <= 39
-                        && !owner.starts_with('-')
-                        && owner.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                        && !owner.is_empty()
-                        && repo.len() <= 100
-                        && !matches!(repo, "" | "." | "..")
-                        && repo.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-                }
+                Some((owner, repo)) => repository(owner, repo),
                 None => false,
             };
         if ok {
@@ -76,6 +68,17 @@ text_type!(
         }
     }
 );
+
+/// A GitHub repository's owner and name, as GitHub has them, in lowercase.
+fn repository(owner: &str, repo: &str) -> bool {
+    let lower = |s: &str, also: &[u8]| s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || also.contains(&b));
+    (1..=39).contains(&owner.len())
+        && !owner.starts_with('-')
+        && lower(owner, b"-")
+        && repo.len() <= 100
+        && !matches!(repo, "" | "." | "..")
+        && lower(repo, b"-_.")
+}
 
 /// Lowercase letters, digits and hyphens between them, as a plugin installed from a file is named.
 fn slug(s: &str) -> bool {
@@ -88,6 +91,28 @@ fn slug(s: &str) -> bool {
 impl PluginId {
     pub fn built_in(&self) -> Option<BuiltIn> {
         BuiltIn::ALL.iter().copied().find(|b| b.as_str() == self.as_str())
+    }
+
+    /// Whether it is a GitHub repository's.
+    pub fn github(&self) -> bool {
+        self.built_in().is_none() && !self.as_str().starts_with("file/")
+    }
+
+    /// The plugin of the GitHub repository `said`, as people write it: `owner/name` or its address, in any
+    /// case.
+    pub fn repository(said: &str) -> Result<Self, String> {
+        let s = said.trim();
+        let s = s.split(['?', '#']).next().unwrap_or_default();
+        let s = s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s);
+        let s = s.strip_prefix("www.").unwrap_or(s);
+        let s = s.strip_prefix("github.com/").unwrap_or(s);
+        let mut parts = s.split('/');
+        let (owner, repo) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+        let repo = repo.strip_suffix(".git").unwrap_or(repo);
+        match Self::try_from(format!("{owner}/{repo}").to_lowercase()) {
+            Ok(id) if id.github() => Ok(id),
+            _ => Err(tr!("应为 GitHub 仓库的地址或“所有者/仓库名”")),
+        }
     }
 }
 
@@ -185,10 +210,23 @@ pub struct Package {
     /// Which data its data is, a write made for other data being refused (docs/design/plugins.md#插件的数据):
     /// a file new as the data starts anew, its package's as it is installed or imported.
     pub generation: FileId,
+    /// Downloaded from GitHub, the release it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub release: Option<Release>,
     /// Brought in by an import, what it may do not agreed to yet: off till turned on, which asks first.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub unconfirmed: bool,
+}
+
+/// The GitHub release a plugin's package was downloaded from, as it was then (docs/design/plugins.md#插件包).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Release {
+    pub published_at: i64,
+    /// What changed, in Markdown; empty when it says nothing.
+    pub notes: String,
 }
 
 impl Package {
@@ -319,6 +357,21 @@ pub struct PluginBadge {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_repository_is_known_however_it_is_written() {
+        for said in [
+            "JunieXD/Pomodoro",
+            " https://github.com/juniexd/pomodoro.git ",
+            "github.com/JunieXD/pomodoro/releases?q=1",
+            "www.github.com/juniexd/pomodoro#readme",
+        ] {
+            assert_eq!(PluginId::repository(said).map(String::from), Ok("juniexd/pomodoro".to_owned()), "{said}");
+        }
+        for said in ["pomodoro", "file/pomodoro", "https://gitlab.com/a/b", "a/b c", ""] {
+            assert!(PluginId::repository(said).is_err(), "{said}");
+        }
+    }
 
     #[test]
     fn data_is_written_as_in_javascript() {

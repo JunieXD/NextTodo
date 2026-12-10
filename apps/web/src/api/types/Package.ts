@@ -2,6 +2,7 @@
 import type { FileId } from "./FileId";
 import type { FileSize } from "./FileSize";
 import type { Manifest } from "./Manifest";
+import type { Release } from "./Release";
 
 /**
  * The version of a plugin installed: its `plugin.json`, and its package, kept as a file whose entries are
@@ -13,6 +14,10 @@ export type Package = { manifest: Manifest, file: FileId, size: FileSize, instal
  * a file new as the data starts anew, its package's as it is installed or imported.
  */
 generation: FileId, 
+/**
+ * Downloaded from GitHub, the release it is.
+ */
+release?: Release, 
 /**
  * Brought in by an import, what it may do not agreed to yet: off till turned on, which asks first.
  */

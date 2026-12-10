@@ -184,6 +184,7 @@
 | old_of | TEXT，可空 | 没有附件用它、撤销还可能还给哪个附件：存回后换下来的旧内容，删掉的附件的文件。这样的文件不能再加给别的附件；每个附件只留最近 3 份，更早的 `unused_at` 记为 0，下次清理时删掉 |
 | purged | INTEGER | 0 或 1：借网盘同步时已清理，文件删了、行留着，这个 ID 不能再用 |
 | staged | INTEGER | 0 或 1：借网盘同步时只上传了、还没在网盘的提交里加为附件，是这台设备自己的 |
+| release | TEXT（JSON），可空 | 服务端从 GitHub 下载的插件包：`{plugin, published_at, notes}`，哪个仓库（插件 ID）、Release 发布的时间（毫秒）和更新说明。[`plugin.install`](api.md#改动) 用它核对插件 ID、记下 Release；上传的文件为空 |
 
 已清理的行一定没人用（`unused_at` 不为空），也不再是哪台设备自己的（`staged` 为 0），由表的约束保证。
 
@@ -333,7 +334,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | owner_id | TEXT → users | |
 | id | TEXT | 插件 ID，和 `owner_id` 一起是主键。内置插件是 `calendar`、`lunar`、`holidays`、`countdown`、`ai`、`daily_summary`、`ical`、`push` |
 | on | TEXT（JSON） | `"all"`、`"phones"`、`"computers"`、`"none"`，或[设备](#devices) ID 的列表（排好序、不重复、至少一台）。迁移 059 把原来设置里关掉的农历、节假日记为 `"none"`，原来所有事项或某个标签开着倒数日的，倒数日记为 `"all"` |
-| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`generation` 是插件的数据的[代](design/plugins.md#插件的数据)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。内置插件为空 |
+| package | TEXT（JSON），可空 | 装上的插件的包：`{manifest, file, size, installed_at, updated_at, generation, release?, unconfirmed?}`，读出的 `plugin.json`、包在 [`files`](#files) 里的 ID 和大小、装上和换上这个版本的时间（毫秒）；`release` 是从 GitHub 装的这个版本的 Release `{published_at, notes}`，取自包的 `files.release`；`generation` 是插件的数据的[代](design/plugins.md#插件的数据)，装上时是包的文件 ID，换版本不变；`unconfirmed` 为 `true` 是[导入](local/backup.md#导入)的、权限还没确认过，启用时清掉。内置插件为空 |
 
 ### plugin_data
 

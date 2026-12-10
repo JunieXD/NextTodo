@@ -1,15 +1,20 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
-// a package, each with a page of what it is, what it may do and where it is on.
+// the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { useRef, useState } from "react";
-import { useLocation } from "wouter";
+import { Search } from "lucide-react";
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
-import { api, fileRequest } from "../api/http";
+import { api, fileRequest, webLocal } from "../api/http";
+import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
+import type { CommunityList } from "../api/types/CommunityList";
 import type { Enabled } from "../api/types/Enabled";
+import type { ListedPlugin } from "../api/types/ListedPlugin";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
 import type { PluginId } from "../api/types/PluginId";
+import type { PluginRepository } from "../api/types/PluginRepository";
 import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
 import { dateOf, formatEnded } from "../domain/dates";
@@ -17,8 +22,11 @@ import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
 import { runsPlugins, supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
+import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { Icon } from "../ui/icons";
+import { Description } from "../ui/lazy-markdown";
 import { tr } from "../i18n";
 import { sizeLabel } from "./attachments";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
@@ -43,15 +51,143 @@ export function InstalledGroup() {
   );
 }
 
+/** Whether plugins can come from GitHub here: not in the browser's local mode, whose server can't download
+ * them (docs/design/plugins.md#安装和更新). */
+const fromGitHub = () => !(webLocal && local.inLocalMode());
+
+const CATEGORIES: [Category, string][] = [
+  ["view", tr("视图")],
+  ["focus", tr("专注")],
+  ["habit", tr("习惯")],
+  ["stats", tr("统计")],
+  ["reminder", tr("提醒")],
+  ["integration", tr("集成")],
+  ["theme", tr("主题")],
+  ["tool", tr("工具")],
+];
+
 export function AddPluginPage() {
   const install = useInstall();
+  const { prompt } = useFeedback();
+  const [location, navigate] = useLocation();
+  const [params] = useSearchParams();
+  const github = fromGitHub();
+  // Opened by a link to install it (`/plugins/add?repo=`): once, as it asks.
+  const linked = params.get("repo");
+  const follow = useEffectEvent((repo: string) => {
+    navigate(location, { replace: true });
+    if (github) install.fromRepo(repo, "github");
+  });
+  // Each link once, though an effect may run twice (React's StrictMode).
+  const followed = useRef<string | null>(null);
+  useEffect(() => {
+    if (linked === followed.current) return;
+    followed.current = linked;
+    if (linked !== null) follow(linked);
+  }, [linked]);
+  const ask = async () => {
+    const repo = await prompt({
+      title: tr("从 GitHub 安装"),
+      label: tr("仓库地址"),
+      placeholder: tr("https://github.com/所有者/仓库名"),
+      ok: tr("安装"),
+      check: (s) => (s.trim() ? { ok: true, value: s.trim() } : { ok: false, error: tr("请输入仓库地址") }),
+    });
+    if (repo !== null) install.fromRepo(repo, "github");
+  };
+  const checking = (key: string) => (install.busy === key ? tr("正在检查") : undefined);
   return (
     <>
       <div className="group settings">
-        <Action label={tr("从文件安装")} value={install.busy ?? undefined} onClick={() => install.pick()} />
+        {github && <Action label={tr("从 GitHub 安装")} value={checking("github")} onClick={() => void ask()} />}
+        <Action label={tr("从文件安装")} value={checking("file")} onClick={() => install.pick()} />
       </div>
-      <p className="group-note">{tr("选择插件包 plugin.zip。社区插件未经审核，请只安装你信任的作者的插件。")}</p>
+      <p className="group-note">
+        {tr("社区插件未经审核，请只安装你信任的作者的插件。")}
+        {!github && (
+          <>
+            <br />
+            {tr("网页的本机模式只能从文件安装插件。")}
+          </>
+        )}
+      </p>
+      {github && <Community checking={checking} onPick={(id) => install.fromRepo(id, id)} />}
       {install.element}
+    </>
+  );
+}
+
+/** The community list: searched, of a category, newest first. */
+function Community({ checking, onPick }: { checking(key: string): string | undefined; onPick(id: PluginId): void }) {
+  const [, navigate] = useLocation();
+  const { board } = useView();
+  const [list, setList] = useState<ListedPlugin[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<Category | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<CommunityList>("GET", "/plugins/listed").then(
+      (l) => live && setList(l.plugins),
+      (e) => live && setFailed(forUser(tr("读取社区插件"), e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [round]);
+  const retry = () => {
+    setFailed(null);
+    setRound((r) => r + 1);
+  };
+  const typed = query.trim().toLowerCase();
+  const shown = (list ?? [])
+    .filter((p) => !category || p.categories.includes(category))
+    .filter((p) => !typed || [said(p.name), said(p.description), p.author.name, p.id].some((t) => t.toLowerCase().includes(typed)))
+    .sort((a, b) => b.added.localeCompare(a.added));
+  const installed = (id: PluginId) => board.snapshot.plugins.some((p) => p.id === id && p.package);
+  return (
+    <>
+      <h2 className="group-title">{tr("社区插件")}</h2>
+      <label className="search">
+        <Icon of={Search} size={18} />
+        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索插件")} autoComplete="off" />
+      </label>
+      <div className="filter-chips">
+        {[[null, tr("全部")] as const, ...CATEGORIES].map(([c, label]) => (
+          <button key={label} className={category === c ? "chip on" : "chip"} onClick={() => setCategory(c)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {failed ? (
+        <p className="empty">
+          {failed}
+          <br />
+          <button className="text-btn" onClick={retry}>
+            {tr("重试")}
+          </button>
+        </p>
+      ) : list === null ? (
+        <p className="empty">{tr("正在加载")}</p>
+      ) : !shown.length ? (
+        <p className="empty">{tr("没有找到插件")}</p>
+      ) : (
+        <div className="group settings">
+          {shown.map((p) => (
+            <button key={p.id} className="row" onClick={() => (installed(p.id) ? navigate(pluginUrl(p.id)) : onPick(p.id))}>
+              <div className="row-inner">
+                <span className="folder-main">
+                  <span>{said(p.name)}</span>
+                  <span className="folder-sub full">{said(p.description)}</span>
+                  <span className="folder-sub full">{p.screens.length === 1 ? tr("{{author}} · {{only}}", { author: p.author.name, only: p.screens[0] === "phone" ? tr("仅手机") : tr("仅电脑") }) : p.author.name}</span>
+                </span>
+                <span className="row-value">{installed(p.id) ? tr("已安装") : checking(p.id)}</span>
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -64,9 +200,14 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const update = useInstall(id);
   const running = useRunning().some((p) => p.id === id);
   const errors = useErrors(id);
+  const repository = useRepository(id);
+  const [notes, setNotes] = useState(false);
   const k = board.snapshot.plugins.find((p) => p.id === id)?.package;
   if (!k) return null;
   const m = k.manifest;
+  const github = !id.startsWith("file/");
+  const homepage = m.homepage ?? repository?.homepage;
+  const license = m.license ?? repository?.license;
   const now = new Date();
   const remove = async () => {
     const name = installedName(m);
@@ -87,7 +228,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <p className="group-note">
         {said(m.description)}
         <br />
-        {tr("{{author}} · {{version}} · 本地", { author: m.author.name, version: m.version })}
+        {github ? tr("{{author}} · {{version}}", { author: m.author.name, version: m.version }) : tr("{{author}} · {{version}} · 本地", { author: m.author.name, version: m.version })}
       </p>
       <EnableGroup id={id} />
       {m.settings && running && (
@@ -101,19 +242,23 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <h2 className="group-title">{tr("关于")}</h2>
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
-        <Info label={tr("来源")} value={tr("本地文件")} />
+        <Info label={tr("来源")} value={github ? tr("GitHub · {{repo}}", { repo: id }) : tr("本地文件")} />
+        {k.release && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
         <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
         {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
         <Info label={tr("大小")} value={sizeLabel(k.size)} />
-        {m.license && <Info label={tr("许可证")} value={m.license} />}
+        {repository && <Info label={tr("星标")} value={String(repository.stars)} />}
+        {license && <Info label={tr("许可证")} value={license} />}
       </div>
       <div className="group settings">
-        {m.homepage && (
-          <a className="row" href={m.homepage} target="_blank" rel="noreferrer">
-            <div className="row-inner">{tr("主页")}</div>
-          </a>
+        {k.release?.notes && <Action label={tr("更新说明")} onClick={() => setNotes(true)} />}
+        {homepage && <Link href={homepage} label={tr("主页")} />}
+        {github && <Link href={`https://github.com/${id}/issues`} label={tr("反馈问题")} />}
+        {github ? (
+          <Action label={tr("检查更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.fromRepo(id, "github")} />
+        ) : (
+          <Action label={tr("从文件更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.pick()} />
         )}
-        <Action label={tr("从文件更新")} value={update.busy ?? undefined} onClick={() => update.pick()} />
         <button className="row danger" onClick={() => void remove()}>
           <div className="row-inner">{tr("删除插件")}</div>
         </button>
@@ -137,8 +282,54 @@ export function InstalledPage({ id }: { id: PluginId }) {
         </>
       )}
       {update.element}
+      {notes && k.release && (
+        <Modal title={tr("更新说明")} onClose={() => setNotes(false)}>
+          <Notes source={k.release.notes} />
+        </Modal>
+      )}
     </>
   );
+}
+
+/** A row opening `href` in the system's browser. */
+function Link({ href, label }: { href: string; label: string }) {
+  return (
+    <a className="row" href={href} target="_blank" rel="noreferrer">
+      <div className="row-inner">{label}</div>
+    </a>
+  );
+}
+
+/** A release's notes, Markdown as a task's description is. */
+function Notes({ source }: { source: string }) {
+  const { snack } = useFeedback();
+  return (
+    <div className="md">
+      <Suspense>
+        <Description source={source} attachments={[]} onAttachment={() => {}} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
+      </Suspense>
+    </div>
+  );
+}
+
+/** What GitHub says of the repository plugin `id` was installed from: shown when it answers, the page going
+ * without offline or while GitHub turns the server away. */
+function useRepository(id: PluginId): PluginRepository | null {
+  const github = !id.startsWith("file/") && fromGitHub();
+  const [repository, setRepository] = useState<{ id: PluginId; r: PluginRepository } | null>(null);
+  useEffect(() => {
+    if (!github) return;
+    let live = true;
+    api<PluginRepository>("GET", `/plugins/repository?${new URLSearchParams({ plugin: id })}`).then(
+      (r) => live && setRepository({ id, r }),
+      // eslint-disable-next-line no-restricted-syntax -- shown when GitHub answers: offline, the page goes without
+      (e) => console.warn("repository not read", e),
+    );
+    return () => {
+      live = false;
+    };
+  }, [id, github]);
+  return repository?.id === id ? repository.r : null;
 }
 
 /** A group of what plugin is or does, a row each, under `title`; none without any. */
@@ -180,8 +371,9 @@ function limits(m: Manifest): string[] {
   ];
 }
 
-/** Installing from a package the user picks: `pick` opens the picker; `element`, the picker and the dialog to
- * confirm; `busy`, what it is doing meanwhile. With `id`, an update of that plugin alone. */
+/** Installing from a package the user picks or from GitHub: `pick` opens the picker, `fromRepo` downloads a
+ * repository's latest release; `element`, the picker and the dialog to confirm; `busy`, the key of what is
+ * being checked meanwhile. With `id`, an update of that plugin alone. */
 function useInstall(id?: PluginId) {
   const [, navigate] = useLocation();
   const { board } = useView();
@@ -190,13 +382,14 @@ function useInstall(id?: PluginId) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [checked, setChecked] = useState<CheckedPackage | null>(null);
-  const chosen = async (zip: File) => {
-    setBusy(tr("正在检查"));
+  const installed = (plugin: PluginId) => board.snapshot.plugins.find((p) => p.id === plugin)?.package;
+  const check = async (key: string, asked: () => Promise<CheckedPackage>) => {
+    setBusy(key);
     try {
-      const uploaded = uuidv7();
-      await fileRequest("PUT", uploaded, new AbortController().signal, { blob: zip, type: "application/zip" });
-      const c = await api<CheckedPackage>("POST", "/plugins/check", { file: uploaded }, CHECK_TIMEOUT_MS);
-      if (id && c.plugin !== id) return snack(tr("这不是“{{name}}”的插件包", { name: installedName(board.snapshot.plugins.find((p) => p.id === id)!.package!.manifest) }));
+      const c = await asked();
+      const had = installed(c.plugin);
+      if (id && c.plugin !== id) return snack(tr("这不是“{{name}}”的插件包", { name: installedName(installed(id)!.manifest) }));
+      if (had && !c.plugin.startsWith("file/") && had.manifest.version === c.manifest.version) return snack(tr("已是最新版本"));
       setChecked(c);
     } catch (e) {
       snack(forUser(tr("检查插件包"), e));
@@ -204,15 +397,23 @@ function useInstall(id?: PluginId) {
       setBusy(null);
     }
   };
+  const chosen = (zip: File) =>
+    check("file", async () => {
+      const uploaded = uuidv7();
+      await fileRequest("PUT", uploaded, new AbortController().signal, { blob: zip, type: "application/zip" });
+      return api<CheckedPackage>("POST", "/plugins/check", { file: uploaded }, CHECK_TIMEOUT_MS);
+    });
+  const fromRepo = (repo: string, key: string) => void (busy === null && check(key, () => api<CheckedPackage>("POST", "/plugins/check", { repo }, CHECK_TIMEOUT_MS)));
   const install = (c: CheckedPackage, on: Enabled | undefined) => {
     setChecked(null);
+    const updating = !!installed(c.plugin);
     try {
       store.commit([{ op: "plugin.install", plugin: c.plugin, manifest: c.manifest, file: c.file, size: c.size, ...(on && { on }) }]);
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;
       return snack(e.message);
     }
-    snack(id ? tr("“{{name}}”已更新到 {{version}}", { name: installedName(c.manifest), version: c.manifest.version }) : tr("已安装“{{name}}”", { name: installedName(c.manifest) }));
+    snack(updating ? tr("“{{name}}”已更新到 {{version}}", { name: installedName(c.manifest), version: c.manifest.version }) : tr("已安装“{{name}}”", { name: installedName(c.manifest) }));
     if (!id) navigate(pluginUrl(c.plugin), { replace: true });
   };
   const element = (
@@ -232,7 +433,7 @@ function useInstall(id?: PluginId) {
       {checked && <InstallDialog checked={checked} installed={board.snapshot.plugins.some((p) => p.id === checked.plugin)} onClose={() => setChecked(null)} onInstall={install} />}
     </>
   );
-  return { pick: () => busy === null && input.current!.click(), busy, element };
+  return { pick: () => busy === null && input.current!.click(), fromRepo, busy, element };
 }
 
 /** Checking a package unpacks and packs it again: 20 MB on a slow server. */
@@ -265,7 +466,21 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
         {tr("{{name}} {{version}} · {{author}}", { name, version: m.version, author: m.author.name })}
         <br />
         {said(m.description)}
+        {checked.release && (
+          <>
+            <br />
+            {tr("来自 GitHub：{{repo}}", { repo: checked.plugin })}
+          </>
+        )}
       </p>
+      {installed && checked.release?.notes && (
+        <>
+          <h2 className="group-title">{tr("更新说明")}</h2>
+          <div className="group">
+            <Notes source={checked.release.notes} />
+          </div>
+        </>
+      )}
       <Listed title={tr("加入")} items={adds(m)} />
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}

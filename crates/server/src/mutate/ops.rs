@@ -661,7 +661,7 @@ impl Cx<'_> {
                 if plugin.built_in().is_some() {
                     return Err(ApiError::invalid(tr!("内置插件不用安装"), Some("plugin".into())));
                 }
-                if *plugin != manifest.file_plugin() {
+                if !plugin.github() && *plugin != manifest.file_plugin() {
                     return Err(ApiError::invalid(
                         tr!("从文件安装的插件 ID 应为 {{id}}", id = manifest.file_plugin().as_str()),
                         Some("plugin".into()),
@@ -669,6 +669,7 @@ impl Cx<'_> {
                 }
                 let before = store::load_plugin(self.c, self.user, plugin)?;
                 let had = before.as_ref().and_then(|p| p.package.as_ref());
+                let mut release = had.filter(|p| p.file == *file).and_then(|p| p.release.clone());
                 if had.is_none_or(|p| p.file != *file) {
                     let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
                     let f = store::load_file(self.c, *file)?.filter(|f| f.owner == self.user).ok_or_else(missing)?;
@@ -678,6 +679,16 @@ impl Cx<'_> {
                     if f.media_type != Package::media_type() || f.size != *size {
                         return Err(ApiError::invalid(tr!("插件包的类型或大小与上传的文件不一致"), Some("file".into())));
                     }
+                    release = match store::fetched(self.c, *file)? {
+                        Some(f) if f.plugin == *plugin => Some(f.release),
+                        _ if plugin.github() => {
+                            return Err(ApiError::invalid(
+                                tr!("这个插件包不是从 GitHub 的 {{plugin}} 下载的", plugin = plugin.as_str()),
+                                Some("file".into()),
+                            ));
+                        }
+                        _ => None,
+                    };
                 }
                 if let Some(on) = on {
                     self.on_devices(on)?;
@@ -690,6 +701,7 @@ impl Cx<'_> {
                     installed_at: had.map_or(now, |p| p.installed_at),
                     updated_at: had.filter(|p| p.file == *file).map_or(now, |p| p.updated_at),
                     generation: had.map_or(*file, |p| p.generation),
+                    release,
                     unconfirmed: false,
                 };
                 let on = on.clone().or_else(|| before.as_ref().map(|p| p.on.clone())).unwrap_or_else(|| manifest.default_on());

@@ -3,6 +3,7 @@ import type { FileId } from "./FileId";
 import type { FileSize } from "./FileSize";
 import type { Manifest } from "./Manifest";
 import type { PluginId } from "./PluginId";
+import type { Release } from "./Release";
 
 /**
  * A package checked, as `plugin.install` takes it.
@@ -11,4 +12,8 @@ export type CheckedPackage = { plugin: PluginId, manifest: Manifest,
 /**
  * The package kept as installed: another file than the one uploaded.
  */
-file: FileId, size: FileSize, };
+file: FileId, size: FileSize, 
+/**
+ * Downloaded from GitHub, the release it is.
+ */
+release?: Release, };

@@ -51,7 +51,7 @@ pub enum Command {
     Plugins,
     #[command(about = tr!("设置插件在哪些设备上启用，none 为停用"))]
     Enable(EnableArgs),
-    #[command(about = tr!("从插件包 plugin.zip 安装插件，或更新从文件装的同名插件"))]
+    #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或给装上的换上新版本"))]
     Install(InstallArgs),
     #[command(about = tr!("删除安装的插件"))]
     Uninstall(UninstallArgs),
@@ -612,8 +612,8 @@ pub struct EnableArgs {
 
 #[derive(Args)]
 pub struct InstallArgs {
-    #[arg(value_name = tr!("文件"))]
-    pub file: PathBuf,
+    #[arg(value_name = tr!("文件或仓库"), help = tr!("插件包 plugin.zip，或 GitHub 仓库“所有者/仓库名”或它的地址"))]
+    pub from: String,
     #[arg(
         long,
         num_args = 1..,

@@ -326,6 +326,17 @@ async fn plugins_go_with_an_export_and_come_back_off() {
         );
         let _ = std::fs::remove_file(edited);
     }
+    // One from GitHub is known by its repository.
+    let carol = t.user(&alice, "carol").await;
+    let edited = temp("db");
+    std::fs::copy(&path, &edited).unwrap();
+    Connection::open(&edited).unwrap().execute("UPDATE plugins SET id = 'juniexd/pomodoro'", []).unwrap();
+    let mut body = upload(&t, &carol, &tar).await;
+    body["database"] = id().into();
+    t.upload(&carol, body["database"].as_str().unwrap(), "application/vnd.sqlite3", &std::fs::read(&edited).unwrap()).await;
+    assert_eq!(import(&t, &carol, &id(), &body).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&carol).await["plugins"][0]["id"], "juniexd/pomodoro");
+    let _ = std::fs::remove_file(edited);
     let _ = std::fs::remove_file(path);
     let r = import(&t, &me, &first, &uploaded).await;
     assert_eq!((r.status, &r.body["plugins"], &r.body["skipped_plugins"]), (StatusCode::OK, &json!(["番茄钟"]), &json!([])), "{}", r.body);

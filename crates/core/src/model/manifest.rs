@@ -279,6 +279,11 @@ impl Serialize for Manifest {
     }
 }
 
+/// Whether `u` is a web address a link may open: http or https.
+pub fn web_link(u: &str) -> bool {
+    (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 2000 && !u.contains(char::is_whitespace)
+}
+
 impl Manifest {
     fn check(&self) -> Result<(), String> {
         if !(1..=3).contains(&self.categories.len()) {
@@ -303,9 +308,7 @@ impl Manifest {
         {
             return Err(tr!("同一种扩展点的 ID 不能重复"));
         }
-        let link =
-            |u: &String| (u.starts_with("https://") || u.starts_with("http://")) && u.len() <= 2000 && !u.contains(char::is_whitespace);
-        if !self.homepage.iter().chain(&self.author.url).all(link) {
+        if !self.homepage.iter().chain(&self.author.url).all(|u| web_link(u)) {
             return Err(tr!("主页和作者的链接应为 http 或 https 网址"));
         }
         if self.themes.iter().any(|t| t.base == Theme::Glass) {

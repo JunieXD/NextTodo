@@ -44,6 +44,9 @@ export const pluginSettingsUrl = (id: PluginId) => `${pluginUrl(id)}/settings`;
 /** Where plugins are added: no plugin's id. */
 export const addPluginUrl = `${settingsUrl("plugins")}/add`;
 
+/** The link that installs a plugin, `?repo=` saying which (docs/ui/settings.md#插件): no plugin's page. */
+export const ADD_PLUGIN_LINK = "/plugins/add";
+
 /** The plugins' pages: a phone's list of them, and one of them (views/PluginPages.tsx). */
 export const PLUGIN_PAGES_URL = "/plugins";
 export const pluginPageUrl = (id: PluginId, page: string) => `${PLUGIN_PAGES_URL}/${id}/${page}`;

@@ -17,6 +17,8 @@ use std::sync::Arc;
 use crate::rt::Instant;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{Date, FolderId, MutationId, Person, Task, Time};
 use nexttodo_core::tr;
@@ -32,6 +34,8 @@ use crate::auth::Auth;
 use crate::drive::{self, Route, Synced};
 use crate::error::{ApiError, Json, from_value};
 use crate::files::Files;
+use crate::mutate::Actor;
+use crate::plugins::{self, Source};
 use crate::store;
 use args::*;
 use write::{Write, WriteCx};
@@ -91,6 +95,8 @@ pub(crate) type WriteFn = Box<dyn Fn(&WriteCx) -> Result<Write, ApiError> + Send
 enum Call {
     Read(ReadFn),
     Write(WriteFn),
+    /// `install`, whose package is downloaded or unpacked and kept first, holding nothing meanwhile.
+    Install(InstallArgs),
     /// `sync`, which waits for the drive instead of reading the database.
     Sync,
 }
@@ -112,9 +118,11 @@ macro_rules! tools {
         }
     };
     (@kind Sync) => { Kind::Read };
+    (@kind Install) => { Kind::Write };
     (@kind $kind:ident) => { Kind::$kind };
     (@call Read, $run:path, $args:ident) => { Call::Read(Box::new(move |c, cx| $run(c, cx, $args))) };
     (@call Sync, $run:path, $args:ident) => {{ let _ = $args; Call::Sync }};
+    (@call Install, $run:path, $args:ident) => { Call::Install($args) };
     (@call $kind:ident, $run:path, $args:ident) => { Call::Write(Box::new(move |w| $run(w, $args.clone()))) };
 }
 
@@ -159,7 +167,7 @@ tools! {
     Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，要么全部成功，要么全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览，展示给用户。";
     Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），仅在用户明确要求时使用。锁定在该设备联网后生效；解锁仅在 2 分钟内送达时生效，超时作废。不记入改动记录，不能撤销。";
     Write "enable"(EnableArgs) => write::enable, "设置插件在哪些设备上启用（见 plugins、devices），停用为 none；日历订阅、邮件和推送由服务端运行，只能 all 或 none。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
-    Write "install"(InstallArgs) => write::install, "从插件包 plugin.zip 安装插件，或更新从文件装的同名插件；文件内容以 base64 提供，最多 20 MB。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
+    Install "install"(InstallArgs) => write::install, "安装插件，或给装上的换上新版本：从插件包 plugin.zip 安装（data，base64，最多 20 MB），或从 GitHub 仓库安装它最新的 Release（repo）。插件能读写的内容由它要的权限决定：安装前向用户说明插件要的权限和要连的网站，经用户同意。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Destructive "uninstall"(UninstallArgs) => write::uninstall, "删除安装的插件和它的小标签，数据也一起删除，除非 keep_data；内置插件不能删除，用 enable 停用。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "plugin_set"(PluginSetArgs) => write::plugin_set, "写插件自己的数据，同插件里的 nt.storage.set：一个键一个 JSON 值，null 删掉这个键；每个插件最多 1 MB。先用 plugin_data 看它存了什么、怎么存的。仅在用户明确要求时使用。不记入改动记录，不能撤销。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。仅可撤销可查看全部改动、且有权执行的批次。";
@@ -248,39 +256,63 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
     let request_id = args.as_object_mut().and_then(|o| o.remove("request_id"));
     let files = st.files.clone();
     let local_mode = st.local.is_some();
-    match parse_call(name, args)? {
+    let new_id = || MutationId(uuid::Uuid::now_v7());
+    let (build, id): (WriteFn, MutationId) = match parse_call(name, args)? {
         // The read and the sequence number come from the same call on the one connection: no
         // change can come between them.
         Call::Read(run) => {
-            st.db
+            return st
+                .db
                 .call(move |c| {
                     let local = local.unwrap_or_else(|| Now::utc(now));
                     let output = run(c, &Cx { user: &auth.user_id, now, local, files: &files, local_mode })?;
                     Ok(Reply { output, seq: Some(store::latest_seq(c, &auth.user_id)?) })
                 })
-                .await
+                .await;
         }
-        Call::Sync => Ok(Reply { output: sync(st).await?, seq: None }),
+        Call::Sync => return Ok(Reply { output: sync(st).await?, seq: None }),
         Call::Write(build) => {
             auth.require_write()?;
-            let id = change_id(request_id, id)?.unwrap_or_else(|| MutationId(uuid::Uuid::now_v7()));
-            let _direct = match st.drive.route().await {
-                Route::Drive(d) => {
-                    let output = d.tool(auth.into(), id, build, local, Some(Instant::now() + drive::WAIT)).await?;
-                    return Ok(Reply { output, seq: None });
-                }
-                Route::Direct(held) => held,
-            };
-            let hub = st.hub.clone();
-            st.db
-                .call(move |c| {
-                    let (output, to) = write::run(c, &auth, &files, id, now, local, &build)?;
-                    hub.notify(&to);
-                    Ok(Reply { output, seq: None })
-                })
-                .await
+            (build, change_id(request_id, id)?.unwrap_or_else(new_id))
         }
-    }
+        Call::Install(a) => {
+            auth.require_write()?;
+            let id = change_id(request_id, id)?.unwrap_or_else(new_id);
+            // A retry gets the first answer without the package downloaded again: GitHub may be out of reach now.
+            let asking = auth.clone();
+            let made = st
+                .db
+                .call(move |c| write::earlier(c, &Actor { user: &asking.user_id, token_id: &asking.token_id, via: asking.via() }, id))
+                .await?;
+            if let Some(output) = made {
+                return Ok(Reply { output, seq: None });
+            }
+            let from = match (a.data, a.repo) {
+                (Some(data), None) => Source::Zip(
+                    BASE64.decode(data.as_bytes()).map_err(|_| ApiError::invalid(tr!("data 不是有效的 base64"), Some("data".into())))?,
+                ),
+                (None, Some(repo)) => Source::GitHub(repo),
+                _ => return Err(ApiError::invalid(tr!("data 和 repo 要给一个，且只给一个"), None)),
+            };
+            let (checked, on) = (plugins::checked(st, &auth.user_id, from).await?, a.on);
+            (Box::new(move |w| write::install(w, &checked, on.clone())), id)
+        }
+    };
+    let _direct = match st.drive.route().await {
+        Route::Drive(d) => {
+            let output = d.tool(auth.into(), id, build, local, Some(Instant::now() + drive::WAIT)).await?;
+            return Ok(Reply { output, seq: None });
+        }
+        Route::Direct(held) => held,
+    };
+    let hub = st.hub.clone();
+    st.db
+        .call(move |c| {
+            let (output, to) = write::run(c, &auth, &files, id, now, local, &build)?;
+            hub.notify(&to);
+            Ok(Reply { output, seq: None })
+        })
+        .await
 }
 
 /// Syncs now, when syncing through a drive, and says whether what is read after is the latest.

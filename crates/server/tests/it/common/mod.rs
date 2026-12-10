@@ -71,6 +71,11 @@ impl TestApp {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_setup(code.into()))
     }
 
+    /// A server reaching GitHub's API at `base`, a stand-in on this computer.
+    pub fn with_github(base: &str) -> Self {
+        Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_github(base))
+    }
+
     #[cfg(unix)]
     pub fn with_upgrade(upgrade: Arc<Upgrade>) -> Self {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_upgrade(upgrade))

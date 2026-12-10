@@ -3,7 +3,7 @@
 
 import { useEffect } from "react";
 import { useLocalRunner } from "../ai";
-import { useLocation, useSearchParams } from "wouter";
+import { Redirect, useLocation, useSearchParams } from "wouter";
 import { app, webLocal } from "../api/http";
 import { inLocalMode } from "../local";
 import { fetchServerSettings, serverSettings } from "../attach";
@@ -33,7 +33,7 @@ import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
-import { settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -63,6 +63,8 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
     await afterSignOut(onSignedOut);
   };
   const className = inPanel ? "app phone panel" : inCard ? "app phone card" : wide ? "app desk" : "app phone";
+  // A link to install a plugin opens the page plugins are added on (docs/ui/settings.md#插件).
+  if (location === ADD_PLUGIN_LINK) return <Redirect to={`${addPluginUrl}?${params}`} replace />;
   return (
     <SessionContext value={session}>
       <MarksProvider>

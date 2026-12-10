@@ -239,8 +239,8 @@ fn remap(data: Snapshot, notes: HashMap<Option<FolderId>, NoteText>, files: &Has
     let job_ids = renew(ai_jobs.iter().map(|j| j.id), AiJobId);
     let attachment_ids = renew(attachments.iter().map(|a| a.id), AttachmentId);
     let plugins: Vec<Plugin> = plugins.into_iter().filter(|p| p.package.is_some()).collect();
-    // As installing it would: its id the one its package gives, built-in ones having none.
-    if plugins.iter().flat_map(|p| p.package.as_ref().map(|k| (&p.id, k))).any(|(id, k)| *id != k.manifest.file_plugin()) {
+    // As installing it would: its id a repository's, or the one its package gives; built-in ones having none.
+    if plugins.iter().flat_map(|p| p.package.as_ref().map(|k| (&p.id, k))).any(|(id, k)| !id.github() && *id != k.manifest.file_plugin()) {
         return Err(not_ours());
     }
     let not_uploaded: Vec<&str> = attachments

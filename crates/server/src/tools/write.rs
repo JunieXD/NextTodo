@@ -9,8 +9,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
-    DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
-    Name, Package, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
+    DueAfter, Effect, Enabled, EnabledKind, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name,
+    Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -21,9 +21,8 @@ use uuid::Uuid;
 
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, EnableArgs,
-    FilterArg, InstallArgs, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText,
-    RenameArgs, RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs,
-    task_ref,
+    FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText, RenameArgs,
+    RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -34,7 +33,7 @@ use crate::auth::Auth;
 use crate::error::ApiError;
 use crate::files::Files;
 use crate::mutate::{self, Actor};
-use crate::plugins;
+use crate::plugins::CheckedPackage;
 use crate::store::{self, StoredFile};
 
 /// What write tools build from.
@@ -1456,19 +1455,11 @@ pub fn enable(w: &WriteCx, a: EnableArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::PluginEnable { plugin: plugin_named(w.c, w.user, &a.plugin)?, on: enabled(w, a.on)? }].into())
 }
 
-/// Installs a plugin from its package, or updates the one installed from a file under the same name.
-pub fn install(w: &WriteCx, a: InstallArgs) -> Result<Write, ApiError> {
-    let zip = BASE64.decode(a.data.as_bytes()).map_err(|_| ApiError::invalid(tr!("data 不是有效的 base64"), Some("data".into())))?;
-    let (manifest, kept) = plugins::repack(&zip).map_err(|m| ApiError::invalid(m, Some("data".into())))?;
-    let size = u32::try_from(kept.len()).map_or(Err(tr!("文件不能超过 20 MB")), FileSize::try_from);
-    let size = size.map_err(|m| ApiError::invalid(m, Some("data".into())))?;
-    let file = FileId(Uuid::now_v7());
-    // Rolled back with the rest when syncing through a drive: the change's commit records it.
-    store::insert_file(w.c, file, &StoredFile { owner: w.user.to_owned(), media_type: Package::media_type(), size }, w.now, false)?;
-    // Left for the daily sweep when the change fails after this.
-    w.files.write(file, &kept)?;
-    let on = a.on.map(|on| enabled(w, on)).transpose()?;
-    Ok(vec![Op::PluginInstall { plugin: manifest.file_plugin(), manifest: Box::new(manifest), file, size, on }].into())
+/// Installs the plugin `checked` is a package of, or updates the one installed.
+pub fn install(w: &WriteCx, checked: &CheckedPackage, on: Option<OnArg>) -> Result<Write, ApiError> {
+    let on = on.map(|on| enabled(w, on)).transpose()?;
+    let CheckedPackage { plugin, manifest, file, size, .. } = checked.clone();
+    Ok(vec![Op::PluginInstall { plugin, manifest: Box::new(manifest), file, size, on }].into())
 }
 
 pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {

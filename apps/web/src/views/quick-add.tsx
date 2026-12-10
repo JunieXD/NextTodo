@@ -21,7 +21,7 @@ import { tagsIn } from "../domain/tags";
 import { type Span, blank, checkJobText, checkTitle, without } from "../domain/text";
 import { findDue } from "../domain/when";
 import { nowOf } from "../domain/board";
-import { useBuiltIn, useCommit, useConnection, useSession, useView, useWeekStart } from "../session";
+import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
 import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
@@ -174,6 +174,7 @@ export function QuickAdd({
 }) {
   const { board } = useView();
   const commit = useCommit();
+  const undo = useUndo();
   const { snack } = useFeedback();
   const { user } = useSession();
   const place = quickAddPlace(folder, on);
@@ -557,7 +558,12 @@ export function QuickAdd({
     stage([]);
     keepSet({});
     if (folder === undefined) addedTo(board, page, into);
-    snack(to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }));
+    // Undone, the files added to it go with it.
+    snack({
+      text: to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }),
+      action: tr("撤销"),
+      onAction: () => undo(sent.id),
+    });
     onSent?.({ changes, task: id, into: to });
     if (on !== undefined && given && given.date !== on) onDay?.(given.date);
     // Once the page shows it.

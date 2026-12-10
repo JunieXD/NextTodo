@@ -9,6 +9,8 @@
 .fold-count { flex-shrink: 0; white-space: nowrap; font-weight: 400; }
 @media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: 14px; overflow: hidden; position: relative; }
+/* Two cards one after the other, with no title between them, apart all the same. */
+.group + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
 .row + .row::before, .rail-list + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-left, 52px); height: .5px; background: var(--outline-variant); }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }

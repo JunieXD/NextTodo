@@ -2,14 +2,15 @@
 // which tags the user has.
 
 import { Plus, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Tag } from "../api/types/Tag";
+import type { TagGroup } from "../api/types/TagGroup";
 import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
-import { type TagUse, markedTags, tagsOf } from "../domain/tags";
+import { type TagUse, grouped, markedTags, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
@@ -95,17 +96,18 @@ export function TagChips({ tags, onClick }: { tags: Tag[]; onClick?: () => void 
   });
 }
 
-/** Chooses the tags of `tasks` (docs/design/tags.md#加标签): one all of them have is ticked, one only
- * some have half; each tap counts at once, `onTag` putting the tag on them all or taking it off, and
- * saying whether it did. */
+/** Chooses the tags of `tasks` (docs/design/tags.md#加标签), listed by group as the filter has them: one
+ * all of them have is ticked, one only some have half; each tap counts at once, `onTag` putting the tag
+ * on them all or taking it off, and saying whether it did. */
 export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name: Tag, on: boolean): boolean; onClose(): void }) {
   const tags = useTags();
+  const styles = usePrefs().tag_styles;
   const color = useTagColor();
   const [query, setQuery] = useState("");
   // As they were when it opened, those made in it first: a row doesn't move away from under the finger.
-  const [order] = useState(() => tags.map((u) => u.name));
+  const [groups] = useState(() => grouped(tags, styles ?? []).map(([g, list]): [TagGroup | null, Tag[]] => [g, list.map((u) => u.name)]));
   const [made, setMade] = useState<Tag[]>([]);
-  const all = [...made, ...order];
+  const all = [...made, ...groups.flatMap(([, names]) => names)];
   const state = (name: Tag) => {
     const n = tasks.filter((t) => t.tags?.includes(name)).length;
     return n === 0 ? false : n === tasks.length ? true : "mixed";
@@ -123,6 +125,20 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
     e.preventDefault();
     if (fresh) make();
     else if (named.ok && state(named.value) !== true && onTag(named.value, true)) setQuery("");
+  };
+  const row = (name: Tag) => {
+    const on = state(name);
+    return (
+      <button key={name} className="row" role="checkbox" aria-checked={on} onClick={() => onTag(name, on !== true)}>
+        <div className="row-inner">
+          <TagDot hex={color(name)} />
+          <span className="folder-main">
+            <span>#{name}</span>
+          </span>
+          <Box checked={on} />
+        </div>
+      </button>
+    );
   };
   return (
     <Modal title={tr("标签")} onClose={onClose}>
@@ -145,20 +161,26 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
               </div>
             </button>
           )}
-          {shown.map((name) => {
-            const on = state(name);
-            return (
-              <button key={name} className="row" role="checkbox" aria-checked={on} onClick={() => onTag(name, on !== true)}>
-                <div className="row-inner">
-                  <TagDot hex={color(name)} />
-                  <span className="folder-main">
-                    <span>#{name}</span>
-                  </span>
-                  <Box checked={on} />
-                </div>
-              </button>
-            );
-          })}
+          {typed ? (
+            shown.map(row)
+          ) : (
+            <>
+              {made.map(row)}
+              {groups.map(
+                ([group, names]) =>
+                  names.length > 0 && (
+                    <Fragment key={group ?? ""}>
+                      {groups.length > 1 && (
+                        <div className="row tag-group-row">
+                          <div className="row-inner">{group ?? tr("未分组")}</div>
+                        </div>
+                      )}
+                      {names.map(row)}
+                    </Fragment>
+                  ),
+              )}
+            </>
+          )}
         </div>
       )}
       {!typed && !all.length && <p className="empty">{tr("暂无标签，可在上方输入名称新建。")}</p>}

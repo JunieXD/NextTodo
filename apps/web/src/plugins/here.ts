@@ -22,9 +22,9 @@ export function supports(api: string): boolean {
 }
 
 /** Whether plugins run in this window: not in the desktop app's menu bar panel, widget and reminder card, nor in
- * Android's quick add card (docs/design/plugins.md#不做); nor yet in the desktop app on Windows and Linux, where what
- * a frame reaches isn't tried (docs/design/plugins.md#运行). */
-const runsPlugins = !inPanel && !inReminderCard && !inCard && (app !== "desktop" || desktopOs === "macOS");
+ * Android's quick add card (docs/design/plugins.md#不做); nor yet in the desktop app on Linux, where what a frame
+ * reaches isn't tried (docs/design/plugins.md#运行). */
+const runsPlugins = !inPanel && !inReminderCard && !inCard && (app !== "desktop" || desktopOs !== "Linux");
 
 /** Whether plugin `p` is for this device: installed, turned on here, asking for an API this NextTodo has. */
 export const onDevice = (board: Board, p: Plugin) => !!p.package && supports(p.package.manifest.api) && onHere(board, p.id);

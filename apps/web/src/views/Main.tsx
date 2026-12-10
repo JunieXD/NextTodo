@@ -9,6 +9,7 @@ import { inLocalMode } from "../local";
 import { fetchServerSettings, serverSettings } from "../attach";
 import type { FolderId } from "../api/types/FolderId";
 import type { LogEntry } from "../api/types/LogEntry";
+import type { PluginId } from "../api/types/PluginId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
@@ -27,13 +28,13 @@ import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
 import { Desktop } from "./Desktop";
-import { AI_ACTOR, actorName } from "./detail-text";
+import { AI_ACTOR, UPDATE_ACTOR, actorName } from "./detail-text";
 import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { SaveBack } from "./save-back";
-import { ADD_PLUGIN_LINK, addPluginUrl, settingsUrl, useSelection } from "./nav";
+import { ADD_PLUGIN_LINK, addPluginUrl, pluginUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
 import { PluginsPaused } from "./PluginsPaused";
@@ -96,8 +97,8 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
 /** How long ago an agent's change may be to still be announced when it arrives. */
 const RECENT_MS = 2 * 60_000;
 
-/** Tells the user about changes the server turned down, changes their agents made, and changes
- * others made that concern them; and notices when the session has ended elsewhere. */
+/** Tells the user about changes the server turned down, changes their agents and the plugins' daily check
+ * made, and changes others made that concern them; and notices when the session has ended elsewhere. */
 function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const session = useSession();
   const { snack } = useFeedback();
@@ -126,6 +127,8 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // The latest worth telling.
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
+            const plugin = e.actor === UPDATE_ACTOR ? updated(e) : null;
+            if (plugin) return snack({ text: plugin.text, action: tr("查看"), onAction: () => navigate(pluginUrl(plugin.id)), news: true });
             const via = through(e, board);
             if (via === null || !told(e)) continue;
             // What was added: the one task, or the change in History, listing them.
@@ -255,6 +258,21 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
   const said = { who, tasks: which(done), unlocked: which(unlocked) };
   const text = done.every((t) => t.dropped) ? tr("{{who}} 放弃了{{tasks}}，解锁了{{unlocked}}", said) : tr("{{who}} 完成了{{tasks}}，解锁了{{unlocked}}", said);
   return { text, open: open(unlocked) };
+}
+
+/** What the daily check for plugins' updates did to one, as it tells (docs/ui/settings.md#插件): turned it off
+ * as the blocklist has it, put a newer version in place, or has one asking for more waiting. */
+function updated(entry: LogEntry): { text: string; id: PluginId } | null {
+  // As it was before and is after: the check may turn it off, then put a newer version in place.
+  const changed = entry.effects.flatMap((x) => (x.kind === "plugin" && x.before?.package && x.after?.package ? [{ was: x.before.package, k: x.after.package, id: x.after.id }] : []));
+  if (!changed.length) return null;
+  const { was } = changed[0];
+  const { k, id } = changed[changed.length - 1];
+  const name = installedName(k.manifest);
+  if (k.blocked && !was.blocked) return { text: tr("“{{name}}”在停用名单上，已停用", { name }), id };
+  if (k.manifest.version !== was.manifest.version) return { text: tr("“{{name}}”已更新到 {{version}}", { name, version: k.manifest.version }), id };
+  if (k.pending && k.pending.manifest.version !== was.pending?.manifest.version) return { text: tr("“{{name}}”有新版本 {{version}}，需要你同意", { name, version: k.pending.manifest.version }), id };
+  return null;
 }
 
 /** `在“求职”中`, `在“求职”、“面试”中`, `在“求职”等 3 个文件夹中`: where tasks were added (docs/ui.md#交互细节). */

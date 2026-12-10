@@ -300,11 +300,21 @@ async fn plugins_go_with_an_export_and_come_back_off() {
     use crate::plugins::{check, install, package};
     let t = TestApp::new();
     let alice = t.admin().await;
+    let (_, before) = check(&t, &alice, &package("0.9.0")).await;
+    assert_eq!(t.mutate(&alice, json!([install(&before)])).await.status, StatusCode::OK);
     let (_, checked) = check(&t, &alice, &package("1.0.0")).await;
     assert_eq!(t.mutate(&alice, json!([install(&checked)])).await.status, StatusCode::OK);
     let tar = export(&t, &alice).await;
     let package = checked["file"].as_str().unwrap();
     assert!(entries(&tar).iter().any(|(name, _)| *name == format!("files/{package}")), "its package goes with it");
+    // Not the version before: its package stays behind, and so what refers to it.
+    let before = before["file"].as_str().unwrap();
+    assert!(!entries(&tar).iter().any(|(name, _)| *name == format!("files/{before}")));
+    let path = database(&tar);
+    let previous =
+        Connection::open(&path).unwrap().query_row("SELECT package -> '$.previous' FROM plugins", [], |r| r.get::<_, Option<String>>(0));
+    assert_eq!(previous.unwrap(), None);
+    let _ = std::fs::remove_file(path);
 
     let me = t.user(&alice, "bob").await;
     let (first, uploaded) = (id(), upload(&t, &me, &tar).await);
@@ -356,7 +366,10 @@ async fn plugins_go_with_an_export_and_come_back_off() {
     t.ok(&me, "undo", json!({ "batch": made["batch"] })).await;
     assert_eq!(t.snapshot(&me).await["plugins"][0], plugin);
 
-    // Turned on, what it may do is agreed to.
+    // Updated but left off, what it may do is still to be agreed to; turned on, it is.
+    let (_, newer) = check(&t, &me, &crate::plugins::package("1.1.0")).await;
+    assert_eq!(t.mutate(&me, json!([install(&newer)])).await.status, StatusCode::OK);
+    assert_eq!(t.snapshot(&me).await["plugins"][0]["package"]["unconfirmed"], true);
     assert_eq!(t.mutate(&me, json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": "all" }])).await.status, StatusCode::OK);
     assert_eq!(t.snapshot(&me).await["plugins"][0]["package"].get("unconfirmed"), None);
 }

@@ -360,6 +360,54 @@ impl Manifest {
             .chain(&self.settings)
             .chain(&self.background)
     }
+
+    /// Whether, in place of `old`, it may do what the user did not agree to: another permission, a site
+    /// other than `old`'s unless that is any, or running in the background (docs/design/plugins.md#权限).
+    pub fn asks_more_than(&self, old: &Manifest) -> bool {
+        let any = old.network.iter().any(|s| s.as_str() == "*");
+        !self.permissions.is_subset(&old.permissions)
+            || (!any && self.network.iter().any(|s| !old.network.contains(s)))
+            || (self.background.is_some() && old.background.is_none())
+    }
+}
+
+impl PluginVersion {
+    /// Whether it comes after `other` as semantic versioning orders versions: by their numbers, a release
+    /// after its pre-releases, and these by their parts, numbers before words.
+    pub fn newer_than(&self, other: &Self) -> bool {
+        self.order() > other.order()
+    }
+
+    /// Its numbers, whether it is a release, and its pre-release's parts, in the order to compare them.
+    fn order(&self) -> (Vec<Number<'_>>, bool, Vec<Part<'_>>) {
+        let (core, pre) = self.as_str().split_once('-').unwrap_or((self.as_str(), ""));
+        let part = |p| if Number::is(p) { Part::Number(Number::of(p)) } else { Part::Word(p) };
+        let parts = if pre.is_empty() { Vec::new() } else { pre.split('.').map(part).collect() };
+        (core.split('.').map(Number::of).collect(), pre.is_empty(), parts)
+    }
+}
+
+/// A number as written, compared by its value however long it is: its digits after any leading zeros, the
+/// fewer the smaller.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Number<'a>(usize, &'a str);
+
+impl<'a> Number<'a> {
+    fn is(s: &str) -> bool {
+        s.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    fn of(s: &'a str) -> Self {
+        let digits = s.trim_start_matches('0');
+        Number(digits.len(), digits)
+    }
+}
+
+/// A part of a pre-release, numbers sorting before words.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum Part<'a> {
+    Number(Number<'a>),
+    Word(&'a str),
 }
 
 #[cfg(test)]
@@ -421,5 +469,51 @@ mod tests {
         let mut nothing = pomodoro();
         nothing.as_object_mut().unwrap().retain(|k, _| !matches!(k.as_str(), "pages" | "panels"));
         assert!(read(nothing).is_err());
+    }
+
+    #[test]
+    fn orders_versions_as_semantic_versioning_does() {
+        let v = |s: &str| PluginVersion::try_from(s.to_owned()).unwrap();
+        let ordered = [
+            "1.0.0-alpha",
+            "1.0.0-alpha.1",
+            "1.0.0-alpha.beta",
+            "1.0.0-beta",
+            "1.0.0-beta.2",
+            "1.0.0-beta.11",
+            "1.0.0-rc.1",
+            "1.0.0",
+            "1.0.1",
+            "1.2.0",
+            "1.10.0",
+            "2.0.0",
+            "100000000000000000000000.0.0",
+        ];
+        for pair in ordered.windows(2) {
+            assert!(v(pair[1]).newer_than(&v(pair[0])), "{} after {}", pair[1], pair[0]);
+            assert!(!v(pair[0]).newer_than(&v(pair[1])), "{} not after {}", pair[0], pair[1]);
+        }
+        assert!(!v("1.2.0").newer_than(&v("1.2.0")));
+    }
+
+    #[test]
+    fn asks_more_with_another_permission_site_or_a_background() {
+        let old = read(pomodoro()).unwrap();
+        let with = |key: &str, value: Value| {
+            let mut m = pomodoro();
+            m[key] = value;
+            read(m).unwrap()
+        };
+        // Only more to see: a page.
+        let page = json!([{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "timer.svg", "file": "timer.html" },
+            { "id": "stats", "title": { "zh": "统计" }, "icon": "timer.svg", "file": "stats.html" }]);
+        assert!(!with("pages", page).asks_more_than(&old));
+        assert!(!with("network", json!(["api.example.com"])).asks_more_than(&old));
+        assert!(with("permissions", json!(["read", "write", "network"])).asks_more_than(&old));
+        assert!(with("network", json!(["api.example.com", "cdn.example.com"])).asks_more_than(&old));
+        assert!(with("background", json!("bg.js")).asks_more_than(&old));
+        // Any site already.
+        let any = with("network", json!(["*"]));
+        assert!(!with("network", json!(["cdn.example.com"])).asks_more_than(&any));
     }
 }

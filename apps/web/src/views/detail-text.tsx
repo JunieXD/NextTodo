@@ -25,9 +25,13 @@ import { tr } from "../i18n";
 /** Who the server's changes for AI jobs are by, as kept (`ACTOR` in crates/server/src/ai/mod.rs). */
 export const AI_ACTOR = "AI 整理";
 
-/** What a change was made through, as said: a token's name, or AI organizing's in the interface's
- * language. */
-export const actorName = (via: string) => (via === AI_ACTOR ? tr("AI 整理") : via);
+/** Who the daily check for plugins' updates makes its changes as (`UPDATE_ACTOR` in
+ * crates/server/src/plugins.rs). */
+export const UPDATE_ACTOR = "自动更新";
+
+/** What a change was made through, as said: a token's name, or AI organizing's or the plugins' daily check's
+ * in the interface's language. */
+export const actorName = (via: string) => (via === AI_ACTOR ? tr("AI 整理") : via === UPDATE_ACTOR ? tr("自动更新") : via);
 
 /** Who made a change: the user's own token, or someone else, by name or by their token, `Bob 的
  * Claude Code`; nobody named for the user themselves. */

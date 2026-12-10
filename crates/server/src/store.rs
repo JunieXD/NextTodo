@@ -777,6 +777,14 @@ pub fn plugins(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plugin>> {
     all(c, r#"SELECT id, "on", package FROM plugins WHERE owner_id = ?1 ORDER BY id"#, [owner], plugin_row)
 }
 
+/// Every user's plugins installed from GitHub, and whose each is.
+pub fn github_plugins(c: &Connection) -> rusqlite::Result<Vec<(String, Plugin)>> {
+    let plugins = all(c, r#"SELECT id, "on", package, owner_id FROM plugins WHERE package IS NOT NULL ORDER BY id"#, [], |r| {
+        Ok((r.get(3)?, plugin_row(r)?))
+    })?;
+    Ok(plugins.into_iter().filter(|(_, p): &(String, Plugin)| p.id.github()).collect())
+}
+
 pub fn load_plugin(c: &Connection, owner: &str, id: &PluginId) -> rusqlite::Result<Option<Plugin>> {
     c.query_row(r#"SELECT id, "on", package FROM plugins WHERE owner_id = ?1 AND id = ?2"#, params![owner, id], plugin_row).optional()
 }
@@ -796,8 +804,13 @@ pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusql
     }))
 }
 
-/// Puts plugin `after` in place of `before`: the file of the package it has is in use, the one it had
-/// before no longer from `now` on.
+/// The files of the packages plugin `p` keeps.
+fn plugin_files(p: Option<&Plugin>) -> HashSet<FileId> {
+    p.into_iter().flat_map(|p| p.files().map(|(f, _)| f)).collect()
+}
+
+/// Puts plugin `after` in place of `before`: the files of the packages it keeps are in use, those only
+/// `before` kept no longer from `now` on.
 pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &Plugin, now: i64) -> rusqlite::Result<()> {
     c.execute(
         r#"INSERT INTO plugins (owner_id, id, "on", package) VALUES (?1, ?2, ?3, ?4)
@@ -809,26 +822,20 @@ pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &
             after.package.as_ref().map(|p| serde_json::to_string(p).expect("plain data"))
         ],
     )?;
-    let file = |p: Option<&Plugin>| Some(p?.package.as_ref()?.file);
-    let (was, is) = (file(before), file(Some(after)));
-    if was != is {
-        if let Some(was) = was {
-            unused(c, was, now)?;
-        }
-        if let Some(is) = is {
-            in_use(c, is)?;
-        }
+    let (was, is) = (plugin_files(before), plugin_files(Some(after)));
+    for &f in was.difference(&is) {
+        unused(c, f, now)?;
+    }
+    for &f in is.difference(&was) {
+        in_use(c, f)?;
     }
     Ok(())
 }
 
-/// Deletes plugin `p`: its package's file is unused from `now` on.
+/// Deletes plugin `p`: the files of its packages are unused from `now` on.
 pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin, now: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, p.id])?;
-    match &p.package {
-        Some(package) => unused(c, package.file, now),
-        None => Ok(()),
-    }
+    plugin_files(Some(p)).into_iter().try_for_each(|f| unused(c, f, now))
 }
 
 fn plugin_data_row(r: &Row) -> rusqlite::Result<PluginData> {
@@ -1032,8 +1039,10 @@ fn in_use(c: &Connection, file: FileId) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// A plugin's package no longer kept: nor one to install as downloaded from GitHub, so that a request to
+/// install it made while it was offered, put in after the blocklist had it dropped, is refused.
 fn unused(c: &Connection, file: FileId, now: i64) -> rusqlite::Result<()> {
-    c.execute("UPDATE files SET unused_at = ?2 WHERE id = ?1", params![file, now])?;
+    c.execute("UPDATE files SET unused_at = ?2, release = NULL WHERE id = ?1", params![file, now])?;
     Ok(())
 }
 
@@ -1070,7 +1079,7 @@ pub fn insert_file(c: &Connection, id: FileId, f: &StoredFile, now: i64, staged:
 }
 
 /// A plugin's package the server downloaded from a release of GitHub repository `plugin`.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Fetched {
     pub plugin: PluginId,
     #[serde(flatten)]
@@ -1115,7 +1124,7 @@ pub fn file_purged(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
 pub fn file_taken(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
     c.query_row(
         "SELECT EXISTS (SELECT 1 FROM attachments WHERE id = ?1 OR file_id = ?1) OR EXISTS (SELECT 1 FROM files WHERE id = ?1 AND old_of IS NOT NULL)
-             OR EXISTS (SELECT 1 FROM plugins WHERE package ->> '$.file' = ?1)",
+             OR EXISTS (SELECT 1 FROM plugins WHERE ?1 IN (package ->> '$.file', package ->> '$.previous.file', package ->> '$.pending.file'))",
         [id],
         |r| r.get(0),
     )

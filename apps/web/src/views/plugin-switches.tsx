@@ -7,6 +7,7 @@ import { useLocation } from "wouter";
 import type { Enabled } from "../api/types/Enabled";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
+import type { Permission } from "../api/types/Permission";
 import type { PluginId } from "../api/types/PluginId";
 import { shownName, thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
@@ -24,16 +25,23 @@ export const said = (l: Localized) => l[language] ?? Object.values(l)[0]!;
 export const installedName = (m: Manifest) => said(m.name);
 
 /** What plugin `m` may do, as installing it says (docs/design/plugins.md#权限); as the agents' tools say it
- * (`permissions` in crates/server/src/tools/text.rs). */
-export function allows(m: Manifest): string[] {
+ * (`permissions` in crates/server/src/tools/text.rs). Updating from `before`, what that didn't ask for is marked
+ * new. */
+export function allows(m: Manifest, before?: Manifest): string[] {
+  const had = (p: Permission) => !before || !!before.permissions?.includes(p);
   const words = (m.permissions ?? []).map((p) => {
-    if (p === "read") return tr("读取你的事项、文件夹和共享");
-    if (p === "write") return tr("修改你的事项和文件夹");
-    if (p === "notify") return tr("给你发通知");
-    return m.network?.includes("*") ? tr("连接任意网站") : tr("连接 {{sites}}", { sites: m.network?.join(tr("、")) });
+    if (p === "read") return tr("读取你的事项、文件夹和共享") + added(had(p));
+    if (p === "write") return tr("修改你的事项和文件夹") + added(had(p));
+    if (p === "notify") return tr("给你发通知") + added(had(p));
+    const reached = (site: string) => had(p) && (!before || !!before.network?.some((s) => s === site || s === "*"));
+    if (m.network?.includes("*")) return tr("连接任意网站") + added(reached("*"));
+    return tr("连接 {{sites}}", { sites: (m.network ?? []).map((s) => s + added(reached(s))).join(tr("、")) });
   });
   return words.length ? words : [tr("不要权限")];
 }
+
+/** After what an update asks for that the version installed didn't. */
+export const added = (had: boolean) => (had ? "" : tr("（新增）"));
 
 /** The caution installing plugin `m` gives, by what it may read and where it may send it. */
 export function caution(m: Manifest): string {
@@ -105,8 +113,8 @@ export function Row(r: { id: string; name: string; sub: string; on: boolean; dis
 }
 
 
-/** The row of a plugin on the account, built in or installed. */
-export function PluginRow({ id, name, about }: { id: PluginId; name: string; about: string }) {
+/** The row of a plugin on the account, built in or installed; `blocked`, not to be turned on. */
+export function PluginRow({ id, name, about, blocked }: { id: PluginId; name: string; about: string; blocked?: boolean }) {
   const { board } = useView();
   const turn = useTurn(id);
   const here = onHere(board, id);
@@ -114,16 +122,17 @@ export function PluginRow({ id, name, about }: { id: PluginId; name: string; abo
   const { on } = enabling(board.snapshot.plugins, id);
   const others = here ? [] : (board.snapshot.devices ?? []).filter((d) => d.id !== me && covers(on, d.id, d.kind));
   const extra = others.length === 1 ? tr("已在 {{device}} 上启用", { device: shownName(others[0]) }) : others.length > 1 ? tr("已在 {{count}} 台设备上启用", { count: others.length }) : undefined;
-  return <Row id={id} name={name} sub={about} on={here} extra={extra} onChange={turn} />;
+  return <Row id={id} name={name} sub={about} on={here} disabled={blocked} extra={extra} onChange={turn} />;
 }
 
 type Which = "all" | "phones" | "computers" | "devices" | "none";
 
 
 /** Where plugin `id` is turned on: on this device alone with one device or where the server runs it, else on
- * all devices or those of a kind, those to come too, or those picked. */
+ * all devices or those of a kind, those to come too, or those picked; as it is while the blocklist has it. */
 export function EnableGroup({ id }: { id: PluginId }) {
   const { board } = useView();
+  const blocked = !!board.snapshot.plugins.find((p) => p.id === id)?.package?.blocked;
   const enable = useEnable();
   const turn = useTurn(id);
   const { on, server } = enabling(board.snapshot.plugins, id);
@@ -157,10 +166,11 @@ export function EnableGroup({ id }: { id: PluginId }) {
               ["none", tr("不启用")],
             ]}
             value={Array.isArray(on) ? "devices" : on}
+            disabled={blocked}
             onChange={choose}
           />
         ) : (
-          <Switch label={tr("启用")} on={onHere(board, id)} onChange={turn} />
+          <Switch label={tr("启用")} on={onHere(board, id)} disabled={blocked} onChange={turn} />
         )}
         {picks &&
           Array.isArray(on) &&

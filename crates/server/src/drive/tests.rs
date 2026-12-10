@@ -1028,6 +1028,59 @@ async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_dr
     assert_eq!((b.count("SELECT count(*) FROM plugin_data"), b.count("SELECT count(*) FROM plugin_badges")), (1, 1));
 }
 
+/// A stand-in for GitHub with repository `o/habit`, whose latest release is `latest`: its tag and package.
+async fn github(latest: Arc<Mutex<(String, Vec<u8>)>>) -> String {
+    use axum::routing::get;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let (asset, released) = (format!("{base}/asset"), latest.clone());
+    let release = move || {
+        let (tag, zip) = released.lock().unwrap().clone();
+        let assets = json!([{ "name": "plugin.zip", "url": asset, "size": zip.len() }]);
+        async move { axum::Json(json!({ "tag_name": tag, "published_at": "2026-12-01T08:00:00Z", "assets": assets })) }
+    };
+    let app = axum::Router::new()
+        .route("/repos/o/habit/releases/latest", get(release))
+        .route("/asset", get(move || std::future::ready(latest.lock().unwrap().1.clone())))
+        .route(&format!("/repos/{}/contents/blocked.json", crate::github::LIST), get(|| async { r#"{"blocked":[]}"# }));
+    crate::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_versions_a_plugin_keeps_go_with_it_through_the_drive() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let package = |version: &str, permissions: &str| {
+        let manifest = crate::plugins::tests::MANIFEST
+            .replace(r#""version":"1.0.0""#, &format!(r#""version":"{version}""#))
+            .replace(r#""api":"1.0","#, &format!(r#""api":"1.0","permissions":{permissions},"#));
+        (
+            version.to_owned(),
+            crate::plugins::tests::zipped(&[("plugin.json", &manifest), ("icon.svg", "<svg/>"), ("pages/week.html", "<p>hi</p>")]),
+        )
+    };
+    let latest = Arc::new(Mutex::new(package("1.0.0", "[]")));
+    let st = a.st.clone().with_github(&github(latest.clone()).await);
+    let v1 = crate::plugins::checked(&st, &a.user, crate::plugins::Source::GitHub("o/habit".into())).await.unwrap();
+    a.made(json!([{ "op": "plugin.install", "plugin": v1.plugin, "manifest": v1.manifest, "file": v1.file, "size": v1.size }]))
+        .await
+        .unwrap();
+    // Updated by itself, then a version asking for more offered.
+    *latest.lock().unwrap() = package("1.1.0", "[]");
+    crate::plugins::updates::check(&st).await.unwrap();
+    *latest.lock().unwrap() = package("1.2.0", r#"["read"]"#);
+    crate::plugins::updates::check(&st).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    let kept = "SELECT package ->> '$.manifest.version', package ->> '$.previous.file', package ->> '$.pending.file' FROM plugins";
+    let [Value::Text(version), Value::Text(previous), Value::Text(pending)] = &dump(b.db(), kept)[0][..] else { panic!("kept") };
+    assert_eq!(version, "1.1.0");
+    assert_eq!(*previous, v1.file.to_string());
+    assert!(store.paths().contains(&format!("g/files/{pending}")), "in the drive before the change");
+    assert_eq!(b.count(&format!("SELECT count(*) FROM files WHERE id IN ('{previous}', '{pending}') AND unused_at IS NULL")), 2);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_attachment_saved_back_on_one_device_has_the_new_file_on_another() {
     let (store, devices) = devices(2).await;

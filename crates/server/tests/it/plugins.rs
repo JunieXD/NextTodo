@@ -21,10 +21,15 @@ const DAY: i64 = 24 * 3600 * 1000;
 
 /// A package of Pomodoro at `version`.
 pub(crate) fn package(version: &str) -> Vec<u8> {
+    asking(version, &["read"])
+}
+
+/// A package of Pomodoro at `version`, asking for `permissions`.
+fn asking(version: &str, permissions: &[&str]) -> Vec<u8> {
     let manifest = json!({
         "name": { "zh": "番茄钟", "en": "Pomodoro" }, "description": { "zh": "专注 25 分钟" }, "author": { "name": "A" },
         "version": version, "api": "1.0", "categories": ["focus"], "icon": "icon.svg", "screens": ["phone"],
-        "permissions": ["read"], "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
+        "permissions": permissions, "pages": [{ "id": "timer", "title": { "zh": "番茄钟" }, "icon": "icon.svg", "file": "timer.html" }]
     });
     let mut z = ZipWriter::new(Cursor::new(Vec::new()));
     for (name, text) in [("plugin.json", manifest.to_string()), ("icon.svg", "<svg/>".into()), ("timer.html", "<p>25:00</p>".into())] {
@@ -94,7 +99,11 @@ async fn a_plugin_from_a_file_is_installed_updated_and_removed_with_its_package(
     };
     clear(91).await;
     let file = |v: &Value| v["file"].as_str().unwrap().to_owned();
-    assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::NOT_FOUND, "the version updated from goes in time");
+    assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::OK, "the version updated from is kept to go back to");
+    let (_, v3) = check(&t, &s, &package("1.2.0")).await;
+    assert_eq!(t.mutate(&s, json!([install(&v3)])).await.status, StatusCode::OK);
+    clear(182).await;
+    assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::NOT_FOUND, "the one before goes in time");
     assert_eq!(t.download(&s, &file(&v2)).await.0, StatusCode::OK);
 
     assert_eq!(t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "calendar" }])).await.status, StatusCode::BAD_REQUEST);
@@ -102,8 +111,9 @@ async fn a_plugin_from_a_file_is_installed_updated_and_removed_with_its_package(
     assert_eq!(t.snapshot(&s).await["plugins"], json!([]));
     let r = t.mutate(&s, json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": "all" }])).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
-    clear(182).await;
+    clear(273).await;
     assert_eq!(t.download(&s, &file(&v2)).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(t.download(&s, &file(&v3)).await.0, StatusCode::NOT_FOUND);
     // Not changes to the todos: the history leaves them out.
     assert_eq!(t.ok(&s, "log", json!({})).await["data"].as_array().unwrap().len(), 1, "the task alone");
 }
@@ -333,8 +343,23 @@ async fn agents_read_and_write_a_plugins_data() {
 /// attached, if any.
 type Latest = Arc<Mutex<(String, Option<Vec<u8>>)>>;
 
-/// A stand-in for GitHub's API, at the address it gives: `juniexd/pomodoro` and the community list.
-async fn github(latest: Latest) -> String {
+/// The stand-in's blocklist, as `blocked.json` has it.
+type Blocked = Arc<Mutex<Value>>;
+
+fn nothing_blocked() -> Blocked {
+    Arc::new(Mutex::new(json!({ "blocked": [] })))
+}
+
+#[derive(Clone)]
+struct Stub {
+    latest: Latest,
+    blocked: Blocked,
+    base: String,
+}
+
+/// A stand-in for GitHub's API, at the address it gives: `juniexd/pomodoro`, the community list and the
+/// blocklist.
+async fn github(latest: Latest, blocked: Blocked) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new()
@@ -358,23 +383,27 @@ async fn github(latest: Latest) -> String {
                 .to_string()
             }),
         )
-        .with_state((latest, base.clone()));
+        .route(
+            "/repos/JunieXD/nexttodo-plugins/contents/blocked.json",
+            get(|State(s): State<Stub>| async move { s.blocked.lock().unwrap().to_string() }),
+        )
+        .with_state(Stub { latest, blocked, base: base.clone() });
     nexttodo_server::spawn(axum::serve(listener, app).into_future());
     base
 }
 
-async fn release(State((latest, base)): State<(Latest, String)>) -> Response {
-    let (tag, zip) = latest.lock().unwrap().clone();
+async fn release(State(s): State<Stub>) -> Response {
+    let (tag, zip) = s.latest.lock().unwrap().clone();
     let assets: Vec<Value> =
-        zip.iter().map(|z| json!({ "name": "plugin.zip", "url": format!("{base}/assets/1"), "size": z.len() })).collect();
+        zip.iter().map(|z| json!({ "name": "plugin.zip", "url": format!("{}/assets/1", s.base), "size": z.len() })).collect();
     axum::Json(json!({ "tag_name": tag, "published_at": "2026-12-01T08:00:00Z", "body": "修好了计时", "assets": assets })).into_response()
 }
 
-async fn asset(State((latest, _)): State<(Latest, String)>, headers: HeaderMap) -> Response {
+async fn asset(State(s): State<Stub>, headers: HeaderMap) -> Response {
     if headers.get(header::ACCEPT).is_none_or(|a| a != "application/octet-stream") {
         return StatusCode::NOT_ACCEPTABLE.into_response();
     }
-    latest.lock().unwrap().1.clone().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
+    s.latest.lock().unwrap().1.clone().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
 }
 
 async fn from_github(t: &TestApp, s: &str, repo: &str) -> (StatusCode, Value) {
@@ -385,7 +414,7 @@ async fn from_github(t: &TestApp, s: &str, repo: &str) -> (StatusCode, Value) {
 #[tokio::test]
 async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() {
     let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
-    let t = TestApp::with_github(&github(latest.clone()).await);
+    let t = TestApp::with_github(&github(latest.clone(), nothing_blocked()).await);
     let s = t.admin().await;
     let (status, v1) = from_github(&t, &s, "https://github.com/JunieXD/Pomodoro").await;
     assert_eq!(status, StatusCode::OK, "{v1}");
@@ -425,7 +454,7 @@ async fn a_plugin_from_github_is_installed_as_its_repository_with_its_release() 
 
 #[tokio::test]
 async fn the_community_list_and_a_repository_are_read_from_github() {
-    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), None)))).await);
+    let t = TestApp::with_github(&github(Arc::new(Mutex::new(("v1.0.0".into(), None))), nothing_blocked()).await);
     let s = t.admin().await;
     let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
     // The one written as a later list has it is left out.
@@ -434,4 +463,122 @@ async fn the_community_list_and_a_repository_are_read_from_github() {
     let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
     // Not a web address, the homepage is left out.
     assert_eq!(r.body, json!({ "stars": 12, "license": "MIT" }));
+}
+
+/// The daily check of plugins from GitHub, run now.
+async fn daily(t: &TestApp) {
+    nexttodo_server::plugins::updates::check(&t.state).await.unwrap();
+}
+
+#[tokio::test]
+async fn plugins_from_github_update_daily_and_go_back_with_their_data() {
+    let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
+    let t = TestApp::with_github(&github(latest.clone(), nothing_blocked()).await);
+    let s = t.admin().await;
+    let (_, v1) = from_github(&t, &s, "juniexd/pomodoro").await;
+    let task = id();
+    t.mutate(&s, json!([install(&v1), { "op": "task.create", "id": task, "title": "x" }])).await;
+    let generation = t.snapshot(&s).await["plugins"][0]["package"]["generation"].clone();
+    let badge = json!({ "op": "plugin.badge", "plugin": "juniexd/pomodoro", "generation": generation, "task": task, "badge": { "text": "3", "color": "primary" } });
+    let count = |n: i64| json!({ "op": "plugin.set", "plugin": "juniexd/pomodoro", "generation": generation, "key": "count", "value": n });
+    assert_eq!(t.mutate(&s, json!([count(1), badge])).await.status, StatusCode::OK);
+
+    // Asking for nothing more, a newer version goes in place, the one before kept with the data then.
+    *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
+    let seq = t.snapshot(&s).await["seq"].clone();
+    daily(&t).await;
+    let k = &t.snapshot(&s).await["plugins"][0]["package"];
+    assert_eq!((&k["manifest"]["version"], &k["previous"]["manifest"]["version"]), (&json!("1.1.0"), &json!("1.0.0")));
+    assert_eq!((&k["previous"]["data"], &k["previous"]["badges"][&task]["text"]), (&json!({ "count": 1 }), &json!("3")));
+    let r = t.call("GET", &format!("/changes?since={seq}"), Some(&s), None).await;
+    assert_eq!(r.body["changes"][0]["actor"], "自动更新", "{}", r.body);
+    let seq = t.snapshot(&s).await["seq"].clone();
+    daily(&t).await;
+    assert_eq!(t.snapshot(&s).await["seq"], seq, "nothing new, nothing done");
+    assert_eq!(t.mutate(&s, json!([count(5)])).await.status, StatusCode::OK, "the data's generation stays");
+
+    // Asking for more, it waits for the user, who agrees by installing it.
+    *latest.lock().unwrap() = ("v1.2.0".into(), Some(asking("1.2.0", &["read", "write"])));
+    daily(&t).await;
+    let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
+    assert_eq!((&k["manifest"]["version"], &k["pending"]["manifest"]["version"]), (&json!("1.1.0"), &json!("1.2.0")));
+    assert_eq!(k["pending"]["release"]["notes"], "修好了计时");
+    // One older than that, found later by a check slower than another, doesn't take its place.
+    *latest.lock().unwrap() = ("v1.1.5".into(), Some(asking("1.1.5", &["read", "write"])));
+    daily(&t).await;
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["package"]["pending"], k["pending"]);
+    let agree = json!({ "op": "plugin.install", "plugin": "juniexd/pomodoro", "manifest": k["pending"]["manifest"], "file": k["pending"]["file"], "size": k["pending"]["size"] });
+    assert_eq!(t.mutate(&s, json!([agree])).await.status, StatusCode::OK);
+    let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
+    assert_eq!((&k["manifest"]["version"], &k["release"]["notes"], &k["pending"]), (&json!("1.2.0"), &json!("修好了计时"), &Value::Null));
+    assert_eq!(k["previous"]["data"], json!({ "count": 5 }));
+    assert_eq!(t.mutate(&s, json!([count(9)])).await.status, StatusCode::OK);
+
+    // Going back: the version and the data before, as a new generation; not updated to that version again.
+    let rollback = |generation: &Value| json!({ "op": "plugin.rollback", "plugin": "juniexd/pomodoro", "generation": generation });
+    assert_eq!(t.mutate(&s, json!([rollback(&generation)])).await.status, StatusCode::BAD_REQUEST, "a generation not new");
+    let anew = id();
+    assert_eq!(t.mutate(&s, json!([rollback(&json!(anew))])).await.status, StatusCode::OK);
+    let snap = t.snapshot(&s).await;
+    let k = &snap["plugins"][0]["package"];
+    assert_eq!((&k["manifest"]["version"], &k["declined"], &k["previous"]), (&json!("1.1.0"), &json!("1.2.0"), &Value::Null));
+    assert_eq!((&snap["plugin_data"][0]["value"], &snap["plugin_badges"][0]["text"]), (&json!(5), &json!("3")));
+    assert_eq!(t.mutate(&s, json!([count(7)])).await.status, StatusCode::CONFLICT, "written for the data gone");
+    assert_eq!(t.mutate(&s, json!([rollback(&json!(id()))])).await.status, StatusCode::CONFLICT, "nothing to go back to");
+    daily(&t).await;
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["package"]["manifest"]["version"], "1.1.0");
+}
+
+#[tokio::test]
+async fn the_blocklist_turns_off_what_it_has_and_keeps_it_from_being_installed() {
+    let latest: Latest = Arc::new(Mutex::new(("v1.0.0".into(), Some(package("1.0.0")))));
+    let blocked = nothing_blocked();
+    let t = TestApp::with_github(&github(latest.clone(), blocked.clone()).await);
+    let s = t.admin().await;
+    let (_, v1) = from_github(&t, &s, "juniexd/pomodoro").await;
+    t.mutate(&s, json!([install(&v1), { "op": "plugin.enable", "plugin": "juniexd/pomodoro", "on": "all" }])).await;
+
+    let listing = |versions: Value| json!({ "blocked": [{ "id": "juniexd/pomodoro", "versions": versions, "reason": { "zh": "上传用户的事项" } }, { "id": "Later" }] });
+    *blocked.lock().unwrap() = listing(json!(["1.0.0"]));
+    daily(&t).await;
+    let p = &t.snapshot(&s).await["plugins"][0];
+    assert_eq!((&p["on"], &p["package"]["blocked"]), (&json!("none"), &json!({ "zh": "上传用户的事项" })));
+    let on = json!([{ "op": "plugin.enable", "plugin": "juniexd/pomodoro", "on": "all" }]);
+    assert_eq!(t.mutate(&s, on.clone()).await.status, StatusCode::BAD_REQUEST);
+    assert!(t.ok(&s, "plugins", json!({})).await["text"].as_str().unwrap().contains("在停用名单上，已停用：上传用户的事项"));
+
+    // A version it has is not installed; one after it is, and turned on by the user again.
+    *latest.lock().unwrap() = ("v1.1.0".into(), Some(package("1.1.0")));
+    *blocked.lock().unwrap() = listing(json!(["*"]));
+    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    daily(&t).await;
+    assert_eq!(t.snapshot(&s).await["plugins"][0]["package"]["manifest"]["version"], "1.0.0");
+    *blocked.lock().unwrap() = listing(json!(["1.0.0"]));
+    daily(&t).await;
+    let p = &t.snapshot(&s).await["plugins"][0];
+    assert_eq!((&p["on"], &p["package"]["manifest"]["version"], &p["package"]["blocked"]), (&json!("none"), &json!("1.1.0"), &Value::Null));
+    assert_eq!(p["package"]["previous"], Value::Null, "not one to go back to");
+    assert_eq!(t.mutate(&s, on).await.status, StatusCode::OK);
+
+    // The versions kept to go back or on to are dropped as the blocklist has them.
+    *latest.lock().unwrap() = ("v1.2.0".into(), Some(package("1.2.0")));
+    daily(&t).await;
+    *latest.lock().unwrap() = ("v1.3.0".into(), Some(asking("1.3.0", &["read", "write"])));
+    daily(&t).await;
+    let k = t.snapshot(&s).await["plugins"][0]["package"].clone();
+    assert_eq!((&k["previous"]["manifest"]["version"], &k["pending"]["manifest"]["version"]), (&json!("1.1.0"), &json!("1.3.0")));
+    let agree = json!({ "op": "plugin.install", "plugin": "juniexd/pomodoro", "manifest": k["pending"]["manifest"], "file": k["pending"]["file"], "size": k["pending"]["size"] });
+    *blocked.lock().unwrap() = listing(json!(["1.1.0", "1.3.0"]));
+    daily(&t).await;
+    let p = &t.snapshot(&s).await["plugins"][0];
+    assert_eq!((&p["on"], &p["package"]["previous"], &p["package"]["pending"]), (&json!("all"), &Value::Null, &Value::Null));
+    assert_eq!(t.mutate(&s, json!([agree])).await.status, StatusCode::BAD_REQUEST, "agreed to before the blocklist had it");
+    // Listed the day a newer version goes in its place: turned off, and not kept to go back to.
+    *latest.lock().unwrap() = ("v1.4.0".into(), Some(package("1.4.0")));
+    *blocked.lock().unwrap() = listing(json!(["1.2.0"]));
+    daily(&t).await;
+    let p = &t.snapshot(&s).await["plugins"][0];
+    assert_eq!((&p["on"], &p["package"]["manifest"]["version"]), (&json!("none"), &json!("1.4.0")));
+    assert_eq!((&p["package"]["previous"], &p["package"]["blocked"]), (&Value::Null, &Value::Null));
 }

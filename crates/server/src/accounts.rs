@@ -117,7 +117,8 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     // Others' files on their tasks, cleared in time as any no longer used.
     tx.execute(
         "UPDATE files SET unused_at = ?1 WHERE unused_at IS NULL AND id NOT IN (SELECT file_id FROM attachments)
-             AND id NOT IN (SELECT package ->> '$.file' FROM plugins WHERE package IS NOT NULL)",
+             AND NOT EXISTS (SELECT 1 FROM plugins
+                 WHERE files.id IN (package ->> '$.file', package ->> '$.previous.file', package ->> '$.pending.file'))",
         [now],
     )?;
     let cut = db::skip_seq(&tx)?;

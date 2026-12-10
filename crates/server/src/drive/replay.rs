@@ -95,8 +95,8 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
                 Change::Updated { before, .. } => Some(before),
                 _ => None,
             };
-            if let Some(p) = &after.package {
-                shared_file(c, user, p.file, &Package::media_type(), p.size, at)?;
+            for (file, size) in after.files() {
+                shared_file(c, user, file, &Package::media_type(), size, at)?;
             }
             store::put_plugin(c, user, before, after, at)?;
         }

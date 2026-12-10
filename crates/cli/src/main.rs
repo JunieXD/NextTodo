@@ -224,6 +224,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("enable", json!({ "plugin": plugin, "on": on }), j)
         }
         Command::Install(InstallArgs { from, on }) => install(&from, on, j),
+        Command::Rollback(RollbackArgs { plugin }) => write("rollback", json!({ "plugin": plugin }), j),
         Command::Uninstall(UninstallArgs { plugin, keep_data }) => {
             write("uninstall", json!({ "plugin": plugin, "keep_data": keep_data }), j)
         }

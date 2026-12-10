@@ -65,14 +65,14 @@ impl Item {
             Item::Mutation(m) => m.effects.as_slice(),
             Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) => &[],
         };
-        effects.iter().filter_map(|e| match e {
-            Effect::Attachment(Change::Created(a)) => Some(a.file),
-            Effect::Attachment(Change::Updated { before, after }) if after.file != before.file => Some(after.file),
-            Effect::Plugin(Change::Created(p)) => p.package.as_ref().map(|p| p.file),
+        effects.iter().flat_map(|e| match e {
+            Effect::Attachment(Change::Created(a)) => vec![a.file],
+            Effect::Attachment(Change::Updated { before, after }) if after.file != before.file => vec![after.file],
+            Effect::Plugin(Change::Created(p)) => p.files().map(|(f, _)| f).collect(),
             Effect::Plugin(Change::Updated { before, after }) => {
-                after.package.as_ref().map(|p| p.file).filter(|&f| before.package.as_ref().is_none_or(|b| b.file != f))
+                after.files().map(|(f, _)| f).filter(|&f| !before.files().any(|(b, _)| b == f)).collect()
             }
-            _ => None,
+            _ => Vec::new(),
         })
     }
 }

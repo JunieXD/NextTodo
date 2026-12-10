@@ -9,6 +9,8 @@ use axum::Json;
 use axum::extract::Query;
 use axum::extract::State;
 #[cfg(not(target_family = "wasm"))]
+use nexttodo_core::i18n;
+#[cfg(not(target_family = "wasm"))]
 use nexttodo_core::model::{Author, Category, Date, DeviceKind, Localized, web_link};
 use nexttodo_core::model::{FileId, FileSize, MAX_FILE_SIZE, Manifest, Package, PackagePath, PluginId, Release};
 use nexttodo_core::tr;
@@ -22,7 +24,15 @@ use crate::AppState;
 use crate::auth::Auth;
 use crate::drive::Route;
 use crate::error::ApiError;
+#[cfg(not(target_family = "wasm"))]
+use crate::github;
 use crate::store::{self, Fetched, StoredFile};
+
+#[cfg(not(target_family = "wasm"))]
+pub mod updates;
+
+/// Who the daily check's changes are by (`updates::check`).
+pub const UPDATE_ACTOR: &str = "自动更新";
 
 /// The most files a package may have.
 const MAX_FILES: usize = 1000;
@@ -76,8 +86,7 @@ pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Che
     Ok(Json(checked(&st, &auth.user_id, from).await?))
 }
 
-/// The package from `from` checked and kept for `user`: one from a file known by its English name, one
-/// from GitHub by its repository.
+/// The package from `from` checked and kept for `user`.
 pub async fn checked(st: &AppState, user: &str, from: Source) -> Result<CheckedPackage, ApiError> {
     let field = match from {
         Source::Uploaded(_) => "file",
@@ -98,23 +107,44 @@ pub async fn checked(st: &AppState, user: &str, from: Source) -> Result<CheckedP
             (zip, Some((fetched, tag)))
         }
     };
-    let (manifest, kept) = crate::spawn_blocking(move || repack(&zip))
-        .await
-        .expect("checking a package panicked")
-        .map_err(|m| ApiError::invalid(m, Some(field.into())))?;
+    keep(st, user, &repacked(zip, fetched, field).await?).await
+}
+
+/// A package checked, its files stored as they are, to keep.
+pub(crate) struct Repacked {
+    manifest: Manifest,
+    zip: Vec<u8>,
+    size: FileSize,
+    fetched: Option<Fetched>,
+}
+
+/// `zip` checked, a package from a release with the tag `fetched` has when downloaded from GitHub; what is
+/// wrong with it is about `field`.
+pub(crate) async fn repacked(zip: Vec<u8>, fetched: Option<(Fetched, String)>, field: &'static str) -> Result<Repacked, ApiError> {
+    let invalid = |m| ApiError::invalid(m, Some(field.into()));
+    let (manifest, zip) = crate::spawn_blocking(move || repack(&zip)).await.expect("checking a package panicked").map_err(invalid)?;
     if let Some((_, tag)) = &fetched
-        && tag.strip_prefix('v').unwrap_or(tag) != manifest.version.as_str()
+        && version_of(tag) != manifest.version.as_str()
     {
-        let m = tr!("plugin.json 的版本 {{version}} 和 Release 的标签 {{tag}} 不一致", version = manifest.version.as_str(), tag = tag);
-        return Err(ApiError::invalid(m, Some(field.into())));
+        return Err(invalid(tr!(
+            "plugin.json 的版本 {{version}} 和 Release 的标签 {{tag}} 不一致",
+            version = manifest.version.as_str(),
+            tag = tag
+        )));
     }
-    let fetched = fetched.map(|(f, _)| f);
-    let size = FileSize::try_from(u32::try_from(kept.len()).unwrap_or(u32::MAX)).map_err(|m| ApiError::invalid(m, Some(field.into())))?;
-    let plugin = fetched.as_ref().map_or_else(|| manifest.file_plugin(), |f| f.plugin.clone());
+    let size = FileSize::try_from(u32::try_from(zip.len()).unwrap_or(u32::MAX)).map_err(invalid)?;
+    Ok(Repacked { manifest, zip, size, fetched: fetched.map(|(f, _)| f) })
+}
+
+/// `package` kept for `user`, not in use until `plugin.install` takes it: one from a file known by its English
+/// name, one from GitHub by its repository.
+pub(crate) async fn keep(st: &AppState, user: &str, package: &Repacked) -> Result<CheckedPackage, ApiError> {
+    let fetched = package.fetched.clone();
+    let plugin = fetched.as_ref().map_or_else(|| package.manifest.file_plugin(), |f| f.plugin.clone());
     let release = fetched.as_ref().map(|f| f.release.clone());
-    let file = FileId(Uuid::now_v7());
+    let (file, size) = (FileId(Uuid::now_v7()), package.size);
     let staged = matches!(st.drive.route().await, Route::Drive(_));
-    let (files, now, user) = (st.files.clone(), st.clock.now(), user.to_owned());
+    let (files, now, user, zip) = (st.files.clone(), st.clock.now(), user.to_owned(), package.zip.clone());
     st.db
         .call(move |c| {
             let tx = c.transaction()?;
@@ -122,22 +152,49 @@ pub async fn checked(st: &AppState, user: &str, from: Source) -> Result<CheckedP
             if let Some(f) = &fetched {
                 store::set_fetched(&tx, file, f)?;
             }
-            files.write(file, &kept)?;
+            files.write(file, &zip)?;
             tx.commit()?;
             Ok(())
         })
         .await?;
     tracing::info!(%file, plugin = plugin.as_str(), "plugin package checked");
-    Ok(CheckedPackage { plugin, manifest, file, size, release })
+    Ok(CheckedPackage { plugin, manifest: package.manifest.clone(), file, size, release })
 }
 
 /// The package of the latest release of GitHub repository `said`, where it is from, and the release's tag.
 #[cfg(not(target_family = "wasm"))]
 async fn from_github(st: &AppState, said: &str) -> Result<(Vec<u8>, Fetched, String), ApiError> {
     let plugin = PluginId::repository(said).map_err(|m| ApiError::invalid(m, Some("repo".into())))?;
+    let blocklist = blocklist(st).await?;
+    let github = st.github.clone();
+    let release = crate::spawn_blocking({
+        let plugin = plugin.clone();
+        move || github.release(&plugin)
+    })
+    .await
+    .expect("reading a release panicked")?;
+    if let Some(why) = blocklist.reason(&plugin, version_of(&release.tag_name)) {
+        let m = tr!(
+            "{{plugin}} 的 {{tag}} 版本在停用名单上：{{why}}",
+            plugin = plugin.as_str(),
+            tag = &release.tag_name,
+            why = why.of(i18n::speaking())
+        );
+        return Err(ApiError::invalid(m, Some("repo".into())));
+    }
+    download(st, plugin, release).await
+}
+
+/// The version a release's tag names, as `plugin.json` has it.
+pub(crate) fn version_of(tag: &str) -> &str {
+    tag.strip_prefix('v').unwrap_or(tag)
+}
+
+/// The package of GitHub repository `plugin`'s `release`, where it is from, and the release's tag.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) async fn download(st: &AppState, plugin: PluginId, release: github::Release) -> Result<(Vec<u8>, Fetched, String), ApiError> {
     let github = st.github.clone();
     crate::spawn_blocking(move || {
-        let release = github.release(&plugin)?;
         let asset = release.assets.iter().find(|a| a.name == "plugin.zip").ok_or_else(|| {
             ApiError::invalid(
                 tr!("{{repo}} 的 {{tag}} 版本里没有 plugin.zip", repo = plugin.as_str(), tag = &release.tag_name),
@@ -191,7 +248,7 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
         plugins: Vec<serde_json::Value>,
     }
     let github = st.github.clone();
-    let body = crate::spawn_blocking(move || github.listed("plugins.json")).await.expect("reading the list panicked")?;
+    let body = crate::spawn_blocking(move || github.listed()).await.expect("reading the list panicked")?;
     let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("社区列表读不懂：{{e}}", e = e.to_string())))?;
     // One written as later versions of the list have it is left out, the rest shown.
     let plugins = list
@@ -201,6 +258,41 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
         .filter(|p| p.id.github() && p.author.url.as_deref().is_none_or(web_link))
         .collect();
     Ok(Json(CommunityList { plugins }))
+}
+
+/// The versions of plugins turned off for good, as the blocklist has them (docs/design/plugins.md#安装和更新).
+#[cfg(not(target_family = "wasm"))]
+pub struct Blocklist(Vec<Blocked>);
+
+#[cfg(not(target_family = "wasm"))]
+#[derive(Deserialize)]
+struct Blocked {
+    id: PluginId,
+    /// `*` for every one.
+    versions: Vec<String>,
+    reason: Localized,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Blocklist {
+    /// Why it has `version` of plugin `id`, if it does.
+    pub fn reason(&self, id: &PluginId, version: &str) -> Option<&Localized> {
+        self.0.iter().find(|b| b.id == *id && b.versions.iter().any(|v| v == "*" || v == version)).map(|b| &b.reason)
+    }
+}
+
+/// The blocklist as it is on GitHub, without which no plugin is installed or updated from there.
+#[cfg(not(target_family = "wasm"))]
+pub async fn blocklist(st: &AppState) -> Result<Blocklist, ApiError> {
+    #[derive(Deserialize)]
+    struct List {
+        blocked: Vec<serde_json::Value>,
+    }
+    let github = st.github.clone();
+    let body = crate::spawn_blocking(move || github.blocklist()).await.expect("reading the blocklist panicked")?;
+    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("停用名单读不懂：{{e}}", e = e.to_string())))?;
+    // One written as later versions of the list have it is left out, as on the community list.
+    Ok(Blocklist(list.blocked.into_iter().filter_map(|b| serde_json::from_value(b).ok()).collect()))
 }
 
 #[cfg(not(target_family = "wasm"))]

@@ -85,6 +85,8 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
         "INSERT INTO out.users (id, username, display_name, password_hash, is_admin, next_task_number, pruned_seq, created_at, prefs)
          SELECT id, username, display_name, '', is_admin, next_task_number, 0, created_at, prefs FROM main.users WHERE id = ?1",
         "INSERT INTO out.plugins SELECT * FROM main.plugins WHERE owner_id = ?1",
+        // With the package installed only, not the one before nor one offered, as an import takes it.
+        "UPDATE out.plugins SET package = json_remove(package, '$.previous', '$.pending') WHERE owner_id = ?1 AND package IS NOT NULL",
         // Theirs is what is in their folders and at their root, shared or not; what others share with
         // them is the others'.
         "INSERT INTO out.folders SELECT * FROM main.folders WHERE owner_id = ?1",

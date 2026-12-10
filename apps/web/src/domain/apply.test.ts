@@ -789,3 +789,43 @@ test("sharing: a member badges what they see, viewing it only, and the badges go
   run(d, 302, [{ op: "folder.delete", id: id(1) }]);
   expect([...d.badges.values()].map((b) => b.task)).toEqual([id(7)]);
 });
+
+test("an update keeps the version before with its data and badges, which going back puts in place again", () => {
+  const manifest = (version: string): Manifest => ({ name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version, api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] });
+  const d = empty();
+  const [v1, v2, task, anew] = [id(91), id(92), id(93), id(94)];
+  run(d, 10, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.0.0"), file: v1, size: 10 }, { op: "task.create", id: task, title: "跑步" }]);
+  const set = (value: unknown, generation = v1): Op => ({ op: "plugin.set", plugin: "file/pomodoro", generation, key: "count", value });
+  run(d, 11, [set(1), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: { text: "3", color: "primary" } }]);
+  run(d, 12, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: manifest("1.1.0"), file: v2, size: 10 }]);
+  const k = () => d.plugins.get("file/pomodoro")!.package!;
+  expect([k().previous?.manifest.version, k().previous?.data, k().previous?.badges[task]?.text]).toEqual(["1.0.0", { count: 1 }, "3"]);
+  run(d, 13, [set(9), { op: "plugin.badge", plugin: "file/pomodoro", generation: v1, task, badge: null }]);
+
+  const rollback = (generation: string): Op => ({ op: "plugin.rollback", plugin: "file/pomodoro", generation });
+  expect(() => run(d, 14, [rollback(v1)])).toThrow(Rejected);
+  run(d, 14, [rollback(anew)]);
+  expect([k().manifest.version, k().file, k().generation, k().declined, k().previous]).toEqual(["1.0.0", v1, anew, "1.1.0", undefined]);
+  expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))!.text]).toEqual([1, "3"]);
+  expect(() => run(d, 15, [set(2)])).toThrow(Rejected);
+  expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "这个插件没有可以退回的版本"));
+});
+
+test("a plugin whose version the blocklist has is not turned on", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [] });
+  expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "这个插件在停用名单上，不能启用", "on"));
+  run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
+});
+
+test("an imported plugin's permissions are agreed to as it is turned on, not as it is updated", () => {
+  const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), unconfirmed: true };
+  const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "file/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [] });
+  const newer = { ...manifest, version: "1.1.0" };
+  run(d, 1, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: newer, file: id(91), size: 10 }]);
+  expect(d.plugins.get("file/pomodoro")!.package!.unconfirmed).toBe(true);
+  run(d, 2, [{ op: "plugin.install", plugin: "file/pomodoro", manifest: newer, file: id(91), size: 10, on: "all" }]);
+  expect(d.plugins.get("file/pomodoro")!.package!.unconfirmed).toBeUndefined();
+});

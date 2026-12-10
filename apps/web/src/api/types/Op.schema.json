@@ -1178,6 +1178,28 @@
       ]
     },
     {
+      "description": "Puts plugin `plugin`'s version before the last update back, with its data and badges then; its data,\nstarted anew, is of `generation` (docs/design/plugins.md#安装和更新).",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "$ref": "#/$defs/FileId"
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.rollback"
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "generation"
+      ]
+    },
+    {
       "description": "Removes a plugin installed, with its badges; its data too unless `keep_data`.",
       "type": "object",
       "properties": {

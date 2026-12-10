@@ -7,7 +7,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     AiJob, Attachment, Badge, BuiltIn, Completion, Completions, Dependency, Device, DeviceApp, DeviceKind, Effect, Enabled, EnabledKind,
     FileId, Filter, Folder, Holder, JobKind, JobState, JobText, LockRequest, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginData,
-    PluginId, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
+    PluginId, Prefs, Previous, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -650,6 +650,9 @@ impl Cx<'_> {
                     None if before.is_none() => return Err(ApiError::not_found(tr!("没有安装这个插件"))),
                     _ => {}
                 }
+                if *on != Enabled::OFF {
+                    self.not_blocked(before.as_ref())?;
+                }
                 self.on_devices(on)?;
                 let mut after = match &before {
                     Some(p) => Plugin { on: on.clone(), ..p.clone() },
@@ -673,8 +676,13 @@ impl Cx<'_> {
                 }
                 let before = store::load_plugin(self.c, self.user, plugin)?;
                 let had = before.as_ref().and_then(|p| p.package.as_ref());
-                let mut release = had.filter(|p| p.file == *file).and_then(|p| p.release.clone());
-                if had.is_none_or(|p| p.file != *file) {
+                let pending = had.and_then(|p| p.pending.as_ref()).filter(|n| n.file == *file);
+                let mut release = match had {
+                    Some(p) if p.file == *file => p.release.clone(),
+                    // Checked as it was offered: installing it is agreeing to it.
+                    _ => pending.map(|n| n.release.clone()),
+                };
+                if had.is_none_or(|p| p.file != *file) && pending.is_none() {
                     let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
                     let f = store::load_file(self.c, *file)?.filter(|f| f.owner == self.user).ok_or_else(missing)?;
                     if store::file_taken(self.c, *file)? {
@@ -697,19 +705,75 @@ impl Cx<'_> {
                 if let Some(on) = on {
                     self.on_devices(on)?;
                 }
-                let now = self.now;
-                let package = Package {
-                    manifest: manifest.clone(),
-                    file: *file,
-                    size: *size,
-                    installed_at: had.map_or(now, |p| p.installed_at),
-                    updated_at: had.filter(|p| p.file == *file).map_or(now, |p| p.updated_at),
-                    generation: had.map_or(*file, |p| p.generation),
-                    release,
-                    unconfirmed: false,
-                };
                 let on = on.clone().or_else(|| before.as_ref().map(|p| p.on.clone())).unwrap_or_else(|| manifest.default_on());
-                self.put_plugin(before, Plugin { id: plugin.clone(), on, package: Some(package) })
+                // Turned on, what it may do is agreed to; left off, one imported is still to be.
+                let unconfirmed = had.is_some_and(|p| p.unconfirmed) && on == Enabled::OFF;
+                let package = match had {
+                    Some(p) if p.file == *file => Package { manifest: manifest.clone(), size: *size, unconfirmed, ..p.clone() },
+                    _ => Package {
+                        manifest: manifest.clone(),
+                        file: *file,
+                        size: *size,
+                        installed_at: had.map_or(self.now, |p| p.installed_at),
+                        updated_at: self.now,
+                        generation: had.map_or(*file, |p| p.generation),
+                        release,
+                        unconfirmed,
+                        // Not one the blocklist has, which going back would turn on again.
+                        previous: had.filter(|p| p.blocked.is_none()).map(|p| self.previous(plugin, p)).transpose()?.map(Box::new),
+                        pending: None,
+                        declined: None,
+                        blocked: None,
+                    },
+                };
+                let after = Plugin { id: plugin.clone(), on, package: Some(package) };
+                if after.on != Enabled::OFF {
+                    self.not_blocked(Some(&after))?;
+                }
+                self.put_plugin(before, after)
+            }
+            Op::PluginRollback { plugin, generation } => {
+                let before = store::load_plugin(self.c, self.user, plugin)?;
+                let Some((before, had)) = before.and_then(|p| Some((p.clone(), p.package?))) else {
+                    return Err(ApiError::not_found(tr!("没有安装这个插件")));
+                };
+                let Some(previous) = had.previous else { return Err(ApiError::conflict(tr!("这个插件没有可以退回的版本"))) };
+                if *generation == had.generation {
+                    return Err(ApiError::invalid(tr!("generation 要是新生成的 ID"), Some("generation".into())));
+                }
+                for d in store::data_of(self.c, self.user, plugin)? {
+                    if !previous.data.contains_key(&d.key) {
+                        self.delete_plugin_data(d)?;
+                    }
+                }
+                for (key, value) in previous.data {
+                    let was = store::load_plugin_data(self.c, self.user, plugin, &key)?;
+                    self.put_plugin_data(was, PluginData { plugin: plugin.clone(), key, value })?;
+                }
+                for b in store::badges_of(self.c, self.user, plugin)? {
+                    if !previous.badges.contains_key(&b.task) {
+                        self.delete_plugin_badge(self.user, b)?;
+                    }
+                }
+                for (task, Badge { text, color }) in previous.badges {
+                    // On the tasks still there.
+                    if store::sees_task(self.c, self.user, task)? {
+                        let was = store::load_plugin_badge(self.c, self.user, plugin, task)?;
+                        self.put_plugin_badge(was, PluginBadge { plugin: plugin.clone(), task, text, color })?;
+                    }
+                }
+                let package = Package {
+                    manifest: Box::new(previous.manifest),
+                    file: previous.file,
+                    size: previous.size,
+                    updated_at: self.now,
+                    generation: *generation,
+                    release: previous.release,
+                    previous: None,
+                    declined: Some(had.manifest.version.clone()),
+                    ..had
+                };
+                self.put_plugin(Some(before.clone()), Plugin { package: Some(package), ..before })
             }
             Op::PluginRemove { plugin, keep_data } => {
                 if plugin.built_in().is_some() {
@@ -768,6 +832,29 @@ impl Cx<'_> {
             Some(k) if k.generation != generation => Err(ApiError::conflict(tr!("插件的数据已经换过，这次的改动没有保存"))),
             Some(_) => Ok(()),
         }
+    }
+
+    /// Plugin `id`'s version `k` as it is now, with its data and badges, to go back to.
+    fn previous(&self, id: &PluginId, k: &Package) -> Result<Previous, ApiError> {
+        Ok(Previous {
+            manifest: (*k.manifest).clone(),
+            file: k.file,
+            size: k.size,
+            release: k.release.clone(),
+            data: store::data_of(self.c, self.user, id)?.into_iter().map(|d| (d.key, d.value)).collect(),
+            badges: store::badges_of(self.c, self.user, id)?
+                .into_iter()
+                .map(|b| (b.task, Badge { text: b.text, color: b.color }))
+                .collect(),
+        })
+    }
+
+    /// Checks that plugin `p` may be turned on: the blocklist has not its version.
+    fn not_blocked(&self, p: Option<&Plugin>) -> Result<(), ApiError> {
+        if p.and_then(|p| p.package.as_ref()).is_some_and(|k| k.blocked.is_some()) {
+            return Err(ApiError::invalid(tr!("这个插件在停用名单上，不能启用"), Some("on".into())));
+        }
+        Ok(())
     }
 
     /// Checks that the devices `on` lists are the user's.

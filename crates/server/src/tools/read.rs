@@ -708,14 +708,33 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         lines.push(text::plugin(&p, &devices));
         data.push(json!({ "id": b, "name": b.name(), "on": p.on }));
     }
-    for p in plugins.iter().filter(|p| p.package.is_some()) {
-        let m = &p.package.as_ref().expect("installed").manifest;
-        lines.push(text::plugin(p, &devices));
+    for (p, k) in plugins.iter().filter_map(|p| Some((p, p.package.as_ref()?))) {
+        let m = &k.manifest;
         let said = |l: &Localized| l.of(i18n::speaking()).to_owned();
-        data.push(json!({
+        let mut line = text::plugin(p, &devices);
+        let mut d = json!({
             "id": p.id, "name": said(&m.name), "on": p.on, "version": m.version, "description": said(&m.description),
             "permissions": m.permissions, "network": m.network, "screens": m.screens,
-        }));
+        });
+        if let Some(why) = &k.blocked {
+            line += &tr!("；在停用名单上，已停用：{{why}}", why = said(why));
+            d["blocked"] = json!(said(why));
+        }
+        if let Some(n) = &k.pending {
+            let (version, permissions) = (n.manifest.version.as_str(), text::permissions(&n.manifest));
+            line += &tr!(
+                "；新版本 {{version}} 要更多权限（{{permissions}}），用户同意后用 install 更新",
+                version = version,
+                permissions = permissions
+            );
+            d["pending"] = json!(version);
+        }
+        if let Some(v) = &k.previous {
+            line += &tr!("；可退回 {{version}}", version = v.manifest.version.as_str());
+            d["previous"] = json!(v.manifest.version);
+        }
+        lines.push(line);
+        data.push(d);
     }
     let mut kept: Vec<PluginId> = store::plugin_data(c, cx.user)?.into_iter().map(|d| d.plugin).collect();
     kept.dedup();
@@ -1107,8 +1126,12 @@ fn source(name: &str, via: Option<&str>) -> String {
     }
 }
 
-/// What a change was made through, as kept: a token's name, or AI organizing's, which is said in the
-/// language spoken.
+/// What a change was made through, as kept: a token's name, or AI organizing's or the plugins' daily check's,
+/// which are said in the language spoken.
 fn actor(via: &str) -> String {
-    if via == crate::ai::ACTOR { tr!("AI 整理") } else { via.to_owned() }
+    match via {
+        crate::ai::ACTOR => tr!("AI 整理"),
+        crate::plugins::UPDATE_ACTOR => tr!("自动更新"),
+        _ => via.to_owned(),
+    }
 }

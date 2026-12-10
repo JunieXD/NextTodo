@@ -1,10 +1,12 @@
 //! Plugins (docs/design/plugins.md): which are on the account, on which of its devices each is turned on, and
 //! what each keeps. Nothing of it is in the history, nor undone.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DeviceId, DeviceKind, FileId, FileSize, Manifest, MediaType, TaskId};
+use super::{DeviceId, DeviceKind, FileId, FileSize, Localized, Manifest, MediaType, PluginVersion, TaskId};
 use crate::tr;
 
 text_enum!(
@@ -187,7 +189,7 @@ impl Enabled {
 
 /// A plugin on the account: where it is turned on; one of the community's, its package. A built-in one not here
 /// is where `default_on` says.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Plugin {
     pub id: PluginId,
@@ -197,9 +199,16 @@ pub struct Plugin {
     pub package: Option<Package>,
 }
 
+impl Plugin {
+    /// The packages it keeps, each in use.
+    pub fn files(&self) -> impl Iterator<Item = (FileId, FileSize)> + '_ {
+        self.package.iter().flat_map(Package::files)
+    }
+}
+
 /// The version of a plugin installed: its `plugin.json`, and its package, kept as a file whose entries are
 /// stored as they are (docs/design/plugins.md#安装和更新).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Package {
     pub manifest: Box<Manifest>,
@@ -218,6 +227,48 @@ pub struct Package {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub unconfirmed: bool,
+    /// The version before the last update, to go back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub previous: Option<Box<Previous>>,
+    /// A newer version that may do more than this one, waiting for the user to agree to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub pending: Option<Box<Pending>>,
+    /// The version gone back from, not updated to again by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub declined: Option<PluginVersion>,
+    /// Why the blocklist has this version: off, and not to be turned on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub blocked: Option<Localized>,
+}
+
+/// A plugin's version before an update, with what the plugin kept then: a newer one may keep it otherwise, which
+/// this one cannot read.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Previous {
+    pub manifest: Manifest,
+    pub file: FileId,
+    pub size: FileSize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub release: Option<Release>,
+    #[ts(type = "Record<string, unknown>")]
+    pub data: BTreeMap<DataKey, serde_json::Value>,
+    pub badges: BTreeMap<TaskId, Badge>,
+}
+
+/// A newer version of a plugin from GitHub, kept until the user agrees to what more it may do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Pending {
+    pub manifest: Manifest,
+    pub file: FileId,
+    pub size: FileSize,
+    pub release: Release,
 }
 
 /// The GitHub release a plugin's package was downloaded from, as it was then (docs/design/plugins.md#插件包).
@@ -233,6 +284,12 @@ impl Package {
     /// What its file is.
     pub fn media_type() -> MediaType {
         MediaType::try_from("application/zip".to_owned()).expect("a media type")
+    }
+
+    /// The packages it keeps, each in use: its own, the one before and the one waiting.
+    pub fn files(&self) -> impl Iterator<Item = (FileId, FileSize)> + '_ {
+        let previous = self.previous.as_ref().map(|p| (p.file, p.size));
+        [Some((self.file, self.size)), previous, self.pending.as_ref().map(|p| (p.file, p.size))].into_iter().flatten()
     }
 }
 

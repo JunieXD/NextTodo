@@ -13,8 +13,10 @@ import type { Enabled } from "../api/types/Enabled";
 import type { ListedPlugin } from "../api/types/ListedPlugin";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
+import type { Package } from "../api/types/Package";
 import type { PluginId } from "../api/types/PluginId";
 import type { PluginRepository } from "../api/types/PluginRepository";
+import type { Previous } from "../api/types/Previous";
 import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
 import { dateOf, formatEnded } from "../domain/dates";
@@ -30,20 +32,26 @@ import { Description } from "../ui/lazy-markdown";
 import { tr } from "../i18n";
 import { sizeLabel } from "./attachments";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
-import { EnableGroup, PluginRow, allows, caution, installedName, said } from "./plugin-switches";
+import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
 
 const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机") : tr("电脑"))).join(tr("、"));
 
 export function InstalledGroup() {
   const { board } = useView();
-  const installed = board.snapshot.plugins.flatMap((p) => (p.package ? [{ id: p.id, m: p.package.manifest }] : []));
+  const installed = board.snapshot.plugins.flatMap((p) => (p.package ? [{ id: p.id, k: p.package }] : []));
   if (!installed.length) return null;
+  const about = (k: Package) => {
+    if (k.blocked) return tr("已停用：在停用名单上");
+    if (!supports(k.manifest.api)) return tr("更新 NextTodo 后才能用");
+    if (k.pending) return tr("有新版本 {{version}}，需要你同意", { version: k.pending.manifest.version });
+    return said(k.manifest.description);
+  };
   return (
     <>
       <h2 className="group-title">{tr("已安装")}</h2>
       <div className="group settings">
-        {installed.map(({ id, m }) => (
-          <PluginRow key={id} id={id} name={installedName(m)} about={supports(m.api) ? said(m.description) : tr("更新 NextTodo 后才能用")} />
+        {installed.map(({ id, k }) => (
+          <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} blocked={!!k.blocked} />
         ))}
       </div>
       {!runsPlugins && <p className="group-note">{tr("App 里还不能运行社区插件，请在网页上使用")}</p>}
@@ -196,7 +204,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const [, navigate] = useLocation();
   const { board } = useView();
   const { store } = useSession();
-  const { confirm, choose } = useFeedback();
+  const { confirm, choose, snack } = useFeedback();
   const update = useInstall(id);
   const running = useRunning().some((p) => p.id === id);
   const errors = useErrors(id);
@@ -223,6 +231,18 @@ export function InstalledPage({ id }: { id: PluginId }) {
     store.commit([{ op: "plugin.remove", plugin: id, ...(keep && { keep_data: true }) }]);
     navigate(settingsUrl("plugins"), { replace: true });
   };
+  const rollback = async (previous: Previous) => {
+    const name = installedName(m);
+    const body = tr("“{{name}}”的数据回到更新前，用新版本以后它记下的数据会丢掉。", { name }) + (github ? tr("之后不再自动更新到 {{version}}。", { version: m.version }) : "");
+    if (!(await confirm({ title: tr("退回到 {{version}}？", { version: previous.manifest.version }), body, ok: tr("退回"), danger: true }))) return;
+    try {
+      store.commit([{ op: "plugin.rollback", plugin: id, generation: uuidv7() }]);
+    } catch (e) {
+      if (!(e instanceof Rejected)) throw e;
+      return snack(e.message);
+    }
+    snack(tr("“{{name}}”已退回到 {{version}}", { name, version: previous.manifest.version }));
+  };
   return (
     <>
       <p className="group-note">
@@ -231,6 +251,22 @@ export function InstalledPage({ id }: { id: PluginId }) {
         {github ? tr("{{author}} · {{version}}", { author: m.author.name, version: m.version }) : tr("{{author}} · {{version}} · 本地", { author: m.author.name, version: m.version })}
       </p>
       <EnableGroup id={id} />
+      {k.blocked && (
+        <p className="group-note error-text">
+          {tr("已停用：{{why}}", { why: said(k.blocked) })}
+          <br />
+          {tr("作者发布新版本后，可以更新再启用。")}
+        </p>
+      )}
+      {k.pending && (
+        <div className="group settings">
+          <Action
+            label={tr("更新到 {{version}}", { version: k.pending.manifest.version })}
+            sub={tr("新版本要更多权限，同意后才换上")}
+            onClick={() => update.offer({ plugin: id, ...k.pending! })}
+          />
+        </div>
+      )}
       {m.settings && running && (
         <div className="group settings">
           <Action label={tr("设置")} onClick={() => navigate(pluginSettingsUrl(id))} />
@@ -259,6 +295,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
         ) : (
           <Action label={tr("从文件更新")} value={update.busy ? tr("正在检查") : undefined} onClick={() => update.pick()} />
         )}
+        {k.previous && <Action label={tr("退回 {{version}}", { version: k.previous.manifest.version })} onClick={() => void rollback(k.previous!)} />}
         <button className="row danger" onClick={() => void remove()}>
           <div className="row-inner">{tr("删除插件")}</div>
         </button>
@@ -306,7 +343,7 @@ function Notes({ source }: { source: string }) {
   return (
     <div className="md">
       <Suspense>
-        <Description source={source} attachments={[]} onAttachment={() => {}} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
+        <Description source={source} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
       </Suspense>
     </div>
   );
@@ -349,8 +386,9 @@ function Listed({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-/** What plugin `m` adds: its pages, views, panels, menu items, settings, running in the background and themes. */
-function adds(m: Manifest): string[] {
+/** What plugin `m` adds: its pages, views, panels, menu items, settings, running in the background and themes;
+ * updating from `before`, running in the background marked new when that didn't, as it asks for more. */
+function adds(m: Manifest, before?: Manifest): string[] {
   const named = (what: string, l: { title: Localized }[] | undefined) => (l ?? []).map((p) => tr("{{what}}“{{name}}”", { what, name: said(p.title) }));
   return [
     ...named(tr("页面"), m.pages),
@@ -358,7 +396,7 @@ function adds(m: Manifest): string[] {
     ...(m.panels ?? []).map((p) => (p.at === "detail" ? tr("事项详情里的面板") : tr("“接下来”上方的面板"))),
     ...named(tr("菜单项"), m.menus),
     ...(m.settings ? [tr("设置页")] : []),
-    ...(m.background ? [tr("在后台运行")] : []),
+    ...(m.background ? [tr("在后台运行") + added(!before || !!before.background)] : []),
     ...(m.themes ?? []).map((t) => tr("主题“{{name}}”", { name: said(t.name) })),
   ];
 }
@@ -372,8 +410,9 @@ function limits(m: Manifest): string[] {
 }
 
 /** Installing from a package the user picks or from GitHub: `pick` opens the picker, `fromRepo` downloads a
- * repository's latest release; `element`, the picker and the dialog to confirm; `busy`, the key of what is
- * being checked meanwhile. With `id`, an update of that plugin alone. */
+ * repository's latest release, `offer` asks to install one checked already; `element`, the picker and the
+ * dialog to confirm; `busy`, the key of what is being checked meanwhile. With `id`, an update of that plugin
+ * alone. */
 function useInstall(id?: PluginId) {
   const [, navigate] = useLocation();
   const { board } = useView();
@@ -430,10 +469,10 @@ function useInstall(id?: PluginId) {
           if (file) void chosen(file);
         }}
       />
-      {checked && <InstallDialog checked={checked} installed={board.snapshot.plugins.some((p) => p.id === checked.plugin)} onClose={() => setChecked(null)} onInstall={install} />}
+      {checked && <InstallDialog checked={checked} installed={installed(checked.plugin)?.manifest} onClose={() => setChecked(null)} onInstall={install} />}
     </>
   );
-  return { pick: () => busy === null && input.current!.click(), fromRepo, busy, element };
+  return { pick: () => busy === null && input.current!.click(), fromRepo, offer: setChecked, busy, element };
 }
 
 /** Checking a package unpacks and packs it again: 20 MB on a slow server. */
@@ -442,8 +481,8 @@ const CHECK_TIMEOUT_MS = 2 * 60_000;
 type Where = "here" | "all" | "phones" | "computers" | "none";
 
 /** What installing `checked` gives: what the plugin is, adds, may do and runs on, where to turn it on unless it
- * is installed already, which an update keeps. */
-function InstallDialog({ checked, installed, onClose, onInstall }: { checked: CheckedPackage; installed: boolean; onClose(): void; onInstall(c: CheckedPackage, on: Enabled | undefined): void }) {
+ * is `installed` already, which an update keeps, marking what it asks for more than that. */
+function InstallDialog({ checked, installed, onClose, onInstall }: { checked: CheckedPackage; installed: Manifest | undefined; onClose(): void; onInstall(c: CheckedPackage, on: Enabled | undefined): void }) {
   const { board } = useView();
   const m = checked.manifest;
   const me = thisDevice(board.me);
@@ -481,8 +520,8 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
           </div>
         </>
       )}
-      <Listed title={tr("加入")} items={adds(m)} />
-      <Listed title={tr("权限")} items={allows(m)} />
+      <Listed title={tr("加入")} items={adds(m, installed)} />
+      <Listed title={tr("权限")} items={allows(m, installed)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <p className="group-note">{caution(m)}</p>
       <Listed title={tr("适配")} items={[kinds(m), ...limits(m)]} />

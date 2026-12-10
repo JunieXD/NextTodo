@@ -224,6 +224,17 @@ pub fn job_change(
     Ok(Some((after, cx.done)))
 }
 
+/// Puts the user's plugin `after` in place of `before`, then runs `ops` on it, in the caller's transaction, as
+/// the daily check of plugins' updates does: what that did, in one change.
+pub fn plugin_checked(c: &Connection, actor: &Actor, before: Plugin, after: Plugin, ops: &[Op], now: i64) -> Result<Done, ApiError> {
+    let mut cx = Cx::new(c, actor, now);
+    cx.put_plugin(Some(before), after)?;
+    for op in ops {
+        cx.op(op, &Now::utc(now))?;
+    }
+    Ok(cx.done)
+}
+
 /// Tells everyone who knows a user that the user's name changed, as a change of its own.
 pub fn renamed(c: &Connection, actor: &Actor, before: Person, after: Person, now: i64) -> Result<Recorded, ApiError> {
     let mut users = store::known_by(c, actor.user)?;
@@ -316,7 +327,9 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             continue;
         }
         store::set_file_type(&tx, k.file, &Package::media_type())?;
-        let package = Package { installed_at: now, updated_at: now, generation: k.file, unconfirmed: true, ..k };
+        // Their files are not in the backup.
+        let package =
+            Package { installed_at: now, updated_at: now, generation: k.file, unconfirmed: true, previous: None, pending: None, ..k };
         let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
         if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
             return Err(ApiError::invalid(tr!("插件的数据不能超过 1 MB"), None));

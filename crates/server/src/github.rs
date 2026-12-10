@@ -18,6 +18,8 @@ pub const LIST: &str = "JunieXD/nexttodo-plugins";
 
 const A_DAY: Duration = Duration::from_secs(24 * 3600);
 const JSON: &str = "application/vnd.github+json";
+/// A file's content as it is.
+const RAW: &str = "application/vnd.github.raw";
 
 pub struct GitHub {
     /// `https://api.github.com`, or what stands in for it.
@@ -85,9 +87,15 @@ impl GitHub {
         json(&self.kept(&format!("/repos/{}", repo.as_str()), JSON)?)
     }
 
-    /// File `name` of the community list's repository.
-    pub fn listed(&self, name: &str) -> Result<Arc<[u8]>, ApiError> {
-        self.kept(&format!("/repos/{LIST}/contents/{name}"), "application/vnd.github.raw")
+    /// The community list.
+    pub fn listed(&self) -> Result<Arc<[u8]>, ApiError> {
+        self.kept(&format!("/repos/{LIST}/contents/plugins.json"), RAW)
+    }
+
+    /// The blocklist now: a version added to it is not to be installed from then on.
+    pub fn blocklist(&self) -> Result<Vec<u8>, ApiError> {
+        let mut res = self.get(&format!("{}/repos/{LIST}/contents/blocked.json", self.base), RAW)?;
+        res.body_mut().read_to_vec().map_err(|e| unreachable(&e))
     }
 
     /// `asset`, no bigger than any file is.

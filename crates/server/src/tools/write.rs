@@ -9,8 +9,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, BuiltIn, Change, DataKey, Date, DefaultReminders, Description, Device, DeviceId, DeviceName, Due,
-    DueAfter, Effect, Enabled, EnabledKind, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name,
-    Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
+    DueAfter, Effect, Enabled, EnabledKind, FileId, FileName, FileSize, Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId,
+    Name, Plugin, PluginId, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace, Task, TaskId, Time, Title, Updated, follow,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -22,8 +22,8 @@ use uuid::Uuid;
 use super::args::{
     AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs,
     EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText,
-    RenameArgs, RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs,
-    task_ref,
+    RenameArgs, RepeatText, Replace, RollbackArgs, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs,
+    UninstallArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -1498,6 +1498,11 @@ pub fn install(w: &WriteCx, checked: &CheckedPackage, on: Option<OnArg>) -> Resu
     let on = on.map(|on| enabled(w, on)).transpose()?;
     let CheckedPackage { plugin, manifest, file, size, .. } = checked.clone();
     Ok(vec![Op::PluginInstall { plugin, manifest: Box::new(manifest), file, size, on }].into())
+}
+
+/// Puts the plugin's version before the last update back, its data started anew.
+pub fn rollback(w: &WriteCx, a: RollbackArgs) -> Result<Write, ApiError> {
+    Ok(vec![Op::PluginRollback { plugin: plugin_named(w.c, w.user, &a.plugin)?, generation: FileId(Uuid::now_v7()) }].into())
 }
 
 pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {

@@ -763,6 +763,13 @@ pub struct InstallArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct RollbackArgs {
+    #[schemars(description = "插件的 ID 或名称，见 plugins")]
+    pub plugin: String,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UninstallArgs {
     #[schemars(
         description = "插件的 ID 或名称，见 plugins；内置插件不能删除，只能用 enable 停用；删除了、留着数据的用它的 ID，删掉留着的数据"

@@ -53,6 +53,8 @@ pub enum Command {
     Enable(EnableArgs),
     #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或给装上的换上新版本"))]
     Install(InstallArgs),
+    #[command(about = tr!("把插件退回上一个版本，数据回到更新前"))]
+    Rollback(RollbackArgs),
     #[command(about = tr!("删除安装的插件"))]
     Uninstall(UninstallArgs),
     #[command(name = "plugin-data", about = tr!("插件自己存的数据：每个键和它的 JSON 值"))]
@@ -633,6 +635,12 @@ pub struct InstallArgs {
         help = tr!("在哪些设备上启用，写法同 nexttodo enable；不指定时新装的按插件适配的设备，更新的保持原样")
     )]
     pub on: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct RollbackArgs {
+    #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
+    pub plugin: String,
 }
 
 #[derive(Args)]

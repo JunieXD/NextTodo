@@ -95,8 +95,8 @@ pub fn background(state: AppState) {
 }
 
 /// Once at start and then every day: clears the old part of the mutation log and the files no longer
-/// used, and snapshots the database where the state says. A failure is logged and tried again the
-/// next day.
+/// used, snapshots the database where the state says, and checks plugins from GitHub for updates. A
+/// failure is logged and tried again the next day.
 async fn daily(state: AppState) {
     let mut tick = crate::rt::interval(Duration::from_secs(24 * 3600));
     loop {
@@ -125,5 +125,15 @@ async fn daily(state: AppState) {
         if let Some(daily) = &state.snapshots {
             crate::snapshots::take(&state, daily).await;
         }
+        // Not waited for: a change through a drive waits for it.
+        #[cfg(not(target_family = "wasm"))]
+        crate::spawn({
+            let state = state.clone();
+            async move {
+                if let Err(e) = crate::plugins::updates::check(&state).await {
+                    tracing::warn!(error = %e.describe(), "checking plugins for updates failed");
+                }
+            }
+        });
     }
 }

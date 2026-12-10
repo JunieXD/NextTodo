@@ -393,11 +393,18 @@ export function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function Action({ label, value, onClick }: { label: string; value?: string; onClick(): void }) {
+export function Action({ label, sub, value, onClick }: { label: string; sub?: string; value?: string; onClick(): void }) {
   return (
     <button className="row" onClick={onClick}>
       <div className="row-inner">
-        <span>{label}</span>
+        {sub ? (
+          <span className="folder-main">
+            <span>{label}</span>
+            <span className="folder-sub full">{sub}</span>
+          </span>
+        ) : (
+          <span>{label}</span>
+        )}
         <span className="row-value">{value}</span>
         <span className="chev">
           <Icon of={ChevronRight} size={18} />

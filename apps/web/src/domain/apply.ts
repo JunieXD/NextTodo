@@ -24,11 +24,13 @@ import type { Person } from "../api/types/Person";
 import type { BuiltIn } from "../api/types/BuiltIn";
 import type { Enabled } from "../api/types/Enabled";
 import type { FileId } from "../api/types/FileId";
+import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
+import type { Previous } from "../api/types/Previous";
 import type { Remind } from "../api/types/Remind";
 import type { Repeat } from "../api/types/Repeat";
 import type { Role } from "../api/types/Role";
@@ -705,6 +707,7 @@ class Applier {
           throw new Rejected("invalid", tr("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"));
         }
         const on = this.enabled(op.on);
+        if (on !== "none") this.notBlocked(was);
         // Turned on, what it may do is agreed to.
         const package_ = was?.package && on !== "none" ? { ...was.package, unconfirmed: undefined } : was?.package;
         this.setPlugin(was, { ...was, id: op.plugin, on, package: package_ });
@@ -716,18 +719,70 @@ class Applier {
         if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不用安装"));
         const was = this.d.plugins.get(op.plugin);
         const had = was?.package;
-        const same = had?.file === op.file;
-        const package_ = {
-          manifest: op.manifest,
-          file: op.file,
-          size: op.size,
-          installed_at: had?.installed_at ?? now,
-          updated_at: same ? had.updated_at : now,
-          generation: had?.generation ?? op.file,
-          ...(same && had.release && { release: had.release }),
-        };
+        const pending = had?.pending?.file === op.file ? had.pending : undefined;
         const on = op.on !== undefined ? this.enabled(op.on) : (was?.on ?? defaultOn(op.manifest));
-        this.setPlugin(was, { id: op.plugin, on, package: package_ });
+        // Turned on, what it may do is agreed to; left off, one imported is still to be.
+        const unconfirmed = had?.unconfirmed && on === "none" ? true : undefined;
+        const package_: Package =
+          had?.file === op.file
+            ? { ...had, manifest: op.manifest, size: op.size, unconfirmed }
+            : {
+                manifest: op.manifest,
+                file: op.file,
+                size: op.size,
+                installed_at: had?.installed_at ?? now,
+                updated_at: now,
+                generation: had?.generation ?? op.file,
+                ...(pending && { release: pending.release }),
+                ...(unconfirmed && { unconfirmed }),
+                // Not one the blocklist has, which going back would turn on again.
+                ...(had && !had.blocked && { previous: this.previous(op.plugin, had) }),
+              };
+        const after = { id: op.plugin, on, package: package_ };
+        if (on !== "none") this.notBlocked(after);
+        this.setPlugin(was, after);
+        return;
+      }
+      case "plugin.rollback": {
+        const was = this.d.plugins.get(op.plugin);
+        const had = was?.package;
+        if (!was || !had) throw new Rejected("not_found", tr("没有安装这个插件"));
+        const previous = had.previous;
+        if (!previous) throw new Rejected("conflict", tr("这个插件没有可以退回的版本"));
+        if (op.generation === had.generation) throw new Rejected("invalid", tr("generation 要是新生成的 ID"), "generation");
+        const data = new Map(Object.entries(previous.data));
+        for (const d of [...this.d.pluginData.values()]) {
+          if (d.plugin === op.plugin && !data.has(d.key)) this.push({ kind: "plugin_data", before: d, after: null });
+        }
+        for (const [key, value] of data) {
+          const before = this.d.pluginData.get(dataKey(op.plugin, key));
+          const after: PluginData = { plugin: op.plugin, key, value };
+          if (!same(before, after)) this.push({ kind: "plugin_data", before: before ?? null, after });
+        }
+        for (const b of [...this.d.badges.values()]) {
+          if (b.plugin === op.plugin && !(b.task in previous.badges)) this.push({ kind: "plugin_badge", before: b, after: null });
+        }
+        for (const [task, badge] of Object.entries(previous.badges)) {
+          // On the tasks still there.
+          if (!this.d.tasks.has(task)) continue;
+          const before = this.d.badges.get(badgeKey(op.plugin, task));
+          const after: PluginBadge = { plugin: op.plugin, task, ...badge };
+          if (!same(before, after)) this.push({ kind: "plugin_badge", before: before ?? null, after });
+        }
+        const package_: Package = {
+          manifest: previous.manifest,
+          file: previous.file,
+          size: previous.size,
+          installed_at: had.installed_at,
+          updated_at: now,
+          generation: op.generation,
+          ...(previous.release && { release: previous.release }),
+          ...(had.unconfirmed && { unconfirmed: true }),
+          ...(had.pending && { pending: had.pending }),
+          ...(had.blocked && { blocked: had.blocked }),
+          declined: had.manifest.version,
+        };
+        this.setPlugin(was, { ...was, package: package_ });
         return;
       }
       case "plugin.remove": {
@@ -773,6 +828,18 @@ class Applier {
         this.undo(op.mutation);
         return;
     }
+  }
+
+  /** Plugin `id`'s version `k` as it is now, with its data and badges, to go back to. */
+  private previous(id: PluginId, k: Package): Previous {
+    const data = Object.fromEntries([...this.d.pluginData.values()].filter((d) => d.plugin === id).map((d) => [d.key, d.value]));
+    const badges = Object.fromEntries([...this.d.badges.values()].filter((b) => b.plugin === id).map((b) => [b.task, { text: b.text, color: b.color }]));
+    return { manifest: k.manifest, file: k.file, size: k.size, ...(k.release && { release: k.release }), data, badges };
+  }
+
+  /** Checks that plugin `p` may be turned on: the blocklist has not its version. */
+  private notBlocked(p: Plugin | undefined) {
+    if (p?.package?.blocked) throw new Rejected("invalid", tr("这个插件在停用名单上，不能启用"), "on");
   }
 
   /** Checks that plugin `id` is installed, its data that of `generation`. */

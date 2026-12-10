@@ -540,6 +540,10 @@ pub enum Op {
         #[ts(optional)]
         on: Option<Enabled>,
     },
+    /// Puts plugin `plugin`'s version before the last update back, with its data and badges then; its data,
+    /// started anew, is of `generation` (docs/design/plugins.md#安装和更新).
+    #[serde(rename = "plugin.rollback")]
+    PluginRollback { plugin: PluginId, generation: FileId },
     /// Removes a plugin installed, with its badges; its data too unless `keep_data`.
     #[serde(rename = "plugin.remove")]
     PluginRemove {

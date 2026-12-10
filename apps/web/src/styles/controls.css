@@ -183,6 +183,7 @@
 /* A row that opens a page of its own and holds a switch: the page from anywhere but the switch. */
 .row-open { position: absolute; inset: 0; z-index: 1; }
 .row.opens .switch { position: relative; z-index: 2; }
+.row.opens .switch[data-disabled] { opacity: .5; }
 .desk .settings > div.row.opens:hover > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 .row.pick:disabled { cursor: default; }
 /* A switch that does nothing while another is on. */

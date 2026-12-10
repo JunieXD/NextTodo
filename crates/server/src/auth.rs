@@ -11,7 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{DeviceName as Named, Language, MutationId, line};
+use nexttodo_core::model::{DeviceName, Language, MutationId, line};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
@@ -120,7 +120,6 @@ field!(Password, |s| match s.chars().count() {
     _ => Err(tr!("密码最多 128 位")),
 });
 field!(DisplayName, |s| line(s, || tr!("显示名"), 50));
-field!(DeviceName, |s| line(s, || tr!("设备名"), 100));
 field!(TokenName, |s| line(s, || tr!("令牌名"), 50));
 field!(LinkName, |s| line(s, || tr!("名字"), 50));
 
@@ -445,7 +444,7 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
             ApiError::unauthenticated(tr!("用户名或密码错误"))
         });
     };
-    let (now, device) = (st.clock.now(), req.device.0);
+    let (now, device) = (st.clock.now(), String::from(req.device));
     let session = st
         .db
         .call(move |c| {
@@ -478,7 +477,7 @@ pub async fn pair(State(st): State<AppState>, headers: HeaderMap, Json(req): Jso
     if !st.pairing.redeem(&req.code, now) {
         return Err(ApiError::invalid(tr!("配对码错误或已过期，请在电脑上重新添加设备"), Some("code".into())));
     }
-    let device = req.device.0;
+    let device = String::from(req.device);
     let session = st
         .db
         .call(move |c| {
@@ -548,7 +547,7 @@ pub async fn setup(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
                 return Err(taken());
             }
             let user_id = create_user(&tx, &username.0, &display_name.0, &hash, true, now)?;
-            let secret = create_session(&tx, &user_id, &device.0, now)?;
+            let secret = create_session(&tx, &user_id, device.as_str(), now)?;
             let user = load_user(&tx, &user_id)?;
             tx.commit()?;
             Ok(Session { secret, user })
@@ -591,7 +590,7 @@ pub async fn register(State(st): State<AppState>, headers: HeaderMap, Json(req):
             check_invite(&tx, &invite)?;
             let user_id = create_user(&tx, &username.0, &display_name.0, &hash, false, now)?;
             tx.execute("UPDATE invites SET used_by = ?1, used_at = ?2 WHERE code = ?3", params![user_id, now, invite])?;
-            let secret = create_session(&tx, &user_id, &device.0, now)?;
+            let secret = create_session(&tx, &user_id, device.as_str(), now)?;
             let user = load_user(&tx, &user_id)?;
             tx.commit()?;
             Ok(Session { secret, user })
@@ -879,7 +878,7 @@ pub async fn rename_session(
         .name
         .map(|n| n.trim().to_owned())
         .filter(|n| !n.is_empty())
-        .map(Named::try_from)
+        .map(DeviceName::try_from)
         .transpose()
         .map_err(|e| ApiError::invalid(e, Some("name".into())))?;
     let (session, user, renamed) = (id.clone(), auth.user_id.clone(), name.clone());

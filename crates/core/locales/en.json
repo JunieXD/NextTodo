@@ -1219,7 +1219,6 @@
   "设备 ID 已存在": "The device ID already exists",
   "设备 ID 的列表不能为空，不在任何设备上启用用 none": "The list of device IDs can't be empty; to turn it on nowhere, use none",
   "设备 {{id}} 不在设备列表中": "Device {{id}} isn't on the list of devices",
-  "设备名": "Device name",
   "设备名称": "Device name",
   "设备的名称或 ID，见 nexttodo devices": "The device's name or ID, see nexttodo devices",
   "设文件夹的描述：放什么、项目的背景，Markdown，整段替换": "Set a folder's description: what goes in it, the project's background. Markdown, replaces the whole",

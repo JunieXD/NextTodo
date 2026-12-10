@@ -26,11 +26,12 @@ import {
 } from "lucide-react";
 import { App } from "../capacitor";
 import { Dialog } from "radix-ui";
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from "react";
 import { NextTodo, writeAttachment } from "../mobile";
 import { accountKey } from "../accounts";
 import { ApiError, app, phoneApp } from "../api/http";
 import type { Attachment } from "../api/types/Attachment";
+import type { AttachmentId } from "../api/types/AttachmentId";
 import type { Mutation } from "../api/types/Mutation";
 import type { TaskId } from "../api/types/TaskId";
 import { PICTURES, type Planned, addOps, bytesOf, isPicture, plan, split } from "../attach";
@@ -62,7 +63,7 @@ export function sizeLabel(n: number): string {
 const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? ImageIcon : type.startsWith("text/") || type === "application/pdf" ? FileText : FileIcon);
 
 /** The files the outbox has yet to send, waiting to be uploaded: added, or saved back. */
-const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : op.op === "attachment.save" ? [op.file] : []))));
+export const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : op.op === "attachment.save" ? [op.file] : []))));
 
 /** An object URL of the file, kept here or downloaded, while it is shown; `failed` when it could not
  * be had, tried again once the server can be reached, or when the picture is one the browser cannot
@@ -70,8 +71,10 @@ const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.fl
 function useFileUrl(file: string, type: string) {
   const { files } = useSession();
   const online = useConnection() === "online";
-  const [shown, setShown] = useState<{ url?: string; failed?: "unreached" | "unreadable" }>({});
-  const again = shown.failed === "unreached" && online;
+  const [shown, setShown] = useState<{ file?: string; url?: string; failed?: "unreached" | "unreadable" }>({});
+  // Of the file shown before, as the viewer goes to another, while this one comes: not this one's.
+  const now = shown.file === file ? shown : {};
+  const again = now.failed === "unreached" && online;
   useEffect(() => {
     let live = true;
     let url: string | undefined;
@@ -79,11 +82,11 @@ function useFileUrl(file: string, type: string) {
       (b) => {
         if (!live) return;
         url = URL.createObjectURL(b);
-        setShown({ url });
+        setShown({ file, url });
       },
       (e) => {
         if (!(e instanceof ApiError)) throw e;
-        if (live) setShown({ failed: "unreached" });
+        if (live) setShown({ file, failed: "unreached" });
       },
     );
     return () => {
@@ -91,7 +94,7 @@ function useFileUrl(file: string, type: string) {
       if (url) URL.revokeObjectURL(url);
     };
   }, [files, file, type, again]);
-  return { url: shown.url, failed: !!shown.failed, unreadable: () => setShown({ failed: "unreadable" }) };
+  return { url: now.url, failed: !!now.failed, unreadable: () => setShown({ file, failed: "unreadable" }) };
 }
 
 /** Saves `file`, what `as` says it is: in the apps where the user picks, in a browser as a download.
@@ -184,9 +187,10 @@ async function png(b: Blob): Promise<Blob> {
   return canvas.convertToBlob();
 }
 
-/** What can be done to an attachment, from its menu and the viewer's bar; only opening and saving it
- * unless `editing` its task. */
-function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) {
+/** What can be done to an attachment, from its menu and the viewer's bar: only opening and saving it
+ * unless its task can be changed (`editable`); referring to it in the description, with `refer`, where
+ * it is that description being edited. */
+export function useAttachmentActions(editable: (a: Attachment) => boolean, refer?: (a: Attachment) => void) {
   const commit = useCommit();
   const undo = useUndo();
   const { prompt, snack } = useFeedback();
@@ -204,13 +208,10 @@ function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) 
   };
   const menu = (a: Attachment, afterRemove?: () => void): MenuItem[] => {
     const picture = isPicture(a.type);
+    const editing = editable(a);
     return [
-      ...(editing
-        ? [
-            { icon: Quote, label: tr("在描述中引用"), onSelect: () => refer(a) },
-            { icon: Pencil, label: tr("重命名"), onSelect: () => void rename(a) },
-          ]
-        : []),
+      ...(editing && refer ? [{ icon: Quote, label: tr("在描述中引用"), onSelect: () => refer(a) }] : []),
+      ...(editing ? [{ icon: Pencil, label: tr("重命名"), onSelect: () => void rename(a) }] : []),
       ...(picture && copyable ? [{ icon: Copy, label: tr("拷贝图片"), onSelect: () => file.copy(a) }] : []),
       // Any other file opens so as it is clicked.
       ...(picture && app === "desktop" ? [{ icon: ExternalLink, label: tr("用默认应用打开"), onSelect: () => file.open(a) }] : []),
@@ -218,8 +219,10 @@ function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) 
       ...(editing ? [{ icon: Trash2, label: tr("删除"), danger: true, onSelect: () => remove(a, afterRemove) }] : []),
     ];
   };
-  return { open: file.open, copy: file.copy, refer, remove, menu, editing };
+  return { open: file.open, copy: file.copy, refer, remove, menu, editable };
 }
+
+export type AttachmentActions = ReturnType<typeof useAttachmentActions>;
 
 /** Keeps planned files on the device, to be uploaded once added: those kept, to act on at once; none
  * once the session has ended. Tells the user of each that could not be, such as a photo still too
@@ -349,26 +352,46 @@ function Waiting() {
   return <span className={`att-state${offline ? "" : " spin"}`}>{<Icon of={offline ? CloudOff : LoaderCircle} size={14} />}</span>;
 }
 
-/** A picture's thumbnail; with a mouse over it, the actions most used on it in its corner. */
-function Thumb({ a, waiting, actions, onOpen }: { a: Attachment; waiting: boolean; actions: ReturnType<typeof useAttachmentActions>; onOpen(): void }) {
+/** Whether `el` has come near the screen, as it is scrolled to; once it has, it stays so. */
+function useNear(el: RefObject<HTMLElement | null>) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near) return;
+    const seen = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "300px" });
+    seen.observe(el.current!);
+    return () => seen.disconnect();
+  }, [el, near]);
+  return near;
+}
+
+function Picture({ a }: { a: Attachment }) {
   const { url, failed, unreadable } = useFileUrl(a.file, a.type);
+  return url ? (
+    <img src={url} alt="" draggable={false} onError={unreadable} />
+  ) : (
+    <span className={`att-empty${failed ? "" : " spin"}`}>
+      <Icon of={failed ? ImageIcon : LoaderCircle} />
+    </span>
+  );
+}
+
+/** A picture's thumbnail, the picture got, downloaded maybe, once it is near the screen; `menu`, its own,
+ * or the attachment's. With a mouse over it, where it can be referred to, the actions most used on it in
+ * its corner. */
+export function Thumb({ a, waiting, actions, menu, onOpen }: { a: Attachment; waiting: boolean; actions: AttachmentActions; menu?: MenuItem[]; onOpen(): void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const near = useNear(box);
   return (
-    <ContextMenu items={actions.menu(a)}>
-      <div className="att-thumb">
+    <ContextMenu items={menu ?? actions.menu(a)}>
+      <div ref={box} className="att-thumb">
         <button type="button" className="att-open" onClick={onOpen} aria-label={a.name}>
-          {url ? (
-            <img src={url} alt="" draggable={false} onError={unreadable} />
-          ) : (
-            <span className={`att-empty${failed ? "" : " spin"}`}>
-              <Icon of={failed ? ImageIcon : LoaderCircle} />
-            </span>
-          )}
+          {near ? <Picture a={a} /> : <span className="att-empty" />}
           {waiting && <Waiting />}
         </button>
-        {actions.editing && (
+        {actions.refer && actions.editable(a) && (
           <span className="att-quick">
             <Tip label={tr("在描述中引用")}>
-              <button type="button" onClick={() => actions.refer(a)}>
+              <button type="button" onClick={() => actions.refer!(a)}>
                 <Icon of={Quote} size={16} />
               </button>
             </Tip>
@@ -384,16 +407,27 @@ function Thumb({ a, waiting, actions, onOpen }: { a: Attachment; waiting: boolea
   );
 }
 
-function FileRow({ a, waiting, menu, onOpen }: { a: Attachment; waiting: boolean; menu: MenuItem[]; onOpen(): void }) {
+/** A file's row; `sub`, a line under its name. */
+export function FileRow({ a, waiting, menu, sub, onOpen }: { a: Attachment; waiting: boolean; menu: MenuItem[]; sub?: ReactNode; onOpen(): void }) {
+  // The whole row opens it; this button is how keyboards and screen readers get there.
+  const name = (
+    <button type="button" className="att-name">
+      {a.name}
+    </button>
+  );
   return (
     <ContextMenu items={menu}>
       <div className="row att-file" onClick={onOpen}>
         <div className="row-inner">
           <Icon of={fileIcon(a.type)} />
-          {/* The whole row opens it; this button is how keyboards and screen readers get there. */}
-          <button type="button" className="att-name">
-            {a.name}
-          </button>
+          {sub ? (
+            <span className="att-lines">
+              {name}
+              <span className="att-sub">{sub}</span>
+            </span>
+          ) : (
+            name
+          )}
           <span className="att-size">{waiting ? tr("等待上传") : sizeLabel(a.size)}</span>
           <MenuButton label={tr("附件操作")} items={menu} className="icon-btn sm" />
         </div>
@@ -408,7 +442,7 @@ function FileRow({ a, waiting, menu, onOpen }: { a: Attachment; waiting: boolean
 export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onAdd: (files: File[]) => void, editing: boolean) {
   const { board } = useView();
   const { store } = useSession();
-  const actions = useAttachmentActions(refer, editing);
+  const actions = useAttachmentActions(() => editing, refer);
   const [viewing, setViewing] = useState<number | null>(null);
   const list = board.attachments(task);
   const pictures = list.filter((a) => isPicture(a.type));
@@ -453,6 +487,23 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
   return { section, open };
 }
 
+/** Opening an attachment from elsewhere than its task's details, as from a search: a picture in the
+ * viewer among its task's, as there, any other file as there too; and the viewer, to put on the page. */
+export function useOpenAttachment() {
+  const { board } = useView();
+  const [viewing, setViewing] = useState<{ id: AttachmentId; task: TaskId } | null>(null);
+  const task = viewing && board.task(viewing.task);
+  const actions = useAttachmentActions(() => !!task && board.editable(task.folder_id));
+  const pictures = task ? board.attachments(task.id).filter((p) => isPicture(p.type)) : [];
+  // Gone meanwhile, as on another device.
+  if (viewing && !pictures.length) setViewing(null);
+  const at = viewing ? pictures.findIndex((p) => p.id === viewing.id) : -1;
+  return {
+    open: (a: Attachment, task: TaskId) => (isPicture(a.type) ? setViewing({ id: a.id, task }) : actions.open(a)),
+    viewer: viewing && pictures.length > 0 && <Viewer key={viewing.id} pictures={pictures} start={Math.max(at, 0)} actions={actions} onClose={() => setViewing(null)} />,
+  };
+}
+
 /** How far the viewer zooms in, at most, from fitting the screen. */
 const MAX_ZOOM = 8;
 
@@ -470,8 +521,21 @@ function zoomAt(z: Zoom, scale: number, fx: number, fy: number): Zoom {
 /** The pictures full screen, one at a time from `start`: zoomed about the pointer by the wheel (a
  * trackpad's scroll and pinch too), by pinching and by + − 0, and dragged about then; a double tap or
  * click goes between fitting the window and the picture's own size. Not zoomed, a swipe, the arrow keys
- * or the ‹ › go to the next or the one before. A tap off the picture closes it, as deleting it does. */
-function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[]; start: number; actions: ReturnType<typeof useAttachmentActions>; onClose(): void }) {
+ * or the ‹ › go to the next or the one before. A tap off the picture closes it, as deleting it does.
+ * `footer`, a bar along the bottom for the picture shown, the `at`-th. */
+export function Viewer({
+  pictures,
+  start,
+  actions,
+  footer,
+  onClose,
+}: {
+  pictures: Attachment[];
+  start: number;
+  actions: AttachmentActions;
+  footer?: (at: number) => ReactNode;
+  onClose(): void;
+}) {
   const root = useContext(RootContext);
   const wide = !useMedia("(pointer: coarse)");
   const [index, setIndex] = useState(start);
@@ -663,6 +727,7 @@ function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[];
               </span>
             )}
           </div>
+          {footer?.(at)}
           {wide && pictures.length > 1 && (
             <>
               <button className="viewer-step prev" disabled={at === 0} onClick={() => go(-1)} aria-label={tr("上一张")}>

@@ -50,6 +50,11 @@
 .check.lg { width: 30px; height: 30px; }
 
 .task-main { min-width: 0; flex: 1; display: block; text-align: left; }
+/* In a search's results, the attachments it found on a line of their own under the task's (docs/ui/attachments.md#搜索附件). */
+.task-col { min-width: 0; flex: 1; }
+.task-col > .task-main { width: 100%; }
+.task-found { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 4px; font-size: 13px; color: var(--on-surface-variant); }
+.task-found .ref-chip { vertical-align: 0; }
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .task-title { display: block; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Whole, however long the title before it. */

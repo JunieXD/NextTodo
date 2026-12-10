@@ -19,9 +19,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::args::{AgendaArgs, AttachmentArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, PluginDataArgs, SearchArgs, ShowArgs};
+use super::args::{
+    AgendaArgs, AttachmentArgs, AttachmentsArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, PluginDataArgs, SearchArgs, ShowArgs,
+};
 use super::log::{self, LogItem, Names};
-use super::text::{self, ago, job_item, mention, status_tag, task_line, task_view, usernames};
+use super::text::{self, ago, job_item, mention, status_tag, task_brief, task_line, task_view, usernames};
 use super::write::plugin_or_kept;
 use super::{Cx, Output, find_folder, find_task};
 use crate::ai::usage::{self, UsageArgs};
@@ -557,6 +559,49 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
     Ok(Output { text: lines.join("\n"), data })
 }
 
+/// The attachments of the tasks in a folder, those done or given up too, the latest added first
+/// (docs/ui/attachments.md#附件页).
+pub fn attachments(c: &Connection, cx: &Cx, a: AttachmentsArgs) -> Result<Output, ApiError> {
+    let limit = limit(a.limit)?;
+    let snap = store::snapshot(c, cx.user)?;
+    let b = Board::new(&snap, cx.local.clone(), cx.user);
+    let scope = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
+    let name = a.name.as_deref().map(str::to_lowercase);
+    let mut found: Vec<(&Attachment, &Task)> = snap
+        .attachments
+        .iter()
+        .filter(|at| name.as_ref().is_none_or(|n| at.name.as_str().to_lowercase().contains(n)))
+        .filter_map(|at| match at.holder {
+            Holder::Task(t) => Some((at, b.task(t)?)),
+            Holder::Job(_) => None,
+        })
+        .filter(|(_, t)| b.in_subtree(t.folder_id, scope))
+        .collect();
+    found.sort_by_key(|(at, _)| std::cmp::Reverse((at.created_at, at.id)));
+    let total = found.len();
+    found.truncate(limit);
+    let text = if total == 0 {
+        tr!("暂无附件。")
+    } else {
+        let line = |(at, t): &(&Attachment, &Task)| {
+            [format!("{} {}", at.id, attachment_line(at)), ago(cx.now, at.created_at), mention(&b, t, t.folder_id != scope)]
+                .join(&tr!("，"))
+        };
+        let lines = std::iter::once(tr!("共 {{count}} 个附件：", count = total)).chain(found.iter().map(line));
+        listed(lines.collect(), found.len(), total).join("\n")
+    };
+    let data: Vec<Value> = found
+        .iter()
+        .map(|(at, t)| {
+            let mut v = attachment_view(at);
+            v["created_at"] = at.created_at.into();
+            v["task"] = task_brief(&b, t);
+            v
+        })
+        .collect();
+    Ok(Output { text, data: json!({ "attachments": data, "total": total }) })
+}
+
 pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError> {
     let limit = limit(a.limit)?;
     let query = Query::new(&a.query);
@@ -565,20 +610,34 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     }
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let mut found: Vec<&Task> = snap.tasks.iter().filter(|t| query.finds(t)).collect();
+    let mut found: Vec<&Task> = snap.tasks.iter().filter(|t| query.finds(t, b.attachments(t))).collect();
     b.sort(&mut found);
     found.sort_by_key(|t| t.done_at.is_some());
     let total = found.len();
     found.truncate(limit);
+    // Those whose names have what was looked for, under their task.
+    let named = |t: &Task| b.attachments(t).iter().copied().filter(|at| query.names(at)).collect::<Vec<_>>();
     let text = match total {
         0 => tr!("未找到符合“{{query}}”的事项。", query = a.query.trim()),
         _ => {
-            let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total))
-                .chain(found.iter().map(|t| task_line(&b, t, t.folder_id.is_some(), true, None)));
+            let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total)).chain(found.iter().flat_map(|t| {
+                let attached = named(t).into_iter().map(|at| format!("  {} {}", at.id, attachment_line(at)));
+                std::iter::once(task_line(&b, t, t.folder_id.is_some(), true, None)).chain(attached)
+            }));
             listed(lines.collect(), found.len(), total).join("\n")
         }
     };
-    let tasks: Vec<Value> = found.iter().map(|t| task_view(&b, t)).collect();
+    let tasks: Vec<Value> = found
+        .iter()
+        .map(|t| {
+            let mut v = task_view(&b, t);
+            let attached = named(t);
+            if !attached.is_empty() {
+                v["attachments"] = attached.iter().map(|at| json!({ "id": at.id, "name": at.name })).collect();
+            }
+            v
+        })
+        .collect();
     Ok(Output { text, data: json!({ "tasks": tasks, "total": total }) })
 }
 

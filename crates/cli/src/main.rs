@@ -452,6 +452,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Rename(RenameArgs { target, name, attachment: false }) => write("rename", json!({ "folder": target, "name": name }), j),
         Command::Attach(AttachArgs { task, files, name }) => attach(&task, &files, name, j),
         Command::Detach(DetachArgs { attachments }) => write("detach", json!({ "attachments": attachments }), j),
+        Command::Attachments(AttachmentsArgs { folder, name, limit }) => {
+            read("attachments", json!({ "folder": folder, "name": name, "limit": limit }), j)
+        }
         Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
         Command::Export(ExportArgs { file }) => export(file, j.json),
         Command::Import(ImportArgs { file }) => import(&file, j),

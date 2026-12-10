@@ -26,7 +26,7 @@ import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextB
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { PLUGIN_PAGES_URL, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { PLUGIN_PAGES_URL, attachmentsAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
@@ -35,6 +35,7 @@ import { tr } from "../i18n";
 import { PluginIcon, PluginPageBody, PluginPageList, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
+import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
 
 /** The tabs, in the order of the tab bar. */
 const TABS = ["next", "calendar", "folders", "plugins", "settings"];
@@ -49,12 +50,14 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const keyboard = useKeyboardUp();
   const [searching, setSearching] = useState(false);
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  const listing = attachmentsAt(location);
+  const attaching = useBuiltIn("attachments");
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
   const plugins = usePluginsTab();
   const pluginPage = usePluginPageAt(location);
   const tabs = TABS.filter((t) => (t !== "calendar" || calendar) && (t !== "plugins" || plugins));
-  const tab = location.startsWith("/folders")
+  const tab = location.startsWith("/folders") || listing !== undefined
     ? "folders"
     : location.startsWith("/settings")
       ? "settings"
@@ -66,7 +69,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done") : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done") : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : listing !== undefined ? board.depth(listing && board.folder(listing) ? listing : null) + 1 : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, anim: "" });
   if (page.tab !== tab || page.depth !== depth) {
     const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
@@ -112,6 +115,10 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <SettingsScreen key={settings.channel ?? settings.plugin?.id ?? settings.section ?? "home"} at={settings} anim={anim} onSignOut={onSignOut} />
       );
   } else if (tab === "next") screen = <NextScreen key="next" anim={anim} now={now} />;
+  // Gone meanwhile, or the plugin turned off here.
+  else if (listing && !board.folder(listing)) screen = <Redirect to="/folders" replace />;
+  else if (listing !== undefined && !attaching) screen = <Redirect to={folderUrl(listing)} replace />;
+  else if (listing !== undefined) screen = <AttachmentsScreen key={`attachments ${listing}`} anim={anim} folder={listing} />;
   else if (folder && !board.folder(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
@@ -291,6 +298,24 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
         )}
       </div>
       <DoneBody now={now} />
+    </Screen>
+  );
+}
+
+/** The attachments of a folder, or the root's (docs/ui/attachments.md#附件页). */
+function AttachmentsScreen({ folder, anim }: { folder: FolderId | null; anim: string }) {
+  const { board } = useView();
+  const [kind, setKind] = useState<AttachmentKind>("all");
+  const title = tr("附件");
+  return (
+    <Screen title={title} nav={<Back to={folderUrl(folder)} label={folder ? board.folderName(folder) : tr("文件夹")} />} anim={anim}>
+      <div className="hero">
+        <h1 className="large-title">{title}</h1>
+      </div>
+      <div className="view-seg">
+        <KindSeg kind={kind} onChange={setKind} />
+      </div>
+      <AttachmentsBody folder={folder} kind={kind} />
     </Screen>
   );
 }

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import cases from "../../../../fixtures/board.json";
+import type { Attachment } from "../api/types/Attachment";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board, keptEnded } from "./board";
@@ -248,4 +249,31 @@ test("ended tasks stay in their folder's list while their chain goes on, and fol
   expect(kept(done, 0, true)).toEqual([[], []]);
   // Those kept as the most recent stay.
   expect(kept(done, 2, true, ["send"], ["send"])).toEqual([["send", "plan", "draft"], ["draft"]]);
+});
+
+test("a folder's attachments are its tasks' and those in its folders, ended too, the latest first", () => {
+  const c: Case = {
+    name: "",
+    folders: [
+      { id: "work", name: "工作", key: "a0" },
+      { id: "site", parent: "work", name: "网站", key: "a0" },
+    ],
+    tasks: [
+      { id: "draw", folder: "work", key: "a0", done_at: 5 },
+      { id: "ship", folder: "site", key: "a0", done_at: 6, dropped: true },
+      { id: "shop", key: "a0" },
+    ],
+    deps: [],
+    expect: {},
+  };
+  const id = ids();
+  const snap = snapshot(c, id);
+  const attached = (name: string, task: string, created_at: number): Attachment => ({ id: id(name), task_id: id(task), job_id: null, name, type: "text/plain", size: 1, created_at, file: id(name) });
+  snap.attachments = [attached("草图", "draw", 1), attached("清单", "shop", 2), attached("合同", "ship", 3), attached("终稿", "draw", 3)];
+  const board = new Board(snap, { today: "2026-11-12" }, id("me"));
+  const names = (f: string | null) => board.attachmentsIn(f && id(f)).map((l) => `${l.attachment.name} ${l.task.title}`);
+  // The same time: the later made first, as their ids say.
+  expect(names("work")).toEqual(["终稿 draw", "合同 ship", "草图 draw"]);
+  expect(names("site")).toEqual(["合同 ship"]);
+  expect(names(null)).toEqual(["终稿 draw", "合同 ship", "清单 shop", "草图 draw"]);
 });

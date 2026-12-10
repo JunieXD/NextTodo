@@ -417,12 +417,31 @@ pub fn mention(b: &Board, t: &Task, folder: bool) -> String {
     line
 }
 
+fn status_value(s: &Status) -> &'static str {
+    match s {
+        Status::Ready => "ready",
+        Status::Waiting { .. } => "waiting",
+        Status::Done => "done",
+        Status::Dropped => "dropped",
+    }
+}
+
+/// A task as what something else is of, an attachment say: its number, title and status, and whose it is
+/// in a folder someone else shares.
+pub fn task_brief(b: &Board, t: &Task) -> Value {
+    let mut v = json!({ "number": t.number, "title": t.title, "status": status_value(&b.status(t)) });
+    if let Some(owner) = foreign(b, t) {
+        v["owner"] = owner.into();
+    }
+    v
+}
+
 /// The data for a task in lists, without the fields that have nothing to say.
 pub fn task_view(b: &Board, t: &Task) -> Value {
     let status = b.status(t);
     let mut v = json!({
         "id": t.id, "number": t.number, "title": t.title, "folder": b.path(t.folder_id),
-        "status": match status { Status::Ready => "ready", Status::Waiting { .. } => "waiting", Status::Done => "done", Status::Dropped => "dropped" },
+        "status": status_value(&status),
     });
     if let Some(owner) = foreign(b, t) {
         v["owner"] = owner.into();

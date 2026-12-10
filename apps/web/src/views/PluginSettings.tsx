@@ -33,6 +33,7 @@ const ABOUT: Record<BuiltInPlugin, [string, string]> = {
   countdown: [tr("倒数日"), tr("截止时间显示为剩余天数")],
   ai: [tr("AI 整理"), tr("用 AI 添加事项、整理文件夹和识别图片")],
   daily_summary: [tr("每日汇总"), tr("每天定时通知今天截止和已逾期的事项")],
+  attachments: [tr("附件"), tr("文件夹的附件页，按月列出其中事项的附件")],
   system_calendar: [tr("写入系统日历"), tr("在系统日历中查看带截止时间的事项")],
   privacy_lock: [tr("隐私锁"), tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")],
   ical: [tr("日历订阅"), tr("在其他日历应用中订阅事项")],

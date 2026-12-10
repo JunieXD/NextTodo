@@ -3,6 +3,7 @@
 import { ArrowUpRight, Ban, CalendarClock, CheckCheck, ChevronDown, ChevronRight, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
+import type { Attachment } from "../api/types/Attachment";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
@@ -19,6 +20,7 @@ import { Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Icon, Inbound, Outbound } from "../ui/icons";
+import { AttachmentChip } from "../ui/attachment-chip";
 import { ContextMenu, type MenuItem } from "../ui/menu";
 import { useKept } from "../kept";
 import { useChoice } from "./batch";
@@ -54,6 +56,9 @@ export interface RowActions {
   remove(t: Task): void;
 }
 
+/** How many of the attachments a search found a task's row shows; more are counted. */
+const FOUND_SHOWN = 3;
+
 /** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
 export function dueClass(t: Task, now: Date): string {
   if (t.done_at !== null || !t.due) return "";
@@ -76,6 +81,7 @@ export function TaskRow({
   selected,
   chain,
   theirs,
+  found,
   actions,
 }: {
   task: Task;
@@ -102,6 +108,9 @@ export function TaskRow({
   chain?: { open: boolean; toggle(): void };
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
+  /** In a search's results, its attachments whose names have what was looked for, which open from a line
+   * of their own (docs/ui/attachments.md#搜索附件). */
+  found?: { list: Attachment[]; open(a: Attachment): void };
   actions: RowActions;
 }) {
   const marks = useMarks();
@@ -209,6 +218,20 @@ export function TaskRow({
     else if (batchable && !viewing && (e.ctrlKey || e.metaKey)) choice.start(t.id);
     else actions.open(t);
   };
+  // The whole row opens the task; this button is how keyboards and screen readers get there.
+  const main = (
+    <button type="button" className="task-main">
+      <span className="task-head">
+        <span className="task-title">{t.title}</span>
+        {at && (
+          <span className="task-step">
+            {at[0]}/{at[1]}
+          </span>
+        )}
+      </span>
+      {meta.length > 0 && <span className="task-meta">{meta}</span>}
+    </button>
+  );
   // The picker is not inside the row, where its clicks would also open the task.
   return (
     <>
@@ -226,18 +249,20 @@ export function TaskRow({
               left={railX === undefined ? undefined : railX - 12}
               onToggle={viewing ? undefined : () => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
             />
-            {/* The whole row opens the task; this button is how keyboards and screen readers get there. */}
-            <button type="button" className="task-main">
-              <span className="task-head">
-                <span className="task-title">{t.title}</span>
-                {at && (
-                  <span className="task-step">
-                    {at[0]}/{at[1]}
-                  </span>
-                )}
+            {found?.list.length ? (
+              <span className="task-col">
+                {main}
+                {/* Its own clicks open an attachment, not the task. */}
+                <span className="task-found" onClick={(e) => (e.target as Element).closest(".ref-chip") && e.stopPropagation()}>
+                  {found.list.slice(0, FOUND_SHOWN).map((a) => (
+                    <AttachmentChip key={a.id} a={a} onOpen={found.open} />
+                  ))}
+                  {found.list.length > FOUND_SHOWN && <span>{tr("等 {{count}} 个", { count: found.list.length })}</span>}
+                </span>
               </span>
-              {meta.length > 0 && <span className="task-meta">{meta}</span>}
-            </button>
+            ) : (
+              main
+            )}
             {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
             {/* After the avatars, for the times of a day to line up. */}
             {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}

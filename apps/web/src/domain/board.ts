@@ -155,6 +155,15 @@ export class Board {
     return this.attached.get(t) ?? [];
   }
 
+  /** The attachments of the tasks in folder `f` and the folders in it, done and given up too, every one
+   * seen for the root; the latest added first (docs/ui/attachments.md#附件页). */
+  attachmentsIn(f: FolderId | null): { attachment: Attachment; task: Task }[] {
+    return this.snapshot.tasks
+      .filter((task) => this.inSubtree(task.folder_id, f))
+      .flatMap((task) => this.attachments(task.id).map((attachment) => ({ attachment, task })))
+      .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
+  }
+
   /** The plugins' badges on task `t`, in the order the plugins were installed. */
   badges(t: TaskId): PluginBadge[] {
     return this.badged.get(t) ?? [];

@@ -19,6 +19,7 @@ export const BUILT_INS: Record<BuiltIn, { on: Enabled; server?: true }> = {
   countdown: { on: "none" },
   ai: { on: "all" },
   daily_summary: { on: "none" },
+  attachments: { on: "all" },
   ical: { on: "all", server: true },
   push: { on: "all", server: true },
 };

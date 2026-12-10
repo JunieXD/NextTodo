@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{Tag, TagStyle, Task};
+use crate::model::{Attachment, Tag, TagStyle, Task};
 
 /// How many tasks have a tag, and how many of those are open.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,7 +87,8 @@ pub fn take_tags(text: &str) -> (String, Vec<Tag>) {
 }
 
 /// What a search looks for (docs/design/tags.md#搜索): tasks with each of the tags written in it as
-/// `#早上`, whose title or description has the rest, any case.
+/// `#早上`, whose title, description or the name of one of their attachments has the rest, any case
+/// (docs/ui/attachments.md#搜索附件).
 pub struct Query {
     tags: Vec<Tag>,
     text: String,
@@ -103,8 +104,18 @@ impl Query {
         self.tags.is_empty() && self.text.is_empty()
     }
 
-    pub fn finds(&self, t: &Task) -> bool {
+    /// Whether task `t`, with its `attachments`, is found.
+    pub fn finds(&self, t: &Task, attachments: &[&Attachment]) -> bool {
         self.tags.iter().all(|g| t.tags.contains(g))
-            && (t.title.as_str().to_lowercase().contains(&self.text) || t.description.as_str().to_lowercase().contains(&self.text))
+            && (self.has(t.title.as_str()) || self.has(t.description.as_str()) || attachments.iter().any(|a| self.names(a)))
+    }
+
+    /// Whether attachment `a`'s name has the text looked for; none does when only tags are.
+    pub fn names(&self, a: &Attachment) -> bool {
+        !self.text.is_empty() && self.has(a.name.as_str())
+    }
+
+    fn has(&self, s: &str) -> bool {
+        s.to_lowercase().contains(&self.text)
     }
 }

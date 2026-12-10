@@ -14,7 +14,7 @@ text_enum!(
     /// privacy lock and writing into the system's calendar are each device's own setting, not here.
     BuiltIn {
         Calendar = "calendar", Lunar = "lunar", Holidays = "holidays", Countdown = "countdown", Ai = "ai",
-        DailySummary = "daily_summary", Ical = "ical", Push = "push",
+        DailySummary = "daily_summary", Attachments = "attachments", Ical = "ical", Push = "push",
     }
 );
 
@@ -28,6 +28,7 @@ impl BuiltIn {
             Self::Countdown => tr!("倒数日"),
             Self::Ai => tr!("AI 整理"),
             Self::DailySummary => tr!("每日汇总"),
+            Self::Attachments => tr!("附件"),
             Self::Ical => tr!("日历订阅"),
             Self::Push => tr!("邮件和推送"),
         }

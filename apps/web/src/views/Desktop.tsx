@@ -29,12 +29,13 @@ import { PluginIcon, PluginPageBody, PluginViewBody, usePluginPageAt } from "./P
 import { said } from "./plugin-switches";
 import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
-import { folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
+import { attachmentsAt, folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
 import { FolderDescription } from "./folder-description";
+import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
 import * as local from "../local";
 import { tr } from "../i18n";
 
@@ -86,6 +87,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     if (request) setQuery("");
   }
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  const listing = attachmentsAt(location);
+  const attaching = useBuiltIn("attachments");
   const view = useShownView(folder);
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
@@ -97,6 +100,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         ? "calendar"
         : pluginPage !== undefined
           ? "plugin"
+          : listing !== undefined
+          ? (listing ?? "root")
           : location.startsWith("/folders")
           ? (folder ?? "root")
           : location.startsWith("/settings")
@@ -110,6 +115,16 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         <SearchResults query={query} now={now} />
       </Page>
     );
+  } else if (listing !== undefined) {
+    // Gone meanwhile, or the plugin turned off here.
+    main =
+      listing && !board.folder(listing) ? (
+        <Redirect to="/folders" replace />
+      ) : !attaching ? (
+        <Redirect to={folderUrl(listing)} replace />
+      ) : (
+        <AttachmentsPage folder={listing} />
+      );
   } else if (at === "next") {
     main = (
       <Page
@@ -228,12 +243,32 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           </Tip>
         </div>
         {/* Each place a page of its own, which fades in. */}
-        <Fragment key={query.trim() ? "search" : `${at} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
+        <Fragment key={query.trim() ? "search" : `${at}${listing === undefined ? "" : " attachments"} ${settings?.section} ${settings?.channel} ${settings?.plugin?.id} ${view}`}>{main}</Fragment>
       </main>
       <aside className="detail-pane" inert={!open}>
         <div className="pane-inner">{shown && <Detail key={shown} id={shown} now={now} closing={!open} onClose={close} />}</div>
       </aside>
     </div>
+  );
+}
+
+/** The attachments of a folder, or the root's, its path over the title (docs/ui/attachments.md#附件页). */
+function AttachmentsPage({ folder }: { folder: FolderId | null }) {
+  const { board } = useView();
+  const [, navigate] = useLocation();
+  const [kind, setKind] = useState<AttachmentKind>("all");
+  return (
+    <Page
+      title={tr("附件")}
+      crumbs={<Crumbs board={board} folder={folder} go={(to) => navigate(folderUrl(to))} />}
+      actions={
+        <div className="head-actions">
+          <KindSeg kind={kind} onChange={setKind} />
+        </div>
+      }
+    >
+      <AttachmentsBody folder={folder} kind={kind} />
+    </Page>
   );
 }
 

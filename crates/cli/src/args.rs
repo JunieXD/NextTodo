@@ -35,7 +35,7 @@ pub enum Command {
     Agenda(AgendaArgs),
     #[command(about = tr!("事项详情"))]
     Show(ShowArgs),
-    #[command(about = tr!("搜索事项的标题和描述"))]
+    #[command(about = tr!("搜索事项的标题、描述和附件的名称"))]
     Search(SearchArgs),
     #[command(about = tr!("文件夹中的事项和依赖"))]
     Graph(GraphArgs),
@@ -106,6 +106,8 @@ pub enum Command {
     Attach(AttachArgs),
     #[command(about = tr!("删除附件"))]
     Detach(DetachArgs),
+    #[command(about = tr!("文件夹中事项的附件，新添加的在前"))]
+    Attachments(AttachmentsArgs),
     #[command(about = tr!("下载附件"))]
     Download(DownloadArgs),
     #[command(about = tr!("将该账号自身的数据下载为备份文件：可在本机模式中恢复，也可导入其他账号"))]
@@ -568,6 +570,16 @@ pub struct AttachArgs {
 pub struct DetachArgs {
     #[arg(required = true, value_name = tr!("附件 ID"))]
     pub attachments: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct AttachmentsArgs {
+    #[arg(help = tr!("文件夹路径，含子文件夹，默认全部"))]
+    pub folder: Option<String>,
+    #[arg(long, value_name = tr!("关键词"), help = tr!("只列出名称中包含它的"))]
+    pub name: Option<String>,
+    #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
+    pub limit: Option<u32>,
 }
 
 #[derive(Args)]

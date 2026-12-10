@@ -9,7 +9,7 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Board, keptEnded } from "../domain/board";
-import { finds, searching } from "../domain/tags";
+import { finds, names, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { widgetLabel } from "../desktop";
@@ -22,6 +22,7 @@ import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
 import { useTaskActions } from "./actions";
+import { useOpenAttachment } from "./attachments";
 import { useListed } from "./batch";
 import { Chain, useChains } from "./chain";
 import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
@@ -433,9 +434,10 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
+  const attachment = useOpenAttachment();
   const q = searching(query);
   const hits = board
-    .sort(board.snapshot.tasks.filter((t) => finds(q, t)))
+    .sort(board.snapshot.tasks.filter((t) => finds(q, t, board.attachments(t.id))))
     .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
   if (!hits.length) return <p className="empty">{tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}</p>;
   return (
@@ -443,9 +445,19 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
       <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
       <div className="group">
         {hits.map((t) => (
-          <TaskRow key={t.id} task={t} board={board} now={now} path selected={selected === t.id} actions={actions} />
+          <TaskRow
+            key={t.id}
+            task={t}
+            board={board}
+            now={now}
+            path
+            selected={selected === t.id}
+            found={{ list: board.attachments(t.id).filter((a) => names(q, a)), open: (a) => attachment.open(a, t.id) }}
+            actions={actions}
+          />
         ))}
       </div>
+      {attachment.viewer}
     </>
   );
 }

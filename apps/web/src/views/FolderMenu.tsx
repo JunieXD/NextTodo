@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { Copy, EyeOff, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, TextIcon, Trash2, Users, WandSparkles } from "lucide-react";
+import { Copy, EyeOff, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Paperclip, Pencil, TextIcon, Trash2, Users, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -27,7 +27,7 @@ import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
 import { useAiNote } from "./AiNotes";
 import { useBatch } from "./batch";
 import { FolderLookDialog } from "./folder-look";
-import { folderUrl, settingsUrl, useDescribe } from "./nav";
+import { attachmentsUrl, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
@@ -246,9 +246,9 @@ function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; op
 type FolderActions = { editing: { create: MenuItem; ai: { tidy: MenuItem; note: MenuItem } | null } | null; rest: MenuItem[]; panel: ReactNode };
 
 /** The actions on `folder`, and the panel that moving, tidying or sharing it opens: making a folder in
- * it and the two of AI, unless it is shared with the user only to view, and the rest; in the root, no
- * more; in a folder someone shares with the user, not changing that folder itself, which is its
- * owner's to do. None for a folder deleted meanwhile, say on another device. */
+ * it and the two of AI, unless it is shared with the user only to view, and the rest; in the root, only
+ * its attachments more; in a folder someone shares with the user, not changing that folder itself, which
+ * is its owner's to do. None for a folder deleted meanwhile, say on another device. */
 function useFolderActions(folder: FolderId | null): FolderActions | null {
   const commit = useCommit();
   const undo = useUndo();
@@ -268,6 +268,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const { user } = useSession();
   const hidden = usePrefs().hidden_from_next ?? [];
   const setPrefs = useSetPrefs();
+  // A page of the main window's, which the menu bar panel has no room for.
+  const attaching = useBuiltIn("attachments") && !inPanel ? [{ icon: Paperclip, label: tr("附件"), onSelect: () => navigate(attachmentsUrl(folder)) }] : [];
   const ai = useBuiltIn("ai")
     ? {
         tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
@@ -281,7 +283,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {note.panel}
       </>
     );
-    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ai }, rest: [], panel };
+    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ai }, rest: attaching, panel };
   }
   const f = board.folder(folder);
   if (!f) return null;
@@ -326,6 +328,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   return {
     editing: viewing ? null : { create: { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) }, ai },
     rest: [
+      ...attaching,
       ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
       ...(theirs
         ? [...(viewing ? [] : describing), hiding, copying]

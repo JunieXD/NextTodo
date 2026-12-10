@@ -75,6 +75,17 @@ export function useSelection(): { selected: TaskId | null; select(id: TaskId): v
 
 export const folderUrl = (id: string | null) => (id ? `/folders/${id}` : "/folders");
 
+/** The page of a folder's attachments, or the root's (docs/ui/attachments.md#附件页): the root's not under
+ * `/folders`, where it would read as a folder's page. */
+export const attachmentsUrl = (folder: FolderId | null) => (folder ? `/folders/${folder}/attachments` : "/attachments");
+
+/** The folder whose attachments the page at `location` lists, `null` for the root's; none when it is not
+ * such a page. */
+export function attachmentsAt(location: string): FolderId | null | undefined {
+  const m = location.match(/^(?:\/folders\/([^/]+))?\/attachments$/);
+  return m ? (m[1] ?? null) : undefined;
+}
+
 /** The history entry's state while it asks the page to show a task, “在文件夹中显示”
  * (docs/ui.md#交互细节): in the entry, so that a page slow to load still gets it and it goes with the
  * page; a new one each time it is asked, the same task again too. */

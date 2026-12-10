@@ -411,6 +411,17 @@ pub struct AttachmentArgs {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct AttachmentsArgs {
+    #[schemars(description = "文件夹路径，包含其子文件夹；默认根目录 /，即看得到的全部")]
+    pub folder: Option<String>,
+    #[schemars(description = "只列出名称中包含它的附件，不区分大小写")]
+    pub name: Option<String>,
+    #[schemars(description = "最多列出的项数，默认 50，上限 500", range(min = 1, max = 500))]
+    pub limit: Option<u32>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AttachArgs {
     #[schemars(description = "事项编号")]
     pub task: TaskRef,

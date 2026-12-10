@@ -252,3 +252,65 @@ async fn lists_stop_at_the_limit_and_say_how_many_more() {
         assert_eq!(t.tool(&s, "next", json!({ "limit": limit })).await.status, StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn search_finds_tasks_by_their_attachments_names_and_lists_those() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "报销", "folder": "/财务" })).await;
+    t.ok(&s, "add", json!({ "title": "寄发票" })).await;
+    t.ok(&s, "attach", json!({ "task": 1, "name": "发票-12月.TXT", "data": "5oql5Lu3" })).await;
+    t.ok(&s, "attach", json!({ "task": 1, "name": "合同.txt", "data": "5oql5Lu3" })).await;
+    let found = t.ok(&s, "search", json!({ "query": "发票-12月.txt" })).await;
+    let id = found["data"]["tasks"][0]["attachments"][0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(found["data"]["tasks"][0]["attachments"], json!([{ "id": id, "name": "发票-12月.TXT" }]), "{found}");
+    assert_eq!(text(&found), format!("找到 1 项：\n#1 [可做] 报销 · /财务\n  {id} 发票-12月.TXT（text/plain，6 B）"));
+
+    let found = t.ok(&s, "search", json!({ "query": "发票" })).await["data"]["tasks"].clone();
+    assert_eq!(numbers(&found), [2, 1]);
+    assert_eq!((&found[0]["attachments"], found[1]["attachments"].as_array().map(Vec::len)), (&Value::Null, Some(1)), "by its title, none");
+}
+
+#[tokio::test]
+async fn attachments_lists_those_of_a_folders_tasks_the_latest_first() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    t.ok(&bob, "add", json!({ "title": "刷墙", "folder": "/装修" })).await;
+    t.ok(&bob, "share", json!({ "folder": "/装修", "users": ["alice"] })).await;
+    t.ok(&alice, "add", json!({ "title": "画图", "folder": "/项目" })).await;
+    t.ok(&alice, "add", json!({ "title": "定稿", "folder": "/项目/封面" })).await;
+    t.ok(&alice, "add", json!({ "title": "买菜" })).await;
+    for (who, task, name) in [(&alice, 1, "草图.txt"), (&alice, 2, "终稿.txt"), (&alice, 3, "菜单.txt"), (&bob, 1, "色卡.txt")] {
+        t.ok(who, "attach", json!({ "task": task, "name": name, "data": "5oql5Lu3" })).await;
+    }
+    t.ok(&alice, "done", json!({ "tasks": [2] })).await;
+    let names = |listed: &Value| {
+        listed["data"]["attachments"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+
+    let listed = t.ok(&alice, "attachments", json!({ "folder": "/项目" })).await;
+    assert_eq!((names(&listed), &listed["data"]["total"]), (vec!["终稿.txt".to_owned(), "草图.txt".to_owned()], &json!(2)));
+    let last = &listed["data"]["attachments"][0];
+    assert_eq!(last["task"], json!({ "number": 2, "title": "定稿", "status": "done" }));
+    assert_eq!((last["type"].as_str(), last["size"].as_i64(), last["created_at"].is_i64()), (Some("text/plain"), Some(6), true));
+    let lines: Vec<&str> = text(&listed).lines().collect();
+    assert_eq!(lines[0], "共 2 个附件：");
+    assert!(
+        lines[1].starts_with(&format!("{} 终稿.txt（text/plain，6 B），刚刚，#2 [已完成] 定稿 · /项目/封面", last["id"].as_str().unwrap())),
+        "{}",
+        lines[1]
+    );
+    assert!(lines[2].ends_with("，#1 [可做] 画图"), "in the folder listed, no path: {}", lines[2]);
+
+    let all = t.ok(&alice, "attachments", json!({})).await;
+    assert_eq!(names(&all), ["色卡.txt", "菜单.txt", "终稿.txt", "草图.txt"], "the root's: every one seen");
+    assert_eq!(all["data"]["attachments"][0]["task"]["owner"], "bob");
+    assert_eq!(names(&t.ok(&alice, "attachments", json!({ "name": "稿" })).await), ["终稿.txt"]);
+    let one = t.ok(&alice, "attachments", json!({ "limit": 1 })).await;
+    assert_eq!((names(&one).len(), &one["data"]["total"]), (1, &json!(4)));
+    assert!(text(&one).ends_with("\n另有 3 项未列出，可调大 limit"), "{}", text(&one));
+    t.ok(&alice, "mkdir", json!({ "path": "/空" })).await;
+    assert_eq!(text(&t.ok(&alice, "attachments", json!({ "folder": "/空" })).await), "暂无附件。");
+    assert_eq!(t.tool(&alice, "attachments", json!({ "folder": "/没有" })).await.status, StatusCode::NOT_FOUND);
+}

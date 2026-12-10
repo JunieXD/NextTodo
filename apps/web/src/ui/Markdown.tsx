@@ -2,16 +2,16 @@
 // task's attachments are tags that open them (docs/ui/attachments.md). Raw HTML is not rendered. Loaded when
 // first shown, being large and not needed to start (`lazyMarkdown`).
 
-import { File as FileIcon, Image as ImageIcon } from "lucide-react";
+import { File as FileIcon } from "lucide-react";
 import { Children, isValidElement, type ReactNode } from "react";
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Attachment } from "../api/types/Attachment";
-import { isPicture } from "../attach";
 import { tr } from "../i18n";
 import { Box } from "./controls";
 import { useFeedback } from "./feedback";
 import { Icon } from "./icons";
+import { AttachmentChip } from "./attachment-chip";
 import { positions } from "./md-caret";
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
@@ -95,9 +95,6 @@ const urlTransform = (url: string, key: string) => {
   return s === null ? defaultUrlTransform(url) : REFUSED.includes(s) ? "" : url;
 };
 
-/** At most 16 characters of a name, shortened. */
-const short = (name: string) => ([...name].length > 16 ? `${[...name].slice(0, 16).join("")}…` : name);
-
 /** A reference: the attachment's name as it is now, which opens it; greyed out, with the name it was
  * written with, when it is not one of the task's, or where there are none to open. Written `from` `to`
  * in the source (`positions`). */
@@ -110,12 +107,7 @@ function Reference({ a, written, from, to, onOpen }: { a: Attachment | undefined
       </span>
     );
   }
-  return (
-    <button type="button" className="ref-chip" title={a.name} data-from={from} data-to={to} onClick={() => onOpen(a)}>
-      <Icon of={isPicture(a.type) ? ImageIcon : FileIcon} size={14} />
-      <span>{short(a.name)}</span>
-    </button>
-  );
+  return <AttachmentChip a={a} from={from} to={to} onOpen={onOpen} />;
 }
 
 export function Description({

@@ -2,6 +2,7 @@
 // and in what is searched for. A twin of `crates/core/src/tags.rs`; both are checked against
 // `fixtures/tags.json`.
 
+import type { Attachment } from "../api/types/Attachment";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { Tag } from "../api/types/Tag";
 import type { TagGroup } from "../api/types/TagGroup";
@@ -56,13 +57,18 @@ export function tagAt(text: string, caret: number): { at: number; typed: string 
 }
 
 /** What a search looks for (docs/design/tags.md#搜索): tasks with each of the tags written in it as
- * `#早上`, whose title or description has the rest, any case. */
+ * `#早上`, whose title, description or the name of one of their attachments has the rest, any case
+ * (docs/ui/attachments.md#搜索附件). */
 export function searching(query: string): { tags: Tag[]; text: string } {
   const [text, tags] = takeTags(query);
   return { tags, text: text.toLowerCase() };
 }
 
-export const finds = (q: { tags: Tag[]; text: string }, t: Task) => q.tags.every((g) => t.tags?.includes(g)) && matches(t, q.text);
+export const finds = (q: { tags: Tag[]; text: string }, t: Task, attachments: Attachment[]) =>
+  q.tags.every((g) => t.tags?.includes(g)) && (matches(t, q.text) || attachments.some((a) => names(q, a)));
+
+/** Whether attachment `a`'s name has the text looked for; none does when only tags are. */
+export const names = (q: { text: string }, a: Attachment) => q.text !== "" && a.name.toLowerCase().includes(q.text);
 
 /** As `TagStyles::renamed`: styles once tag `from` is renamed `to`, or with none deleted: its style goes
  * to the new name where it was, unless that has a group, a colour or a mark of its own. */

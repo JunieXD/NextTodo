@@ -29,6 +29,16 @@ interface Left {
   title: string;
 }
 
+/** A plugin's notification as `deviceNotices` in `apps/web/src/plugins/here.ts` gives it: `key`, which it is;
+ * `from`, the plugin's name, none where the content is hidden. Tapping it opens the calendar, not `open`. */
+interface Notice {
+  key: string;
+  at: number;
+  title: string;
+  body: string;
+  from?: string;
+}
+
 /** The name the reminders' calendar is found by; the user sees its display name. */
 const ACCOUNT = 'NextTodo reminders';
 
@@ -48,10 +58,10 @@ function event(identifier: string, at: number, title: string, description: strin
   };
 }
 
-/** Writes the reminders and daily digests in the reminders' calendar, which shows them as they come
- * (docs/harmonyos.md#提醒): those to come; those no longer listed go. The first time there are some, asks
- * for the calendar. */
-export async function setReminders(list: Reminder[], digests: Digests): Promise<void> {
+/** Writes the reminders, daily digests and plugins' notifications in the reminders' calendar, which shows
+ * them as they come (docs/harmonyos.md#提醒): those to come; those no longer listed go. The first time there are
+ * some, asks for the calendar. */
+export async function setReminders(list: Reminder[], digests: Digests, notices: Notice[]): Promise<void> {
   const say = words();
   const wanted = new Map<string, calendarManager.Event>();
   for (const r of list) {
@@ -64,6 +74,10 @@ export async function setReminders(list: Reminder[], digests: Digests): Promise<
     const title = say.getPluralStringValueSync($r('app.plural.digest_title').id, d.tasks.length);
     const titles = digests.hide ? '' : d.tasks.map((t) => t.title).join(say.getStringSync($r('app.string.list_separator').id));
     wanted.set(id, event(id, d.at, title, titles));
+  }
+  for (const n of notices) {
+    const id = `notice ${n.at} ${n.key}`;
+    wanted.set(id, event(id, n.at, n.title, n.from === undefined ? n.body : `${n.from}\n${n.body}`.trim()));
   }
   if (wanted.size > 0 && !allowed()) {
     await ask();

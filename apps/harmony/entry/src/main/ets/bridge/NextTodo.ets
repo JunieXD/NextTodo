@@ -117,7 +117,7 @@ export const nextTodoPlugin: Plugin = {
   },
   'scanQr': async (args: Args) => scan(args['prefix'] as string),
   'setReminders': work($r('app.string.setting_reminders'), async (args: Args) => {
-    await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string));
+    await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string));
     return undefined;
   }),
   'clearReminders': work($r('app.string.clearing_reminders'), async () => {

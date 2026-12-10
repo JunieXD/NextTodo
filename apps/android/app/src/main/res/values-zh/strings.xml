@@ -103,6 +103,7 @@
     <string name="channel_reminders_card">提醒（弹窗时）</string>
     <string name="channel_digest">每日汇总</string>
     <string name="channel_refused">未生效的改动</string>
+    <string name="channel_plugins">插件的通知</string>
     <string name="completing">完成“%1$s”</string>
     <string name="failed_title">%1$s失败</string>
 

@@ -26,6 +26,8 @@ import { prefsOf, weekStartOf } from "./prefs";
 import { builtInHere } from "./builtins";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
+import { deviceNotices, onDeviceNotices } from "./plugins/here";
+import { lastMade } from "./plugins/notices";
 import { forgetWidgetFilter, splitWidgetFilters } from "./next-filter";
 import { forgetWidgetFolders } from "./views/open-folders";
 import { type FileMessage, Files, dropFiles } from "./sync/files";
@@ -224,8 +226,9 @@ export class Session {
     // A start comes ten seconds late at most, also after the device has slept.
     this.ticking = setInterval(this.store.tick, 10_000);
     tabs.addEventListener("message", this.heard);
+    const notices: mobile.Notices = { list: (board, hidden) => deviceNotices(board, user.id, hidden), made: lastMade, on: (f) => onDeviceNotices(user.id, f) };
     // The main window hands the desktop app the reminders, not the panel too.
-    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
+    if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, notices, failed);
     else if (app === "desktop" && !desktop.inPanel) {
       const caughtUp = () => {
         this.socket.reconnect();
@@ -236,7 +239,7 @@ export class Session {
         const made = this.store.commit(ops);
         madeByUser(this.store, user.id, made.id, made.effects);
       };
-      this.unwatch = desktop.watch(this.store, this.settled(), caughtUp, commit, failed, (label) => {
+      this.unwatch = desktop.watch(this.store, notices, this.settled(), caughtUp, commit, failed, (label) => {
         forgetWidgetFilter(label);
         forgetWidgetFolders(label);
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接收桌面小组件未发出的改动"), e)));
@@ -406,7 +409,7 @@ export class Session {
   static async resume(): Promise<Session | null> {
     // In the app, the session is the token kept on the device: without one, what the widget and the
     // reminders show is no one's. On the Mac they last only while the app runs.
-    if (phoneApp && !syncToken()) await mobile.clear();
+    if (phoneApp && !syncToken()) await mobile.clear(lastMade());
     const copy = uuidv7();
     const found = await turn(async () => {
       const out = pendingSignOut();
@@ -435,7 +438,7 @@ export class Session {
         // In the app, the token goes too, as when a session ends.
         if (native) {
           await dropSession();
-          if (phoneApp) await mobile.clear();
+          if (phoneApp) await mobile.clear(lastMade());
         }
         return null;
       }
@@ -595,7 +598,7 @@ async function finishSignOut(out: SignOut) {
   // reminders last only while the app runs.
   if (native) {
     await dropSession();
-    if (phoneApp) await mobile.clear();
+    if (phoneApp) await mobile.clear(lastMade());
   }
   if (loggedOut) localStorage.removeItem(SIGNED_OUT);
 }

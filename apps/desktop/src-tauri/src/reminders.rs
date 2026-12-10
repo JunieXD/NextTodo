@@ -2,7 +2,8 @@
 //! come whenever they change (`apps/web/src/desktop.ts`); a thread waits for the earliest, has the web
 //! app catch up and hand them over anew, and shows it: on the reminder card (`card.rs`), or as a
 //! notification. Those not shown yet are kept on disk, for the ones that come due while the app is not
-//! running; and those on the card not handled yet, and those put off from it.
+//! running; and those on the card not handled yet, and those put off from it. The plugins' notifications
+//! come with them, and show as notifications (docs/design/plugins.md#运行).
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -70,6 +71,37 @@ impl Reminder {
     }
 }
 
+/// A plugin's notification as `apps/web/src/plugins/here.ts` gives it: `key`, which it is; `made`, when it was
+/// scheduled; `from`, the plugin's name, none where the content is hidden; `open`, the `nexttodo://page` link to
+/// the page a click opens.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Notice {
+    key: String,
+    at: i64,
+    made: i64,
+    title: String,
+    body: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    from: Option<String>,
+    open: String,
+}
+
+impl Notice {
+    /// What the notification says under the title: whose it is, and what.
+    fn text(&self) -> String {
+        [self.from.as_deref(), Some(self.body.as_str())].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// The plugins' notifications, and the latest `made` on the page's device as they were handed over: one later
+/// and due already as the next list comes was scheduled for now since. Kept on signing out, lest those handed
+/// back on signing in again show again.
+#[derive(Default, Deserialize, Serialize)]
+pub struct Notices {
+    list: Vec<Notice>,
+    made: i64,
+}
+
 #[derive(Default)]
 pub struct Reminders {
     queue: Mutex<Queue>,
@@ -84,8 +116,10 @@ struct Queue {
     /// Whether the web app has handed them over since the app started: until then, `list` is what was
     /// kept from before, which may have been done or changed since.
     handed: bool,
-    /// Where `list` is kept, and `cards`.
+    notices: Notices,
+    /// Where `list` is kept, `notices` and `cards`.
     file: Option<PathBuf>,
+    notices_file: Option<PathBuf>,
     cards_file: Option<PathBuf>,
     /// Minutes after which a reminder shown and not handled comes again; none for never.
     every: Option<u32>,
@@ -157,6 +191,11 @@ impl Queue {
         self.handed = true;
     }
 
+    /// The page handed over the plugins' notifications.
+    fn take_notices(&mut self, notices: Notices, now: i64) {
+        self.notices = Notices { list: kept_notices(&self.notices, notices.list, self.looked, now), made: notices.made };
+    }
+
     /// Puts `r`, come due, on the card, in place of its task's there or the daily digest before, and has
     /// the card show and ring; unless reminders are notifications here. Its task's reminder put off no
     /// longer comes, this one come. Returns whether it went on the card.
@@ -188,8 +227,9 @@ impl Queue {
 
     /// Writes the list down for the next start, which shows what of it came due meanwhile.
     fn keep(&self) -> std::io::Result<()> {
-        let Some(file) = &self.file else { return Ok(()) };
-        crate::write_json(file, &self.list)
+        let (Some(file), Some(notices)) = (&self.file, &self.notices_file) else { return Ok(()) };
+        crate::write_json(file, &self.list)?;
+        crate::write_json(notices, &self.notices)
     }
 
     /// Writes the card's down, for them to be there after a restart too.
@@ -250,6 +290,15 @@ fn link(task: Option<&str>) -> String {
     task.map_or_else(|| "nexttodo://home".into(), |task| format!("nexttodo://task/{task}"))
 }
 
+/// The page of the web app a `nexttodo://` link opens: a task's; a plugin's or its settings, as a plugin's
+/// notification's link has it (`nexttodo://page/plugins/…`); 接下来 for any other.
+#[cfg(windows)]
+pub fn page_of(url: &tauri::Url) -> String {
+    let path = url.path();
+    let plugin = url.host_str() == Some("page") && (path.starts_with("/plugins/") || path.starts_with("/settings/plugins/"));
+    if plugin { path.to_owned() } else { page(task_of(url)) }
+}
+
 /// The task a `nexttodo://` link opens; none for any other, as a daily digest's. Anyone can start the
 /// app with a link: only an ID is taken from it.
 #[cfg(windows)]
@@ -266,21 +315,48 @@ fn notify(app: &AppHandle, r: &Reminder) -> tauri_plugin_notification::Result<()
     app.notification().builder().title(&r.title).body(r.text()).action_type_id(KIND).extra("task", &r.task).show()
 }
 
+/// Shows `n` as a notification whose 打开 button opens its page, as a reminder's opens its task.
+#[cfg(not(windows))]
+fn notify_notice(app: &AppHandle, n: &Notice) -> tauri_plugin_notification::Result<()> {
+    app.notification()
+        .builder()
+        .title(&n.title)
+        .body(n.text())
+        .action_type_id(KIND)
+        .extra("page", n.open.trim_start_matches(PAGE_LINK))
+        .show()
+}
+
+/// What a plugin's notification's `open` starts with, before the page.
+#[cfg(not(windows))]
+const PAGE_LINK: &str = "nexttodo://page";
+
 #[cfg(windows)]
 fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
+    toast(app, &link(r.task.as_deref()), &r.title, &r.text())
+}
+
+/// Shows `n` as a notification that, and whose 打开 button, opens its page by its link (`page_of`).
+#[cfg(windows)]
+fn notify_notice(app: &AppHandle, n: &Notice) -> windows::core::Result<()> {
+    toast(app, &n.open, &n.title, &n.text())
+}
+
+#[cfg(windows)]
+fn toast(app: &AppHandle, link: &str, title: &str, text: &str) -> windows::core::Result<()> {
     use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     use windows::core::{HSTRING, Interface, h};
-    // The link is an ID's letters, digits and dashes; the words are set as text and attributes.
-    let link = link(r.task.as_deref());
     let toast = XmlDocument::new()?;
-    toast.LoadXml(&HSTRING::from(format!(
-        r#"<toast launch="{link}" activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual><actions><action arguments="{link}" activationType="protocol"/></actions></toast>"#
-    )))?;
+    toast.LoadXml(h!(
+        r#"<toast activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual><actions><action activationType="protocol"/></actions></toast>"#
+    ))?;
+    toast.DocumentElement()?.SetAttribute(h!("launch"), &HSTRING::from(link))?;
     let texts = toast.GetElementsByTagName(h!("text"))?;
-    texts.Item(0)?.SetInnerText(&HSTRING::from(&r.title))?;
-    texts.Item(1)?.SetInnerText(&HSTRING::from(r.text()))?;
+    texts.Item(0)?.SetInnerText(&HSTRING::from(title))?;
+    texts.Item(1)?.SetInnerText(&HSTRING::from(text))?;
     let open = toast.GetElementsByTagName(h!("action"))?.Item(0)?.cast::<XmlElement>()?;
+    open.SetAttribute(h!("arguments"), &HSTRING::from(link))?;
     open.SetAttribute(h!("content"), &HSTRING::from(nexttodo_core::tr!("打开")))?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
     notifier.Show(&ToastNotification::CreateToastNotification(&toast)?)
@@ -332,9 +408,9 @@ pub fn tell_started_hidden(app: &AppHandle) {
     }
 }
 
-/// Takes over the reminders to come, and those due since the last handover that are still wanted. Not
-/// written down, they are shown all the same while the app runs. `fresh`, the time the page was asked to
-/// hand them over anew that this answers, caught up; `card`, whether they show on the reminder card.
+/// Takes over the reminders to come, and those due since the last handover that are still wanted; and the
+/// plugins' `notices`. Not written down, they are shown all the same while the app runs. `fresh`, the time the page was asked to hand them over anew that this answers,
+/// caught up; `card`, whether they show on the reminder card.
 #[tauri::command]
 pub fn set_reminders(
     app: AppHandle,
@@ -342,10 +418,13 @@ pub fn set_reminders(
     reminders: Vec<Reminder>,
     again: Option<u32>,
     card: bool,
+    notices: Notices,
     fresh: Option<u64>,
 ) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
-    queue.hand(reminders, again, card, now_ms());
+    let now = now_ms();
+    queue.hand(reminders, again, card, now);
+    queue.take_notices(notices, now);
     queue.answered = queue.answered.max(fresh.unwrap_or(0));
     state.changed.notify_one();
     queue.keep_cards();
@@ -364,11 +443,21 @@ fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> V
     reminders.into_iter().filter(|r| r.at > now || (r.at > shown && scheduled(r))).collect()
 }
 
-/// Takes back every reminder, those due but not shown yet too, and those on the card: signed out.
+/// Of the plugins' `notices`, those `kept` keeps of reminders, and those due scheduled since `before` was
+/// handed over: for now. Not those handed over before and taken away since, as their plugin was turned off.
+fn kept_notices(before: &Notices, notices: Vec<Notice>, looked: i64, now: i64) -> Vec<Notice> {
+    let shown = looked.min(now).max(now - CATCH_UP_MS);
+    let scheduled = |n: &Notice| before.list.iter().any(|b| b.key == n.key && b.at == n.at);
+    notices.into_iter().filter(|n| n.at > now || n.made > before.made || (n.at > shown && scheduled(n))).collect()
+}
+
+/// Takes back every reminder, those due but not shown yet too, and those on the card: signed out. `made`, the
+/// latest on the page's device then, as a handover has it.
 #[tauri::command]
-pub fn clear_reminders(app: AppHandle, state: State<Reminders>) -> Result<(), String> {
+pub fn clear_reminders(app: AppHandle, state: State<Reminders>, made: i64) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list.clear();
+    queue.notices = Notices { list: Vec::new(), made };
     queue.again.clear();
     queue.cards = Cards::default();
     queue.keep_cards();
@@ -500,10 +589,12 @@ pub fn load(app: &AppHandle) {
     let mut queue = state.queue.lock().expect("never poisoned");
     match app.path().app_data_dir() {
         Ok(dir) => {
-            let (file, cards) = (dir.join("reminders.json"), dir.join("cards.json"));
+            let (file, notices, cards) = (dir.join("reminders.json"), dir.join("notices.json"), dir.join("cards.json"));
             queue.list = kept_before(&file);
+            queue.notices = kept_before(&notices);
             queue.cards = kept_before(&cards);
             queue.file = Some(file);
+            queue.notices_file = Some(notices);
             queue.cards_file = Some(cards);
         }
         Err(e) => tracing::warn!("reminders not kept, no data directory: {e}"),
@@ -539,8 +630,10 @@ pub fn start(app: AppHandle) {
             let now = now_ms();
             let (due, rest): (Vec<_>, Vec<_>) = queue.list.drain(..).partition(|r| r.at <= now);
             queue.list = rest;
+            let (noticed, rest): (Vec<_>, Vec<_>) = queue.notices.list.drain(..).partition(|n| n.at <= now);
+            queue.notices.list = rest;
             queue.looked = now;
-            if !due.is_empty()
+            if !(due.is_empty() && noticed.is_empty())
                 && let Err(e) = queue.keep()
             {
                 tracing::warn!("reminders shown not kept: {e}");
@@ -578,10 +671,16 @@ pub fn start(app: AppHandle) {
                 queue.keep_cards();
                 queue.update(&app);
             }
+            for n in noticed.iter().filter(|n| n.at > now - CATCH_UP_MS) {
+                if let Err(e) = notify_notice(&app, n) {
+                    tracing::warn!("plugin's notification not shown: {e}");
+                }
+            }
             let next = queue
                 .list
                 .iter()
                 .map(|r| r.at)
+                .chain(queue.notices.list.iter().map(|n| n.at))
                 .chain(queue.again.iter().map(|a| a.at))
                 .chain(queue.cards.snoozed.iter().map(|s| s.until))
                 .min();
@@ -615,6 +714,24 @@ mod tests {
             reminder("to-come", 300),
         ];
         assert_eq!(tasks(kept(&list, handed, 100, 200)), ["missed", "to-come"]);
+    }
+
+    fn notice(key: &str, at: i64, made: i64) -> Notice {
+        Notice { key: key.into(), at, made, title: key.into(), body: String::new(), from: None, open: String::new() }
+    }
+
+    #[test]
+    fn keeps_the_plugins_to_come_missed_and_scheduled_for_now_since_but_not_those_taken_away_meanwhile() {
+        let before = Notices { list: vec![notice("missed", 150, 10), notice("moved", 150, 10)], made: 20 };
+        let handed = vec![
+            notice("missed", 150, 10),
+            notice("moved", 160, 11),
+            notice("off-and-back", 150, 20),
+            notice("now", 190, 21),
+            notice("to-come", 300, 12),
+        ];
+        let kept = kept_notices(&before, handed, 100, 200);
+        assert_eq!(kept.iter().map(|n| n.key.as_str()).collect::<Vec<_>>(), ["missed", "now", "to-come"]);
     }
 
     #[test]

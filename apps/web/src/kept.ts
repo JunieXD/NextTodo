@@ -29,3 +29,9 @@ export function useKept(key: string): [string | null, (v: string) => void] {
   const value = useSyncExternalStore(onKept, () => localStorage.getItem(key));
   return [value, (v) => keep(key, v)];
 }
+
+/** Deletes what is kept for each user under `prefix` and their id, but for `users`. */
+export function forgetOthers(prefix: string, users: string[]) {
+  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
+  for (const key of keys) if (key.startsWith(prefix) && !users.includes(key.slice(prefix.length))) localStorage.removeItem(key);
+}

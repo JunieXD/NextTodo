@@ -39,7 +39,7 @@ private final class MainFrameOnly: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// What a notification opens in the page, `nexttodo://task/<id>` or `nexttodo://home`, as Capacitor's
+/// What a notification opens in the page, `nexttodo://task/<id>`, `nexttodo://home` or a plugin's page, as Capacitor's
 /// `appUrlOpen`, which the page listens for; held until the bridge has loaded, should the tap have
 /// started the app. On the main thread.
 enum Opening {

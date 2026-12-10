@@ -10,7 +10,8 @@ import type { AttachmentId } from "./api/types/AttachmentId";
 import type { DeviceReminder } from "./api/types/DeviceReminder";
 import type { Language } from "./api/types/Language";
 import type { Op } from "./api/types/Op";
-import type { AppIcon } from "./mobile";
+import type { AppIcon, Notices } from "./mobile";
+import type { DeviceNotice } from "./plugins/here";
 import { isoDate } from "./domain/dates";
 import { deviceReminders, digestText, digests } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
@@ -37,22 +38,25 @@ export const starts = (r: DeviceReminder, now: Date) => r.start !== null && new 
 export const ready = (r: DeviceReminder, now: Date) => r.completable && r.waiting === 0 && !starts(r, now);
 
 /** Hands the reminders to the app (`apps/desktop/src-tauri/src/reminders.rs`), and the daily
- * digests; how often one not handled comes again, and whether they show on the reminder card. `fresh`, the
- * time the app asked for them anew that this answers, caught up. */
-const hand = (list: Reminder[], fresh?: number) => invoke("set_reminders", { reminders: list, again: remindAgain(), card: cardShown(), fresh });
+ * digests; how often one not handled comes again, and whether they show on the reminder card; and the plugins'
+ * `notices`, with the latest `made` given here then. `fresh`, the time the app asked for them anew that this
+ * answers, caught up. */
+const hand = (list: Reminder[], notices: DeviceNotice[], made: number, fresh?: number) =>
+  invoke("set_reminders", { reminders: list, again: remindAgain(), card: cardShown(), notices: { list: notices, made }, fresh });
 
 /** What marks done the task of a reminder done on the card, as a tick in the app does: of its time, should it
  * repeat, counted from today. */
 const doneFromCard = (r: DeviceReminder): Op[] => [{ op: "task.update", id: r.task, done: true, today: isoDate(new Date()), ...(r.occurrence && { occurrence: r.occurrence }) }];
 
-/** Keeps the app's reminders in step with the local copy, also when the window comes back: the time
- * has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
+/** Keeps the app's reminders, and the plugins' `notices`, in step with the local copy, also when the window
+ * comes back: the time has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
  * those missed meanwhile (docs/desktop.md#提醒). Asked anew as one comes due, hands them over once it has
  * `caughtUp` again. A handover that fails is reported to `failed`; the next change tries again. Tasks done
  * on the reminder card are marked done by `commit`. Returns how to stop and clear them. */
 export function watch(
   store: Store,
+  notices: Notices,
   settled: Promise<void>,
   caughtUp: () => Promise<void>,
   commit: (ops: Op[]) => void,
@@ -77,7 +81,7 @@ export function watch(
       ...deviceReminders(board, says).map(told),
       ...(time ? digests(board, time).map((d): Digest => ({ at: d.at.getTime(), task: null, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
-    return hand(list, fresh);
+    return hand(list, notices.list(board, says === "hidden"), notices.made(), fresh);
   };
   const changed = () => {
     if (!handing) return;
@@ -89,6 +93,7 @@ export function watch(
   const shown = () => document.visibilityState === "visible" && changed();
   const unsubscribe = store.subscribe(changed);
   const unset = onRemindSettings(changed);
+  const unnoticed = notices.on(changed);
   // At once: a reminder due in the meantime would say what it is of.
   const unwatch = onLock(() => void (handing && update().catch(failed)));
   document.addEventListener("visibilitychange", shown);
@@ -136,6 +141,7 @@ export function watch(
     handing = false;
     unsubscribe();
     unset();
+    unnoticed();
     unwatch();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
@@ -143,7 +149,7 @@ export function watch(
     (await asked)?.();
     (await completed)?.();
     // Those due but not shown yet go too.
-    await invoke("clear_reminders");
+    await invoke("clear_reminders", { made: notices.made() });
   };
 }
 

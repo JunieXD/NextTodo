@@ -403,7 +403,7 @@ function adds(m: Manifest, before?: Manifest): string[] {
 /** What the devices it runs on cannot do for plugin `m`, as NextTodo knows them (docs/design/plugins.md#适配的设备). */
 function limits(m: Manifest): string[] {
   return [
-    ...(m.permissions?.includes("notify") ? [tr("网页上不能发通知"), tr("鸿蒙上点通知打开的是系统日历")] : []),
+    ...(m.permissions?.includes("notify") ? [tr("网页上不能发通知"), tr("桌面 App 退出后不发通知，再打开时补上"), tr("鸿蒙上点通知打开的是系统日历")] : []),
     ...(m.background ? [tr("手机上 App 退到后台时，后台暂停")] : []),
   ];
 }

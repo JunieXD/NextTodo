@@ -29,6 +29,7 @@ import type { User } from "../api/types/User";
 import type { Was } from "../api/types/Was";
 import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
+import { forgetNotices, forgetOtherNotices } from "../plugins/notices";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
 import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderShare, attachment, device, folder, share } from "./older";
@@ -321,6 +322,7 @@ export function saver(userId: string, copyId: string, failed: (e: unknown) => vo
 export async function forget(userId: string) {
   forgetDrafts(userId);
   forgetAiConfig(userId);
+  forgetNotices(userId);
   await forgetSynced(userId);
   const tx = (await db()).transaction(["files", "fileInfo"], "readwrite");
   await Promise.all([tx.objectStore("files").delete(all(userId)), tx.objectStore("fileInfo").delete(all(userId)), tx.done]);
@@ -350,6 +352,7 @@ export async function unsentOfOthers(userId: string, kept: string[]) {
 export async function forgetOthers(userId: string, kept: string[]) {
   forgetOtherDrafts([userId, ...kept]);
   forgetOtherAiConfigs([userId, ...kept]);
+  forgetOtherNotices([userId, ...kept]);
   const names = ["copies", "outbox", "files", "fileInfo"];
   const tx = (await db()).transaction(names, "readwrite");
   const stores = names.map((s) => tx.objectStore(s));

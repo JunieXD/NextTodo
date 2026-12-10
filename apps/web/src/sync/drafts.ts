@@ -13,6 +13,7 @@ import type { Due } from "../api/types/Due";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
+import { forgetOthers } from "../kept";
 
 const PREFIX = "drafts:";
 
@@ -134,7 +135,4 @@ export function withdrawnGone(userId: string, ids: MutationId[]) {
 export const forgetDrafts = (userId: string) => localStorage.removeItem(PREFIX + userId);
 
 /** Deletes the drafts of everyone but `users`. */
-export function forgetOtherDrafts(users: string[]) {
-  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
-  for (const key of keys) if (key.startsWith(PREFIX) && !users.includes(key.slice(PREFIX.length))) localStorage.removeItem(key);
-}
+export const forgetOtherDrafts = (users: string[]) => forgetOthers(PREFIX, users);

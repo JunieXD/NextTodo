@@ -124,6 +124,7 @@
     <string name="channel_reminders_card">Reminders (with the card)</string>
     <string name="channel_digest">Daily digest</string>
     <string name="channel_refused">Changes not applied</string>
+    <string name="channel_plugins">Plugin notifications</string>
     <string name="completing">Completing “%1$s”</string>
     <!-- A notification's title: `Completing “Pay the power bill” failed`. -->
     <string name="failed_title">%1$s failed</string>

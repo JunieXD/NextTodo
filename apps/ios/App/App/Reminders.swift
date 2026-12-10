@@ -28,6 +28,11 @@ enum Reminders {
     private static let SNOOZED = "reminders.snoozed"
     /// The daily digests last handed over, less the tasks done here since, as JSON.
     private static let DIGESTS = "reminders.digests"
+    /// The plugins' notifications last handed over, as JSON (docs/design/plugins.md#运行).
+    private static let NOTICES = "reminders.notices"
+    /// The latest `made` on the device as the list was last handed over: one later and due already was scheduled
+    /// for now since. Kept on signing out, lest those handed back on signing in again come again.
+    private static let NOTICED = "reminders.noticed"
     /// The times of tasks done here, as JSON of `[Done]`. A list handed over behind one leaves it out.
     private static let DONE_HERE = "reminders.done"
     /// The most the system keeps scheduled for an app.
@@ -47,6 +52,8 @@ enum Reminders {
     static let WAITING = "remind-waiting"
     /// Of a daily digest, which has no actions: tapping it opens 接下来.
     private static let DIGEST = "digest"
+    /// Of a plugin's notification, which has none either: tapping it opens what it says.
+    static let NOTICE = "notice"
     /// In a reminder's `userInfo`: shown again as it is now, not come due.
     static let AGAIN = "again"
 
@@ -90,6 +97,19 @@ enum Reminders {
 
         let at: Int64
         var tasks: [Left]
+    }
+
+    /// A plugin's notification as `apps/web/src/plugins/here.ts` gives it: `key`, which it is; `made`, when it
+    /// was scheduled; `from`, the plugin's name, none where the content is hidden; `open`, the address tapping it
+    /// opens.
+    private struct Notice: Codable {
+        let key: String
+        let at: Int64
+        let made: Int64
+        let title: String
+        let body: String
+        let from: String?
+        let open: String
     }
 
     /// `task`'s time `occurrence`, every time of it without one, done here by change `id`, which became
@@ -157,9 +177,11 @@ enum Reminders {
     }
 
     /// Takes `json`, the reminders as the page reckons them, past ones too, and `digest`, the daily
-    /// digests, of its copy as of change `seq`. The times done here that the copy may not have yet, sent
-    /// after `seq` or not sent, are left out. The first time there are some, asks for notifications.
-    static func set(_ json: String, digest: String, seq: Int64, again: Int?) throws {
+    /// digests, of its copy as of change `seq`, and the plugins' `notices`, with the latest `made` on the device
+    /// then. The times done here that the copy
+    /// may not have yet, sent after `seq` or not sent, are left out. The first time there are some, asks for
+    /// notifications.
+    static func set(_ json: String, digest: String, notices: String, made: Int64, seq: Int64, again: Int?) throws {
         dispatchPrecondition(condition: .onQueue(queue))
         // Another interval: those coming again stop, as on Android and the desktop, counting afresh from
         // the next shown.
@@ -175,7 +197,8 @@ enum Reminders {
             d.tasks.removeAll { done($0.task, $0.occurrence) }
             return d
         }.filter { !$0.tasks.isEmpty }
-        if !list.isEmpty || !digests.list.isEmpty, settings().authorizationStatus == .notDetermined {
+        let told = try JSONDecoder().decode([Notice].self, from: Data(notices.utf8))
+        if !list.isEmpty || !digests.list.isEmpty || !told.isEmpty, settings().authorizationStatus == .notDetermined {
             _ = wait { done in center.requestAuthorization(options: [.alert, .sound, .badge]) { allowed, _ in done(allowed) } }
         }
         // Past already when first handed over: it never showed here, so it doesn't come again either, as on
@@ -187,6 +210,14 @@ enum Reminders {
         handled = kept
         stored = list
         storedDigests = digests
+        // A plugin's scheduled since the last list may be due already, scheduled for now, which the system would
+        // refuse as a time: shown at once.
+        let since = Int64(UserDefaults.standard.integer(forKey: NOTICED))
+        for n in told where n.at <= now && n.made > since {
+            center.add(UNNotificationRequest(identifier: id(n), content: content(n), trigger: nil))
+        }
+        noticed(made)
+        storedNotices = told
         schedule()
         // Shown already: those no longer in the list go, and those of a time done since, or of none where
         // the reminder is of a time now that the task repeats. Those that say otherwise than they would now
@@ -211,12 +242,35 @@ enum Reminders {
                 if let error = wait({ center.add(request, withCompletionHandler: $0) }) { throw error }
             }
         }
+        // And a plugin's: gone or moved, or saying otherwise than it would now.
+        let noticed = Dictionary(told.map { (id($0), $0) }) { first, _ in first }
+        for n in delivered(NOTICE) {
+            let c = n.request.content
+            guard let t = noticed[n.request.identifier] else {
+                gone.append(n.request.identifier)
+                continue
+            }
+            if t.title != c.title || t.body != c.body || (t.from ?? "") != c.subtitle || t.open != c.userInfo["open"] as? String {
+                let again = content(t)
+                again.sound = nil
+                again.interruptionLevel = .passive
+                again.userInfo[AGAIN] = true
+                let request = UNNotificationRequest(identifier: n.request.identifier, content: again, trigger: nil)
+                if let error = wait({ center.add(request, withCompletionHandler: $0) }) { throw error }
+            }
+        }
         center.removeDeliveredNotifications(withIdentifiers: gone)
         // Hidden since one was shown, a digest may list titles still.
         if digests.hide {
             let listing = delivered(DIGEST).filter { !$0.request.content.body.isEmpty }
             center.removeDeliveredNotifications(withIdentifiers: listing.map(\.request.identifier))
         }
+    }
+
+    /// The plugins' notifications last handed over.
+    private static var storedNotices: [Notice] {
+        get { UserDefaults.standard.data(forKey: NOTICES).map { try! JSONDecoder().decode([Notice].self, from: $0) } ?? [] }
+        set { UserDefaults.standard.set(try! JSONEncoder().encode(newValue), forKey: NOTICES) }
     }
 
     /// The digests last handed over, less the tasks done here since.
@@ -268,7 +322,13 @@ enum Reminders {
             return [(at, { request(r, at: at, now: now) })] + again.map { a in (a.at, { request(r, at: a.at, now: now, again: a.n) }) }
         }
         let due: [(Int64, () -> UNNotificationRequest)] = reminders + digests.list.map { d in (d.at, { request(d, hide: digests.hide, now: now) }) }
+            + storedNotices.map { n in (n.at, { request(n, now: now) }) }
         for (_, request) in due.filter({ $0.0 > now }).sorted(by: { $0.0 < $1.0 }).prefix(MOST) { center.add(request()) }
+    }
+
+    /// `made`, the latest on the device as the list was handed over or taken away.
+    static func noticed(_ made: Int64) {
+        UserDefaults.standard.set(Int(made), forKey: NOTICED)
     }
 
     /// Takes away every reminder and daily digest, those shown already too.
@@ -276,11 +336,12 @@ enum Reminders {
         dispatchPrecondition(condition: .onQueue(queue))
         UserDefaults.standard.removeObject(forKey: LIST)
         UserDefaults.standard.removeObject(forKey: DIGESTS)
+        UserDefaults.standard.removeObject(forKey: NOTICES)
         UserDefaults.standard.removeObject(forKey: SNOOZED)
         UserDefaults.standard.removeObject(forKey: HANDLED)
         UserDefaults.standard.removeObject(forKey: DONE_HERE)
         center.removeAllPendingNotificationRequests()
-        let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || $0.request.content.categoryIdentifier == DIGEST }
+        let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) || [DIGEST, NOTICE].contains($0.request.content.categoryIdentifier) }
         center.removeDeliveredNotifications(withIdentifiers: shown.map(\.request.identifier))
     }
 
@@ -379,6 +440,27 @@ enum Reminders {
         return UNNotificationRequest(identifier: "\(DIGEST) \(d.at)", content: content, trigger: trigger)
     }
 
+    /// Plugin notification `n`, due at `at`.
+    private static func request(_ n: Notice, now: Int64) -> UNNotificationRequest {
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(n.at - now) / 1000, repeats: false)
+        return UNNotificationRequest(identifier: id(n), content: content(n), trigger: trigger)
+    }
+
+    /// What plugin notification `n` says: its plugin's name under the title. Tapping it opens `n.open`.
+    private static func content(_ n: Notice) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = n.title
+        content.subtitle = n.from ?? ""
+        content.body = n.body
+        content.sound = .default
+        content.categoryIdentifier = NOTICE
+        content.userInfo = ["open": n.open]
+        return content
+    }
+
+    /// A plugin notification's: another at another time is another.
+    private static func id(_ n: Notice) -> String { "\(NOTICE) \(n.at) \(n.key)" }
+
     /// A reminder's notification: one for each of a task's reminders, which the system can't have take
     /// another's place once shown.
     private static func id(task: String, at: Int64) -> String { "\(task) \(at)" }
@@ -434,6 +516,10 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
         let request = response.notification.request
+        if request.content.categoryIdentifier == Reminders.NOTICE {
+            Opening.open(URL(string: request.content.userInfo["open"] as! String)!)
+            return done()
+        }
         guard [Reminders.DONE, Reminders.WAITING].contains(request.content.categoryIdentifier) else {
             Opening.open(URL(string: "nexttodo://home")!)
             return done()

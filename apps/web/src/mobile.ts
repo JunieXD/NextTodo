@@ -26,6 +26,7 @@ import { deviceDigests, deviceReminders } from "./domain/reminders";
 import { onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
+import type { DeviceNotice } from "./plugins/here";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
 import { type Preset, accentOf } from "./domain/accent";
 import { roles } from "./domain/color";
@@ -72,14 +73,16 @@ export type IconColour = "emerald" | Preset | "mono";
 interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
-   * done on it that the copy may not have yet (docs/android/reminders.md). The first time there are
-   * some, asks for notifications. */
+   * done on it that the copy may not have yet (docs/android/reminders.md). And the plugins'
+   * notifications, `notices`, as `deviceNotices` gives them, with the latest `made` given on the device then.
+   * The first time there are some, asks for notifications first. */
   /** `again`, minutes after which a reminder not handled comes again; none for never. `telling` and
    * `digestTime`, how they say what they are of and when the digest comes, none while off: Android
    * fetches them anew with these (docs/android/reminders.md#弹出前先取最新的). */
-  setReminders(o: { reminders: string; digest: string; seq: number; again?: number; telling: Telling; digestTime: string | null }): Promise<void>;
+  setReminders(o: { reminders: string; digest: string; notices: string; made: number; seq: number; again?: number; telling: Telling; digestTime: string | null }): Promise<void>;
   /** Takes every reminder away, those put off and those shown too. */
-  clearReminders(): Promise<void>;
+  /** With the latest `made` given on the device: those scheduled till then are not new as they come back. */
+  clearReminders(o: { made: number }): Promise<void>;
   reminderSettings(): Promise<ReminderSettings>;
   /** Asks for notifications where Android asks; whether they are allowed. */
   allowNotifications(): Promise<{ notify: boolean }>;
@@ -550,12 +553,20 @@ export function setCalendarFolders(userId: string, folders: (FolderId | null)[])
   return inTurn(async () => await writeCalendar?.());
 }
 
-/** Keeps the reminders, and on Android and HarmonyOS the widgets and the calendar, in step with
- * the local copy of `user`'s data, also when the app comes back to the front: the time has moved on, and
- * the permissions may have changed.
+/** The plugins' notifications to hand over with the reminders, `hidden` saying only whose they are; the latest
+ * `made` given here; and how to hear of a change but the local copy's (plugins/here.ts). */
+export interface Notices {
+  list(board: Board, hidden: boolean): DeviceNotice[];
+  made(): number;
+  on(changed: () => void): () => void;
+}
+
+/** Keeps the reminders, the plugins' `notices`, and on Android and HarmonyOS the widgets and the calendar, in
+ * step with the local copy of `user`'s data, also when the app comes back to the front: the time has moved on,
+ * and the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile. An update that fails is reported to
  * `failed`; the next change tries again. Returns how to stop and clear them. */
-export function watch(store: Store, user: string, failed: (e: unknown) => void): () => Promise<void> {
+export function watch(store: Store, user: string, notices: Notices, failed: (e: unknown) => void): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // What the widgets were last given to write with the days: from which day, and whether marking days off.
   let labelled: string | undefined;
@@ -597,7 +608,18 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     const says = telling(false);
     const again = remindAgain() ?? undefined;
     const time = digestTime(board);
-    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, time, says === "hidden")), seq, again, telling: says, digestTime: time });
+    await NextTodo.setReminders({
+      reminders: JSON.stringify(deviceReminders(board, says)),
+      digest: JSON.stringify(deviceDigests(board, time, says === "hidden")),
+      // Of the plugins as they are now, with the latest `made`: one scheduled meanwhile, by a plugin turned on
+      // since the copy above was read, is in the list as its `made` is in the bound.
+      notices: JSON.stringify(notices.list(store.getView().board, says === "hidden")),
+      made: notices.made(),
+      seq,
+      again,
+      telling: says,
+      digestTime: time,
+    });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {
@@ -626,6 +648,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   const unsubscribe = store.subscribe(changed);
   const unpicked = onFilters(changed);
   const unset = onRemindSettings(changed);
+  const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
   if (app === "android" || app === "harmony") writeCalendar = calendar;
   updateNow = waiting;
@@ -640,12 +663,13 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     unsubscribe();
     unpicked();
     unset();
+    unnoticed();
     document.removeEventListener("visibilitychange", shown);
     clearTimeout(timer);
     // Saved with the user's own: the native side forgets them should the next session be another
     // account's (docs/design/accounts.md#离线数据).
     await takeOver().catch(failed);
-    await clear(failed);
+    await clear(notices.made(), failed);
   };
 }
 
@@ -654,12 +678,12 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
  * `failed` and holds back neither the rest nor the sign-out: what is left there stays noted, and the
  * next session's first update deletes it, reporting should it fail again. Before a session there is no one to tell, and
  * that update alone reports. */
-export const clear = async (failed: (e: unknown) => void = () => {}) => {
-  if (app === "ios") return await inTurn(() => NextTodo.clearReminders());
+export const clear = async (made: number, failed: (e: unknown) => void = () => {}) => {
+  if (app === "ios") return await inTurn(() => NextTodo.clearReminders({ made }));
   const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
     if (widgetsHere) await NextTodo.clearWidgets();
-    await NextTodo.clearReminders();
+    await NextTodo.clearReminders({ made });
   });
   await calendar;
 };

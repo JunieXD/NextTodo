@@ -23,6 +23,9 @@ object Channels {
     /** Changes made natively that the server turned down later (docs/android.md#原生发出的改动). */
     const val REFUSED = "refused"
 
+    /** The community plugins' notifications: a banner, as reminders (docs/design/plugins.md#运行). */
+    const val PLUGINS = "plugins"
+
     /** Made at every start, and as the language changes: the names follow the app, the user's settings stay. */
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -33,6 +36,7 @@ object Channels {
                 NotificationChannel(DUE_QUIET, speaking.getString(R.string.channel_reminders_card), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(DIGEST, speaking.getString(R.string.channel_digest), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(REFUSED, speaking.getString(R.string.channel_refused), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(PLUGINS, speaking.getString(R.string.channel_plugins), NotificationManager.IMPORTANCE_HIGH),
             ),
         )
         dropPlugin(context, manager)

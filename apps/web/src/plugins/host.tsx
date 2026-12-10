@@ -36,6 +36,8 @@ import { files as unzip } from "./package";
 import type { FromFrame, ToFrame } from "./protocol";
 import { onTaskEvents } from "./events";
 import { readOps } from "./ops";
+import { canNotify } from "./here";
+import { MOST, cancel, schedule } from "./notices";
 import { running } from "./safety";
 
 /** Where in a plugin a frame shows: the place, and the id in plugin.json of its page, view, panel or
@@ -150,6 +152,9 @@ const wrote = (plugin: string, signal: AbortSignal) =>
     localStorage.setItem(WRITES_KEY, JSON.stringify(Object.fromEntries(Object.entries(recent).filter(([, at]) => at.length))));
   });
 
+/** How far ahead a notification can be scheduled; one before now is sent now. */
+const AHEAD_MS = 30 * 24 * 3600_000;
+
 const CODES: readonly string[] = ["forbidden", "invalid", "not_found", "conflict"] satisfies ErrorCode[];
 
 /** Where a frame is and what it runs on now, as it is told. */
@@ -158,7 +163,7 @@ function useFrameContext({ place, id }: At, on: On): Context {
   const wide = useWide();
   const base = useTheme();
   const dark = useDark();
-  return { place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: false } };
+  return { place, ...(id && { id }), ...on, user: user.id, language, theme: { base, dark }, layout: wide ? "wide" : "narrow", can: { notify: canNotify } };
 }
 
 /** What a frame shows and where: on what, closing the dialog it is in, and whether it is as tall as what it
@@ -173,7 +178,9 @@ interface Shown {
 
 /** Plugin `plugin`'s frame `at`, on `on`. */
 export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Shown & { onError(message: string): void }) {
-  const { files, user, store } = useSession();
+  const session = useSession();
+  const { files, user, store } = session;
+  const [going] = useState(session.goingAsNow);
   const { board } = useView();
   const { snack, confirm } = useFeedback();
   const undo = useUndo();
@@ -185,7 +192,7 @@ export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Show
   const [doc, setDoc] = useState<string | null>(null);
   const [tall, setTall] = useState(0);
   const context = useFrameContext(at, on);
-  const may = (p: "read" | "write") => !!m.permissions?.includes(p) || (p === "read" && !!m.permissions?.includes("write"));
+  const may = (p: "read" | "write" | "notify") => !!m.permissions?.includes(p) || (p === "read" && !!m.permissions?.includes("write"));
   const key = useId();
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
@@ -276,6 +283,28 @@ export function PluginFrame({ plugin, at, on = {}, onClose, fit, onError }: Show
         const shown = badge === null ? null : { text: text(badge?.text, 8), color: badge?.color as "primary" };
         await wrote(plugin.id, signal);
         return void commit([{ op: "plugin.badge", plugin: plugin.id, generation: k.generation, task: text(task, 36), badge: shown }], signal);
+      }
+      case "notify.schedule":
+      case "notify.cancel": {
+        if (!may("notify")) throw new Refused("forbidden", tr("插件没有发通知的权限"));
+        if (!canNotify) throw new Refused("unsupported", tr("这台设备上不能发通知"));
+        if (call === "notify.cancel") {
+          const id = text(args[0], 64);
+          await wrote(plugin.id, signal);
+          return cancel(user.id, plugin.id, id);
+        }
+        const n = (args[0] ?? {}) as { id?: unknown; at?: unknown; title?: unknown; body?: unknown };
+        const [id, title] = [text(n.id, 64), text(n.title, 100)];
+        const body = n.body === undefined || n.body === "" ? "" : text(n.body, 500);
+        const now = Date.now();
+        if (typeof n.at !== "number" || !Number.isInteger(n.at) || n.at > now + AHEAD_MS) throw new Refused("invalid", tr("时间应为 30 天以内的 Unix 毫秒"));
+        await wrote(plugin.id, signal);
+        signal.throwIfAborted();
+        // Signed out or switched away, the app has the last `made` of the user's: none after it.
+        if (!going()) throw new Refused("failed", tr("已退出登录"));
+        if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body }))
+          throw new Refused("invalid", tr("每个插件最多排着 {{count}} 条通知", { count: MOST }));
+        return;
       }
       case "ui.toast":
         return snack(text(args[0], 200));

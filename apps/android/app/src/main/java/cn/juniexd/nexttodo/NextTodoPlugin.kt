@@ -84,19 +84,23 @@ class NextTodoPlugin : Plugin() {
 
     /** Hands over the reminders and the daily digests, as JSON in the shapes `apps/web/src/domain/reminders.ts`
      * gives, with how they say what they are of and when the digest comes, to fetch them anew with
-     * (docs/android/reminders.md#提醒). The first time there are some, asks for notifications. */
+     * (docs/android/reminders.md#提醒). The first time there are some, asks for notifications first: one shown
+     * before they are allowed is lost, not shown once they are. */
     @PluginMethod
     fun setReminders(call: PluginCall) {
-        val reminders = call.getString("reminders")!!
-        val digest = call.getString("digest")!!
-        // None from a build of the web app before it, which an older server has.
-        val card = Reminders.update(context, reminders, digest, call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"), call.getString("telling"), call.getString("digestTime"))
-        Handler(Looper.getMainLooper()).post { Card.show(context, card) }
-        if ((reminders != "[]" || JSONObject(digest).getJSONArray("list").length() > 0) && mayAsk() && Reminders.ask(context)) requestPermissionForAlias("notifications", call, "asked") else call.resolve()
+        val some = call.getString("reminders") != "[]" || (call.getString("notices") ?: "[]") != "[]" || JSONObject(call.getString("digest")!!).getJSONArray("list").length() > 0
+        if (some && mayAsk() && Reminders.ask(context)) requestPermissionForAlias("notifications", call, "asked") else hand(call)
     }
 
     @PermissionCallback
-    private fun asked(call: PluginCall) = call.resolve()
+    private fun asked(call: PluginCall) = hand(call)
+
+    private fun hand(call: PluginCall) {
+        // Neither `notices` and `made` nor `seq` from a build of the web app before them, which an older server has.
+        val card = Reminders.update(context, call.getString("reminders")!!, call.getString("digest")!!, call.getString("notices") ?: "[]", call.data.optLong("made"), call.data.takeIf { it.has("seq") }?.getLong("seq"), call.getInt("again"), call.getString("telling"), call.getString("digestTime"))
+        Handler(Looper.getMainLooper()).post { Card.show(context, card) }
+        call.resolve()
+    }
 
     /** Whether notifications can be asked for: only from Android 13 on, and only until allowed. */
     private fun mayAsk() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState("notifications") != PermissionState.GRANTED
@@ -104,6 +108,7 @@ class NextTodoPlugin : Plugin() {
     /** Signed out: no reminders, none put off, none shown. */
     @PluginMethod
     fun clearReminders(call: PluginCall) {
+        Reminders.noticed(context, call.data.optLong("made"))
         Reminders.clear(context)
         Handler(Looper.getMainLooper()).post { Card.close() }
         call.resolve()

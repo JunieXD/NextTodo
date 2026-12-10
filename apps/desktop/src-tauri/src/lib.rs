@@ -140,11 +140,11 @@ fn computer_name() -> Option<String> {
     name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty())
 }
 
-/// On Windows reminders open their task by a link (`reminders::task_of`): the page of the web app it
-/// opens.
+/// On Windows reminders open their task, and the plugins' notifications their page, by a link
+/// (`reminders::page_of`): the page of the web app it opens.
 #[cfg(windows)]
 fn linked(urls: &[tauri::Url]) -> Option<String> {
-    urls.first().map(|url| reminders::page(reminders::task_of(url)))
+    urls.first().map(reminders::page_of)
 }
 
 /// The tray's menu, in the language spoken; first, while `waiting` reminders on the card are not handled,
@@ -360,6 +360,11 @@ pub fn run() {
                 let handle = app.handle().clone();
                 app.notification().on_action(move |action| {
                     if !matches!(action.action_id(), "tap" | reminders::OPEN) {
+                        return;
+                    }
+                    // A plugin's notification opens its page.
+                    if let Some(page) = action.notification().and_then(|n| n.extra().get("page")).and_then(|p| p.as_str()) {
+                        open_main(handle.clone(), page.to_owned());
                         return;
                     }
                     let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());

@@ -54,6 +54,10 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 - 先按手机单手操作设计，点按的地方不小于 44 px；`nt.context.layout` 是 `narrow` 还是 `wide`，窄的和宽的都要能用。这台设备做不到的（`nt.context.can`），把入口藏起来。
 - 界面文字跟着 `nt.context.language`（`zh`、`en`），用 NextTodo 的叫法：事项、文件夹、截止、开始、完成。提示、确认、选事项、文件夹和日子用 `nt.ui`，日期用 `nt.format` 写。
 
+## 通知
+
+`nt.notify.schedule({id, at, title, body})` 到点在这台设备上发通知，要 `notify` 权限：同一个 `id` 再排一次换掉前一条，`at` 最晚 30 天后，早于现在的现在就发（鸿蒙上现在就发的发不出来），`title` 最多 100 字、`body` 最多 500 字，每个插件最多排着 20 条；`cancel(id)` 连已经弹出的一起收回（桌面上已经弹出的收不回）。在各端的 App 上能发，网页上不能（桌面 App 退出后不发，再打开时补上），先看 `nt.context.can.notify`，不能发的把入口藏起来。
+
 ## 数据
 
 - `nt.storage` 是插件自己的数据，最多 1 MB，同步到用户的各台设备；按 key 存 JSON。

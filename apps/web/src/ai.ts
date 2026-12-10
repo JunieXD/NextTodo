@@ -9,6 +9,7 @@ import type { AiConfigId } from "./api/types/AiConfigId";
 import type { AiJobId } from "./api/types/AiJobId";
 import type { AiSettings } from "./api/types/AiSettings";
 import type { Store } from "./sync/store";
+import { forgetOthers } from "./kept";
 
 const PREFIX = "ai:";
 /** Tells the runner of this tab that the settings here changed; other tabs hear `storage`. */
@@ -83,11 +84,8 @@ export function forgetAiConfig(userId: string) {
 
 /** Deletes the AI settings of everyone but `users`. */
 export function forgetOtherAiConfigs(users: string[]) {
-  const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!);
-  for (const key of keys) {
-    const of = key.startsWith(PREFIX) ? key.slice(PREFIX.length) : key.startsWith(SERVER) ? key.slice(SERVER.length) : null;
-    if (of !== null && !users.includes(of)) localStorage.removeItem(key);
-  }
+  forgetOthers(PREFIX, users);
+  forgetOthers(SERVER, users);
 }
 
 const AI_MODE = "aiMode";

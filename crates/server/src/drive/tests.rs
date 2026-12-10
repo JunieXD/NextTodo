@@ -965,6 +965,23 @@ async fn attach(d: &Device, file: &str) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_file_uploaded_while_syncing_and_attached_after_stopping_goes_with_the_data() {
+    let (_store, devices) = devices(1).await;
+    let a = &devices[0];
+    let (f, task) = (id(), id());
+    a.upload(&f, "你好").await.unwrap();
+    assert_eq!(a.stop(false).await.unwrap(), StatusCode::NO_CONTENT);
+    a.made(json!([
+        { "op": "task.create", "id": task, "title": "看附件" },
+        { "op": "attachment.add", "id": f, "name": "说明.txt", "type": "text/plain", "size": "你好".len(), "task_id": task },
+    ]))
+    .await
+    .unwrap();
+    // Not left out of a snapshot, nor of what goes into a drive as syncing starts again.
+    assert_eq!(a.count("SELECT count(*) FROM files WHERE staged"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn an_attachment_added_on_one_device_is_read_on_another_from_the_drive() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);

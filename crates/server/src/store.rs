@@ -1023,8 +1023,10 @@ pub fn update_attachment(c: &Connection, before: &Attachment, after: &Attachment
 /// How many files an attachment had before are kept for undoing.
 const OLD_FILES_KEPT: i64 = 3;
 
+/// Attached here, a file uploaded while syncing through a drive is no longer this device's alone: syncing
+/// stopped since. Through a drive the trial that attaches it is rolled back, and reading in the commit says so.
 fn in_use(c: &Connection, file: FileId) -> rusqlite::Result<()> {
-    c.execute("UPDATE files SET unused_at = NULL, old_of = NULL WHERE id = ?1", [file])?;
+    c.execute("UPDATE files SET unused_at = NULL, old_of = NULL, staged = 0 WHERE id = ?1", [file])?;
     Ok(())
 }
 

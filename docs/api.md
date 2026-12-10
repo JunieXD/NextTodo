@@ -214,8 +214,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 | 操作 | 字段 | 说明 |
 |---|---|---|
-| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`color`、`icon` | 不给 `sort_key` 时排在同一层最后 |
-| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`color`、`icon` | `parent_id: null` 表示移到根目录；`color`、`icon` 给 `null` 表示改回默认 |
+| `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`color`、`icon`、`description` | 不给 `sort_key` 时排在同一层最后 |
+| `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`color`、`icon`、`description` | `parent_id: null` 表示移到根目录；`color`、`icon` 给 `null` 表示改回默认；`description` 给空字符串表示清除。共享的文件夹本身，可编辑的成员只能改 `description` |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
 | `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
 | `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |

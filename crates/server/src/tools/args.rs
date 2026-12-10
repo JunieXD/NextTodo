@@ -377,6 +377,18 @@ pub struct DropArgs {
 pub struct MkdirArgs {
     #[schemars(description = "文件夹路径，如 /工作/网站改版")]
     pub path: String,
+    #[serde(default)]
+    #[schemars(with = "Option<String>", description = "最后一层文件夹的描述，Markdown：放什么、项目的背景")]
+    pub description: Description,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DescribeArgs {
+    #[schemars(description = "文件夹路径")]
+    pub folder: String,
+    #[schemars(with = "String", description = "描述，Markdown：这个文件夹放什么、项目的背景；整段替换，空字符串清除")]
+    pub description: Description,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

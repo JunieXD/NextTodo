@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { Copy, EyeOff, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, Trash2, Users, WandSparkles } from "lucide-react";
+import { Copy, EyeOff, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, TextIcon, Trash2, Users, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -27,11 +27,12 @@ import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
 import { useAiNote } from "./AiNotes";
 import { useBatch } from "./batch";
 import { FolderLookDialog } from "./folder-look";
-import { folderUrl, settingsUrl } from "./nav";
+import { folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
 import { tr } from "../i18n";
+import { inPanel } from "../desktop";
 import { usePluginMenu } from "./plugin-menus";
 import { useOpenFolders } from "./open-folders";
 
@@ -262,6 +263,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const [sharing, setSharing] = useState(false);
   const plugins = usePluginMenu(folder === null ? null : { folder });
   const [styling, setStyling] = useState(false);
+  const describe = useDescribe();
   const { board } = useView();
   const { user } = useSession();
   const hidden = usePrefs().hidden_from_next ?? [];
@@ -302,6 +304,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
 
   const theirs = sharer(board, f.id);
   const copying = { icon: Copy, label: tr("复制…"), onSelect: () => void copy(f) };
+  // Shown on the folder's page, which the menu bar panel and the desktop widgets have no room for.
+  const describing = inPanel ? [] : [{ icon: TextIcon, label: f.description ? tr("编辑描述") : tr("添加描述"), onSelect: () => describe(f.id) }];
   // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).
   const away = hidden.includes(f.id);
   const hiding = {
@@ -324,12 +328,13 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     rest: [
       ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
       ...(theirs
-        ? [hiding, copying]
+        ? [...(viewing ? [] : describing), hiding, copying]
         : viewing
           ? [hiding]
           : [
               { icon: Pencil, label: tr("重命名"), onSelect: rename },
               { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
+              ...describing,
               hiding,
               copying,
               { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },

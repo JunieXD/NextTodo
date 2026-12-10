@@ -4,6 +4,7 @@
 import type { Attachment } from "../api/types/Attachment";
 import type { Device } from "../api/types/Device";
 import type { Effect } from "../api/types/Effect";
+import type { Folder } from "../api/types/Folder";
 import type { Share } from "../api/types/Share";
 
 /** A share from before members could only view: none could. */
@@ -24,10 +25,17 @@ export function device({ desktop, ...d }: OlderDevice): Device {
   return { ...d, app: d.app ?? (desktop ? "desktop" : "browser"), kind: d.kind ?? "computer" };
 }
 
+/** A folder from before folders had descriptions: none. */
+export type OlderFolder = Omit<Folder, "description"> & Partial<Pick<Folder, "description">>;
+
+export const folder = (f: OlderFolder): Folder => ({ ...f, description: f.description ?? "" });
+
 /** Changes as an older server sends them. */
 export const effects = (list: Effect[]): Effect[] =>
   list.map((e) =>
-    e.kind === "share"
+    e.kind === "folder"
+      ? { ...e, before: e.before && folder(e.before), after: e.after && folder(e.after) }
+      : e.kind === "share"
       ? { ...e, before: e.before && share(e.before), after: e.after && share(e.after) }
       : e.kind === "attachment"
         ? { ...e, before: e.before && attachment(e.before), after: e.after && attachment(e.after) }

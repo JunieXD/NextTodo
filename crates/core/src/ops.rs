@@ -82,6 +82,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         icon: Option<FolderIcon>,
+        #[serde(default, skip_serializing_if = "is_empty")]
+        #[ts(as = "Option<Description>", optional)]
+        description: Description,
     },
     #[serde(rename = "folder.update")]
     FolderUpdate {
@@ -107,6 +110,10 @@ pub enum Op {
         #[schemars(transform = or_null)]
         #[ts(optional)]
         icon: Option<Option<FolderIcon>>,
+        /// `""` clears it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        description: Option<Description>,
     },
     #[serde(rename = "folder.delete")]
     FolderDelete { id: FolderId },

@@ -19,6 +19,10 @@ pub struct Folder {
     pub color: Option<FolderColor>,
     #[serde(default)]
     pub icon: Option<FolderIcon>,
+    /// What it holds, in Markdown (docs/design.md#文件夹); empty for none, and in what was written before
+    /// folders had one.
+    #[serde(default)]
+    pub description: Description,
     pub created_at: i64,
     pub updated_at: i64,
 }

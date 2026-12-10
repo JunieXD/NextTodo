@@ -31,7 +31,7 @@ import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
-import { type OlderAttachment, type OlderDevice, type OlderShare, attachment, device, share } from "./older";
+import { type OlderAttachment, type OlderDevice, type OlderFolder, type OlderShare, attachment, device, folder, share } from "./older";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -147,7 +147,7 @@ const pendingOf = (p: Pending): Pending => ({
   mutation: { ...p.mutation, ops: p.mutation.ops.map((op) => ((op.op === "task.create" || op.op === "task.update") && op.due ? { ...op, due: dueOf(op.due) } : op)) },
 });
 
-type SavedFolder = Omit<Folder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
+type SavedFolder = Omit<OlderFolder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
 type SavedEffect =
   | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" | "attachment" | "device" }>
@@ -183,7 +183,7 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
 /** A copy saved by an earlier version, as one is now. Before folders could be shared, nothing was,
  * every task was the user's, and the user was the only one in it; its log of changes goes, being of
  * tasks as they were then. Before AI organizing there were no jobs, before attachments none, before
- * completion records none, and before folders had colours and icons, none of those: neither for
+ * completion records none, and before folders had colours, icons and descriptions, none of those: neither for
  * folders kept nor for those its log of changes brings back when one is undone; nor was a task given
  * up, in the log too. A record kept while a
  * time had only its latest is that time's first, in the log too. Due dates, of tasks and AI's
@@ -193,7 +193,7 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * those on it said only whether they were the desktop app, in the log too; and before plugins, there were
  * none, those the server's upgrade set coming as it is connected to. */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
-  const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
+  const looked = (f: SavedFolder): Folder => folder({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
   const kept = {
     folders: saved.base.folders.map(looked),

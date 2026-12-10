@@ -92,6 +92,12 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             v["icon"] = json!(icon);
         }
         let mut line = format!("{}{text}", "  ".repeat(depth));
+        // What it holds, for an agent to tell where a task goes.
+        if let Some(f) = folder.filter(|f| !f.description.as_str().is_empty()) {
+            let first = text::excerpt(f.description.as_str(), 60);
+            line += &format!(" · {}", tr!("描述：{{text}}", text = first));
+            v["description"] = first.into();
+        }
         if let Some(share) = b.share(f).filter(|s| Some(s.folder_id) == f) {
             let (said, share) = shared(&b, share);
             line += &format!(" · {said}");
@@ -112,6 +118,12 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
     let limit = limit(a.limit)?;
     let mut lines = vec![b.path(f)];
     let mut data = json!({ "folder": b.path(f) });
+    if let Some(folder) = f.and_then(|id| b.folder(id)).filter(|f| !f.description.as_str().trim().is_empty()) {
+        let text = folder.description.as_str();
+        lines.push(format!("  {}", tr!("描述：")));
+        lines.extend(text.trim_matches('\n').lines().map(|l| format!("    {l}")));
+        data["description"] = text.into();
+    }
     if let Some((said, share)) = b.share(f).map(|s| shared(&b, s)) {
         lines.push(format!("  {said}"));
         data["owner"] = share["owner"].clone();

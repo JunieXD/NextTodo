@@ -164,6 +164,12 @@ impl World {
             .collect();
         let mut seen = Map::new();
         seen.insert("folders".into(), by("folders", &|f| self.name(&f["parent_id"])));
+        let descriptions: Map<String, Value> = all("folders")
+            .iter()
+            .filter(|f| f["description"] != "")
+            .map(|f| (self.names[f["id"].as_str().unwrap()].clone(), f["description"].clone()))
+            .collect();
+        seen.insert("descriptions".into(), descriptions.into());
         seen.insert("tasks".into(), by("tasks", &|t| self.name(&t["folder_id"])));
         seen.insert("deps".into(), deps.into());
         seen.insert("assignees".into(), assignees.into());

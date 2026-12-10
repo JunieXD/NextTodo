@@ -286,6 +286,24 @@ label.row { cursor: pointer; }
 .seg.sm button { min-height: 26px; font-size: 13px; }
 .seg button:disabled { color: var(--outline); cursor: default; }
 .view-seg { margin: 14px 16px 4px; }
+/* A folder's description under its title (docs/ui.md#文件夹的描述): one line, cut short with an ellipsis,
+   or unfolded and written as a task's description is, without its group. Empty, as one just cleared,
+   it takes no room. */
+.folder-desc { margin: 6px 16px 0; font-size: 15px; line-height: 1.6; color: var(--on-surface-variant); }
+.desk .folder-desc { margin: -6px 28px 8px; }
+.folder-desc:empty { display: none; }
+.desc-line { display: flex; align-items: baseline; gap: 8px; }
+.desc-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desc-text[role="button"] { cursor: text; }
+.desc-fold { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: 14px; color: var(--primary); }
+.folder-desc > .desc-fold { margin-top: 2px; }
+.folder-desc .md { padding: 0; font-size: 15px; line-height: 1.6; }
+.folder-desc.writing { border: 1.5px solid var(--primary); border-radius: 10px; overflow: clip; }
+/* Where the page doesn't scroll, on a computer and with a graph or a plugin's view on a phone, a long one
+   scrolls within a part of its own, the list buttons in sight at its bottom as it is written. */
+:is(.desk, .scroll.fill) .folder-desc { max-height: 40vh; overflow-y: auto; }
+:is(.desk, .scroll.fill) .folder-desc.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+.folder-desc .md-edit { min-height: 96px; padding: 10px 12px; font-size: 15px; line-height: 1.6; }
 
 /* quick add: a field with its own fill and the buttons beside it, at the bottom as the field grows */
 .quick-add { position: absolute; z-index: 4; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 10px); display: flex; align-items: flex-end; gap: 6px; padding: 5px; border-radius: 25px;

@@ -599,14 +599,20 @@ async function finishSignOut(out: SignOut) {
  * from before attachments has none to send, and one from before completion records none of those; one
  * from before settings went with the account sends none, which is not having set any; one from before
  * members could only view, shares without viewers; one from before remote locking, no devices, as it
- * keeps none. */
+ * keeps none; one from before folders had descriptions, folders without. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges"> &
-    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges">> & { attachments?: older.OlderAttachment[]; shares: older.OlderShare[]; devices?: older.OlderDevice[] };
+  type Sent = Omit<SeqSnapshot, "folders" | "attachments" | "completions" | "prefs" | "shares" | "devices" | "plugins" | "plugin_data" | "plugin_badges"> &
+    Partial<Pick<SeqSnapshot, "completions" | "prefs" | "plugins" | "plugin_data" | "plugin_badges">> & {
+      folders: older.OlderFolder[];
+      attachments?: older.OlderAttachment[];
+      shares: older.OlderShare[];
+      devices?: older.OlderDevice[];
+    };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
   return {
     ...snapshot,
+    folders: snapshot.folders.map(older.folder),
     attachments: (snapshot.attachments ?? []).map(older.attachment),
     completions: snapshot.completions ?? [],
     shares: snapshot.shares.map(older.share),

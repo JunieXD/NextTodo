@@ -326,6 +326,23 @@ async fn members_who_can_only_view_change_nothing_till_they_can_edit_again() {
 }
 
 #[tokio::test]
+async fn members_who_can_edit_describe_the_shared_folder_but_change_nothing_else_of_it() {
+    let s = shared().await;
+    let t = &s.t;
+    let described = t.mutate(&s.bob, json!([{ "op": "folder.update", "id": s.home, "description": "老房翻新" }])).await;
+    assert_eq!(described.status, StatusCode::OK, "{}", described.body);
+    let folder = |snap: &Value| snap["folders"].as_array().unwrap().iter().find(|f| f["id"] == s.home).unwrap().clone();
+    assert_eq!(folder(&t.snapshot(&s.alice).await)["description"], "老房翻新");
+    // Its name and look are its owner's.
+    let r = t.mutate(&s.bob, json!([{ "op": "folder.update", "id": s.home, "name": "翻新", "description": "旧房" }])).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    t.ok(&s.alice, "share", json!({ "folder": "/装修", "users": ["bob"], "view": true })).await;
+    let r = t.tool(&s.bob, "describe", json!({ "folder": "@alice/装修", "description": "旧房" })).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.body);
+    assert_eq!(folder(&t.snapshot(&s.bob).await)["description"], "老房翻新");
+}
+
+#[tokio::test]
 async fn undo_takes_a_whole_batch_seen_by_someone_allowed_to_make_it() {
     let s = shared().await;
     let t = &s.t;

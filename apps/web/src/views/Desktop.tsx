@@ -34,6 +34,7 @@ import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Se
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
+import { FolderDescription } from "./folder-description";
 import * as local from "../local";
 import { tr } from "../i18n";
 
@@ -187,17 +188,18 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       )
     );
     const icon = !batch.on && styled(board, id) && <FolderGlyph board={board} id={id} size={24} className="title-ic" />;
+    const description = f && !batch.on && <FolderDescription key={f.id} folder={f} />;
     main =
       view === "graph" ? (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} scroll={false}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} scroll={false}>
           <FolderGraph folder={id} across now={now} />
         </Page>
       ) : typeof view !== "string" ? (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />} scroll={false}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />} scroll={false}>
           <PluginViewBody of={view} folder={f!.id} />
         </Page>
       ) : (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
           <FolderBody key={at} folder={id} now={now} />
         </Page>
       );
@@ -289,12 +291,14 @@ function Page(p: {
   icon?: ReactNode;
   crumbs?: ReactNode;
   actions?: ReactNode;
+  /** Under the title: a folder's description. */
+  description?: ReactNode;
   add?: ReactNode;
   scroll?: boolean;
   narrow?: "settings" | "calendar";
   children: ReactNode;
 }) {
-  const { title, icon, crumbs, actions, add, scroll = true, children } = p;
+  const { title, icon, crumbs, actions, description, add, scroll = true, children } = p;
   return (
     <>
       <header className={`main-head${p.narrow ? " narrow" : ""}${p.narrow === "calendar" ? " cal-narrow" : ""}`} data-tauri-drag-region="deep">
@@ -309,6 +313,7 @@ function Page(p: {
         )}
         {actions}
       </header>
+      {description}
       {add}
       {scroll ? <div className="main-scroll">{children}</div> : children}
     </>

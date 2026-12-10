@@ -210,6 +210,42 @@
     "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
   },
   {
+    "name": "能编辑的成员能改共享的文件夹的描述",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "ops": [{ "op": "folder.update", "id": "装修", "description": "老房翻新" }],
+    "expect": { "descriptions": { "装修": "老房翻新" } }
+  },
+  {
+    "name": "成员改描述时连带改名仍然不行",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "ops": [{ "op": "folder.update", "id": "装修", "name": "新家", "description": "老房翻新" }],
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
+  },
+  {
+    "name": "只读成员不能改共享的文件夹的描述",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "ops": [{ "op": "folder.update", "id": "装修", "description": "老房翻新" }],
+    "error": { "code": "forbidden", "message": "只能查看该共享文件夹，不能修改" }
+  },
+  {
+    "name": "撤销改描述和清除描述，描述回到原来的",
+    "me": "bob",
+    "folders": [["装修", null], ["厨房", "装修"]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "prior": [
+      { "id": "写上", "ops": [{ "op": "folder.update", "id": "装修", "description": "老房翻新" }, { "op": "folder.update", "id": "厨房", "description": "橱柜和台面" }] },
+      { "id": "改了", "ops": [{ "op": "folder.update", "id": "装修", "description": "旧房改造" }, { "op": "folder.update", "id": "厨房", "description": "", "name": "厨房和餐厅" }] }
+    ],
+    "ops": [{ "op": "undo", "mutation": "改了" }],
+    "expect": { "descriptions": { "装修": "老房翻新", "厨房": "橱柜和台面" } }
+  },
+  {
     "name": "成员不能删除共享的文件夹",
     "me": "bob",
     "folders": [["装修", null]],

@@ -8,6 +8,9 @@
         "color": {
           "$ref": "#/$defs/FolderColor"
         },
+        "description": {
+          "$ref": "#/$defs/Description"
+        },
         "icon": {
           "$ref": "#/$defs/FolderIcon"
         },
@@ -48,6 +51,10 @@
               "type": "null"
             }
           ]
+        },
+        "description": {
+          "description": "`\"\"` clears it.",
+          "$ref": "#/$defs/Description"
         },
         "icon": {
           "description": "`null` goes back to the default.",

@@ -342,6 +342,7 @@ class Applier {
           sort_key,
           color: op.color ?? null,
           icon: op.icon ?? null,
+          description: op.description ?? "",
           created_at: now,
           updated_at: now,
         });
@@ -355,6 +356,7 @@ class Applier {
         if (op.sort_key !== undefined) f.sort_key = op.sort_key;
         if (op.color !== undefined) f.color = op.color;
         if (op.icon !== undefined) f.icon = op.icon;
+        if (op.description !== undefined) f.description = op.description;
         this.updateFolder(before, f);
         return;
       }
@@ -992,7 +994,10 @@ class Applier {
     if (same(before, after)) return;
     const from = this.space(before.id);
     const shared = from.root === before.id;
-    if (shared && from.owner !== this.cx.me) throw new Rejected("forbidden", tr("仅共享人可改名、移动或删除共享的文件夹"));
+    // Its description is what is in it, which the members who can edit change too.
+    if (shared && from.owner !== this.cx.me && !same({ ...after, description: before.description }, before)) {
+      throw new Rejected("forbidden", tr("仅共享人可改名、移动或删除共享的文件夹"));
+    }
     let to = from;
     if (after.parent_id !== before.parent_id && after.parent_id !== null) {
       this.folder(after.parent_id);
@@ -1255,7 +1260,7 @@ class Applier {
           this.createFolder({ ...f, updated_at: now });
         } else {
           const cur = this.d.folders.get(e.before.id);
-          if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "color", "icon"]));
+          if (cur) this.updateFolder(cur, restore(cur, e.before, e.after, ["parent_id", "name", "sort_key", "color", "icon", "description"]));
         }
       } else if (e.kind === "task") {
         if (!e.before) {

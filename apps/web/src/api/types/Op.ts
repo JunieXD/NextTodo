@@ -50,7 +50,7 @@ import type { TimeZone } from "./TimeZone";
 import type { Title } from "./Title";
 import type { WeekStart } from "./WeekStart";
 
-export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, color?: FolderColor, icon?: FolderIcon, } | { "op": "folder.update", id: FolderId, name?: Name, 
+export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, color?: FolderColor, icon?: FolderIcon, description?: Description, } | { "op": "folder.update", id: FolderId, name?: Name, 
 /**
  * `null` moves the folder to the root.
  */
@@ -62,7 +62,11 @@ color?: FolderColor | null,
 /**
  * `null` goes back to the default.
  */
-icon?: FolderIcon | null, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
+icon?: FolderIcon | null, 
+/**
+ * `""` clears it.
+ */
+description?: Description, } | { "op": "folder.delete", id: FolderId, } | { "op": "task.create", id: TaskId, title: Title, folder_id?: FolderId, description?: Description, start?: Date, start_time?: Time, 
 /**
  * Reminders by the start (docs/design/dates.md#提醒).
  */

@@ -1,6 +1,7 @@
-// A task's title and description edited in its detail, and what to keep when changed elsewhere meanwhile.
+// A task's title and description edited in its detail, a folder's description on its page, and what to
+// keep when changed elsewhere meanwhile.
 
-import { Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment } from "../api/types/Attachment";
 import type { MutationId } from "../api/types/MutationId";
@@ -44,41 +45,52 @@ type Draft = { text: string; base: string };
 /** What an edit left in its field, and whether that is the edit. */
 type Kept = { value: string; mine: boolean };
 
-/** Saves `mine`, edited from `base`, into a field of a task. When the field has changed elsewhere
+/** A field as it is now, and who changed it last as `source` says, if known; none when what it is of is
+ * gone. */
+export type Now = { value: string; by: string | null } | undefined;
+
+/** Saves `mine`, edited from `base`, into a field `now` reads. When the field has changed elsewhere
  * meanwhile, asks whether to keep that or overwrite it. Overwriting can be undone, while giving up the
  * edit cannot, so closing the dialog overwrites; it overwrites whatever is there by the answer, which
- * undoing brings back. Gives what the field holds afterwards; nothing when the task is gone. */
-function useKeepEdit(field: "title" | "description", what: string) {
-  const { store } = useSession();
+ * undoing brings back. Gives what the field holds afterwards; nothing when what it is of is gone. */
+function useKeepEdit(what: string) {
   const { confirm, snack } = useFeedback();
   const undo = useUndo();
-  return async (id: TaskId, base: string, mine: string, save: Save): Promise<Kept | null> => {
-    const current = () => store.getView().board.task(id);
-    let t = current();
+  return async (now: () => Now, base: string, mine: string, save: Save): Promise<Kept | null> => {
+    let t = now();
     if (!t) return null;
     // Nothing edited: what is there stays, whoever wrote it.
-    if (mine === base) return { value: t[field], mine: false };
-    if (t[field] !== base && t[field] !== mine) {
-      const by = source(store.getView().board, t.updated_by, t.updated_via);
+    if (mine === base) return { value: t.value, mine: false };
+    if (t.value !== base && t.value !== mine) {
       const theirs = await confirm({
-        title: tr("{{what}}在编辑期间已{{v1}}修改", { what, v1: by ? tr("被“{{by}}”", { by }) : tr("在别处") }),
+        title: tr("{{what}}在编辑期间已{{v1}}修改", { what, v1: t.by ? tr("被“{{by}}”", { by: t.by }) : tr("在别处") }),
         body: tr("对方当前的版本如下。保留对方的版本，本次修改将丢弃。"),
-        detail: t[field],
+        detail: t.value,
         ok: tr("保留对方的"),
         cancel: tr("用我的覆盖"),
         danger: true,
       });
-      t = current();
+      t = now();
       if (!t) return null;
-      if (theirs) return { value: t[field], mine: false };
-      if (t[field] !== mine) {
+      if (theirs) return { value: t.value, mine: false };
+      if (t.value !== mine) {
         const r = save(mine);
         if (r) snack({ text: tr("已用本次修改覆盖{{what}}", { what }), action: tr("撤销"), onAction: () => undo(r.id) });
       }
       return { value: mine, mine: true };
     }
-    if (t[field] !== mine) save(mine);
+    if (t.value !== mine) save(mine);
     return { value: mine, mine: true };
+  };
+}
+
+/** A task's `field` as it is now, by whoever changed the task last. */
+function useTaskField(field: "title" | "description") {
+  const { store } = useSession();
+  return (id: TaskId) => (): Now => {
+    const board = store.getView().board;
+    const t = board.task(id);
+    return t && { value: t[field], by: source(board, t.updated_by, t.updated_via) };
   };
 }
 
@@ -86,7 +98,8 @@ function useKeepEdit(field: "title" | "description", what: string) {
 export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const { snack } = useFeedback();
-  const keep = useKeepEdit("title", tr("标题"));
+  const keep = useKeepEdit(tr("标题"));
+  const title = useTaskField("title");
   // Where the cursor starts in the box: where the title was clicked.
   const caret = useRef(0);
   const placeCaret = useCallback((box: HTMLTextAreaElement | null) => box?.setSelectionRange(caret.current, caret.current), []);
@@ -102,7 +115,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
     pending.current.draft = null;
     const c = checkTitle(d.text);
     if (!c.ok) snack(c.error);
-    else void keep(t.id, d.base, c.value, done);
+    else void keep(title(t.id), d.base, c.value, done);
   };
   // Closing the details by a swipe or the back button takes the box away without it losing focus.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- saves once, when leaving
@@ -149,10 +162,6 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   );
 }
 
-/** The description: shown as Markdown with tickable checklists and the task's attachments referred to,
- * and edited as text where it is clicked, where pasting or dropping files adds them and refers to them.
- * An edit is saved when leaving the editor, also by switching to another task. While it is edited,
- * `onEditing` is given what puts text where the cursor is. */
 /** A path on a computer written in a description: shown in the file manager by the desktop app, which
  * alone can (docs/desktop.md). */
 function useShowPath() {
@@ -161,54 +170,93 @@ function useShowPath() {
     app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 中打开"));
 }
 
-/** The description where the task can only be viewed: no editing, its checklist doesn't tick. */
-export function DescriptionView({ task, attachments, onAttachment }: { task: Task; attachments: Attachment[]; onAttachment(a: Attachment): void }) {
+/** A description where what it is of can only be viewed: no editing, its checklist doesn't tick; with
+ * `after` after it. A task's refers to its attachments. */
+export function DescriptionView({
+  text,
+  attachments,
+  onAttachment,
+  className = "group",
+  after,
+}: {
+  text: string;
+  attachments?: Attachment[];
+  onAttachment?(a: Attachment): void;
+  className?: string;
+  after?: ReactNode;
+}) {
   const showPath = useShowPath();
-  if (!task.description.trim()) return null;
+  if (!text.trim()) return null;
   return (
-    <div className="group">
+    <div className={className}>
       <div className="md">
         <Suspense>
-          <Description source={task.description} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
+          <Description source={text} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
         </Suspense>
       </div>
+      {after}
     </div>
   );
 }
 
-export function DescriptionSection({
-  task,
-  attachments,
-  onEditing,
-  onSave,
-  onFiles,
-  onAttachment,
-}: {
-  task: Task;
+/** What a task's description has besides a folder's: its attachments, referred to in it and added by
+ * pasting or dropping files in it, and while it is edited, `onEditing` given what puts text where the
+ * cursor is. */
+type Files = {
   attachments: Attachment[];
-  onEditing(insert: ((text: string) => void) | null): void;
-  onSave: Save;
   onFiles(files: File[]): Adding;
   onAttachment(a: Attachment): void;
+  onEditing(insert: ((text: string) => void) | null): void;
+};
+
+/** The task's description in its details: with none, a line that starts writing one. */
+export function DescriptionSection({ task, onSave, ...files }: { task: Task; onSave: Save } & Files) {
+  const description = useTaskField("description");
+  return <DescriptionEdit text={task.description} now={description(task.id)} onSave={onSave} files={files} className="group" add />;
+}
+
+/** A description, a task's or a folder's: shown as Markdown with tickable checklists, and edited as text
+ * where it is clicked. An edit is saved when leaving the editor, also by switching to another task or
+ * folder. Edited as it comes when it comes with `start`, the cursor there. */
+export function DescriptionEdit({
+  text,
+  now,
+  onSave,
+  files,
+  start,
+  className,
+  add = false,
+  after,
+}: {
+  text: string;
+  now(): Now;
+  onSave: Save;
+  files?: Files;
+  start?: number;
+  className: string;
+  /** With none written, a line that starts writing one. */
+  add?: boolean;
+  /** After it when there is one, while not edited. */
+  after?: ReactNode;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(start === undefined ? null : { text, base: text });
   const showPath = useShowPath();
   // How many times another's description was taken instead of the draft: undo starts again from it.
   const [taken, setTaken] = useState(0);
   // Untouched, it follows the description as written elsewhere meanwhile.
-  if (draft && draft.text === draft.base && task.description !== draft.base) {
-    setDraft({ text: task.description, base: task.description });
+  if (draft && draft.text === draft.base && text !== draft.base) {
+    setDraft({ text, base: text });
     setTaken(taken + 1);
   }
   const area = useRef<HTMLTextAreaElement>(null);
   /** Where the cursor goes as the box opens, until it has. */
-  const caret = useRef<number | null>(null);
+  const caret = useRef<number | null>(start ?? null);
   /** How tall the box's group was last, kept while the box is measured (below). */
   const held = useRef(0);
   const edit = (at: number) => {
     caret.current = at;
     held.current = group.current!.offsetHeight;
-    setDraft({ text: task.description, base: task.description });
+    setDraft({ text, base: text });
   };
   // As tall as what is written, as the preview: the text stays where it was clicked. The group keeps
   // its height while the box is measured, or the page, cut short, would scroll.
@@ -228,25 +276,25 @@ export function DescriptionSection({
   });
   const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
-  const keep = useKeepEdit("description", tr("描述"));
-  const pending = useRef({ draft, task, onSave });
+  const keep = useKeepEdit(tr("描述"));
+  const pending = useRef({ draft, now, onSave });
   useEffect(() => {
-    pending.current = { draft, task, onSave };
+    pending.current = { draft, now, onSave };
   });
   /** The save waiting for an answer, if any: leaving meanwhile does not save, or ask, a second time. */
   const saving = useRef<Promise<Kept | null>>(undefined);
   /** Saves the draft; gives what the description holds afterwards, or nothing when it was not saved. */
-  const save = (d: Draft | null, t: Task, done: Save) => {
+  const save = (d: Draft | null, read: () => Now, done: Save) => {
     if (d === null || saving.current) return saving.current;
     const c = checkDescription(d.text);
     if (!c.ok) return void snack(c.error);
-    saving.current = keep(t.id, d.base, c.value, done).finally(() => (saving.current = undefined));
+    saving.current = keep(read, d.base, c.value, done).finally(() => (saving.current = undefined));
     return saving.current;
   };
   useEffect(
     () => () => {
-      const { draft, task, onSave } = pending.current;
-      void save(draft, task, onSave);
+      const { draft, now, onSave } = pending.current;
+      void save(draft, now, onSave);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- saves once, when leaving
     [],
@@ -258,14 +306,14 @@ export function DescriptionSection({
     area.current!.setSelectionRange(from + text.length, from + text.length);
   };
   useEffect(() => {
-    if (draft === null) return;
-    onEditing((text) => insert(text, [area.current!.selectionStart, area.current!.selectionEnd]));
-    return () => onEditing(null);
+    if (draft === null || !files) return;
+    files.onEditing((text) => insert(text, [area.current!.selectionStart, area.current!.selectionEnd]));
+    return () => files.onEditing(null);
   });
-  /** Adds `files` and refers to them in place of what is selected; takes back the references to those
+  /** Adds `list` and refers to them in place of what is selected; takes back the references to those
    * that could not be added, while still editing and as put. */
-  const addHere = (files: File[], at: [number, number]) => {
-    const { planned, added } = onFiles(files);
+  const addHere = ({ onFiles }: Files, list: File[], at: [number, number]) => {
+    const { planned, added } = onFiles(list);
     if (!planned.length) return;
     insert(planned.map(reference).join(" "), at);
     void added.then((ids) => {
@@ -275,7 +323,7 @@ export function DescriptionSection({
   };
   /** Saves `d` and shows it as written, but for one too long to save. */
   const leave = (d: Draft) => {
-    void save(d, task, onSave);
+    void save(d, now, onSave);
     if (checkDescription(d.text).ok) setDraft(null);
   };
   // Clicks in the group are not elsewhere.
@@ -316,7 +364,7 @@ export function DescriptionSection({
   }, [editing]);
   /** Saves on leaving the box while still editing: what is saved, or kept instead, is the base from then on. */
   const blur = async () => {
-    const kept = await save(draft, task, onSave);
+    const kept = await save(draft, now, onSave);
     if (!kept) return;
     if (kept.mine) setDraft((d) => d && { ...d, base: kept.value });
     else {
@@ -325,37 +373,42 @@ export function DescriptionSection({
     }
   };
   return (
-    <div ref={group} className={draft === null ? "group" : "group writing"}>
+    <div ref={group} className={draft === null ? className : `${className} writing`}>
       {draft === null ? (
-        !task.description.trim() ? (
-          <button type="button" className="md-add" onClick={() => edit(task.description.length)}>
-            {tr("添加描述")}
-          </button>
+        !text.trim() ? (
+          add && (
+            <button type="button" className="md-add" onClick={() => edit(text.length)}>
+              {tr("添加描述")}
+            </button>
+          )
         ) : (
-          <div
-            className="md"
-            // From the keyboard, Enter writes at the end.
-            tabIndex={0}
-            role="group"
-            aria-label={tr("描述")}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.target !== e.currentTarget) return;
-              e.preventDefault();
-              edit(task.description.length);
-            }}
-            onClick={(e) => {
-              // Links and references open, and text being selected stays so.
-              if ((e.target instanceof Element && e.target.closest("a, button")) || !getSelection()?.isCollapsed) return;
-              // Between the blocks, at the end.
-              const at = e.target === e.currentTarget ? null : caretAt(e.clientX, e.clientY);
-              const text = at && at[0].nodeType === Node.TEXT_NODE && e.currentTarget.contains(at[0]);
-              edit(text ? sourceAt(task.description, e.currentTarget, ...at) : task.description.length);
-            }}
-          >
-            <Suspense>
-              <Description source={task.description} attachments={attachments} onChange={onSave} onAttachment={onAttachment} onPath={showPath} />
-            </Suspense>
-          </div>
+          <>
+            <div
+              className="md"
+              // From the keyboard, Enter writes at the end.
+              tabIndex={0}
+              role="group"
+              aria-label={tr("描述")}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" || e.target !== e.currentTarget) return;
+                e.preventDefault();
+                edit(text.length);
+              }}
+              onClick={(e) => {
+                // Links and references open, and text being selected stays so.
+                if ((e.target instanceof Element && e.target.closest("a, button")) || !getSelection()?.isCollapsed) return;
+                // Between the blocks, at the end.
+                const at = e.target === e.currentTarget ? null : caretAt(e.clientX, e.clientY);
+                const inText = at && at[0].nodeType === Node.TEXT_NODE && e.currentTarget.contains(at[0]);
+                edit(inText ? sourceAt(text, e.currentTarget, ...at) : text.length);
+              }}
+            >
+              <Suspense>
+                <Description source={text} attachments={files?.attachments} onChange={onSave} onAttachment={files?.onAttachment} onPath={showPath} />
+              </Suspense>
+            </div>
+            {after}
+          </>
         )
       ) : (
         <textarea
@@ -367,18 +420,25 @@ export function DescriptionSection({
           onChange={(e) => setDraft({ ...draft, text: e.target.value })}
           onFocus={openFully}
           onBlur={() => void blur()}
-          onPaste={(e) => {
-            const files = filesPasted(e.clipboardData);
-            if (!files.length) return;
-            e.preventDefault();
-            addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
-          }}
-          onDrop={(e) => {
-            const files = filesIn(e.dataTransfer);
-            if (!files.length) return;
-            e.preventDefault();
-            addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionStart]);
-          }}
+          // Files are added to a task's only: a folder's refers to none.
+          onPaste={
+            files &&
+            ((e) => {
+              const list = filesPasted(e.clipboardData);
+              if (!list.length) return;
+              e.preventDefault();
+              addHere(files, list, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
+            })
+          }
+          onDrop={
+            files &&
+            ((e) => {
+              const list = filesIn(e.dataTransfer);
+              if (!list.length) return;
+              e.preventDefault();
+              addHere(files, list, [e.currentTarget.selectionStart, e.currentTarget.selectionStart]);
+            })
+          }
         />
       )}
       {draft !== null && <ListButtons key={taken} area={area} />}

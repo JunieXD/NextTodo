@@ -46,10 +46,19 @@ const unmarked = (s: string) =>
     .replace(/(?<![\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1")
     .replace(/\*(\S(?:[^*]*\S)?)\*/g, "$1");
 
-/** The first line of `description` with words on it, as a reminder shows it: without the Markdown marks
- * of the line, links and emphasis, code as it is written, at most `NOTE_MAX` characters. None when
- * there is none. */
+/** The first line of `description` with words on it, as a reminder shows it, at most `NOTE_MAX`
+ * characters. None when there is none. */
 export function noteOf(description: string): string | undefined {
+  const line = firstWords(description);
+  if (line === undefined) return undefined;
+  const chars = [...line];
+  return chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join("")}…` : line;
+}
+
+/** The first line of `description` with words on it, without the Markdown marks of the line, links and
+ * emphasis, code as it is written: what a reminder shows of it, and a folder's folded
+ * (docs/ui.md#文件夹的描述). None when there is none. */
+export function firstWords(description: string): string | undefined {
   let fenced = false;
   for (const raw of description.split("\n")) {
     // A fence's own line, with the code's language, says nothing.
@@ -70,9 +79,7 @@ export function noteOf(description: string): string | undefined {
         )
           .replace(/\uE000(\d+)\uE001/g, (_, i: string) => code[Number(i)])
           .trim();
-    if (!/[\p{L}\p{N}]/u.test(line)) continue;
-    const chars = [...line];
-    return chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join("")}…` : line;
+    if (/[\p{L}\p{N}]/u.test(line)) return line;
   }
   return undefined;
 }

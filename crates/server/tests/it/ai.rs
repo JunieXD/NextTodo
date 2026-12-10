@@ -8,7 +8,7 @@ use crate::common::{TestApp, id};
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiJobId, JobState};
 use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
-use nexttodo_server::ai::organize::JUDGE_PICTURES;
+use nexttodo_server::ai::organize::{DESCRIPTIONS, JUDGE_PICTURES};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
 use nexttodo_server::mutate::{Actor, set_job_state};
@@ -202,6 +202,41 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
     let report = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "交周报").unwrap();
     assert_eq!(report["due"], json!({ "date": "2026-11-06", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
     assert!(fake.asked().pop().unwrap().1.contains("\"text\": \"每周五交周报\""));
+}
+
+#[tokio::test]
+async fn the_model_reads_the_descriptions_of_its_folder_whole_and_the_beginning_of_the_others() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    let long = "甲".repeat(2100);
+    t.ok(&s, "mkdir", json!({ "path": "/项目", "description": "家里的事" })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/项目/装修", "description": long })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/生活", "description": long })).await;
+    t.ok(&s, "mkdir", json!({ "path": "/空" })).await;
+    let put = t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
+    assert_eq!(put.status, StatusCode::OK, "{}", put.body);
+    let snap = t.snapshot(&s).await;
+    let folder =
+        |name: &str| snap["folders"].as_array().unwrap().iter().find(|f| f["name"] == name).unwrap()["id"].as_str().unwrap().to_owned();
+    let start = |n: usize| format!("{}…", "甲".repeat(n));
+    for (at, shown) in [
+        (
+            None,
+            json!([{ "folder": "/项目", "description": "家里的事" }, { "folder": "/项目/装修", "description": start(200) }, { "folder": "/生活", "description": start(200) }]),
+        ),
+        (
+            Some(folder("装修")),
+            json!([{ "folder": "/项目", "description": "家里的事" }, { "folder": "/项目/装修", "description": start(2000) }, { "folder": "/生活", "description": start(200) }]),
+        ),
+    ] {
+        fake.answer(Ok(r#"{"tasks": [{"title": "买灯泡"}]}"#));
+        let job = id();
+        assert_eq!(t.mutate(&s, json!([create(&job, "买灯泡", at.as_deref())])).await.status, StatusCode::OK);
+        until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
+        let asked: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
+        assert_eq!(asked["descriptions"], shown, "{at:?}");
+        assert!(fake.systems().pop().unwrap().contains(DESCRIPTIONS));
+    }
 }
 
 #[tokio::test]

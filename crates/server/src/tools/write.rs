@@ -20,9 +20,10 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, EnableArgs,
-    FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText, RenameArgs,
-    RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs, task_ref,
+    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DescribeArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs,
+    EnableArgs, FilterArg, LockArgs, MkdirArgs, Monthly, MoveArgs, OnArg, PeriodText, Plan, PlanRef, PlanTask, PluginSetArgs, RemindText,
+    RenameArgs, RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UninstallArgs, UnshareArgs,
+    task_ref,
 };
 use super::dates::{RepeatGiven, defaults_for, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -291,7 +292,15 @@ impl Folders<'_, '_> {
                 None => {
                     let id = FolderId(Uuid::now_v7());
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
-                    ops.push(Op::FolderCreate { id, name, parent_id: cur, sort_key: None, color: None, icon: None });
+                    ops.push(Op::FolderCreate {
+                        id,
+                        name,
+                        parent_id: cur,
+                        sort_key: None,
+                        color: None,
+                        icon: None,
+                        description: Default::default(),
+                    });
                     self.made.insert(full.clone(), id);
                     id
                 }
@@ -890,7 +899,25 @@ pub fn mkdir(w: &WriteCx, a: MkdirArgs) -> Result<Write, ApiError> {
     if ops.is_empty() {
         return Err(ApiError::conflict(tr!("文件夹 {{path}} 已存在", path = path)));
     }
+    // The last made is the folder at the end of the path.
+    if let Some(Op::FolderCreate { description, .. }) = ops.last_mut() {
+        *description = a.description;
+    }
     Ok(ops.into())
+}
+
+pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
+    let id = folder_id(w.board, &a.folder, || tr!("根目录没有描述"))?;
+    Ok(vec![Op::FolderUpdate {
+        id,
+        name: None,
+        parent_id: None,
+        sort_key: None,
+        color: None,
+        icon: None,
+        description: Some(a.description),
+    }]
+    .into())
 }
 
 /// A folder other than the root.
@@ -911,6 +938,7 @@ pub fn rename(w: &WriteCx, a: RenameArgs) -> Result<Write, ApiError> {
                 sort_key: None,
                 color: None,
                 icon: None,
+                description: None,
             }
         }
         (None, Some(id)) => Op::AttachmentUpdate { id, name: Some(FileName::try_from(a.name).map_err(invalid)?), task_id: None },
@@ -984,6 +1012,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             sort_key: None,
             color: None,
             icon: None,
+            description: None,
         });
     }
     Ok(ops.into())
@@ -994,7 +1023,7 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
         return Err(ApiError::invalid(tr!("color 和 icon 至少指定一个"), None));
     }
     let id = folder_id(w.board, &a.folder, || tr!("根目录不能设颜色和图标"))?;
-    Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon }].into())
+    Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon, description: None }].into())
 }
 
 /// Renames or deletes a tag, or sets its place among the others, its colour, mark and countdown; given only
@@ -1256,7 +1285,15 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
     let shared_root = |f: Option<FolderId>| b.share(f).map(|s| s.folder_id);
 
     let root = FolderId(Uuid::now_v7());
-    let mut ops = vec![Op::FolderCreate { id: root, name, parent_id: to, sort_key: None, color: source.color, icon: source.icon }];
+    let mut ops = vec![Op::FolderCreate {
+        id: root,
+        name,
+        parent_id: to,
+        sort_key: None,
+        color: source.color,
+        icon: source.icon,
+        description: source.description.clone(),
+    }];
     // Each task with its copy's id and folder, folder by folder.
     let mut tasks: Vec<(&Task, TaskId, FolderId)> = Vec::new();
     let mut stack = vec![(from, root)];
@@ -1271,6 +1308,7 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
                 sort_key: Some(f.sort_key.clone()),
                 color: f.color,
                 icon: f.icon,
+                description: f.description.clone(),
             });
             stack.push((f.id, id));
         }

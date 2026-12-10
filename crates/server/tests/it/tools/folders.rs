@@ -1,4 +1,5 @@
-//! Folders named by path and managed, copied with all in them, and their colours and icons.
+//! Folders named by path and managed, copied with all in them, their colours and icons, and their
+//! descriptions.
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -196,6 +197,44 @@ async fn a_folder_takes_a_colour_and_an_icon_that_copies_keep() {
     for bad in bad {
         assert_eq!(t.tool(&s, "style", bad.clone()).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_folder_has_a_description_read_in_the_tree_and_whole_in_its_list() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    // Made with one, which goes to the last folder of the path.
+    t.ok(&s, "mkdir", json!({ "path": "/项目/装修", "description": "老房翻新，**预算** 10 万\n\n工期两个月" })).await;
+    let tree = t.ok(&s, "tree", json!({})).await;
+    let described =
+        |tree: &Value| tree["data"].as_array().unwrap().iter().map(|f| (f["name"].clone(), f["description"].clone())).collect::<Vec<_>>();
+    assert_eq!(
+        described(&tree),
+        [(json!("/"), Value::Null), (json!("项目"), Value::Null), (json!("装修"), json!("老房翻新，**预算** 10 万…"))]
+    );
+    assert!(text(&tree).contains("装修") && text(&tree).contains("描述：老房翻新，**预算** 10 万…"), "{}", text(&tree));
+    let list = t.ok(&s, "list", json!({ "folder": "/项目/装修" })).await;
+    assert!(text(&list).contains("  描述：\n    老房翻新，**预算** 10 万\n    \n    工期两个月"), "{}", text(&list));
+    assert_eq!(list["data"]["description"], "老房翻新，**预算** 10 万\n\n工期两个月");
+
+    // Replaced whole, and copied with the folder.
+    let set = t.ok(&s, "describe", json!({ "folder": "/项目", "description": "家里的事" })).await;
+    t.ok(&s, "copy", json!({ "folder": "/项目" })).await;
+    let copies = described(&t.ok(&s, "tree", json!({})).await);
+    assert_eq!(copies[3..], [(json!("项目 副本"), json!("家里的事")), (json!("装修"), json!("老房翻新，**预算** 10 万…"))]);
+    let log = &t.ok(&s, "log", json!({ "limit": 2 })).await["data"][1]["head"];
+    assert_eq!((log["kind"].as_str(), log["detail"].as_str()), (Some("folder_described"), Some("改文件夹的描述")), "{log}");
+    // Undone, and cleared.
+    t.ok(&s, "undo", json!({ "batch": set["data"]["batch"] })).await;
+    assert_eq!(described(&t.ok(&s, "tree", json!({})).await)[1], (json!("项目"), Value::Null));
+    t.ok(&s, "describe", json!({ "folder": "/项目/装修", "description": "" })).await;
+    assert_eq!(t.ok(&s, "list", json!({ "folder": "/项目/装修" })).await["data"].get("description"), None);
+    // Read as written, to be written back the same: a code block keeps its indentation.
+    t.ok(&s, "describe", json!({ "folder": "/项目/装修", "description": "    npm run build\n" })).await;
+    let list = t.ok(&s, "list", json!({ "folder": "/项目/装修" })).await;
+    assert_eq!(list["data"]["description"], "    npm run build\n");
+    assert!(text(&list).contains("  描述：\n        npm run build"), "{}", text(&list));
+    assert_eq!(t.tool(&s, "describe", json!({ "folder": "/", "description": "全部" })).await.status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

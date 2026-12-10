@@ -177,7 +177,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       </div>
 
       {viewing ? (
-        <DescriptionView task={t} attachments={board.attachments(t.id)} onAttachment={attachments.open} />
+        <DescriptionView text={t.description} attachments={board.attachments(t.id)} onAttachment={attachments.open} />
       ) : (
         <DescriptionSection
           key={t.id}

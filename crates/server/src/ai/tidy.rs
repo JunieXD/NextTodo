@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::asked;
 use super::llm::Prompt;
-use super::organize::{chat, due_text, unwrap};
+use super::organize::{chat, descriptions, due_text, unwrap};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{
     EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, due_after_text, remind_text,
@@ -246,6 +246,10 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
     }
     if !looks.is_empty() {
         input["looks"] = looks.into();
+    }
+    let described = descriptions(&board, job.folder_id, inside);
+    if !described.is_empty() {
+        input["descriptions"] = described.into();
     }
     if !notes.is_empty() {
         input["notes"] = notes.into();

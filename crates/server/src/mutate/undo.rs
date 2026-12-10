@@ -240,7 +240,7 @@ impl Cx<'_> {
                 }
                 Effect::Folder(Change::Updated { before: b, after: a }) => {
                     if let Some((cur, owner)) = self.visible_folder(b.id)? {
-                        let restored = restore!(cur, b, a, parent_id, name, sort_key, color, icon);
+                        let restored = restore!(cur, b, a, parent_id, name, sort_key, color, icon, description);
                         self.update_folder(cur, &owner, restored)?;
                     }
                 }

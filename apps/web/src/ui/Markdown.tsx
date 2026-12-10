@@ -99,9 +99,10 @@ const urlTransform = (url: string, key: string) => {
 const short = (name: string) => ([...name].length > 16 ? `${[...name].slice(0, 16).join("")}…` : name);
 
 /** A reference: the attachment's name as it is now, which opens it; greyed out, with the name it was
- * written with, when it is not one of the task's. Written `from` `to` in the source (`positions`). */
-function Reference({ a, written, from, to, onOpen }: { a: Attachment | undefined; written: ReactNode; from?: number; to?: number; onOpen(a: Attachment): void }) {
-  if (!a) {
+ * written with, when it is not one of the task's, or where there are none to open. Written `from` `to`
+ * in the source (`positions`). */
+function Reference({ a, written, from, to, onOpen }: { a: Attachment | undefined; written: ReactNode; from?: number; to?: number; onOpen?(a: Attachment): void }) {
+  if (!a || !onOpen) {
     return (
       <span className="ref-chip gone" data-from={from} data-to={to}>
         <Icon of={FileIcon} size={14} />
@@ -125,11 +126,11 @@ export function Description({
   onPath,
 }: {
   source: string;
-  /** The task's. */
-  attachments: Attachment[];
+  /** The task's; none for a folder's, which refers to none (docs/ui.md#文件夹的描述). */
+  attachments?: Attachment[];
   /** None where the task can't be changed: its checklist doesn't tick. */
   onChange?: (source: string) => void;
-  onAttachment(a: Attachment): void;
+  onAttachment?(a: Attachment): void;
   /** A path on a computer clicked (docs/desktop.md). */
   onPath(written: string): void;
 }) {
@@ -142,7 +143,7 @@ export function Description({
     if (href.startsWith(REFERENCE)) {
       return (
         <Reference
-          a={attachments.find((a) => a.id === href.slice(REFERENCE.length))}
+          a={attachments?.find((a) => a.id === href.slice(REFERENCE.length))}
           written={children}
           from={node?.position?.start.offset}
           to={node?.position?.end.offset}

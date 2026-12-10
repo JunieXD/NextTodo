@@ -31,7 +31,7 @@ impl Cx<'_> {
 
     pub(super) fn op(&mut self, op: &Op, local: &Now) -> Result<(), ApiError> {
         match op {
-            Op::FolderCreate { id, name, parent_id, sort_key, color, icon } => {
+            Op::FolderCreate { id, name, parent_id, sort_key, color, icon, description } => {
                 if store::folder_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
@@ -47,12 +47,13 @@ impl Cx<'_> {
                     sort_key,
                     color: *color,
                     icon: *icon,
+                    description: description.clone(),
                     created_at: self.now,
                     updated_at: self.now,
                 };
                 self.create_folder(f, &owner)
             }
-            Op::FolderUpdate { id, name, parent_id, sort_key, color, icon } => {
+            Op::FolderUpdate { id, name, parent_id, sort_key, color, icon, description } => {
                 let (before, owner) = self.folder(*id)?;
                 let mut f = before.clone();
                 if let Some(name) = name {
@@ -63,6 +64,9 @@ impl Cx<'_> {
                 }
                 if let Some(icon) = icon {
                     f.icon = *icon;
+                }
+                if let Some(description) = description {
+                    f.description = description.clone();
                 }
                 if let Some(parent_id) = parent_id {
                     f.parent_id = *parent_id;

@@ -98,6 +98,25 @@ export function useShowing(folder: FolderId | null): [Task | null, () => void] {
   return [gone ? null : (t ?? null), shown];
 }
 
+/** The history entry's state while it asks folder `folder`'s page to edit its description, “添加描述”
+ * (docs/ui.md#文件夹的描述): as `useRevealRequest`. */
+export function useDescribeRequest(folder: FolderId) {
+  const state = useHistoryState<{ describe?: FolderId } | null>();
+  return state?.describe === folder ? state : null;
+}
+
+export const described = () => history.replaceState({ ...history.state, describe: undefined }, "");
+
+/** Asks folder `folder`'s page to edit its description, going there, or staying when it is the page. */
+export function useDescribe() {
+  const [location, navigate] = useLocation();
+  return (folder: FolderId) => {
+    const to = folderUrl(folder);
+    if (location === to) history.replaceState({ ...history.state, describe: folder }, "");
+    else navigate(to, { state: { describe: folder } });
+  };
+}
+
 /** How folders show: as a list, a graph, or a plugin's view, by `pluginViewKey`. */
 export type FolderView = "list" | "graph" | `${PluginId} ${string}`;
 

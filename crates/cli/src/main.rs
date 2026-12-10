@@ -437,7 +437,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Drop(DropArgs { tasks, with_after }) => write("drop", json!({ "tasks": tasks, "with_after": with_after }), j),
         Command::Reopen(ReopenArgs { tasks }) => write("reopen", json!({ "tasks": tasks }), j),
         Command::Skip(SkipArgs { tasks }) => write("skip", json!({ "tasks": tasks }), j),
-        Command::Mkdir(MkdirArgs { path }) => write("mkdir", json!({ "path": path }), j),
+        Command::Mkdir(MkdirArgs { path, description }) => {
+            let mut args = json!({ "path": path });
+            if let Some(d) = description {
+                args["description"] = d.into();
+            }
+            write("mkdir", args, j)
+        }
+        Command::Describe(DescribeArgs { folder, description, clear: _ }) => {
+            write("describe", json!({ "folder": folder, "description": description.unwrap_or_default() }), j)
+        }
         Command::Rename(RenameArgs { target, name, attachment: true }) => write("rename", json!({ "attachment": target, "name": name }), j),
         Command::Rename(RenameArgs { target, name, attachment: false }) => write("rename", json!({ "folder": target, "name": name }), j),
         Command::Attach(AttachArgs { task, files, name }) => attach(&task, &files, name, j),

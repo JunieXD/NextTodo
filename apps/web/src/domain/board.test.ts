@@ -73,6 +73,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     sort_key: f.key,
     color: null,
     icon: null,
+    description: "",
     created_at: 0,
     updated_at: 0,
   }));

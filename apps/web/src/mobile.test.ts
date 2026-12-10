@@ -13,7 +13,7 @@ const task = (n: number, title: string, extra: Partial<Task>): Task => ({
 });
 
 test("the agenda widget lists what is due and what has ended in the folders picked, from last month's six weeks to the end of the month after next's, with the later times of repeating ones, and only days with some", () => {
-  const folder = (n: number, name: string) => ({ id: id(n), parent_id: null, name, sort_key: `a${n}`, color: null, icon: null, created_at: 0, updated_at: 0 });
+  const folder = (n: number, name: string) => ({ id: id(n), parent_id: null, name, sort_key: `a${n}`, color: null, icon: null, description: "", created_at: 0, updated_at: 0 });
   const snapshot: Snapshot = {
     folders: [folder(10, "工作"), folder(11, "生活")],
     tasks: [

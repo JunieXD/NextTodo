@@ -153,6 +153,7 @@ tools! {
     Write "mkdir"(MkdirArgs) => write::mkdir, "新建文件夹，路径上缺少的层级一并新建。";
     Write "rename"(RenameArgs) => write::rename, "重命名文件夹或附件。";
     Write "move"(MoveArgs) => write::move_to, "将事项或文件夹移到一个已有的文件夹，/ 即根目录。移入、移出共享的文件夹时，移除连到外部的依赖和无法查看新位置的负责人，并改用新主人的编号。";
+    Write "describe"(DescribeArgs) => write::describe, "设置文件夹的描述：这个文件夹放什么、项目的背景，Markdown，整段替换，空字符串清除。描述显示在文件夹页，tree 和 list 里也有，用来判断事项该放进哪个文件夹。";
     Write "style"(StyleArgs) => write::style, "设置文件夹的颜色和图标；颜色也用于其中事项的勾选圆圈和日历中的事项块（用户关闭“事项用文件夹的颜色”时除外）。为 null 时恢复默认，未提供的不修改。";
     Write "set_prefs"(SetPrefsArgs) => write::set_prefs, "修改用户跟着账号的设置，仅修改提供的项，每台设备随之改变；仅在用户明确要求修改设置时使用。不记入改动记录，不能撤销。";
     Write "tag"(TagArgs) => write::tag, "修改标签的名称（改为已有的即合并）、颜色、是否在月历上标出和倒数日，或删除标签；仅提供 name 时新建该标签（已存在则报错），即使尚无事项带有该标签，也列在我的标签中；改名和删除仅修改我能编辑的事项，可撤销。给事项添加、移除标签用 add 的 tags 和 edit 的 tag、untag。";

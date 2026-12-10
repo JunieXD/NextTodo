@@ -36,7 +36,7 @@ use crate::ai::settings::Synced;
 /// 21: the default reminders may go by the start too.
 /// 22: an attachment may have a file other than its first, saved back from a computer; every app and
 /// browser is on the list of devices, saying which it is and whether a phone or a computer; some
-/// switches of the settings are built-in plugins, turned on by device.
+/// switches of the settings are built-in plugins, turned on by device; a folder may have a description.
 pub(crate) const FORMAT: i64 = 22;
 
 #[derive(Debug, Serialize, Deserialize)]

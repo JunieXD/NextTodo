@@ -85,6 +85,8 @@ pub enum Command {
     Mv(MvArgs),
     #[command(about = tr!("设文件夹的颜色和图标"))]
     Style(StyleArgs),
+    #[command(about = tr!("设文件夹的描述：放什么、项目的背景，Markdown，整段替换"))]
+    Describe(DescribeArgs),
     #[command(about = tr!("我的标签：各有几项待办，颜色、是否在月历上标出和倒数日"))]
     Tags,
     #[command(about = tr!("新建标签（仅指定名称），为标签改名（改为已有的即合并）、设置颜色、月历标记和倒数日，或删除标签"))]
@@ -465,6 +467,17 @@ pub struct SkipArgs {
 #[derive(Args)]
 pub struct MkdirArgs {
     pub path: String,
+    #[arg(short, long, allow_hyphen_values = true, help = tr!("最后一层文件夹的描述，Markdown"))]
+    pub description: Option<String>,
+}
+
+#[derive(Args)]
+pub struct DescribeArgs {
+    pub folder: String,
+    #[arg(required_unless_present = "clear", allow_hyphen_values = true, help = tr!("描述，Markdown"))]
+    pub description: Option<String>,
+    #[arg(long, conflicts_with = "description", help = tr!("清除描述"))]
+    pub clear: bool,
 }
 
 #[derive(Args)]

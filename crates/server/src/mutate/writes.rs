@@ -194,7 +194,8 @@ impl Cx<'_> {
         }
         let from = self.space(owner, Some(before.id))?;
         let shared = from.root == Some(before.id);
-        if shared && owner != self.user {
+        // Its description is what is in it, which the members who can edit change too.
+        if shared && owner != self.user && (Folder { description: before.description.clone(), ..after.clone() }) != before {
             return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
         }
         let (new_owner, to) = if after.parent_id == before.parent_id {

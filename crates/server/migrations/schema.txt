@@ -1046,3 +1046,14 @@ table files:
         -- Only a file no one uses is cleared, and then it is everyone's.
         CHECK (NOT purged OR (unused_at IS NOT NULL AND NOT staged))
     ) STRICT
+-- migration 64
+table folders:
+    CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '') STRICT

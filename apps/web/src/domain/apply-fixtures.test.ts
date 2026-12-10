@@ -32,7 +32,7 @@ function given(c: Case): Data {
   const keys = lastKeys([], Math.max(c.folders?.length ?? 0, c.tasks?.length ?? 0));
   const jobs = new Set(c.jobs?.map(([id]) => id));
   return fromSnapshot({
-    folders: (c.folders ?? []).map(([id, parent_id], i) => ({ id, parent_id, name: id, sort_key: keys[i], color: null, icon: null, created_at: 0, updated_at: 0 })),
+    folders: (c.folders ?? []).map(([id, parent_id], i) => ({ id, parent_id, name: id, sort_key: keys[i], color: null, icon: null, description: "", created_at: 0, updated_at: 0 })),
     tasks: (c.tasks ?? []).map(([id, folder_id, assignees = [], tags = []], i) => ({
       id,
       number: i + 1,
@@ -90,6 +90,7 @@ type Seen = ReturnType<typeof seen>;
 /** What the case looks at of the data. */
 const seen = (d: Data) => ({
   folders: Object.fromEntries([...d.folders.values()].map((f) => [f.id, f.parent_id])),
+  descriptions: Object.fromEntries([...d.folders.values()].flatMap((f) => (f.description ? [[f.id, f.description]] : []))),
   tasks: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.folder_id])),
   deps: [...d.deps.values()].map((dep) => [dep.before, dep.after]),
   assignees: Object.fromEntries([...d.tasks.values()].filter((t) => t.assignees.length).map((t) => [t.id, t.assignees])),

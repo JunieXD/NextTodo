@@ -116,7 +116,7 @@ test("a copy saved before sharing has the user in it, and every task as theirs",
   for (const t of base.tasks) expect(t).toMatchObject({ assignees: [], created_by: u, updated_by: u });
 });
 
-test("folders saved before they had colours and icons have the defaults, deleted ones too", async () => {
+test("folders saved before they had colours, icons and descriptions have the defaults, deleted ones too", async () => {
   const u = user(8);
   await load(someone(u), "here");
   const folder = { id: "f", parent_id: null, name: "旧", sort_key: "a0", created_at: 0, updated_at: 0 };
@@ -125,9 +125,9 @@ test("folders saved before they had colours and icons have the defaults, deleted
   const old = { ...copy(3), base: { ...Store.empty().base, folders: [folder] }, log: [[deletion, [{ kind: "folder", before: deleted, after: null }]]] };
   await (await raw()).put("copies", old, [u, "here"]);
   const { base, log } = (await load(someone(u), "here"))!;
-  expect(base.folders).toEqual([{ ...folder, color: null, icon: null }]);
+  expect(base.folders).toEqual([{ ...folder, color: null, icon: null, description: "" }]);
   // Undoing the deletion brings it back as folders are now.
-  expect(log).toEqual([[deletion, [{ kind: "folder", before: { ...deleted, color: null, icon: null }, after: null }]]]);
+  expect(log).toEqual([[deletion, [{ kind: "folder", before: { ...deleted, color: null, icon: null, description: "" }, after: null }]]]);
 });
 
 test("a reminder saved before tasks could have several is the one of a list, wherever a due date is", async () => {

@@ -34,6 +34,7 @@ import * as local from "../local";
 import { tr } from "../i18n";
 import { PluginIcon, PluginPageBody, PluginPageList, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
 import { said } from "./plugin-switches";
+import { FolderDescription } from "./folder-description";
 
 /** The tabs, in the order of the tab bar. */
 const TABS = ["next", "calendar", "folders", "plugins", "settings"];
@@ -354,6 +355,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
           </span>
         )}
       </div>
+      {f && !batch.on && <FolderDescription key={f.id} folder={f} />}
       {batch.on ? null : f ? (
         <div className="view-seg">
           <FolderViewSeg folder={folder} />

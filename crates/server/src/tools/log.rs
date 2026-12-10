@@ -194,6 +194,7 @@ enum Kind {
     FolderMoved,
     FolderSorted,
     FolderStyled,
+    FolderDescribed,
     FolderDeleted,
     TaskCreated,
     TaskDone,
@@ -233,6 +234,7 @@ impl Kind {
             Kind::FolderMoved => tr!("移动文件夹", context = "log"),
             Kind::FolderSorted => tr!("调整文件夹顺序", context = "log"),
             Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
+            Kind::FolderDescribed => tr!("改文件夹的描述", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
             Kind::TaskCreated => tr!("添加", context = "log"),
             Kind::TaskDone => tr!("完成", context = "log"),
@@ -270,6 +272,7 @@ impl Kind {
             Kind::FolderMoved => tr!("移动 {{count}} 个文件夹", count = count),
             Kind::FolderSorted => tr!("调整顺序 {{count}} 个文件夹", count = count),
             Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
+            Kind::FolderDescribed => tr!("改描述 {{count}} 个文件夹", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
             Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
             Kind::TaskDone => tr!("完成 {{count}} 项", count = count),
@@ -315,6 +318,7 @@ impl Kind {
             | Kind::FolderMoved
             | Kind::FolderSorted
             | Kind::FolderStyled
+            | Kind::FolderDescribed
             | Kind::TaskDone
             | Kind::TaskDropped
             | Kind::TaskReopened
@@ -341,6 +345,7 @@ impl Kind {
             Kind::FolderMoved => "folder_moved",
             Kind::FolderSorted => "folder_sorted",
             Kind::FolderStyled => "folder_styled",
+            Kind::FolderDescribed => "folder_described",
             Kind::FolderDeleted => "folder_deleted",
             Kind::TaskCreated => "task_created",
             Kind::TaskDone => "task_done",
@@ -451,6 +456,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             // Its place among the same folders; a move puts it somewhere in the new one anyway.
             if before.parent_id == after.parent_id && before.sort_key != after.sort_key {
                 found.push((Kind::FolderSorted, old.clone(), json!({ "folder": old })));
+            }
+            if before.description != after.description {
+                found.push((Kind::FolderDescribed, old.clone(), json!({ "folder": old })));
             }
             if before.color != after.color || before.icon != after.icon {
                 let mut data = json!({ "folder": old });
@@ -1068,5 +1076,6 @@ fn folder_values(f: &Folder, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Parent, Some(n.path(f.parent_id))),
         (ChangedField::Color, f.color.map(String::from)),
         (ChangedField::Icon, f.icon.map(|i| i.as_str().to_owned())),
+        (ChangedField::Description, (!f.description.as_str().is_empty()).then(|| f.description.as_str().to_owned())),
     ]
 }

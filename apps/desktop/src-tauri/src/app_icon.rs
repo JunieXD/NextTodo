@@ -91,6 +91,10 @@ fn picture(app: &AppHandle, icon: &str) -> Result<Option<Vec<u8>>, String> {
 /// In the Dock at once; the app's own again with none.
 #[cfg(target_os = "macos")]
 fn put_on(app: &AppHandle, png: Option<Vec<u8>>) -> Result<(), String> {
+    // None is the bundle's icon, and a development build runs outside one: there the app's own is the one
+    // Tauri puts in the Dock as it starts, tauri.conf.json's .icns.
+    #[cfg(debug_assertions)]
+    let png = png.or_else(|| tauri::is_dev().then(|| include_bytes!("../icons/icon.icns").to_vec()));
     app.run_on_main_thread(move || {
         use objc2::AllocAnyThread;
         let mtm = objc2::MainThreadMarker::new().expect("on the main thread");

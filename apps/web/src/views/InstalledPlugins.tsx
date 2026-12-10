@@ -12,14 +12,16 @@ import type { Manifest } from "../api/types/Manifest";
 import type { PluginId } from "../api/types/PluginId";
 import { thisDevice, thisKind } from "../devices";
 import { Rejected } from "../domain/apply";
-import { dateOf } from "../domain/dates";
+import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
+import { useErrors } from "../plugins/errors";
+import { runsPlugins, supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
 import { Action, Info, Select } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { tr } from "../i18n";
 import { sizeLabel } from "./attachments";
-import { pluginUrl, settingsUrl } from "./nav";
+import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { EnableGroup, PluginRow, allows, caution, installedName, said } from "./plugin-switches";
 
 const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机") : tr("电脑"))).join(tr("、"));
@@ -33,9 +35,10 @@ export function InstalledGroup() {
       <h2 className="group-title">{tr("已安装")}</h2>
       <div className="group settings">
         {installed.map(({ id, m }) => (
-          <PluginRow key={id} id={id} name={installedName(m)} about={said(m.description)} />
+          <PluginRow key={id} id={id} name={installedName(m)} about={supports(m.api) ? said(m.description) : tr("更新 NextTodo 后才能用")} />
         ))}
       </div>
+      {!runsPlugins && <p className="group-note">{tr("App 里还不能运行社区插件，请在网页上使用")}</p>}
     </>
   );
 }
@@ -59,6 +62,8 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const { store } = useSession();
   const { confirm, choose } = useFeedback();
   const update = useInstall(id);
+  const running = useRunning().some((p) => p.id === id);
+  const errors = useErrors(id);
   const k = board.snapshot.plugins.find((p) => p.id === id)?.package;
   if (!k) return null;
   const m = k.manifest;
@@ -85,6 +90,11 @@ export function InstalledPage({ id }: { id: PluginId }) {
         {tr("{{author}} · {{version}} · 本地", { author: m.author.name, version: m.version })}
       </p>
       <EnableGroup id={id} />
+      {m.settings && running && (
+        <div className="group settings">
+          <Action label={tr("设置")} onClick={() => navigate(pluginSettingsUrl(id))} />
+        </div>
+      )}
       {!m.screens.includes(thisKind) && <p className="group-note">{thisKind === "phone" ? tr("作者没有适配手机，在这台设备上可能不好用") : tr("作者没有适配电脑，在这台设备上可能不好用")}</p>}
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
@@ -108,6 +118,24 @@ export function InstalledPage({ id }: { id: PluginId }) {
           <div className="row-inner">{tr("删除插件")}</div>
         </button>
       </div>
+      {errors.length > 0 && (
+        <>
+          <h2 className="group-title">{tr("出错记录")}</h2>
+          <div className="group">
+            {errors.map((e, n) => (
+              <div key={n} className="row">
+                <div className="row-inner">
+                  <span className="folder-main">
+                    <span>{e.message}</span>
+                    <span className="folder-sub">{formatEnded(e.at, now)}</span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="group-note">{tr("插件在后台出的错，只记在这台设备上")}</p>
+        </>
+      )}
       {update.element}
     </>
   );

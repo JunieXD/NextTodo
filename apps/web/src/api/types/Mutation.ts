@@ -2,6 +2,7 @@
 import type { Date } from "./Date";
 import type { MutationId } from "./MutationId";
 import type { Op } from "./Op";
+import type { PluginId } from "./PluginId";
 import type { Time } from "./Time";
 
 /**
@@ -12,4 +13,8 @@ export type Mutation = { id: MutationId, ops: Array<Op>,
  * The day and time on the device that made it, which a due date some days after a task's
  * prerequisites are done counts from (docs/api.md#改动).
  */
-today?: Date, time?: Time, };
+today?: Date, time?: Time, 
+/**
+ * The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins.md#插件的数据).
+ */
+plugin?: PluginId, };

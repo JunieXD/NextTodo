@@ -834,9 +834,9 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         return Err(ApiError::invalid(tr!("条数须在 1 到 100 之间"), Some("limit".into())));
     }
     let mut stmt = c.prepare(
-        "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
+        "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id, m.plugin
          FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
-         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5)
+         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5) AND (?6 IS NULL OR m.plugin = ?6)
            AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove', 'plugin.enable', 'plugin.install', 'plugin.remove', 'plugin.set', 'plugin.badge')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
@@ -848,13 +848,15 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         seq: i64,
         user: String,
         actor: Option<String>,
+        plugin: Option<PluginId>,
         device: Option<String>,
         ops: Vec<Op>,
         effects: Vec<Effect>,
         created_at: i64,
     }
     let mut rows = Vec::new();
-    for r in stmt.query_map(params![cx.user, limit, before, deleted, a.batch], |r| {
+    let only = if a.batch.is_some() { None } else { a.plugin };
+    for r in stmt.query_map(params![cx.user, limit, before, deleted, a.batch, only], |r| {
         let kind: Option<String> = r.get(3)?;
         let name: Option<String> = r.get(4)?;
         Ok((
@@ -866,14 +868,16 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             r.get::<_, String>(6)?,
             r.get(7)?,
             r.get(8)?,
+            r.get(9)?,
         ))
     })? {
-        let (seq, user, actor, device, ops, effects, created_at, id) = r?;
+        let (seq, user, actor, device, ops, effects, created_at, id, plugin) = r?;
         rows.push(Row {
             id,
             seq,
             user,
             actor,
+            plugin,
             device,
             ops: serde_json::from_str(&ops)?,
             effects: serde_json::from_str(&effects)?,
@@ -926,10 +930,12 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             }
             _ => None,
         };
-        let source = match (&r.device, r.user == cx.user) {
-            (Some(device), true) if r.actor.is_none() => tr!("{{v1}}（{{v2}}）", v1 = tr!("本人"), v2 = device),
-            (_, true) => r.actor.as_deref().map_or_else(|| tr!("本人"), actor),
-            (_, false) => source(&names.person(&r.user), r.actor.as_deref()),
+        let source = match (&r.plugin, &r.device, r.user == cx.user) {
+            (Some(p), _, true) => plugin_name(c, &r.user, p)?,
+            (Some(p), _, false) => tr!("{{v1}} 的 {{actor}}", v1 = names.person(&r.user), actor = plugin_name(c, &r.user, p)?),
+            (None, Some(device), true) if r.actor.is_none() => tr!("{{v1}}（{{v2}}）", v1 = tr!("本人"), v2 = device),
+            (None, _, true) => r.actor.as_deref().map_or_else(|| tr!("本人"), actor),
+            (None, _, false) => source(&names.person(&r.user), r.actor.as_deref()),
         };
         let undone = is_undone(&r.id);
         let marked = if undone { format!(" · {}", tr!("已撤销")) } else { String::new() };
@@ -948,6 +954,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             batch: r.seq,
             user: (r.user != cx.user).then(|| names.username(&r.user)),
             actor: r.actor.clone(),
+            plugin: r.plugin.clone(),
             source,
             created_at: r.created_at,
             summary,
@@ -968,6 +975,8 @@ pub struct LogBatch {
     batch: i64,
     user: Option<String>,
     actor: Option<String>,
+    /// The plugin that made it, by its ID.
+    plugin: Option<PluginId>,
     source: String,
     created_at: i64,
     summary: String,
@@ -1068,6 +1077,14 @@ fn who(b: &Board, user: &str, via: Option<&str>) -> String {
         return via.map_or_else(|| tr!("本人"), actor);
     }
     source(&b.person(user).map_or_else(text::left, |p| p.display_name.clone()), via)
+}
+
+/// A plugin of `user`'s as a change's source: `插件“番茄钟”` by the name it has now; by its ID once removed.
+fn plugin_name(c: &Connection, user: &str, id: &PluginId) -> Result<String, ApiError> {
+    let name = store::load_plugin(c, user, id)?
+        .and_then(|p| p.package)
+        .map_or_else(|| id.as_str().to_owned(), |k| k.manifest.name.of(i18n::speaking()).to_owned());
+    Ok(tr!("插件“{{name}}”", name = name))
 }
 
 /// Someone else's change, by name: `Bob`, or by their token: `Bob 的 Claude Code`.

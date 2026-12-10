@@ -3,17 +3,21 @@
 
 import { Check, Ellipsis, type LucideIcon } from "lucide-react";
 import { ContextMenu as Context, DropdownMenu } from "radix-ui";
-import { type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
+import { Fragment, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { useBack } from "./back";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { Icon } from "./icons";
 
 export interface MenuItem {
   icon: LucideIcon;
+  /** Shown in place of `icon`: a plugin's own. */
+  picture?: ReactElement;
   label: string;
   danger?: boolean;
   /** Of items that are a choice, whether it is the one chosen: then it is ticked. */
   checked?: boolean;
+  /** Set off by a line from the items before it. */
+  apart?: boolean;
   onSelect(): void;
 }
 
@@ -25,7 +29,7 @@ const itemProps = (item: MenuItem) => ({
 
 const itemBody = (item: MenuItem) => (
   <>
-    <Icon of={item.icon} />
+    {item.picture ?? <Icon of={item.icon} />}
     {item.label}
     {item.checked && (
       <span className="tick">
@@ -57,10 +61,11 @@ export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?:
       </Context.Trigger>
       <Context.Portal container={root}>
         <Context.Content className="menu" collisionBoundary={safe}>
-          {items.map((item) => (
-            <Context.Item key={item.label} {...itemProps(item)}>
-              {itemBody(item)}
-            </Context.Item>
+          {items.map((item, n) => (
+            <Fragment key={n}>
+              {item.apart && <Context.Separator className="menu-line" />}
+              <Context.Item {...itemProps(item)}>{itemBody(item)}</Context.Item>
+            </Fragment>
           ))}
         </Context.Content>
       </Context.Portal>
@@ -137,10 +142,11 @@ export function MenuButton({
           // that opens on a click.
           onClick={(e) => e.stopPropagation()}
         >
-          {items.map((item) => (
-            <DropdownMenu.Item key={item.label} {...itemProps(item)}>
-              {itemBody(item)}
-            </DropdownMenu.Item>
+          {items.map((item, n) => (
+            <Fragment key={n}>
+              {item.apart && <DropdownMenu.Separator className="menu-line" />}
+              <DropdownMenu.Item {...itemProps(item)}>{itemBody(item)}</DropdownMenu.Item>
+            </Fragment>
           ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>

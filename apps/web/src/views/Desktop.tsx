@@ -22,11 +22,14 @@ import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
+import { PluginIcon, PluginPageBody, PluginViewBody, usePluginPageAt } from "./PluginPages";
+import { said } from "./plugin-switches";
+import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
-import { folderUrl, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
+import { folderUrl, pluginPageUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
@@ -81,16 +84,19 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setAsked(request);
     if (request) setQuery("");
   }
-  const [view] = useFolderView();
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
+  const view = useShownView(folder);
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
+  const pluginPage = usePluginPageAt(location);
   const at =
     location === "/done"
       ? "done"
       : location === "/calendar" && calendar
         ? "calendar"
-        : location.startsWith("/folders")
+        : pluginPage !== undefined
+          ? "plugin"
+          : location.startsWith("/folders")
           ? (folder ?? "root")
           : location.startsWith("/settings")
             ? "settings"
@@ -144,6 +150,15 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
   } else if (at === "calendar") {
     main = <CalendarPage now={now} />;
+  } else if (at === "plugin") {
+    // Turned off here or removed meanwhile, say.
+    main = pluginPage ? (
+      <Page title={said(pluginPage.page.title)} scroll={false}>
+        <PluginPageBody of={pluginPage} />
+      </Page>
+    ) : (
+      <Redirect to="/" replace />
+    );
   } else if (at !== "root" && !board.folder(at)) {
     main = <Redirect to="/folders" replace />;
   } else {
@@ -155,7 +170,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     ) : (
       <div className="head-actions">
         <SharedWith folder={id} />
-        <FolderViewSeg />
+        <FolderViewSeg folder={id} />
         <FolderMenu folder={id} />
       </div>
     );
@@ -177,6 +192,10 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         <Page title={title} icon={icon} crumbs={crumbs} actions={actions} scroll={false}>
           <FolderGraph folder={id} across now={now} />
         </Page>
+      ) : typeof view !== "string" ? (
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />} scroll={false}>
+          <PluginViewBody of={view} folder={f!.id} />
+        </Page>
       ) : (
         <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
           <FolderBody key={at} folder={id} now={now} />
@@ -191,7 +210,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       style={{ "--sidebar": `${columns.shown.sidebar}px`, "--pane": `${columns.shown.pane}px` }}
       onTransitionEnd={(e) => e.target === e.currentTarget && !open && setShown(null)}
     >
-      <Sidebar at={query.trim() ? null : at} query={query} setQuery={search} />
+      <Sidebar at={query.trim() ? null : at === "plugin" ? location : at} query={query} setQuery={search} />
       <main
         className={`main${batch.on ? " choosing" : ""}`}
         onClick={(e) => blank(e) && close()}
@@ -296,9 +315,11 @@ function Page(p: {
   );
 }
 
+/** `at`, where the middle column is: a folder, a page of NextTodo's own, or the address of a plugin's page. */
 function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void }) {
   const { board } = useView();
   const calendar = useBuiltIn("calendar");
+  const pages = usePluginPages();
   const listed = useFilter(board, "next");
   const [, navigate] = useLocation();
   const collapsed = useClosedFolders(board.me);
@@ -389,6 +410,16 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
               <span>{tr("日历")}</span>
             </button>
           )}
+          {pages.map(({ plugin, page }) => {
+            const to = pluginPageUrl(plugin.id, page.id);
+            return (
+              <button key={to} className={`sb-item${at === to ? " on" : ""}`} onClick={() => go(to)}>
+                <span className="tw" />
+                <PluginIcon k={plugin.package!} path={page.icon} size={18} />
+                <span>{said(page.title)}</span>
+              </button>
+            );
+          })}
           <div className="sb-label">
             {tr("文件夹")}
             {nested.length > 0 && (

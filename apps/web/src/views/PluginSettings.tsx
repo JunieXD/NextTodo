@@ -8,13 +8,15 @@ import type { PluginId } from "../api/types/PluginId";
 import { app } from "../api/http";
 import * as local from "../local";
 import { canLock } from "../lock";
+import { useRunning } from "../plugins/here";
 import { useView } from "../session";
 import { Action, Switch } from "../ui/controls";
 import { tr } from "../i18n";
 import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
-import { type SettingsSection, addPluginUrl, pluginUrl, settingsUrl } from "./nav";
+import { InstalledSettings } from "./PluginPages";
+import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { EnableGroup, PluginRow, Row, installedName, onHere } from "./plugin-switches";
 
 /** The built-in plugins each device turns on for itself alone, kept on it (docs/design/plugins.md#内置插件). */
@@ -50,11 +52,9 @@ const SETTINGS: Partial<Record<BuiltInPlugin, SettingsSection>> = {
   push: "reminders",
 };
 
-/** A plugin's page, by the plugin's id, or the page to add one; with its title. */
-export interface PluginAt {
-  id: BuiltInPlugin | PluginId | "add";
-  title: string;
-}
+/** A plugin's page, by the plugin's id, or the page to add one; or an installed one's settings, under the
+ * page of `settingsOf`, its name. With its title. */
+export type PluginAt = { id: BuiltInPlugin | PluginId | "add"; title: string } | { id: PluginId; title: string; settingsOf: string };
 
 const isBuiltIn = (id: string): id is BuiltInPlugin => Object.hasOwn(ABOUT, id);
 
@@ -78,6 +78,8 @@ export function useBuiltIns(): BuiltInPlugin[] {
 export function usePluginAt(location: string): PluginAt | null {
   const { board } = useView();
   const built = useBuiltIns().find((p) => location === pluginUrl(p));
+  const set = useRunning().find((p) => p.package!.manifest.settings && location === pluginSettingsUrl(p.id));
+  if (set) return { id: set.id, title: tr("设置"), settingsOf: installedName(set.package!.manifest) };
   if (built) return { id: built, title: ABOUT[built][0] };
   if (location === addPluginUrl) return { id: "add", title: tr("添加插件") };
   const p = board.snapshot.plugins.find((p) => p.package && location === pluginUrl(p.id));
@@ -144,7 +146,9 @@ function About({ p }: { p: BuiltInPlugin }) {
 }
 
 /** A plugin's page: what it is, where it is on, and where its settings are; or the page to add one. */
-export function PluginPage({ at: { id } }: { at: PluginAt }) {
+export function PluginPage({ at }: { at: PluginAt }) {
+  if ("settingsOf" in at) return <InstalledSettings id={at.id} />;
+  const { id } = at;
   if (id === "add") return <AddPluginPage />;
   if (!isBuiltIn(id)) return <InstalledPage id={id} />;
   return id === "privacy_lock" ? <LockPluginPage /> : id === "system_calendar" ? <CalendarPluginPage /> : <BuiltInPage b={id} />;

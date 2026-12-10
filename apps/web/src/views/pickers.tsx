@@ -18,7 +18,8 @@ import { tr } from "../i18n";
 
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
- * a note for AI organizing, any. The folders others share with the user follow, apart. */
+ * a note for AI organizing, any; for a plugin, any but the root. The folders others share with the user
+ * follow, apart. */
 export function FolderPicker({
   mode,
   current,
@@ -26,7 +27,7 @@ export function FolderPicker({
   onPick,
   onClose,
 }: {
-  mode: "add" | "move" | "note";
+  mode: "add" | "move" | "note" | "plugin";
   current?: FolderId | null;
   exclude?: FolderId;
   onPick(f: FolderId | null): void;
@@ -53,11 +54,12 @@ export function FolderPicker({
       </button>
     );
   };
-  // Those it can be put in: not where the user can only view (docs/ui/sharing.md).
-  const tree = board.folderTree().filter((f) => board.editable(f));
+  // Those it can be put in: not where the user can only view (docs/ui/sharing.md); for a plugin, any but
+  // the root.
+  const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null : board.editable(f)));
   const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
-    <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹") }[mode]} onClose={onClose}>
+    <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]} onClose={onClose}>
       <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
       {theirs.length > 0 && (
         <>
@@ -145,26 +147,23 @@ export function FolderCheckRows({
  * close a loop are shown but cannot be picked. One not there yet is created from the search, in the
  * folder the panel is at. */
 export function TaskPicker({
-  task,
-  dir,
+  link,
   onPick,
-  onCreate,
   onClose,
 }: {
-  task: Task;
-  dir: "pred" | "succ";
+  /** The task to link to, which way, and how to make one not there yet; without, for a plugin, any task. */
+  link?: { task: Task; dir: "pred" | "succ"; onCreate(title: string, folder: FolderId | null): void };
   onPick(t: Task): void;
-  onCreate(title: string, folder: FolderId | null): void;
   onClose(): void;
 }) {
   const { board } = useView();
   const [query, setQuery] = useState("");
   // `move`: the last step, into a subfolder or up, whose way the folder's page slides in.
-  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back" }>({ folder: task.folder_id });
-  const top = board.sharedRoot(task.folder_id) ?? null;
+  const [nav, setNav] = useState<{ folder: FolderId | null; move?: "forth" | "back" }>({ folder: link?.task.folder_id ?? null });
+  const top = link ? (board.sharedRoot(link.task.folder_id) ?? null) : null;
   // Deleted meanwhile, on another device say, or out of the task's shared folder, the task moved: from
   // the top.
-  const at = board.hasFolder(nav.folder) && (board.sharedRoot(nav.folder) ?? null) === top ? nav.folder : top;
+  const at = board.hasFolder(nav.folder) && (!link || (board.sharedRoot(nav.folder) ?? null) === top) ? nav.folder : top;
   const go = (folder: FolderId | null, move: "forth" | "back") => setNav({ folder, move });
   const field = useRef<HTMLLabelElement>(null);
   const color = useTaskColor();
@@ -174,11 +173,11 @@ export function TaskPicker({
   useLayoutEffect(() => {
     field.current!.parentElement!.scrollTo(0, 0);
   }, [at, searching]);
-  const linked = new Set([task.id, ...(dir === "pred" ? board.before(task) : board.after(task)).map((t) => t.id)]);
-  const choice = (t: Task) => !linked.has(t.id) && board.together(t, task);
+  const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
+  const choice = (t: Task) => !link || (!linked.has(t.id) && board.together(t, link.task));
   const choices = board.snapshot.tasks.filter(choice);
   const row = (t: Task, path: boolean) => {
-    const loop = dir === "pred" ? board.chain(task.id, t.id) : board.chain(t.id, task.id);
+    const loop = link && (link.dir === "pred" ? board.chain(link.task.id, t.id) : board.chain(t.id, link.task.id));
     const note = loop ? tr("添加后将形成循环") : path && board.place(t.folder_id);
     const status = board.status(t);
     return (
@@ -202,13 +201,13 @@ export function TaskPicker({
       .sort(choices.filter((t) => matches(t, q)))
       .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null))
       .slice(0, 100);
-    const title = checkTitle(query);
+    const title = link ? checkTitle(query) : null;
     list = (
       <>
-        {(title.ok || found.length > 0) && (
+        {(title?.ok || found.length > 0) && (
           <div className="group picker">
-            {title.ok && (
-              <button className="row dep add-row" onClick={() => (onCreate(title.value, at), onClose())}>
+            {link && title?.ok && (
+              <button className="row dep add-row" onClick={() => (link.onCreate(title.value, at), onClose())}>
                 <div className="row-inner">
                   <Icon of={Plus} />
                   <span className="dep-main">
@@ -226,8 +225,8 @@ export function TaskPicker({
     );
   } else {
     // Only the folders with something to pick, at any depth.
-    const subs = board
-      .subfolders(at)
+    // At the root, the folders others share with the user too.
+    const subs = [...board.subfolders(at), ...(at === null ? board.sharedWithMe() : [])]
       .map((f) => ({ f, n: choices.filter((t) => board.inSubtree(t.folder_id, f.id)).length }))
       .filter(({ n }) => n > 0);
     const here = board.tasksIn(at).filter(choice);
@@ -266,16 +265,24 @@ export function TaskPicker({
           ))}
           {here.map((t) => row(t, false))}
         </div>
-        {subs.length + here.length === 0 && <p className="empty">{tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("此处暂无可选的事项。") })}</p>}
+        {subs.length + here.length === 0 && (
+          <p className="empty">
+            {link
+              ? tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("此处暂无可选的事项。") })
+              : at === top
+                ? tr("暂无可选的事项。")
+                : tr("此处暂无可选的事项。")}
+          </p>
+        )}
       </div>
     );
   }
   return (
-    <Modal title={dir === "pred" ? tr("添加前置") : tr("添加后续")} onClose={onClose}>
+    <Modal title={link ? (link.dir === "pred" ? tr("添加前置") : tr("添加后续")) : tr("选择事项")} onClose={onClose}>
       <label className="search" ref={field}>
         <Icon of={Search} size={18} />
         {/* Back from the results, the folder's page shows again without sliding in. */}
-        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={tr("搜索或新建")} autoComplete="off" />
+        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={link ? tr("搜索或新建") : tr("搜索")} autoComplete="off" />
       </label>
       {list}
     </Modal>

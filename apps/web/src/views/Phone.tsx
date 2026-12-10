@@ -1,6 +1,6 @@
 // The phone layout: one page at a time with a tab bar, details in a bottom sheet.
 
-import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, ListChecks, Search } from "lucide-react";
+import { CalendarDays, ChevronLeft, CircleCheck, Folder as FolderIcon, History, ListChecks, Puzzle, Search } from "lucide-react";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
@@ -22,19 +22,21 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
-import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { readyIn, useFilter } from "../next-filter";
-import { folderUrl, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
+import { PLUGIN_PAGES_URL, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./Settings";
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
+import { PluginIcon, PluginPageBody, PluginPageList, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import { said } from "./plugin-switches";
 
 /** The tabs, in the order of the tab bar. */
-const TABS = ["next", "calendar", "folders", "settings"];
+const TABS = ["next", "calendar", "folders", "plugins", "settings"];
 
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
@@ -48,18 +50,22 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const folder = location.match(/^\/folders\/([^/]+)$/)?.[1] ?? null;
   const settings = useSettingsAt(location);
   const calendar = useBuiltIn("calendar");
-  const tabs = calendar ? TABS : TABS.filter((t) => t !== "calendar");
+  const plugins = usePluginsTab();
+  const pluginPage = usePluginPageAt(location);
+  const tabs = TABS.filter((t) => (t !== "calendar" || calendar) && (t !== "plugins" || plugins));
   const tab = location.startsWith("/folders")
     ? "folders"
     : location.startsWith("/settings")
       ? "settings"
       : location === "/calendar" && calendar
         ? "calendar"
-        : "next";
+        : (location === PLUGIN_PAGES_URL || pluginPage !== undefined) && plugins
+          ? "plugins"
+          : "next";
   // Going deeper in a tab (into a folder, to what is done, to a section of the settings) slides the
   // new page in from the right; going back, the other way.
   const depth =
-    tab === "next" ? Number(location === "/done") : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
+    tab === "next" ? Number(location === "/done") : tab === "plugins" ? Number(location !== PLUGIN_PAGES_URL && plugins?.to === PLUGIN_PAGES_URL) : tab === "settings" ? (settings?.channel || settings?.plugin ? 2 : Number(!!settings?.section)) : folder && board.folder(folder) ? board.depth(folder) : 0;
   const [page, setPage] = useState({ tab, depth, anim: "" });
   if (page.tab !== tab || page.depth !== depth) {
     const anim = tab === page.tab ? (depth > page.depth ? " anim-push" : " anim-pop") : "";
@@ -70,6 +76,33 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   let screen: ReactNode;
   if (location === "/done") screen = <DoneScreen key="done" anim={anim} now={now} />;
   else if (tab === "calendar") screen = <CalendarScreen key="calendar" anim={anim} now={now} />;
+  else if (tab === "plugins") {
+    // Turned off here or removed meanwhile, say.
+    screen =
+      location === PLUGIN_PAGES_URL ? (
+        <Screen key="plugins" title={tr("插件")} anim={anim}>
+          <div className="hero">
+            <h1 className="large-title">{tr("插件")}</h1>
+          </div>
+          <PluginPageList />
+        </Screen>
+      ) : pluginPage ? (
+        <Screen
+          key={location}
+          title={said(pluginPage.page.title)}
+          nav={plugins?.to === PLUGIN_PAGES_URL ? <Back to={PLUGIN_PAGES_URL} label={tr("插件")} /> : undefined}
+          anim={anim}
+          fill
+        >
+          <div className="hero">
+            <h1 className="large-title">{said(pluginPage.page.title)}</h1>
+          </div>
+          <PluginPageBody of={pluginPage} />
+        </Screen>
+      ) : (
+        <Redirect to={plugins!.to} replace />
+      );
+  }
   else if (tab === "settings") {
     screen =
       settings === undefined ? (
@@ -108,6 +141,12 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
           {tabButton("next", tr("接下来"), CircleCheck, "/")}
           {calendar && tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
           {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
+          {plugins && (
+            <button className={`tab${tab === "plugins" ? " on" : ""}`} onClick={() => navigate(plugins.to)}>
+              <span className="tab-ic">{plugins.icon ? <PluginIcon k={plugins.icon[0]} path={plugins.icon[1]} size={22} /> : <Icon of={Puzzle} size={22} />}</span>
+              <span className="tab-label">{plugins.title || tr("插件")}</span>
+            </button>
+          )}
           <button className={`tab${tab === "settings" ? " on" : ""}`} onClick={() => navigate(settingsUrl())}>
             <span className="tab-ic">
               <span className="avatar">{[...user.display_name][0]}</span>
@@ -260,7 +299,7 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
  * always a list, with the search over all tasks. */
 function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | null; anim: string; now: Date; onSearching(on: boolean): void }) {
   const { board } = useView();
-  const [view] = useFolderView();
+  const view = useShownView(folder);
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const searching = folder === null && (focused || query !== "");
@@ -292,11 +331,12 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   const nav = f && <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : tr("文件夹")} />;
   const batch = useBatch();
   const graph = f !== null && view === "graph";
+  const plugin = typeof view === "string" ? null : view;
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
   const viewing = !board.editable(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
   return (
-    <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
+    <Screen title={title} nav={nav} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={!graph && !batch.on && !viewing && !searching && <QuickAdd folder={folder} floats />}>
       {by && (
         <p className="over-title">
           {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只读")}
@@ -316,7 +356,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
       </div>
       {batch.on ? null : f ? (
         <div className="view-seg">
-          <FolderViewSeg />
+          <FolderViewSeg folder={folder} />
         </div>
       ) : (
         <div className="search-row">
@@ -349,6 +389,8 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
       )}
       {graph ? (
         <FolderGraph folder={f.id} across={false} now={now} />
+      ) : plugin && f ? (
+        <PluginViewBody of={plugin} folder={f.id} />
       ) : query.trim() && !batch.on ? (
         <SearchResults query={query} now={now} />
       ) : (

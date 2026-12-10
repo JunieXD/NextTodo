@@ -2,14 +2,12 @@
 //! device that made it, without doing its operations again. That device worked on the same data, so
 //! every device ends up with the same, whatever version of the app each runs.
 
-use nexttodo_core::model::{
-    AiJob, BuiltIn, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated,
-};
+use nexttodo_core::model::{AiJob, Change, Effect, Enabled, FileId, FileSize, JobState, Link, MediaType, MutationId, Package, Updated};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 
-use super::commit::Cleared;
+use super::commit::{Cleared, Made};
 use crate::error::ApiError;
 use crate::mutate::{self, Actor, Done, Recorded};
 use crate::store;
@@ -27,21 +25,15 @@ pub(crate) fn purge(c: &Connection, user: &str, cleared: &[Cleared]) -> rusqlite
     Ok(())
 }
 
-/// Writes what mutation `id`, made at `at`, did, and logs it as made by `actor`; with what it did to the
-/// `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
-pub(crate) fn mutation(
-    c: &Connection,
-    actor: &Actor,
-    id: MutationId,
-    at: i64,
-    older: &[(BuiltIn, Enabled)],
-    ops: &[Op],
-    mut effects: Vec<Effect>,
-) -> Result<Recorded, ApiError> {
+/// Writes what mutation `m` did, and logs it as made by `user` with token `token_id`; with what it did to
+/// the `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
+pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> Result<Recorded, ApiError> {
+    let Made { id, at, via, plugin, ops, mut effects, older } = m;
+    let actor = &Actor { user, token_id, via: via.as_deref() };
     for effect in &effects {
         write(c, actor.user, id, at, effect)?;
     }
-    for (b, on) in older {
+    for (b, on) in &older {
         let now = store::load_plugin(c, actor.user, &(*b).into())?.map_or_else(|| b.default_on(), |p| p.on);
         if (*on == Enabled::OFF || now == Enabled::OFF)
             && let Some(change) = store::set_plugin(c, actor.user, *b, on.clone())?
@@ -50,12 +42,12 @@ pub(crate) fn mutation(
         }
     }
     // Made here, by a session here: the trial that linked them was rolled back.
-    for op in ops {
+    for op in &ops {
         if let Op::DeviceSet { id, .. } = op {
             store::link_device(c, *id, actor.token_id)?;
         }
     }
-    mutate::record(c, actor, id, ops, &Done::replayed(effects, actor.user), at)
+    mutate::record(c, actor, id, &ops, plugin.as_ref(), &Done::replayed(effects, actor.user), at)
 }
 
 fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -> Result<(), ApiError> {
@@ -189,20 +181,25 @@ mod tests {
         /// Writes on `b` what `a` did since last time.
         fn sync(&mut self) {
             let read = self.read;
-            let log: Vec<(i64, MutationId, i64, String, String, Option<String>)> = self.a.hold(|c| {
-                c.prepare("SELECT seq, id, created_at, ops, effects, actor FROM mutations WHERE seq > ?1 ORDER BY seq")
+            let log: Vec<(i64, Made)> = self.a.hold(|c| {
+                c.prepare("SELECT seq, id, created_at, ops, effects, actor, plugin FROM mutations WHERE seq > ?1 ORDER BY seq")
                     .unwrap()
-                    .query_map([read], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+                    .query_map([read], |r| {
+                        let (ops, effects): (String, String) = (r.get(3)?, r.get(4)?);
+                        let (ops, effects) = (serde_json::from_str(&ops).unwrap(), serde_json::from_str(&effects).unwrap());
+                        Ok((
+                            r.get(0)?,
+                            Made { id: r.get(1)?, at: r.get(2)?, via: r.get(5)?, plugin: r.get(6)?, ops, effects, older: vec![] },
+                        ))
+                    })
                     .unwrap()
                     .collect::<Result<_, _>>()
                     .unwrap()
             });
-            for (seq, id, at, ops, effects, via) in log {
-                let (ops, effects): (Vec<Op>, Vec<Effect>) = (serde_json::from_str(&ops).unwrap(), serde_json::from_str(&effects).unwrap());
+            for (seq, m) in log {
                 self.b.hold(|c| {
                     let tx = c.transaction().unwrap();
-                    let actor = Actor { user: &self.user, token_id: "", via: via.as_deref() };
-                    mutation(&tx, &actor, id, at, &[], &ops, effects).unwrap();
+                    mutation(&tx, &self.user, "", m).unwrap();
                     tx.commit().unwrap();
                 });
                 self.read = seq;

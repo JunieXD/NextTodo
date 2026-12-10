@@ -3,6 +3,7 @@
 
 import { Plus, Search } from "lucide-react";
 import { useMemo, useState } from "react";
+import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
@@ -48,14 +49,19 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   return new Map([...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }]));
 }
 
-/** A task's tags, last in its row's details: each a small block in its colour. */
-export function TagsMeta({ tags }: { tags: Tag[] }) {
+/** A task's tags, last in its row's details: each a small block in its colour; then plugins' `badges`. */
+export function TagsMeta({ tags, badges }: { tags: Tag[]; badges: PluginBadge[] }) {
   const color = useTagColor();
   return (
     <span className="m-tags">
       {tags.map((name) => (
         <span key={name} {...tint("m-tag", color(name))}>
           {name}
+        </span>
+      ))}
+      {badges.map((b) => (
+        <span key={b.plugin} className={`m-tag badge-${b.color}`}>
+          {b.text}
         </span>
       ))}
     </span>

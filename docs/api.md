@@ -191,7 +191,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 改动
 
-`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。
+`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作，在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins.md#插件的数据) ID，由 App 填，只用来在改动记录里写明来源。
 
 ```json
 { "id": "<uuidv7>", "today": "2026-11-24", "time": "23:30", "ops": [
@@ -260,7 +260,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 `kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?}`，`package` 是装上的插件的包，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value}`；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color}`，事项删掉时随之删除；只有加它的用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名的人（修改）。
 
-每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”）。
+每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, plugin, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”），`plugin` 是做这个改动的插件 ID，不是插件做的为空。
 
 ## 错误
 

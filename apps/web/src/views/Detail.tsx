@@ -37,6 +37,8 @@ import { startTipSeen } from "./start-tip";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
 import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
+import { PluginPanels } from "./PluginPanels";
+import { PluginTaskMenu } from "./plugin-menus";
 
 const STATUS = { ready: tr("可做"), waiting: tr("等待中"), done: tr("已完成"), dropped: tr("已放弃") };
 
@@ -136,6 +138,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onReveal={wide || location !== folderUrl(t.folder_id) ? () => actions.reveal(t) : undefined}
         />
         {t.number > 0 && <span className="d-number">{board.label(t)}</span>}
+        <PluginTaskMenu task={t.id} />
         {onClose && (
           <Tip label={tr("关闭")}>
             <button className="icon-btn" onClick={onClose}>
@@ -187,6 +190,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         />
       )}
       {attachments.section}
+      <PluginPanels at="detail" task={t.id} />
 
       <Links
         title={tr("前置")}
@@ -290,10 +294,8 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       )}
       {(panel === "pred" || panel === "succ") && (
         <TaskPicker
-          task={t}
-          dir={panel}
+          link={{ task: t, dir: panel, onCreate: (title, folder) => actions.linkNew(t, panel, title, folder) }}
           onPick={(o) => (panel === "pred" ? actions.link(o.id, t.id) : actions.link(t.id, o.id))}
-          onCreate={(title, folder) => actions.linkNew(t, panel, title, folder)}
           onClose={() => setPanel(null)}
         />
       )}

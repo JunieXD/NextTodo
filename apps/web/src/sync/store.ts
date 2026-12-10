@@ -12,6 +12,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Device } from "../api/types/Device";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginId } from "../api/types/PluginId";
 import type { Prefs } from "../api/types/Prefs";
 import type { SeqSnapshot } from "../api/types/SeqSnapshot";
 import type { TaskId } from "../api/types/TaskId";
@@ -183,10 +184,10 @@ export class Store {
   };
 
   /** Makes a change here at once and queues it for the server. Throws `Rejected` when it cannot
-   * apply, in which case nothing is queued. */
-  commit(ops: Op[]): { id: MutationId; effects: Effect[] } {
+   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`. */
+  commit(ops: Op[], plugin?: PluginId): { id: MutationId; effects: Effect[] } {
     const now = new Date();
-    const pending = { mutation: { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)) }, at: now.getTime() };
+    const pending = { mutation: { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }) }, at: now.getTime() };
     const effects = apply(copy(this.data), ops, this.context(pending));
     this.outbox.push(pending);
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,

@@ -207,6 +207,8 @@ pub struct LogArgs {
     pub before: Option<i64>,
     #[arg(long, help = tr!("仅列出删除了事项、文件夹或附件的批次"))]
     pub deleted: bool,
+    #[arg(long, value_name = "ID", help = tr!("仅列出该插件做的改动"))]
+    pub plugin: Option<String>,
 }
 
 #[derive(Args)]

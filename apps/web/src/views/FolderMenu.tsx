@@ -32,6 +32,7 @@ import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
 import { tr } from "../i18n";
+import { usePluginMenu } from "./plugin-menus";
 
 /** Asks for a name and makes a folder inside `parent`. */
 export function useNewFolder() {
@@ -258,6 +259,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const [location, navigate] = useLocation();
   const [moving, setMoving] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const plugins = usePluginMenu(folder === null ? null : { folder });
   const [styling, setStyling] = useState(false);
   const { board } = useView();
   const { user } = useSession();
@@ -332,6 +334,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
               { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
               { icon: Trash2, label: tr("删除文件夹"), danger: true, onSelect: remove },
             ]),
+      ...plugins.items,
     ],
     panel: (
       <>
@@ -340,6 +343,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {moving && <FolderPicker mode="move" current={f.parent_id} exclude={f.id} onPick={(parent) => place(f.id, parent, null)} onClose={() => setMoving(false)} />}
         {sharing && <SharePanel folder={f.id} onClose={() => setSharing(false)} />}
         {styling && <FolderLookDialog board={board} folder={f} onClose={() => setStyling(false)} />}
+        {plugins.dialog}
       </>
     ),
   };

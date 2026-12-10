@@ -69,6 +69,19 @@ export function checkTag(s: string): Checked {
   return c;
 }
 
+/** A day on the calendar, `YYYY-MM-DD`. */
+export function checkDate(s: string): Checked {
+  const d = new Date(`${s}T00:00:00Z`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s) return { ok: true, value: s };
+  return { ok: false, error: tr("日期“{{s}}”格式错误，应为 YYYY-MM-DD", { s }) };
+}
+
+/** A time of day, `HH:MM`. */
+export function checkTime(s: string): Checked {
+  if (/^([01]\d|2[0-3]):[0-5]\d$/.test(s)) return { ok: true, value: s };
+  return { ok: false, error: tr("时间“{{s}}”格式错误，应为 HH:MM", { s }) };
+}
+
 /** The longest a folder name may be, in characters. */
 export const MAX_NAME = 100;
 

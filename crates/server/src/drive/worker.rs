@@ -23,7 +23,7 @@ use super::{
 };
 use crate::error::ApiError;
 use crate::files::Files;
-use crate::mutate::{self, Actor};
+use crate::mutate;
 use crate::tools::Output;
 use crate::tools::write::{self, Attempt};
 use crate::{Clock, Db, Hub, MUTATION_RETENTION_MS, ai, backup, db, store};
@@ -792,11 +792,12 @@ pub(super) fn read_in(
     for item in commit.items {
         match item {
             Item::Mutation(m) => {
-                let actor = Actor { user, token_id: tokens.get(&m.id).map_or("", String::as_str), via: m.via.as_deref() };
+                let token_id = tokens.get(&m.id).map_or("", String::as_str);
                 let reply = tools.get(&m.id).map(|(local, language)| (local.clone(), *language, m.effects.clone()));
-                let seq = replay::mutation(&tx, &actor, m.id, m.at, &m.older, &m.ops, m.effects)?.seq;
+                let at = m.at;
+                let seq = replay::mutation(&tx, user, token_id, m)?.seq;
                 if let Some((local, language, effects)) = reply {
-                    i18n::answering_blocking(language, || write::reported(&tx, user, m.at, local, seq, &effects))?;
+                    i18n::answering_blocking(language, || write::reported(&tx, user, at, local, seq, &effects))?;
                 }
             }
             Item::Note(n) => store::set_ai_note(&tx, user, n.folder_id, &n.text, n.at)?,
@@ -867,9 +868,13 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
         },
         Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => unreachable!("made above"),
     };
-    mutate::record(&point, &actor, id, &ops, &done, now)?;
+    let plugin = match &r.work {
+        Work::Mutation { mutation, .. } => mutation.plugin.clone(),
+        _ => None,
+    };
+    mutate::record(&point, &actor, id, &ops, plugin.as_ref(), &done, now)?;
     point.commit()?;
-    Ok(Tried::Made(Item::Mutation(Made { id, at: now, via: r.maker.via.clone(), ops, effects: done.effects(), older: Vec::new() })))
+    Ok(Tried::Made(Item::Mutation(Made { id, at: now, via: r.maker.via.clone(), plugin, ops, effects: done.effects(), older: Vec::new() })))
 }
 
 /// The files no attachment has used since before `before`, and those uploaded then and never

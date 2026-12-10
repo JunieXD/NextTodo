@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import type { Plugin } from "vite";
+import { type Plugin, transformWithOxc } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
@@ -44,6 +44,23 @@ function webJson(): Plugin {
   };
 }
 
+/** `import code from "./x.ts?script"`: the module as the code of a script of its own, its types taken
+ * out; so it imports types only. What NextTodo puts in plugins' frames (src/plugins/client.ts): in a
+ * function, so that its names are not in the scope the plugin's own scripts share. */
+function script(): Plugin {
+  return {
+    name: "script",
+    async load(id) {
+      if (!id.endsWith("?script")) return;
+      const file = id.slice(0, -"?script".length);
+      // What is left of a module that imports types only.
+      const code = (await transformWithOxc(readFileSync(file, "utf8"), file, { lang: "ts" })).code.replace(/^export \{\};?$/m, "");
+      if (/^\s*(import|export)\b/m.test(code)) this.error(`${file} 只能导入类型`);
+      return `export default ${JSON.stringify(`(() => {\n${code}})();\n`)};`;
+    },
+  };
+}
+
 /** The app page's entry, with local mode's server in a worker, which no other build carries
  * (docs/local/web.md#做法). */
 function appEntry(): Plugin {
@@ -61,6 +78,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      script(),
       appPage ? appEntry() : webJson(),
       VitePWA({
         // The page registers it and loads its new versions (src/updates.ts).

@@ -1015,3 +1015,18 @@ table plugin_data:
         value TEXT NOT NULL CHECK (json_valid(value)),
         PRIMARY KEY (owner_id, plugin_id, key)
     ) STRICT, WITHOUT ROWID
+-- migration 62
+table mutations:
+    CREATE TABLE mutations (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        token_id TEXT NOT NULL,
+        actor TEXT,
+        -- all three cleared once past the retention period; the row stays so the id is still recognised
+        ops TEXT,
+        effects TEXT,
+        -- what the tool that made the change answered, given again when the same call is retried
+        reply TEXT,
+        created_at INTEGER NOT NULL
+    , plugin TEXT) STRICT

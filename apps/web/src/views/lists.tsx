@@ -14,7 +14,8 @@ import { widgetLabel } from "../desktop";
 import { useKept } from "../kept";
 import { madeWithin, narrows, readyIn, setFilter, useFilter, useWithin } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
-import { Seg } from "../ui/controls";
+import { Select, Seg } from "../ui/controls";
+import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
@@ -25,12 +26,14 @@ import { type DueGroup, type FolderGroup, setGroupClosed, useClosedGroups } from
 import { moved, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { useMarking, useMarks } from "./marks";
-import { folderUrl, useFolderView, useSelection, useShowing } from "./nav";
+import { type FolderView, folderUrl, pluginViewKey, useFolderView, useSelection, useShowing } from "./nav";
+import { said } from "./plugin-switches";
 import { JobRows } from "./jobs";
 import { folderGroups } from "./pickers";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
 import { tr } from "../i18n";
+import { PluginPanels } from "./PluginPanels";
 
 const GROUPS: [DueGroup, string, string][] = [
   ["overdue", tr("已逾期"), "overdue"],
@@ -100,6 +103,7 @@ export function NextBody({ now }: { now: Date }) {
   const none = within === undefined ? undefined : within === 7 ? tr("7 天内暂无要截止的可做事项") : tr("今天暂无要截止的可做事项");
   return (
     <>
+      {within === undefined && <PluginPanels at="next" />}
       <StartTip ready={ready} now={now} />
       {jobs.length > 0 && (
         <section>
@@ -279,19 +283,25 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
   );
 }
 
-export function FolderViewSeg() {
-  const [view, setView] = useFolderView();
-  return (
-    <Seg
-      label={tr("视图")}
-      items={[
-        ["list", tr("列表"), List],
-        ["graph", tr("关系图"), Workflow],
-      ]}
-      value={view}
-      onChange={setView}
-    />
-  );
+/** How folder `folder` shows here: as chosen, but as a list for a plugin's view not here now, and at the
+ * root, which plugins' views are not for. */
+export function useShownView(folder: FolderId | null): "list" | "graph" | PluginPageOf {
+  const [view] = useFolderView();
+  const views = usePluginViews();
+  if (view === "list" || view === "graph") return view;
+  return (folder !== null && views.find((v) => pluginViewKey(v.plugin.id, v.page.id) === view)) || "list";
+}
+
+/** The switch between the views of `folder`: on a phone a select, once plugins add views to the two. */
+export function FolderViewSeg({ folder }: { folder: FolderId | null }) {
+  const [, setView] = useFolderView();
+  const shown = useShownView(folder);
+  const views = usePluginViews();
+  const wide = useWide();
+  const value = typeof shown === "string" ? shown : pluginViewKey(shown.plugin.id, shown.page.id);
+  const plugins = folder === null ? [] : views.map((v): [FolderView, string] => [pluginViewKey(v.plugin.id, v.page.id), said(v.page.title)]);
+  if (!wide && plugins.length) return <Select label={tr("视图")} items={[["list", tr("列表")], ["graph", tr("关系图")], ...plugins]} value={value} onChange={setView} />;
+  return <Seg label={tr("视图")} items={[["list", tr("列表"), List], ["graph", tr("关系图"), Workflow], ...plugins]} value={value} onChange={setView} />;
 }
 
 // The graph pulls in React Flow and ELK, so it loads when first shown.

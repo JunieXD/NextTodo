@@ -9,3 +9,9 @@ interface ImportMetaEnv {
 interface Navigator {
   readonly userAgentData?: { getHighEntropyValues(hints: ["platformVersion"]): Promise<{ platformVersion: string }> };
 }
+
+/** A module as the code of a script of its own (vite.config.ts). */
+declare module "*?script" {
+  const code: string;
+  export default code;
+}

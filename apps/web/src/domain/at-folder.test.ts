@@ -33,6 +33,9 @@ const snapshot = {
   ],
   people: ["me", "alice", "bob"].map((id) => ({ id, username: id, display_name: id })),
   prefs: {},
+  plugins: [],
+  plugin_data: [],
+  plugin_badges: [],
 } as unknown as Snapshot;
 const board = new Board(snapshot, { today: "2026-12-04" }, "me");
 

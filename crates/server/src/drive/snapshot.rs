@@ -93,6 +93,7 @@ const TABLES: &[(&str, Kept)] = &[
             ("effects", None),
             ("reply", Some("NULL")),
             ("created_at", None),
+            ("plugin", None),
         ]),
     ),
     // A new one is given by whoever reads the snapshot.
@@ -180,8 +181,8 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
              locked = excluded.locked, request = excluded.request, pin = excluded.pin, alias = excluded.alias;
          DELETE FROM main.mutations WHERE id NOT IN (SELECT id FROM s.mutations);
          -- Those here keep their numbers, which the replies of tools name; the others are numbered on.
-         INSERT INTO main.mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at)
-           SELECT id, owner_id, token_id, actor, ops, effects, reply, created_at FROM s.mutations
+         INSERT INTO main.mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at, plugin)
+           SELECT id, owner_id, token_id, actor, ops, effects, reply, created_at, plugin FROM s.mutations
            WHERE id NOT IN (SELECT id FROM main.mutations) ORDER BY seq;
          DELETE FROM main.deliveries;
          INSERT INTO main.deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM main.mutations WHERE effects IS NOT NULL;

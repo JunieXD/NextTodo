@@ -207,6 +207,30 @@ export function isCurrent(l: PrivacyLock) {
 
 export const isCode = async (l: PrivacyLock, code: string) => (await derive(plain(code), l.salt)) === l.code && isCurrent(l);
 
+function check() {
+  const l = privacyLock();
+  if (!l || isLocked()) return;
+  const now = Date.now();
+  const active = Number(localStorage.getItem(ACTIVE));
+  // From now instead, should the clock have gone back.
+  if (active > now) localStorage.setItem(ACTIVE, String(now));
+  else if (l.idle !== null && now - active >= l.idle * 60_000) lockNow();
+}
+
+let noted = 0;
+
+/** Notes the user doing something, here or in a plugin's frame, which the app's own listeners don't hear.
+ * Looked at before it is noted: the first input after a long while finds the app locked. */
+export function input() {
+  const now = Date.now();
+  // Noted again at once should the clock have gone back.
+  if (now >= noted && now - noted < NOTE_MS) return;
+  check();
+  if (!privacyLock() || isLocked()) return;
+  noted = now;
+  localStorage.setItem(ACTIVE, String(now));
+}
+
 /** Locks the app once it has had no input for the time set, also when it opens: having been closed,
  * or the computer asleep, counts; and with the other tabs and windows. Started before the app shows
  * anything; in the desktop app with its `run`, which starts locked unless set not to, wherever the idle
@@ -217,26 +241,6 @@ export function startLock(run?: number) {
     if (privacyLock()?.start) lockNow();
     localStorage.setItem(RUN, String(run));
   }
-  const check = () => {
-    const l = privacyLock();
-    if (!l || isLocked()) return;
-    const now = Date.now();
-    const active = Number(localStorage.getItem(ACTIVE));
-    // From now instead, should the clock have gone back.
-    if (active > now) localStorage.setItem(ACTIVE, String(now));
-    else if (l.idle !== null && now - active >= l.idle * 60_000) lockNow();
-  };
-  let noted = 0;
-  // Looked at before the input is noted: the first one after a long while finds the app locked.
-  const input = () => {
-    const now = Date.now();
-    // Noted again at once should the clock have gone back.
-    if (now >= noted && now - noted < NOTE_MS) return;
-    check();
-    if (!privacyLock() || isLocked()) return;
-    noted = now;
-    localStorage.setItem(ACTIVE, String(now));
-  };
   for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) addEventListener(type, input, { capture: true, passive: true });
   document.addEventListener("visibilitychange", check);
   setInterval(check, CHECK_MS);

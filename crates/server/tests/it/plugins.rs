@@ -256,6 +256,30 @@ async fn a_member_badges_what_they_see_and_the_badge_comes_and_goes_with_it() {
 }
 
 #[tokio::test]
+async fn a_plugins_changes_say_so_and_are_found_by_it() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let made = json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "番茄" }], "plugin": "file/pomodoro" });
+    let r = t.call("POST", "/mutations", Some(&s), Some(made)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "自己加的" }])).await;
+
+    let changes = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
+    let by: Vec<Value> = changes["changes"].as_array().unwrap().iter().rev().take(2).map(|c| c["plugin"].clone()).collect();
+    assert_eq!(by, [Value::Null, json!("file/pomodoro")]);
+    let log = t.ok(&s, "log", json!({})).await;
+    assert_eq!(
+        (&log["data"][1]["source"], &log["data"][1]["plugin"]),
+        (&json!("插件“番茄钟”"), &json!("file/pomodoro")),
+        "{}",
+        log["text"]
+    );
+    let only = t.ok(&s, "log", json!({ "plugin": "file/pomodoro" })).await;
+    assert_eq!(only["data"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn removing_a_plugin_takes_its_badges_and_its_data_unless_kept() {
     let t = TestApp::new();
     let s = t.admin().await;

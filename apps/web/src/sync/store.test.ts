@@ -78,7 +78,7 @@ function setup(saved: Saved = Store.empty()) {
 const settle = () => new Promise((r) => setTimeout(r));
 
 /** How the server echoes a change back. */
-const echo = (m: Mutation, seq: number, effects: LogEntry["effects"]): LogEntry => ({ seq, id: m.id, user: ME, actor: null, effects, created_at: 0 });
+const echo = (m: Mutation, seq: number, effects: LogEntry["effects"]): LogEntry => ({ seq, id: m.id, user: ME, actor: null, effects, plugin: null, created_at: 0 });
 
 test("a change shows at once, is sent once saved, and leaves the queue when the server confirms it", async () => {
   const { store, sent, titles, hold, saved } = setup();
@@ -132,7 +132,7 @@ test("changes from elsewhere merge under the ones still queued", () => {
   const { store, titles, arrived } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "写初稿")], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] } });
   store.commit([{ op: "task.update", id: id(1), title: "写终稿" }]);
   const other = { kind: "task" as const, before: null, after: task(2, "投稿") };
-  store.receive([{ seq: 5, id: id(50), user: ME, actor: "Claude Code", effects: [other], created_at: 0 }], 5);
+  store.receive([{ seq: 5, id: id(50), user: ME, actor: "Claude Code", effects: [other], plugin: null, created_at: 0 }], 5);
   expect(titles()).toEqual(["写终稿", "投稿"]);
   expect(arrived.flat().map((e) => e.actor)).toEqual(["Claude Code"]);
 });
@@ -169,7 +169,7 @@ test("a change heard turned down before another tab hands it over is not taken",
 test("a change that no longer applies waits for the server instead of breaking the view", () => {
   const { store, titles } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "旧")], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] } });
   const { id: change } = store.commit([{ op: "task.update", id: id(1), title: "新" }]);
-  store.receive([{ seq: 1, id: id(60), user: ME, actor: null, effects: [{ kind: "task", before: task(1, "旧"), after: null }], created_at: 0 }], 1);
+  store.receive([{ seq: 1, id: id(60), user: ME, actor: null, effects: [{ kind: "task", before: task(1, "旧"), after: null }], plugin: null, created_at: 0 }], 1);
   expect(titles()).toEqual([]);
   expect(store.getView().stuck.has(change)).toBe(true);
 });
@@ -202,7 +202,7 @@ test("the last time a repeating task was done is found among the changes, also a
   const { store } = setup({ ...Store.empty(), base: { folders: [], tasks: [task(1, "背单词", { due })], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [], plugin_data: [], plugin_badges: [] } });
   // Done once on another device, then here.
   const first = task(1, "背单词", { due: { ...due, date: "2026-11-11" }, completions: { count: 1, last: "2026-11-10" } });
-  store.receive([{ seq: 1, id: id(70), user: ME, actor: null, effects: [{ kind: "task", before: task(1, "背单词", { due }), after: first }], created_at: 0 }], 1);
+  store.receive([{ seq: 1, id: id(70), user: ME, actor: null, effects: [{ kind: "task", before: task(1, "背单词", { due }), after: first }], plugin: null, created_at: 0 }], 1);
   const { id: second } = store.commit([{ op: "task.update", id: id(1), done: true, today: "2026-11-11" }]);
   store.commit([{ op: "task.update", id: id(1), title: "背单词 30 个" }]);
   const count = () => store.getView().board.task(id(1))!.completions?.count;

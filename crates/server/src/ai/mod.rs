@@ -360,7 +360,7 @@ async fn change(st: &AppState, owner: &str, job: AiJobId, round: &Round, make: S
             let tx = c.transaction()?;
             let actor = actor(&owner);
             let Some((ops, done)) = make(&tx, &actor, now)? else { return Ok(false) };
-            let recorded = mutate::record(&tx, &actor, MutationId(Uuid::now_v7()), &ops, &done, now)?;
+            let recorded = mutate::record(&tx, &actor, MutationId(Uuid::now_v7()), &ops, None, &done, now)?;
             tx.commit()?;
             hub.notify(&recorded.to);
             Ok(true)

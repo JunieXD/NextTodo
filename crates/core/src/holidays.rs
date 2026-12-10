@@ -36,7 +36,7 @@ static ARRANGEMENTS: LazyLock<Vec<Arrangement>> =
 
 /// Where calendars mark the days off (docs/design/repeat.md#其他地区): mainland China, by the State
 /// Council's notices, or one of the regions in `regions.json`, by its code.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[ts(export, type = "string")]
 pub struct Region([u8; 2]);

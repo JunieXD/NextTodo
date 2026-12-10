@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { AiJob } from "../api/types/AiJob";
 import { apply, fromSnapshot, toSnapshot } from "../domain/apply";
 import { Board } from "../domain/board";
-import { originalTaskOps } from "./jobs";
+import { originalTaskOps } from "../domain/jobs";
 
 const me = "019a4b2c-0000-7000-8000-000000000001";
 const jobId = "019a4b2c-0000-7000-8000-000000000002";

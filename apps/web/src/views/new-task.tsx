@@ -231,13 +231,15 @@ export function NewTaskPage(p: {
           )}
           {panel === "pred" && (
             <TaskPicker
-              task={t}
-              dir="pred"
-              onPick={(o) => after(o.id)}
-              onCreate={(title, folder) => {
-                const id = uuidv7();
-                after(id, { made: [...(set.made ?? []), { id, title, folder }] });
+              link={{
+                task: t,
+                dir: "pred",
+                onCreate: (title, folder) => {
+                  const id = uuidv7();
+                  after(id, { made: [...(set.made ?? []), { id, title, folder }] });
+                },
               }}
+              onPick={(o) => after(o.id)}
               onClose={() => setPanel(null)}
             />
           )}

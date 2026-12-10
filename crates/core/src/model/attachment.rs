@@ -73,7 +73,7 @@ text_type!(
 pub const MAX_FILE_SIZE: u32 = 20 * 1024 * 1024;
 
 /// How many bytes a file has: 1 to `MAX_FILE_SIZE`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "u32", into = "u32")]
 #[ts(export, type = "number")]
 pub struct FileSize(u32);

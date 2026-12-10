@@ -71,7 +71,7 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {
     // Chosen in the list, with no task open.
-    if (view === "graph") setView("list");
+    if (view !== "list") setView("list");
     if (selected) close();
     setChosen({ at: location, ids: new Set(first ? [first] : []), anchor: first ?? null });
   };

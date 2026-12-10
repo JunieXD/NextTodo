@@ -26,6 +26,7 @@ import { language } from "./i18n";
 import { paintWidget } from "./paint-widget";
 import { measureTextScale } from "./text-scale";
 import { applyZoom } from "./zoom";
+import { startSafety } from "./plugins/safety";
 
 // What fails to load from here on, the app shows, not index.html.
 document.documentElement.dataset.running = "";
@@ -69,6 +70,7 @@ async function start() {
   if (app) await (phoneApp ? mobile : desktop).listen();
   // Locked by now if left long enough, for nothing of the app to show (docs/design.md#隐私锁).
   if (!phoneApp) startLock(app === "desktop" ? await invoke<number>("run_id") : undefined);
+  startSafety();
 }
 
 const root = createRoot(document.getElementById("app")!);

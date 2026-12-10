@@ -205,11 +205,14 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Show(ShowArgs { task }) => read("show", json!({ "task": task }), j),
         Command::Search(SearchArgs { query, limit }) => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
         Command::Graph(GraphArgs { folder, all, mermaid }) => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),
-        Command::Log(LogArgs { batch, limit, before, deleted }) => {
+        Command::Log(LogArgs { batch, limit, before, deleted, plugin }) => {
             let mut args = json!({ "limit": limit, "before": before, "deleted": deleted });
-            // Only for one batch: servers before it turn down arguments they don't know.
+            // Only when given: servers before them turn down arguments they don't know.
             if let Some(batch) = batch {
                 args["batch"] = batch.into();
+            }
+            if let Some(plugin) = plugin {
+                args["plugin"] = plugin.into();
             }
             read("log", args, j)
         }

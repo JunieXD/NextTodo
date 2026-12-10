@@ -1,5 +1,6 @@
 //! Mutations: what clients submit to change data. See `docs/api.md`.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -8,7 +9,7 @@ use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Badge, DataKey, Date, DefaultReminders, Description, DeviceApp, DeviceId, DeviceKind,
     DeviceName, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone,
     Language, LocalTime, Manifest, MediaType, MutationId, Name, NewTasks, Occurrence, PluginId, Remind, RemindAt, Role, SortKey, Tag,
-    TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, with_pin,
+    TagStyles, TaskId, Theme, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
 use crate::tr;
 
@@ -29,6 +30,10 @@ pub struct Mutation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time: Option<Time>,
+    /// The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins.md#插件的数据).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub plugin: Option<PluginId>,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +45,8 @@ struct MutationFields {
     today: Option<Date>,
     #[serde(default)]
     time: Option<Time>,
+    #[serde(default)]
+    plugin: Option<PluginId>,
 }
 
 impl TryFrom<MutationFields> for Mutation {
@@ -50,12 +57,12 @@ impl TryFrom<MutationFields> for Mutation {
             0 => Err(tr!("改动至少包含一个操作")),
             n if n > MAX_OPS => Err(tr!("每个改动最多 {{MAX_OPS}} 个操作", MAX_OPS = MAX_OPS)),
             _ if f.time.is_some() && f.today.is_none() => Err(tr!("指定 time 时也须指定 today")),
-            _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time }),
+            _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time, plugin: f.plugin }),
         }
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(tag = "op", deny_unknown_fields)]
 #[ts(export)]
 pub enum Op {
@@ -84,6 +91,7 @@ pub enum Op {
         name: Option<Name>,
         /// `null` moves the folder to the root.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         parent_id: Option<Option<FolderId>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,10 +99,12 @@ pub enum Op {
         sort_key: Option<SortKey>,
         /// `null` goes back to the default.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         color: Option<Option<FolderColor>>,
         /// `null` goes back to the default.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         icon: Option<Option<FolderIcon>>,
     },
@@ -152,6 +162,7 @@ pub enum Op {
         id: TaskId,
         /// `null` moves the task to the root.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         folder_id: Option<Option<FolderId>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -162,10 +173,12 @@ pub enum Op {
         description: Option<Description>,
         /// `null` clears the start date, with its time and the reminders by it.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         start: Option<Option<Date>>,
         /// `null` clears the time of the start; without it, a new start date keeps the time.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         start_time: Option<Option<Time>>,
         /// All the reminders by the start, in place of those there are; without them, those left with
@@ -179,11 +192,13 @@ pub enum Op {
         remind_at: Option<Vec<RemindAt>>,
         /// `null` clears the due date, and with it `due_after`.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         due: Option<Option<Due>>,
         /// In place of `due` (docs/design/dates.md#前置完成后的截止); `null` clears it and the due date it
         /// gave.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         due_after: Option<Option<DueAfter>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -319,6 +334,7 @@ pub enum Op {
         text: Option<JobText>,
         /// `null` is the root.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         folder_id: Option<Option<FolderId>>,
         /// The device's own, in place of those of the one that asked before.
@@ -356,78 +372,102 @@ pub enum Op {
     #[serde(rename = "prefs.set")]
     PrefsSet {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         reminders: Option<Option<DefaultReminders>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         language: Option<Option<Language>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         accent: Option<Option<Accent>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         theme: Option<Option<Theme>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         week_start: Option<Option<WeekStart>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         time_grid: Option<Option<bool>>,
         /// Older apps': the holidays plugin on all devices (`true`, `null`) or none.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         holidays: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         holiday_region: Option<Option<Region>>,
         /// Older apps': the lunar plugin on all devices (`true`, `null`) or none.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         lunar: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         task_colors: Option<Option<bool>>,
         /// Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         countdown: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         countdown_all: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         keep_done: Option<Option<KeepDone>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         keep_chains: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         add_to: Option<Option<AddTo>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         new_tasks: Option<Option<NewTasks>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         hidden_from_next: Option<Option<Vec<FolderId>>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         calendar_only_mine: Option<Option<Vec<FolderId>>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         tidy_prompts: Option<Option<TidyPrompts>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         ai_pictures: Option<Option<AiPictures>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         tag_styles: Option<Option<TagStyles>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         filters: Option<Option<Filters>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         time_zone: Option<Option<TimeZone>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[schemars(transform = or_null)]
         #[ts(optional)]
         system_language: Option<Option<Language>>,
         /// Only those not set yet: a device's own settings going into the account
@@ -469,7 +509,11 @@ pub enum Op {
     /// Names a device on the list as the user named the session it registers through, or by its own
     /// name again with none (docs/ui/settings.md).
     #[serde(rename = "device.alias")]
-    DeviceAlias { id: DeviceId, alias: Option<DeviceName> },
+    DeviceAlias {
+        id: DeviceId,
+        #[schemars(transform = or_null)]
+        alias: Option<DeviceName>,
+    },
     /// Takes a device off the list, should it be there: signed out, or the device gone.
     #[serde(rename = "device.remove")]
     DeviceRemove { id: DeviceId },
@@ -509,7 +553,13 @@ pub enum Op {
     },
     /// Puts plugin `plugin`'s badge on `task`, or takes it off with `null`.
     #[serde(rename = "plugin.badge")]
-    PluginBadge { plugin: PluginId, generation: FileId, task: TaskId, badge: Option<Badge> },
+    PluginBadge {
+        plugin: PluginId,
+        generation: FileId,
+        task: TaskId,
+        #[schemars(transform = or_null)]
+        badge: Option<Badge>,
+    },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }
@@ -540,4 +590,42 @@ mod tests {
         assert!(from_value::<Mutation>(json!({ "id": ID, "ops": [] })).is_err());
         assert!(from_value::<Mutation>(json!({ "id": ID, "ops": [{ "op": "task.delete", "id": ID }] })).is_ok());
     }
+}
+
+/// The ops' JSON Schema, which the web app checks the ops plugins submit with: written where the
+/// TypeScript types go, as they are.
+#[test]
+fn export_bindings_op_schema() {
+    let dir = std::env::var("TS_RS_EXPORT_DIR").expect("TS_RS_EXPORT_DIR");
+    let mut schema = schemars::schema_for!(Op);
+    null_where_marked(&mut schema);
+    let schema = serde_json::to_string_pretty(&schema).expect("a schema serializes");
+    std::fs::write(format!("{dir}/Op.schema.json"), schema + "\n").expect("the schema is written");
+}
+
+/// `null` kept in the fields `or_null` marked, taken out of the others: as the TypeScript types have it,
+/// in an optional field it is no value, which the field's absence says.
+#[cfg(test)]
+fn null_where_marked(schema: &mut schemars::Schema) {
+    use serde_json::Value;
+    let is_null = |v: &Value| v.get("type").is_some_and(|t| t == "null");
+    if let Some(fields) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        for field in fields.values_mut().filter_map(Value::as_object_mut) {
+            if field.remove("nullable").is_some() {
+                continue;
+            }
+            if let Some(Value::Array(types)) = field.get_mut("type") {
+                types.retain(|t| t != "null");
+                if let [one] = &types[..] {
+                    let one = one.clone();
+                    field.insert("type".to_owned(), one);
+                }
+            }
+            if let Some(Value::Array(any)) = field.remove("anyOf") {
+                let [value] = &any.into_iter().filter(|v| !is_null(v)).collect::<Vec<_>>()[..] else { panic!("one schema besides null") };
+                field.extend(value.as_object().expect("a schema").clone());
+            }
+        }
+    }
+    schemars::transform::transform_subschemas(&mut null_where_marked, schema);
 }

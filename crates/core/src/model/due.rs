@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 /// When a task is due: a date, optionally with a time, its reminders, and how it repeats.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "DueFields", into = "DueFields")]
 #[ts(export, as = "DueFields")]
 pub struct Due {
@@ -32,7 +32,7 @@ pub const MAX_REMIND_DAYS: u32 = 30;
 pub const MAX_REMINDERS: usize = 100;
 
 /// A reminder so many minutes before the due time, as JSON has it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct RemindBefore {
@@ -40,7 +40,7 @@ pub struct RemindBefore {
 }
 
 /// A reminder on the due date, `days` 0, or so many days before it, at `time`.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct RemindOn {
@@ -49,7 +49,7 @@ pub struct RemindOn {
 }
 
 /// A reminder of either kind, as JSON has it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(untagged)]
 #[ts(export)]
 pub enum Remind {
@@ -58,7 +58,7 @@ pub enum Remind {
 }
 
 /// A reminder at a time of its own, ringing once (docs/design/dates.md#提醒), by the clock of the device.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct RemindAt {
@@ -79,7 +79,7 @@ pub fn start_reminders(time: Option<&Time>, reminders: Vec<Remind>) -> Result<Ve
 
 /// The reminders a task gets as it is given a due date or a start (docs/design/dates.md#提醒): by one at a
 /// time those so many minutes before, by one on a date alone those by the day. Sorted, none twice.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "DefaultRemindersFields")]
 #[ts(export)]
 pub struct DefaultReminders {
@@ -140,7 +140,7 @@ fn both(timed: &[RemindBefore], dated: &[RemindOn], at_time: bool) -> Vec<Remind
     on.into_iter().map(Remind::On).collect()
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct DefaultRemindersFields {
     timed: Vec<RemindBefore>,
@@ -208,7 +208,7 @@ pub fn follow(
 }
 
 /// How `Due` looks in JSON.
-#[derive(Serialize, Deserialize, TS)]
+#[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "DueFields")]
 pub struct DueFields {
@@ -313,7 +313,7 @@ impl Due {
 /// A due date some days after the task's prerequisites are all done (docs/design/dates.md#前置完成后的截止):
 /// the time of day and the reminders a due date has, without the date, which comes once they are.
 /// Never repeating.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "DueAfterFields", into = "DueAfterFields")]
 #[ts(export, as = "DueAfterFields")]
 pub struct DueAfter {
@@ -326,7 +326,7 @@ pub struct DueAfter {
 pub const MAX_DUE_AFTER_DAYS: u16 = 365;
 
 /// How `DueAfter` looks in JSON.
-#[derive(Serialize, Deserialize, TS)]
+#[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "DueAfterFields")]
 pub struct DueAfterFields {

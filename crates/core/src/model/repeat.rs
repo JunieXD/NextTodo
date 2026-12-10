@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use ts_rs::TS;
 
 /// A repeating task stays open: done, its due date moves on, until the last time (docs/design/repeat.md#重复).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "RepeatFields", into = "RepeatFields")]
 #[ts(export, as = "RepeatFields")]
 pub struct Repeat {
@@ -75,7 +75,7 @@ impl Period {
 }
 
 /// How `Repeat` looks in JSON.
-#[derive(Serialize, Deserialize, TS)]
+#[derive(Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(rename = "RepeatFields")]
 pub struct RepeatFields {
@@ -183,7 +183,7 @@ pub struct Completions {
 
 /// A time of a repeating task: the one due on `due` after it was done `completions` times. The date
 /// alone does not tell: done early, from the day it is done, the next can be due on the same day.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Occurrence {
@@ -206,7 +206,7 @@ pub struct Completion {
 }
 
 /// How many units apart the due dates of a repeating task are: 1–365.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "u32", into = "u32")]
 #[ts(export, type = "number")]
 pub struct Every(u32);
@@ -231,7 +231,7 @@ impl From<Every> for u32 {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum RepeatUnit {
@@ -312,7 +312,7 @@ impl From<Monthdays> for Vec<u8> {
 
 /// What the next due date counts from: the one before, keeping to the schedule, or the day it is
 /// done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum RepeatFrom {

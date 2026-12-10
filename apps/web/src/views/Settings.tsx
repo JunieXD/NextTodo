@@ -28,7 +28,7 @@ import { LockPage } from "./Lock";
 import { LogPage } from "./Log";
 import { ServerPage } from "./ServerSettings";
 import { WidgetSettings } from "./WidgetSettings";
-import { type SettingsSection, settingsUrl } from "./nav";
+import { type SettingsSection, pluginUrl, settingsUrl } from "./nav";
 import { Account } from "./AccountSettings";
 import { AccountsSheet, accountLines, addAccount } from "./accounts";
 import { LocalMode } from "./LocalSettings";
@@ -132,7 +132,7 @@ export function useSettingsAt(location: string): SettingsAt | undefined {
 /** The title of page `at`, and the address and title of the page above it, for going back to. */
 export function settingsHead({ section, channel, plugin }: SettingsAt): { title: string; up: [string, string] | null } {
   if (channel) return { title: channelTitle(channel), up: [settingsUrl("reminders"), settingsTitle("reminders")] };
-  if (plugin) return { title: plugin.title, up: [settingsUrl("plugins"), settingsTitle("plugins")] };
+  if (plugin) return { title: plugin.title, up: "settingsOf" in plugin ? [pluginUrl(plugin.id), plugin.settingsOf] : [settingsUrl("plugins"), settingsTitle("plugins")] };
   return section ? { title: settingsTitle(section), up: [settingsUrl(), tr("设置")] } : { title: tr("设置"), up: null };
 }
 

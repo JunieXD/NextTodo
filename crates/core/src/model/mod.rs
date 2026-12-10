@@ -43,7 +43,7 @@ text_enum!(
 
 /// A folder's colour: a preset by its name, or one of the user's own, `#rrggbb`
 /// (docs/ui.md#文件夹的颜色和图标).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[ts(export, untagged)]
 pub enum FolderColor {
@@ -125,6 +125,12 @@ pub fn line(s: String, what: impl Fn() -> String, max: usize) -> Result<String, 
 /// Tells a missing field (`None`) from an explicit `null` (`Some(None)`).
 pub fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
+}
+
+/// Marks the schema of a field `null` means something in, as `null` is taken out of the others
+/// (`ops::null_where_marked`).
+pub fn or_null(schema: &mut schemars::Schema) {
+    schema.insert("nullable".to_owned(), true.into());
 }
 
 /// The longest a folder name may be, in characters.

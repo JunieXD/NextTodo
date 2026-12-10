@@ -901,7 +901,7 @@ pub async fn rename_session(
     // maybe made, it stays as it is once the change goes in, as the drive sees to.
     if !devices.is_empty() {
         let ops = devices.into_iter().map(|d| Op::DeviceAlias { id: d.id, alias: name.clone() }).collect();
-        let m = Mutation { id: MutationId(Uuid::now_v7()), ops, today: None, time: None };
+        let m = Mutation { id: MutationId(Uuid::now_v7()), ops, today: None, time: None, plugin: None };
         if let Err(e) = sync::submit(&st, auth.into(), m).await {
             if e.code() != "outcome_unknown" {
                 st.db.call(move |c| Ok(store::rename_session(c, &id, was.as_ref())?)).await?;

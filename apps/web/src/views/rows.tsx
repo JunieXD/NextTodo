@@ -29,6 +29,8 @@ import { FolderPicker } from "./pickers";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
+import { useBadges } from "./badges";
+import { usePluginMenu } from "./plugin-menus";
 import { TagsMeta } from "./tags";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
@@ -179,7 +181,8 @@ export function TaskRow({
       </span>,
     );
   }
-  if (t.tags?.length) meta.push(<TagsMeta key="tags" tags={t.tags} />);
+  const badges = useBadges(t.id);
+  if (t.tags?.length || badges.length) meta.push(<TagsMeta key="tags" tags={t.tags ?? []} badges={badges} />);
   const row = useRef<HTMLDivElement>(null);
   // Folding from the height it has.
   useLayoutEffect(() => {
@@ -277,6 +280,7 @@ export function Occurrence({
   const { board } = useView();
   const color = useTaskColor();
   const paths = useFolderPaths();
+  const badges = useBadges(task.id);
   return (
     <div className={board.mine(task) ? "row task occurrence" : "row task occurrence theirs"} onClick={onOpen}>
       <div className="row-inner">
@@ -290,7 +294,7 @@ export function Occurrence({
           <span className="task-meta">
             {paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
             <span>{meta}</span>
-            {!!task.tags?.length && <TagsMeta tags={task.tags} />}
+            {!!(task.tags?.length || badges.length) && <TagsMeta tags={task.tags ?? []} badges={badges} />}
           </span>
         </button>
         {task.assignees.length > 0 && <Avatars board={board} ids={task.assignees} size={22} max={3} />}
@@ -305,12 +309,13 @@ export function Occurrence({
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path }: { selected?: boolean; path?: boolean }) {
   const { board } = useView();
   const [moving, setMoving] = useState(false);
+  const plugins = usePluginMenu({ task: t.id });
   const seeing: MenuItem[] = [
     ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in the menu bar panel, which shows them elsewhere.
     ...(path && !inPanel ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
-  if (!board.editable(t.folder_id)) return { menu: seeing, picker: null };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...plugins.items], picker: plugins.dialog };
   const menu: MenuItem[] = [
     ...seeing,
     t.done_at === null ? { icon: CheckIcon, label: tr("标为完成"), onSelect: () => actions.toggle(t) } : { icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
@@ -320,8 +325,14 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
     { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
     { icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
+    ...plugins.items,
   ];
-  const picker = moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />;
+  const picker = (
+    <>
+      {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
+      {plugins.dialog}
+    </>
+  );
   return { menu, picker };
 }
 

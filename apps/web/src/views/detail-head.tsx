@@ -19,6 +19,7 @@ import { FolderGlyph } from "./folder-look";
 import { Reminders } from "./remind";
 import { dueClass } from "./rows";
 import { namesOf } from "./share";
+import { BadgeChips } from "./badges";
 import { TagChips } from "./tags";
 import { tr } from "../i18n";
 
@@ -131,6 +132,7 @@ export function PropChips({
         : reminders.length > 0 && chip(Bell, remindersLabel(reminders))}
       {t.start && chip(CalendarClock, startText(t, now), "start")}
       {t.tags?.length ? <TagChips tags={t.tags} onClick={onOpen && (() => onOpen("tags"))} /> : null}
+      <BadgeChips task={t.id} />
       {shared && t.assignees.length > 0 && chip(Users, namesOf(board, t.assignees), "assignees")}
       {onOpen && !ended && !t.due && !t.due_after && chip(Calendar, tr("截止时间"), "due", "ghost")}
       {add.length > 0 && (

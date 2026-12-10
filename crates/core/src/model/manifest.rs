@@ -11,7 +11,7 @@ use crate::tr;
 
 /// What a plugin says in the languages NextTodo has, one at least: where it says nothing in one, the
 /// other.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "BTreeMap<Language, String>", into = "BTreeMap<Language, String>")]
 #[ts(export, as = "BTreeMap<Language, String>")]
 pub struct Localized(BTreeMap<Language, String>);
@@ -155,7 +155,7 @@ text_enum!(
     }
 );
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Author {
@@ -166,7 +166,7 @@ pub struct Author {
 }
 
 /// A page of its own, or a view of a folder: listed with its title and icon.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Page {
@@ -176,7 +176,7 @@ pub struct Page {
     pub file: PackagePath,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Panel {
@@ -185,7 +185,7 @@ pub struct Panel {
     pub file: PackagePath,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Menu {
@@ -196,7 +196,7 @@ pub struct Menu {
 }
 
 /// A theme: the values of the theme variables, in light and dark, over one of NextTodo's own.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct PluginTheme {
@@ -208,7 +208,7 @@ pub struct PluginTheme {
 }
 
 /// A plugin's `plugin.json`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(remote = "Self", deny_unknown_fields)]
 #[ts(export)]
 pub struct Manifest {

@@ -38,8 +38,15 @@ export const channelUrl = (kind: ChannelKind) => `${settingsUrl("reminders")}/${
 /** A plugin's page, under “插件” (views/PluginSettings.tsx). */
 export const pluginUrl = (id: PluginId) => `${settingsUrl("plugins")}/${id}`;
 
+/** An installed plugin's own settings, under its page. */
+export const pluginSettingsUrl = (id: PluginId) => `${pluginUrl(id)}/settings`;
+
 /** Where plugins are added: no plugin's id. */
 export const addPluginUrl = `${settingsUrl("plugins")}/add`;
+
+/** The plugins' pages: a phone's list of them, and one of them (views/PluginPages.tsx). */
+export const PLUGIN_PAGES_URL = "/plugins";
+export const pluginPageUrl = (id: PluginId, page: string) => `${PLUGIN_PAGES_URL}/${id}/${page}`;
 
 export function useSelection(): { selected: TaskId | null; select(id: TaskId): void; close(): void } {
   const [params] = useSearchParams();
@@ -88,7 +95,10 @@ export function useShowing(folder: FolderId | null): [Task | null, () => void] {
   return [gone ? null : (t ?? null), shown];
 }
 
-export type FolderView = "list" | "graph";
+/** How folders show: as a list, a graph, or a plugin's view, by `pluginViewKey`. */
+export type FolderView = "list" | "graph" | `${PluginId} ${string}`;
+
+export const pluginViewKey = (plugin: PluginId, view: string): FolderView => `${plugin} ${view}`;
 
 const VIEW_KEY = "nexttodo.folderView";
 const viewListeners = new Set<() => void>();

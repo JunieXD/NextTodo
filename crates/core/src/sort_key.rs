@@ -8,7 +8,7 @@ use ts_rs::TS;
 const DIGITS: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 const SMALLEST_INTEGER: &str = "A00000000000000000000000000";
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[ts(export, type = "string")]
 pub struct SortKey(String);

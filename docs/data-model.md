@@ -369,6 +369,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | owner_id | TEXT → users | 提交改动的用户 |
 | token_id | TEXT | 提交改动的令牌；服务端自己做的改动（AI 整理）为空字符串 |
 | actor | TEXT | 来源显示名的快照：会话为空，API 令牌为令牌名，AI 整理为“AI 整理” |
+| plugin | TEXT，可空 | 插件用 `nt.apply` 做的改动：[插件](design/plugins.md#插件的数据) ID，由主体填 |
 | ops | TEXT（JSON），可空 | 提交的操作 |
 | effects | TEXT（JSON），可空 | 实际产生的全部实体变化，见 [API](api.md#变化) |
 | reply | TEXT（JSON），可空 | 通过工具做的改动：工具的回复，同一个幂等键重发时原样返回 |

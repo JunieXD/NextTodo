@@ -2,7 +2,7 @@
 // over the app while the data may be lost and when a backup is due, and the settings card.
 
 import { ChevronRight, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import * as backups from "../browser/backup";
 import * as browser from "../browser/link";
 import * as place from "../browser/place";
@@ -256,9 +256,7 @@ export function WebBanners() {
   const add = () => (where.way === "install" ? void place.install().catch((e) => snack(forUser(tr("添加到主屏幕"), e))) : setAdding(true));
   return (
     <>
-      {(!where.reliable || suggest || due !== null) && (
-        <Banners>
-          {!where.reliable && (
+      {!where.reliable && (
             <button className="banner warn" onClick={() => setExplaining(true)}>
               <Icon of={TriangleAlert} size={18} />
               <span>{tr("数据可能丢失，仅供体验")}</span>
@@ -276,35 +274,10 @@ export function WebBanners() {
               </button>
             </div>
           )}
-          {due !== null && <Remind store={store} days={due} />}
-        </Banners>
-      )}
+      {due !== null && <Remind store={store} days={due} />}
       {explaining && <Explain onClose={() => setExplaining(false)} />}
       {adding && <Adding onClose={() => setAdding(false)} />}
     </>
-  );
-}
-
-/** The banners at the top of the app, which takes the rest of the window: on a phone they take the
- * place of the system's bars, which the app keeps clear of. */
-function Banners({ children }: { children: ReactNode }) {
-  const el = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const banners = el.current!;
-    const app = banners.parentElement!;
-    const sized = new ResizeObserver(() => app.style.setProperty("--banner-h", `${banners.offsetHeight}px`));
-    sized.observe(banners);
-    app.classList.add("with-banner");
-    return () => {
-      sized.disconnect();
-      app.classList.remove("with-banner");
-      app.style.removeProperty("--banner-h");
-    };
-  }, []);
-  return (
-    <div ref={el} className="banners">
-      {children}
-    </div>
   );
 }
 

@@ -7,13 +7,11 @@ import { useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useAiVision } from "../ai";
 import type { AiJob } from "../api/types/AiJob";
-import type { Op } from "../api/types/Op";
-import type { TaskId } from "../api/types/TaskId";
-import { isPicture, seesAny, split } from "../attach";
-import { newTaskKeys } from "../domain/apply";
-import { type Board, cmp } from "../domain/board";
+import { isPicture, seesAny } from "../attach";
+import { asIs, filesOf, firstLine, originalTaskOps } from "../domain/jobs";
+import type { Board } from "../domain/board";
 import { blank, checkJobText } from "../domain/text";
-import { dueWithDefaults, jobReminders } from "../remind-settings";
+import { jobReminders } from "../remind-settings";
 import { useCommit, useConnection, useSession, useUndo, useView } from "../session";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
@@ -22,11 +20,6 @@ import { useTidy } from "./FolderMenu";
 import { Suggestions } from "./suggestions";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
-
-const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
-
-/** A job's files, in the order they were added. */
-const filesOf = (j: AiJob, board: Board) => board.snapshot.attachments.filter((a) => a.job_id === j.id).sort((a, b) => cmp(a.id, b.id));
 
 /** A job's row's title: its text's first line; with none, what its files are (docs/ai.md#附件); for a
  * tidying, what it is. */
@@ -38,33 +31,6 @@ function heading(j: AiJob, board: Board): string {
   if (!files.length) return tr("无原文");
   if (files.length === 1) return files[0].name;
   return files.every((a) => isPicture(a.type)) ? tr("{{count}} 张图片", { count: files.length }) : tr("{{count}} 个附件", { count: files.length });
-}
-
-/** The title a job's text makes as it is: its first line, or with none its first file's name, without
- * the extension. Empty when there is neither. */
-function asIs(j: AiJob, board: Board): string {
-  const first = filesOf(j, board)[0];
-  const line = firstLine(j) || (first ? split(first.name)[0] : "");
-  return [...line.replace(/\t/g, " ").trim()].slice(0, 200).join("");
-}
-
-export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
-  const text = j.text.trim();
-  const title = asIs(j, board);
-  const ops: Op[] = [
-    {
-      op: "task.create",
-      id,
-      title,
-      ...(text && text !== title && { description: text }),
-      sort_key: newTaskKeys(board, j.folder_id, 1)[0],
-      ...(j.folder_id && { folder_id: j.folder_id }),
-      ...(j.day && { due: dueWithDefaults(board, j.day, j.time) }),
-    },
-    ...filesOf(j, board).map((a): Op => ({ op: "attachment.update", id: a.id, task_id: id })),
-    { op: "ai_job.delete", id: j.id },
-  ];
-  return { title, ops };
 }
 
 function status(j: AiJob): string {

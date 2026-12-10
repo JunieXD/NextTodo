@@ -178,7 +178,7 @@ text_enum!(
 
 /// The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is
 /// in repeats and dates written out, which start on Monday everywhere.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum WeekStart {
@@ -187,7 +187,7 @@ pub enum WeekStart {
 }
 
 /// The whole look of the apps, not only their colours (docs/ui/themes.md).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum Theme {
@@ -200,7 +200,7 @@ pub enum Theme {
 
 /// What becomes of the pictures the model saw once a request is organized: put with the tasks like
 /// the other attachments, deleted, or put only where the model says, the others deleted.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum AiPictures {
@@ -211,7 +211,7 @@ pub enum AiPictures {
 }
 
 /// The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[ts(export, type = "string")]
 pub enum Accent {
@@ -245,7 +245,7 @@ impl From<Accent> for String {
 }
 
 /// How many recently completed tasks stay in a folder's list: 0–20.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "u8", into = "u8")]
 #[ts(export, type = "number")]
 pub struct KeepDone(u8);
@@ -265,7 +265,7 @@ impl From<KeepDone> for u8 {
 }
 
 /// Where new tasks go: before the others in their folder, or after them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
 pub enum NewTasks {
@@ -275,10 +275,11 @@ pub enum NewTasks {
 }
 
 /// The folder fixed for the quick add bars; `null` is the root.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct AddTo {
+    #[schemars(transform = super::or_null)]
     pub folder: Option<FolderId>,
 }
 
@@ -305,7 +306,7 @@ text_type!(
 );
 
 /// A request for a tidying kept to be put in by its name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct TidyPrompt {
@@ -316,7 +317,7 @@ pub struct TidyPrompt {
 const MAX_TIDY_PROMPTS: usize = 50;
 
 /// The user's quick instructions, in the order shown; none at all once they have deleted each.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<TidyPrompt>")]
 #[ts(export)]
 pub struct TidyPrompts(Vec<TidyPrompt>);
@@ -336,7 +337,7 @@ impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
 /// How the user shows a tag: in which of their groups, in a colour, whether the days its tasks are due on
 /// are marked on the month calendar, and whether its tasks are due in so many days rather than on a date
 /// (docs/design/tags.md#颜色和日历标记); where it is among them, the order of the tags.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct TagStyle {
@@ -376,7 +377,7 @@ pub enum TagPlace {
 const MAX_TAG_STYLES: usize = 200;
 
 /// The tags the user has styled, each once.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<TagStyle>")]
 #[ts(export)]
 pub struct TagStyles(Vec<TagStyle>);
@@ -511,7 +512,7 @@ text_type!(
 /// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
 /// when none is given; and of those, the ones with any of some tags, when any is given
 /// (docs/design/tags.md#筛选).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Filter {
@@ -527,7 +528,7 @@ pub struct Filter {
 const MAX_FILTERS: usize = 20;
 
 /// The user's kept filters, in the order shown, each named once and each picking something.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "Vec<Filter>")]
 #[ts(export)]
 pub struct Filters(Vec<Filter>);

@@ -8,6 +8,7 @@ import type { Completion } from "../api/types/Completion";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Person } from "../api/types/Person";
+import type { PluginBadge } from "../api/types/PluginBadge";
 import type { Share } from "../api/types/Share";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -96,6 +97,7 @@ export class Board {
   private readonly rank = new Map<FolderId | null, number>();
   private readonly attached = new Map<TaskId, Attachment[]>();
   private readonly records = new Map<TaskId, Completion[]>();
+  private readonly badged = new Map<TaskId, PluginBadge[]>();
 
   private steps?: Map<TaskId, [number, number]>;
   private firstAfter?: Map<TaskId, Dated>;
@@ -139,6 +141,10 @@ export class Board {
     for (const list of this.attached.values()) list.sort((a, b) => cmp(a.id, b.id));
     for (const c of snapshot.completions) push(this.records, c.task_id, c);
     for (const list of this.records.values()) list.sort((a, b) => compareCompletion(b, a));
+    // Only an installed plugin puts badges on.
+    const installed = new Map(snapshot.plugins.flatMap((p) => (p.package ? [[p.id, p.package.installed_at]] : [])));
+    for (const b of snapshot.plugin_badges) push(this.badged, b.task, b);
+    for (const list of this.badged.values()) list.sort((a, b) => installed.get(a.plugin)! - installed.get(b.plugin)! || cmp(a.plugin, b.plugin));
   }
 
   task(id: TaskId): Task | undefined {
@@ -147,6 +153,11 @@ export class Board {
 
   attachments(t: TaskId): Attachment[] {
     return this.attached.get(t) ?? [];
+  }
+
+  /** The plugins' badges on task `t`, in the order the plugins were installed. */
+  badges(t: TaskId): PluginBadge[] {
+    return this.badged.get(t) ?? [];
   }
 
   /** The records of the times repeating task `t` was done, the latest first. */

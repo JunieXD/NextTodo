@@ -104,7 +104,7 @@ text_enum!(
 
 /// Where a plugin is turned on: all devices, all phones, all computers, none; or those listed
 /// (docs/design/plugins.md#启用和设备).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(untagged, try_from = "Said")]
 #[ts(export, untagged)]
 pub enum Enabled {
@@ -113,7 +113,7 @@ pub enum Enabled {
     Devices(Vec<DeviceId>),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 enum Said {
     Kind(String),
@@ -299,7 +299,7 @@ text_enum!(
 );
 
 /// What a plugin puts on a task's row and in its details.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 pub struct Badge {
     pub text: BadgeText,

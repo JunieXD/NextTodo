@@ -82,7 +82,7 @@ pub fn run(
         Attempt::Preview(output) => return Ok((output, Vec::new())),
         Attempt::Made { ops, done } => (ops, done),
     };
-    let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
+    let recorded = mutate::record(&tx, &actor, id, &ops, None, &done, now)?;
     let output = reported(&tx, &auth.user_id, now, local, recorded.seq, &done.view(&auth.user_id))?;
     tx.commit()?;
     Ok((output, recorded.to))

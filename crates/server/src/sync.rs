@@ -4,7 +4,7 @@ use crate::rt::Instant;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
 use nexttodo_core::board::Snapshot;
-use nexttodo_core::model::{Effect, MutationId};
+use nexttodo_core::model::{Effect, MutationId, PluginId};
 use nexttodo_core::ops::Mutation;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
@@ -58,6 +58,8 @@ pub struct LogEntry {
     user: String,
     /// The API token's name; `null` for a user's own devices.
     actor: Option<String>,
+    /// The plugin that made it, through `nt.apply`.
+    plugin: Option<PluginId>,
     effects: Vec<Effect>,
     created_at: i64,
 }
@@ -89,15 +91,16 @@ pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, 
         return Err(ApiError::resync());
     }
     let mut stmt = c.prepare_cached(
-        "SELECT m.seq, m.id, m.owner_id, m.actor, coalesce(d.effects, m.effects), m.created_at
+        "SELECT m.seq, m.id, m.owner_id, m.actor, m.plugin, coalesce(d.effects, m.effects), m.created_at
          FROM deliveries d JOIN mutations m ON m.seq = d.seq WHERE d.user_id = ?1 AND d.seq > ?2 ORDER BY d.seq",
     )?;
-    let rows =
-        stmt.query_map(params![user, since], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, String>(4)?, r.get(5)?)))?;
+    let rows = stmt.query_map(params![user, since], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, String>(5)?, r.get(6)?))
+    })?;
     let mut changes = Vec::new();
     for row in rows {
-        let (seq, id, user, actor, effects, created_at) = row?;
-        changes.push(LogEntry { seq, id, user, actor, effects: serde_json::from_str(&effects)?, created_at });
+        let (seq, id, user, actor, plugin, effects, created_at) = row?;
+        changes.push(LogEntry { seq, id, user, actor, plugin, effects: serde_json::from_str(&effects)?, created_at });
     }
     Ok(Changes { seq: store::latest_seq(c, user)?, changes })
 }

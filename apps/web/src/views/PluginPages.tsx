@@ -1,0 +1,82 @@
+// The plugins' pages (docs/ui/plugins.md#页面): on a computer in the sidebar under the calendar, shown in the
+// middle column; on a phone a tab before the settings, listing them, or the page when there is one.
+
+import { Puzzle } from "lucide-react";
+import { useLocation } from "wouter";
+import type { Package } from "../api/types/Package";
+import type { FolderId } from "../api/types/FolderId";
+import type { PluginId } from "../api/types/PluginId";
+import { type PluginPageOf, usePluginPages, useRunning } from "../plugins/here";
+import { PluginBlock, usePackageImage } from "../plugins/host";
+import { Icon } from "../ui/icons";
+import { PLUGIN_PAGES_URL, pluginPageUrl } from "./nav";
+import { installedName, said } from "./plugin-switches";
+
+/** The plugin page `location` asks for: none where it asks for none; `null` where that page isn't here. */
+export function usePluginPageAt(location: string): PluginPageOf | null | undefined {
+  const pages = usePluginPages();
+  const [, plugin, page] = /^\/plugins\/(.+)\/([^/]+)$/.exec(location) ?? [];
+  if (!plugin) return undefined;
+  return pages.find((p) => p.plugin.id === plugin && p.page.id === page) ?? null;
+}
+
+/** Where the phone's tab for the plugins' pages goes, and how it looks: the one page there is, or the list;
+ * none without any. */
+export function usePluginsTab(): { to: string; title: string; icon?: [Package, string] } | null {
+  const pages = usePluginPages();
+  if (!pages.length) return null;
+  if (pages.length > 1) return { to: PLUGIN_PAGES_URL, title: "" };
+  const [{ plugin, page }] = pages;
+  return { to: pluginPageUrl(plugin.id, page.id), title: said(page.title), icon: [plugin.package!, page.icon] };
+}
+
+/** An icon in package `k`, as big as NextTodo's own: the puzzle piece till it is read. */
+export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; size?: number }) {
+  const url = usePackageImage(k, path);
+  return url ? <img className="plugin-icon" src={url} width={size} height={size} alt="" /> : <Icon of={Puzzle} size={size} />;
+}
+
+/** What page `of` shows, filling the room under its title. */
+export function PluginPageBody({ of }: { of: PluginPageOf }) {
+  return (
+    <div className="plugin-page">
+      <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} />
+    </div>
+  );
+}
+
+/** The settings of plugin `id`, which it shows itself, as tall as they are. */
+export function InstalledSettings({ id }: { id: PluginId }) {
+  const plugin = useRunning().find((p) => p.id === id);
+  return plugin && <PluginBlock plugin={plugin} at={{ place: "settings" }} fit />;
+}
+
+/** Folder `folder` as view `of` shows it, filling the room under its title. */
+export function PluginViewBody({ of, folder }: { of: PluginPageOf; folder: FolderId }) {
+  return (
+    <div className="plugin-page">
+      <PluginBlock key={`${of.plugin.id} ${of.page.id}`} plugin={of.plugin} at={{ place: "view", id: of.page.id }} on={{ folder }} />
+    </div>
+  );
+}
+
+/** The plugins' pages, a row each: its icon and title, its plugin's name under it. */
+export function PluginPageList() {
+  const pages = usePluginPages();
+  const [, navigate] = useLocation();
+  return (
+    <div className="group">
+      {pages.map(({ plugin, page }) => (
+        <button key={pluginPageUrl(plugin.id, page.id)} className="row" onClick={() => navigate(pluginPageUrl(plugin.id, page.id))}>
+          <div className="row-inner">
+            <PluginIcon k={plugin.package!} path={page.icon} />
+            <span className="folder-main">
+              <span>{said(page.title)}</span>
+              <span className="folder-sub">{installedName(plugin.package!.manifest)}</span>
+            </span>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}

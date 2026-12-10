@@ -134,6 +134,7 @@
 .menu-item { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: var(--on-surface); outline: none; cursor: pointer; transition: background-color .15s; }
 .menu-item[data-highlighted] { background: var(--press); }
 .menu-item.danger-text { color: var(--error); }
+.menu-line { height: .5px; margin: 6px 12px; background: var(--outline-variant); }
 /* A menu to choose from: the current one ticked, the rest scrolled to past its room. */
 .menu.choose { max-height: min(400px, var(--radix-select-content-available-height)); }
 /* A long one, as a repeat in English, wraps rather than stretch the menu off a phone's screen. */
@@ -151,7 +152,8 @@
 @media (pointer: fine) {
   .menu { min-width: 180px; padding: 4px; border-radius: 12px; }
   .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
-  .menu-item svg { width: 16px; height: 16px; }
+  .menu-item :is(svg, .plugin-icon) { width: 16px; height: 16px; }
+  .menu-line { margin: 4px 10px; }
   .menu.suggest .menu-item { padding-block: 6px; }
   .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }

@@ -28,6 +28,7 @@ import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
 import { Desktop } from "./Desktop";
 import { AI_ACTOR, actorName } from "./detail-text";
+import { installedName } from "./plugin-switches";
 import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
@@ -35,8 +36,11 @@ import { SaveBack } from "./save-back";
 import { settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
+import { PluginsPaused } from "./PluginsPaused";
+import { Banners } from "../ui/banners";
 import { afterSignOut } from "./accounts";
 import { tr } from "../i18n";
+import { PluginBackgrounds } from "./PluginBackgrounds";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -63,7 +67,11 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
     <SessionContext value={session}>
       <MarksProvider>
         <Root className={className} outside={outside}>
-          {webLocal && <WebBanners />}
+          <Banners>
+            {webLocal && <WebBanners />}
+            <PluginsPaused />
+          </Banners>
+          {!inPanel && !inCard && <PluginBackgrounds />}
           <Events onSignedOut={onSignedOut} />
           {/* The main window's, done once; the card hands AI jobs over itself. */}
           {!inPanel && !inCard && (
@@ -116,11 +124,12 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // The latest worth telling.
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
-            if (e.actor === null || !told(e)) continue;
+            const via = through(e, board);
+            if (via === null || !told(e)) continue;
             // What was added: the one task, or the change in History, listing them.
             const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
             const view = added.length === 1 ? () => select(added[0]) : added.length ? () => navigate(`${settingsUrl("log")}?batch=${e.seq}`) : undefined;
-            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
+            return snack({ text: describe(e, via, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
           }
           const notice = concerning(e, board);
           if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), news: true });
@@ -221,7 +230,8 @@ function ServerVersions({ admin, computer }: { admin: boolean; computer: boolean
  * assigning them a task, or completing tasks that leave some of the user's ready; and the task to
  * open, when it is one. */
 function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId | null } | null {
-  const who = entry.actor ? tr("{{v1}} 的 {{actor}}", { v1: board.name(entry.user), actor: actorName(entry.actor) }) : board.name(entry.user);
+  const via = through(entry, board);
+  const who = via ? tr("{{v1}} 的 {{actor}}", { v1: board.name(entry.user), actor: actorName(via) }) : board.name(entry.user);
   const changed = entry.effects.flatMap((x) => (x.kind === "task" && x.after ? [{ before: x.before, after: x.after }] : []));
   /** `“装灯具”`, or ` 3 项`; in English, after a space either way. */
   const which = (tasks: Task[]) => (tasks.length > 1 ? tr(" {{count}} 项", { count: tasks.length }) : tr("“{{title}}”", { title: tasks[0].title }));
@@ -252,6 +262,14 @@ function addedIn(board: Board, folders: (FolderId | null)[]): string {
   return tr("在{{v1}}中", { v1: folders.map((f) => `“${name(f)}”`).join(tr("、")) });
 }
 
+/** What a change was made through, as History says it: the token, or the plugin, `插件“番茄钟”`, named as
+ * the user's own of the same ID is, else by the ID. */
+function through(entry: LogEntry, board: Board): string | null {
+  if (!entry.plugin) return entry.actor;
+  const k = board.snapshot.plugins.find((p) => p.id === entry.plugin)?.package;
+  return tr("插件“{{name}}”", { name: k ? installedName(k.manifest) : entry.plugin });
+}
+
 /** `Claude Code 在“求职”中添加了 4 项`, of a change the user made `through`. */
 function describe(entry: LogEntry, through: string, board: Board): string {
   const actor = actorName(through);
@@ -273,5 +291,7 @@ function describe(entry: LogEntry, through: string, board: Board): string {
   const [dropped, done] = [ended.filter((e) => e.after!.dropped), ended.filter((e) => !e.after!.dropped)];
   if (done.length && done.length === tasks.length) return tr("{{actor}} 完成了 {{count}} 项", { actor, count: done.length });
   if (dropped.length && dropped.length === tasks.length) return tr("{{actor}} 放弃了 {{count}} 项", { actor, count: dropped.length });
+  const deleted = tasks.filter((e) => !e.after);
+  if (deleted.length && deleted.length === tasks.length) return tr("{{actor}} 删除了 {{count}} 项", { actor, count: deleted.length });
   return tr("{{actor}} 进行了 {{count}} 处改动", { actor, count: entry.effects.length });
 }

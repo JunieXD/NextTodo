@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Enabled, Folder, FolderId, JobState, Link, MutationId, Name,
-    NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, Share, SortKey, Task, TaskId,
+    NoteText, PLUGIN_DATA_MAX, Package, Person, Plugin, PluginBadge, PluginData, PluginId, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::{i18n, tr};
@@ -61,7 +61,7 @@ pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Re
         return Ok((applied, Vec::new()));
     }
     let done = run(&tx, actor, &m.ops, now, &local(m, now))?;
-    let recorded = record(&tx, actor, m.id, &m.ops, &done, now)?;
+    let recorded = record(&tx, actor, m.id, &m.ops, m.plugin.as_ref(), &done, now)?;
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(actor.user) }, recorded.to))
 }
@@ -140,13 +140,22 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
     Ok(cx.done)
 }
 
-/// Adds the mutation to the log, with what each user it concerns sees of it, and returns its
-/// sequence number. Those who joined or left a shared folder download everything again from it on.
-pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
+/// Adds the mutation to the log, made by `plugin` if one made it, with what each user it concerns sees of
+/// it, and returns its sequence number. Those who joined or left a shared folder download everything again
+/// from it on.
+pub fn record(
+    c: &Connection,
+    actor: &Actor,
+    id: MutationId,
+    ops: &[Op],
+    plugin: Option<&PluginId>,
+    done: &Done,
+    now: i64,
+) -> Result<Recorded, ApiError> {
     let effects = done.effects();
     c.execute(
-        "INSERT INTO mutations (id, owner_id, token_id, actor, ops, effects, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![id, actor.user, actor.token_id, actor.via, serde_json::to_string(ops)?, serde_json::to_string(&effects)?, now],
+        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, ops, effects, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(ops)?, serde_json::to_string(&effects)?, now],
     )?;
     let seq = c.last_insert_rowid();
     let mut to = Vec::new();
@@ -190,7 +199,7 @@ fn change_job(
 ) -> Result<Option<(AiJob, i64)>, ApiError> {
     let tx = c.transaction()?;
     let Some((after, done)) = job_change(&tx, actor, id, from, change, now)? else { return Ok(None) };
-    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], &done, now)?.seq;
+    let seq = record(&tx, actor, MutationId(Uuid::now_v7()), &[], None, &done, now)?.seq;
     tx.commit()?;
     Ok(Some((after, seq)))
 }
@@ -222,7 +231,7 @@ pub fn renamed(c: &Connection, actor: &Actor, before: Person, after: Person, now
     let mut done = Done::default();
     let side = Side { users, root_of: None };
     done.seen.push(Seen { effect: Effect::Person(Change::Updated { before, after }), before: side.clone(), after: side, kept: false });
-    record(c, actor, MutationId(Uuid::now_v7()), &[], &done, now)
+    record(c, actor, MutationId(Uuid::now_v7()), &[], None, &done, now)
 }
 
 /// What an import adds to a user's data (docs/local/backup.md#导入): all of it new here, with ids of its own,
@@ -328,7 +337,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         store::set_ai_note(&tx, user, folder, &text, now)?;
     }
     let done = cx.done;
-    let recorded = record(&tx, actor, id, &[], &done, now)?;
+    let recorded = record(&tx, actor, id, &[], None, &done, now)?;
     tx.commit()?;
     Ok((Applied { seq: recorded.seq, effects: done.view(user) }, recorded.to))
 }

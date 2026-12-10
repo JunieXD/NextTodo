@@ -35,6 +35,7 @@ import { type Connection, Socket } from "./sync/socket";
 import { type Saved, Store } from "./sync/store";
 import { forUser, useFeedback } from "./ui/feedback";
 import { useWidgetDue } from "./widget";
+import { madeByUser } from "./plugins/events";
 import { tr } from "./i18n";
 
 const LOGIN = "nexttodo.login";
@@ -632,12 +633,13 @@ export function useConnection(): Connection {
 
 /** Makes a change, telling the user when it cannot be made. Returns what changed, or `null`. */
 export function useCommit() {
-  const { store } = useSession();
+  const { store, user } = useSession();
   const { snack, committed } = useFeedback();
   return (ops: Op[]): { id: MutationId; effects: Effect[] } | null => {
     try {
       const made = store.commit(ops);
       committed();
+      madeByUser(store, user.id, made.id, made.effects);
       return made;
     } catch (e) {
       if (!(e instanceof Rejected)) throw e;

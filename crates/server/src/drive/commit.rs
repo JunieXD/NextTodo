@@ -1,6 +1,8 @@
 //! A commit as it is kept in the drive: `<generation>/log/<number>.json` (docs/local/drive.md#网盘里的文件).
 
-use nexttodo_core::model::{BuiltIn, Change, Effect, Enabled, EnabledKind, FileId, FileSize, FolderId, MediaType, MutationId, NoteText};
+use nexttodo_core::model::{
+    BuiltIn, Change, Effect, Enabled, EnabledKind, FileId, FileSize, FolderId, MediaType, MutationId, NoteText, PluginId,
+};
 use nexttodo_core::ops::Op;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -95,6 +97,9 @@ pub(crate) struct Made {
     pub at: i64,
     /// The API token's name, for one made with one.
     pub via: Option<String>,
+    /// The plugin that made it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<PluginId>,
     pub ops: Vec<Op>,
     pub effects: Vec<Effect>,
     /// What it did to the switches built-in plugins are now, made by a version before them: the settings

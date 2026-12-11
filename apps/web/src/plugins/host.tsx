@@ -14,7 +14,6 @@ import type { FileId } from "../api/types/FileId";
 import type { FolderId } from "../api/types/FolderId";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
-import type { Package } from "../api/types/Package";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
@@ -100,14 +99,14 @@ function readPackage(files: Files, file: FileId, path: string, got: (bytes: Uint
   };
 }
 
-/** `path`, a picture in package `k`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
+/** `path`, a picture in package `file`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
  * or JPEG, which browsers tell by its bytes. None till it is read: the puzzle piece meanwhile, for an icon. */
-export function usePackageImage(k: Package, path: string, kind: "icon" | "screenshot"): string | undefined {
+export function usePackageImage(file: FileId, path: string, kind: "icon" | "screenshot"): string | undefined {
   const { files } = useSession();
   const [url, setUrl] = useState<string>();
   useEffect(() => {
     let made: string | undefined;
-    const stop = readPackage(files, k.file, path, (picture) => {
+    const stop = readPackage(files, file, path, (picture) => {
       if (!picture || made) return;
       made = URL.createObjectURL(new Blob([picture], { type: kind === "icon" ? "image/svg+xml" : "" }));
       setUrl(made);
@@ -117,21 +116,21 @@ export function usePackageImage(k: Package, path: string, kind: "icon" | "screen
       if (made) URL.revokeObjectURL(made);
       setUrl(undefined);
     };
-  }, [files, k.file, path, kind]);
+  }, [files, file, path, kind]);
   return url;
 }
 
-/** `path`, a text file in package `k`; none till it is read, nor when the package has no such file. */
-export function usePackageText(k: Package, path: string): string | undefined {
+/** `path`, a text file in package `file`; none till it is read, nor when the package has no such file. */
+export function usePackageText(file: FileId, path: string): string | undefined {
   const { files } = useSession();
   const [text, setText] = useState<string>();
   useEffect(() => {
-    const stop = readPackage(files, k.file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
+    const stop = readPackage(files, file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
     return () => {
       stop();
       setText(undefined);
     };
-  }, [files, k.file, path]);
+  }, [files, file, path]);
   return text;
 }
 

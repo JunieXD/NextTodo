@@ -71,7 +71,7 @@
 | 字段 | 说明 |
 |---|---|
 | `name` | 名字，`{"zh": "番茄钟", "en": "Pomodoro"}`；只写一种语言时各种界面语言都用它 |
-| `description` | 一句话介绍，写法同 `name`。详细的写在包里的 `README.md`，英文界面有 `README.en.md` 时用它，净化后显示在详情页，同描述的 Markdown |
+| `description` | 一句话介绍，写法同 `name`。详细的写在包里的 `README.md`，英文界面有 `README.en.md` 时用它，净化后显示在安装的确认框和详情页，同描述的 Markdown，收着时只显示前 4 行 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 版本号，语义化版本，同 Release 的标签 |
 | `api` | 要的[接口版本](#接口和版本)，如 `"1.3"` |

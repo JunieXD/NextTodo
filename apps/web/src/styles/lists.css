@@ -488,8 +488,13 @@ label.row { cursor: pointer; }
 .plugin-panel { padding: 0 16px; }
 /* A plugin's screenshots on its page, in a row scrolled sideways, and its README, read rather than written. */
 .plugin-shots { display: flex; gap: 8px; margin: 0 16px 12px; overflow-x: auto; scrollbar-width: none; }
-.plugin-shots img { flex: none; height: 240px; border: 1px solid var(--outline-variant); border-radius: 10px; }
+.plugin-shots button { flex: none; padding: 0; cursor: zoom-in; }
+.plugin-shots img { display: block; height: 200px; border: 1px solid var(--outline-variant); border-radius: 10px; }
 .plugin-readme .md { cursor: auto; }
+/* Folded, 4 lines of the Markdown (15px, 1.65) under its padding, fading out where they are cut. */
+.plugin-readme .folded .md { max-height: calc(14px + 6.6em); overflow: hidden; }
+.plugin-readme .cut .md { mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+.plugin-readme > .desc-fold { margin: 0 16px 12px; }
 .panel-scroll .plugin-panel { padding: 0 12px; }
 .plugin-panel > .plugin-frame, .plugin-panel > .plugin-failed { margin: 12px 0; }
 .plugin-panel > .plugin-frame { display: block; max-height: 50vh; }

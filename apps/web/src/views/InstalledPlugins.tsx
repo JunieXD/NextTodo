@@ -1,8 +1,8 @@
 // The plugins installed on the account (docs/ui/settings.md#插件): listed below the built-in ones, added from
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
-import { Search } from "lucide-react";
-import { Suspense, useEffect, useEffectEvent, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, Search } from "lucide-react";
+import { Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
 import { api, fileRequest, webLocal } from "../api/http";
@@ -10,6 +10,7 @@ import type { Category } from "../api/types/Category";
 import type { CheckedPackage } from "../api/types/CheckedPackage";
 import type { CommunityList } from "../api/types/CommunityList";
 import type { Enabled } from "../api/types/Enabled";
+import type { FileId } from "../api/types/FileId";
 import type { ListedPlugin } from "../api/types/ListedPlugin";
 import type { Localized } from "../api/types/Localized";
 import type { Manifest } from "../api/types/Manifest";
@@ -23,6 +24,7 @@ import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
 import { usePackageImage, usePackageText } from "../plugins/host";
+import { introductionOf } from "../plugins/readme";
 import { supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
@@ -36,6 +38,7 @@ import { Description } from "../ui/lazy-markdown";
 import type { Base } from "../ui/Markdown";
 import { language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
+import { PictureViewer } from "./picture-viewer";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
 
@@ -287,7 +290,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
         </div>
       )}
       {!m.screens.includes(thisKind) && <p className="group-note">{thisKind === "phone" ? tr("作者未适配手机，在这台设备上可能无法正常使用") : tr("作者未适配电脑，在这台设备上可能无法正常使用")}</p>}
-      <Introduction k={k} repo={repo} />
+      <Introduction file={k.file} m={m} repo={repo} />
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <h2 className="group-title">{tr("关于")}</h2>
@@ -369,38 +372,84 @@ function Notes({ source, base }: { source: string; base?: Base }) {
  * there as GitHub shows them. */
 const within = (repo: string, file: string): Base => ({ links: `${repo}/blob/HEAD/${file}`, pictures: `${repo}/raw/HEAD/` });
 
-/** The screenshots and README in package `k`, the English README in English when there is one; installed from
- * GitHub repository `repo`, which links and pictures without an address are in. */
-function Introduction({ k, repo }: { k: Package; repo?: string }) {
-  const zh = usePackageText(k, "README.md");
-  const en = usePackageText(k, "README.en.md");
+/** The screenshots and README in package `file`, as `m` has them, the English README in English when there is one;
+ * from GitHub repository `repo`, which links and pictures without an address are in. */
+function Introduction({ file, m, repo }: { file: FileId; m: Manifest; repo?: string }) {
+  const zh = usePackageText(file, "README.md");
+  const en = usePackageText(file, "README.en.md");
   const english = language === "en" && en !== undefined;
   const readme = english ? en : zh;
+  const text = readme && introductionOf(readme);
   const base = repo ? within(repo, english ? "README.en.md" : "README.md") : undefined;
-  const shots = k.manifest.screenshots ?? [];
-  if (!readme && !shots.length) return null;
+  const shots = m.screenshots ?? [];
+  if (!text && !shots.length) return null;
   return (
     <>
       <h2 className="group-title">{tr("介绍")}</h2>
-      {shots.length > 0 && (
-        <div className="plugin-shots">
-          {shots.map((path) => (
-            <Screenshot key={path} k={k} path={path} />
-          ))}
-        </div>
-      )}
-      {readme && (
-        <div className="group plugin-readme">
-          <Notes source={readme} base={base} />
-        </div>
-      )}
+      {shots.length > 0 && <Screenshots file={file} paths={shots} name={installedName(m)} />}
+      {text && <Readme source={text} base={base} />}
     </>
   );
 }
 
-function Screenshot({ k, path }: { k: Package; path: string }) {
-  const url = usePackageImage(k, path, "screenshot");
-  return url ? <img src={url} alt="" /> : null;
+/** Screenshots in a row, each opening them full screen. */
+function Screenshots({ file, paths, name }: { file: FileId; paths: string[]; name: string }) {
+  const [viewing, setViewing] = useState<number | null>(null);
+  return (
+    <>
+      <div className="plugin-shots">
+        {paths.map((path, n) => (
+          <Screenshot key={path} file={file} path={path} onOpen={() => setViewing(n)} />
+        ))}
+      </div>
+      {viewing !== null && <ScreenshotViewer file={file} paths={paths} name={name} start={viewing} onClose={() => setViewing(null)} />}
+    </>
+  );
+}
+
+function Screenshot({ file, path, onOpen }: { file: FileId; path: string; onOpen(): void }) {
+  const url = usePackageImage(file, path, "screenshot");
+  return url ? (
+    <button type="button" onClick={onOpen}>
+      <img src={url} alt="" />
+    </button>
+  ) : null;
+}
+
+function ScreenshotViewer({ file, paths, name, start, onClose }: { file: FileId; paths: string[]; name: string; start: number; onClose(): void }) {
+  const [at, setAt] = useState(start);
+  const url = usePackageImage(file, paths[at], "screenshot");
+  return <PictureViewer count={paths.length} at={at} onGo={setAt} shown={{ key: paths[at], name, url }} bar={[]} onClose={onClose} />;
+}
+
+/** A README, its first 4 lines till unfolded; not kept unfolded. */
+function Readme({ source, base }: { source: string; base?: Base }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  // Measured cut short as it is drawn now: once its Markdown has come, and as wide as the page is.
+  useLayoutEffect(() => {
+    if (open) return;
+    const md = box.current!.firstElementChild!;
+    const measure = () => setLong(md.scrollHeight > md.clientHeight);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(md);
+    return () => resized.disconnect();
+  }, [source, open]);
+  return (
+    <div className="group plugin-readme">
+      <div ref={box} className={open ? undefined : long ? "folded cut" : "folded"}>
+        <Notes source={source} base={base} />
+      </div>
+      {long && (
+        <button type="button" className="desc-fold" onClick={() => setOpen(!open)}>
+          {open ? tr("收起") : tr("展开")}
+          <Icon of={open ? ChevronUp : ChevronDown} size={16} />
+        </button>
+      )}
+    </div>
+  );
 }
 
 /** What GitHub says of the repository plugin `id` was installed from: shown when it answers, the page going
@@ -566,6 +615,7 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
           </>
         )}
       </p>
+      {!installed && <Introduction file={checked.file} m={m} repo={checked.release && `https://github.com/${checked.plugin}`} />}
       {installed && checked.release?.notes && (
         <>
           <h2 className="group-title">{tr("更新说明")}</h2>

@@ -25,7 +25,7 @@
 
 | 字段 | 说明 |
 |---|---|
-| `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在插件的详情页 |
+| `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在安装的确认框和插件的详情页。一开始只显示前 4 行，开头先写清插件做什么；开头的一级标题和其他语言 README 的链接不显示 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 语义化版本，和 Release 的标签一致 |
 | `api` | 要的接口版本，如 `"1.0"`：要 1.0 及以后的 1.x |

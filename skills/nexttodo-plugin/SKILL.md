@@ -31,6 +31,7 @@ NextTodo 是以先后关系为核心的待办应用。插件给它加页面、�
 - 必填：`name`、`description`（都写中文和英文，`{"zh": "番茄钟", "en": "Pomodoro"}`）、`author`、`version`（语义化版本，和 Release 的标签一致）、`api`（如 `"1.0"`）、`categories`（1 到 3 个：`view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool`）、`icon`（SVG）、`screens`（`phone`、`computer`，只写试过的）。
 - 扩展点，各指向一个 HTML 文件：`pages`、`views`（文件夹视图）`{id, title, icon, file}`，`panels` `{id, at: "detail" | "next", file}`，`menus` `{id, on: "task" | "folder", title, file}`，`settings`、`background`。
 - 不能有 Schema 以外的字段，所以不写 `$schema`。
+- 介绍写在 `README.md`（英文 `README.en.md`），显示在安装的确认框和详情页，一开始只显示前 4 行：开头先写清插件做什么，开发说明放后面。
 - 插件 ID 是 GitHub 仓库 `所有者/仓库名`；从文件安装的是 `file/` 加英文名。
 
 ## 权限

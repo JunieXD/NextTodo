@@ -25,7 +25,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 
 | Field | What it is |
 |---|---|
-| `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows on the plugin's page |
+| `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows in the install dialog and on the plugin's page. Only its first 4 lines show at first, so start with what the plugin does; the title it starts with and the links to the README in other languages don't show |
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
 | `api` | The API version it needs, as `"1.0"`: 1.0 or a later 1.x |

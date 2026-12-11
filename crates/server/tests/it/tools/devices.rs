@@ -47,7 +47,7 @@ async fn an_agent_locks_and_unlocks_the_users_devices_which_no_one_else_sees() {
     assert_eq!(t.mutate(&alice, set).await.status, StatusCode::OK);
     assert_eq!(listed().await, format!("NextTodo App · Android · 手机 · Android App · {phone}"));
     let r = t.tool(token, "lock", json!({ "device": phone })).await;
-    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("只能远程锁定网页和桌面 App")));
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("仅可远程锁定网页和桌面 App")));
 }
 
 #[tokio::test]

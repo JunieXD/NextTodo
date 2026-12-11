@@ -70,7 +70,7 @@ fn login(LoginArgs { url, code, name, read_only }: LoginArgs) -> anyhow::Result<
             let token = made["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中缺少令牌")))?.to_owned();
             Config { url: if server.local { url } else { server.url }, token }
         }
-        None if url == LOCAL => bail!(tr!("本机模式须用 --code 指定接入码：在 App 的“设置 → agent 接入”中复制接入的话即可获得")),
+        None if url == LOCAL => bail!(tr!("本机模式须用 --code 指定接入码：在 App 的“设置 → agent 接入”中复制接入指令即可获得")),
         None => password_login(Server::at(&url)?, &name, read_only)?,
     };
     let path = write_config(&config)?;

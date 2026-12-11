@@ -43,7 +43,7 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, String> {
         let size = entry.size();
         total += size;
         if total > u64::from(MAX_FILE_SIZE) {
-            return Err(tr!("插件包解开后不能超过 20 MB"));
+            return Err(tr!("插件包解压后不可超过 20 MB"));
         }
         let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
         // Its size as said, which a broken or crafted package may not keep to.
@@ -52,13 +52,13 @@ pub fn unpack(zip: &[u8]) -> Result<Unpacked, String> {
             return Err(tr!("插件包读取失败：{{e}}", e = name.as_str()));
         }
         if files.insert(name, bytes).is_some() {
-            return Err(tr!("插件包里有两个 {{file}}", file = raw));
+            return Err(tr!("插件包中有两个 {{file}}", file = raw));
         }
     }
-    let json = files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录里没有 plugin.json"))?;
+    let json = files.get(&path("plugin.json")).ok_or_else(|| tr!("插件包的根目录中缺少 plugin.json"))?;
     let manifest = serde_json::from_slice::<Manifest>(json).map_err(|e| tr!("plugin.json 不符合要求：{{e}}", e = e.to_string()))?;
     if let Some(missing) = manifest.files().find(|f| !files.contains_key(*f)) {
-        return Err(tr!("plugin.json 写的 {{file}} 不在插件包里", file = missing.as_str()));
+        return Err(tr!("plugin.json 中的 {{file}} 不在插件包中", file = missing.as_str()));
     }
     Ok(Unpacked { manifest, files })
 }
@@ -92,31 +92,36 @@ pub fn check(zip: &[u8]) -> Result<(Manifest, Vec<String>), String> {
         let name = file.as_str();
         said.extend(loaded(&html).into_iter().map(|src| {
             if web(&src) {
-                tr!("{{file}} 从网上加载 {{src}}：装上的版本只运行包里的代码，脚本要打包进页面", file = name, src = src)
+                tr!("{{file}} 从网上加载 {{src}}：安装后仅运行包内的代码，脚本须打包进页面", file = name, src = src)
             } else {
-                tr!("{{file}} 引用了 {{src}}：每个页面自成一体，脚本、样式和图片要打包进页面", file = name, src = src)
+                tr!("{{file}} 引用了 {{src}}：每个页面须自成一体，脚本、样式和图片须打包进页面", file = name, src = src)
             }
         }));
         said.extend(unasked(m, &html).into_iter().map(|(api, permission)| {
-            tr!("{{file}} 用了 {{api}}：plugin.json 的 permissions 要写上 {{permission}}", file = name, api = api, permission = permission)
+            tr!(
+                "{{file}} 使用了 {{api}}：须在 plugin.json 的 permissions 中添加 {{permission}}",
+                file = name,
+                api = api,
+                permission = permission
+            )
         }));
         said.extend(unreachable(m, &html).into_iter().map(|(url, host)| match host {
-            Some(host) => tr!("{{file}} 连接 {{host}}：plugin.json 的 network 要写上它", file = name, host = host),
-            None => tr!("{{file}} 连接 {{url}}：插件只能用 HTTPS 连接", file = name, url = url),
+            Some(host) => tr!("{{file}} 连接 {{host}}：须在 plugin.json 的 network 中添加该网站", file = name, host = host),
+            None => tr!("{{file}} 连接 {{url}}：插件仅可使用 HTTPS 连接", file = name, url = url),
         }));
         let lower = html.to_ascii_lowercase();
         let count = colours(&html);
         if count > 0 {
-            said.push(tr!("{{file}} 的样式写死了 {{count}} 处颜色：请用 --nt- 开头的主题变量", count = count, file = name));
+            said.push(tr!("{{file}} 的样式中有 {{count}} 处固定的颜色：请改用 --nt- 开头的主题变量", count = count, file = name));
         }
         if lower
             .match_indices("<form")
             .any(|(at, _)| lower[at + 5..].starts_with(|c: char| c.is_ascii_whitespace() || c == '>') && !in_comment(&lower, at))
         {
-            said.push(tr!("{{file}} 用了表单：插件的页面里表单提交不了，请用按钮的点击和输入框的回车", file = name));
+            said.push(tr!("{{file}} 使用了表单：插件页面中的表单无法提交，请改用按钮点击和输入框回车", file = name));
         }
         if uses(&html, "nt.experimental") {
-            said.push(tr!("{{file}} 用了试用的接口 nt.experimental：社区列表不收用了它的插件", file = name));
+            said.push(tr!("{{file}} 使用了试用接口 nt.experimental：社区列表不收录使用它的插件", file = name));
         }
     }
     Ok((u.manifest, said))
@@ -144,7 +149,7 @@ fn untranslated(m: &Manifest) -> Vec<String> {
     said.extend(m.themes.iter().map(|t| (format!("themes.{}.name", t.id.as_str()), &t.name)));
     said.into_iter()
         .filter(|(_, l)| !(l.has(Language::Zh) && l.has(Language::En)))
-        .map(|(field, _)| tr!("plugin.json 的 {{field}} 要有中文和英文（zh、en）", field = field))
+        .map(|(field, _)| tr!("plugin.json 的 {{field}} 须包含中文和英文（zh、en）", field = field))
         .collect()
 }
 

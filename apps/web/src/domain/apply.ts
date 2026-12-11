@@ -686,7 +686,7 @@ class Applier {
       case "device.request": {
         const was = this.devices().get(op.id);
         if (!was) throw new Rejected("not_found", tr("这台设备已不在列表中"));
-        if (was.app !== "browser" && was.app !== "desktop") throw new Rejected("invalid", tr("只能远程锁定网页和桌面 App"));
+        if (was.app !== "browser" && was.app !== "desktop") throw new Rejected("invalid", tr("仅可远程锁定网页和桌面 App"));
         this.setDevice(was, { ...was, request: { lock: op.lock, by: op.by, at: op.at } });
         return;
       }
@@ -704,9 +704,9 @@ class Applier {
       }
       case "plugin.enable": {
         const [b, was] = [builtIn(op.plugin), this.d.plugins.get(op.plugin)];
-        if (!b && !was) throw new Rejected("not_found", tr("没有安装这个插件"));
+        if (!b && !was) throw new Rejected("not_found", tr("未安装该插件"));
         if (b && BUILT_INS[b].server && op.on !== "all" && op.on !== "none") {
-          throw new Rejected("invalid", tr("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"));
+          throw new Rejected("invalid", tr("该插件由服务端运行，仅可在所有设备上启用（all）或停用（none）"));
         }
         const on = this.enabled(op.on);
         if (on !== "none") this.notBlocked(was);
@@ -718,7 +718,7 @@ class Applier {
       case "plugin.install": {
         // Whether its file is there and is the user's, its id the one its name or where it was downloaded from
         // gives, and the release it is, only the server knows.
-        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不用安装"));
+        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件无需安装"));
         const was = this.d.plugins.get(op.plugin);
         const had = was?.package;
         const pending = had?.pending?.file === op.file ? had.pending : undefined;
@@ -748,10 +748,10 @@ class Applier {
       case "plugin.rollback": {
         const was = this.d.plugins.get(op.plugin);
         const had = was?.package;
-        if (!was || !had) throw new Rejected("not_found", tr("没有安装这个插件"));
+        if (!was || !had) throw new Rejected("not_found", tr("未安装该插件"));
         const previous = had.previous;
-        if (!previous) throw new Rejected("conflict", tr("这个插件没有可以退回的版本"));
-        if (op.generation === had.generation) throw new Rejected("invalid", tr("generation 要是新生成的 ID"), "generation");
+        if (!previous) throw new Rejected("conflict", tr("该插件无可退回的版本"));
+        if (op.generation === had.generation) throw new Rejected("invalid", tr("generation 须为新生成的 ID"), "generation");
         const data = new Map(Object.entries(previous.data));
         for (const d of [...this.d.pluginData.values()]) {
           if (d.plugin === op.plugin && !data.has(d.key)) this.push({ kind: "plugin_data", before: d, after: null });
@@ -788,7 +788,7 @@ class Applier {
         return;
       }
       case "plugin.remove": {
-        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不能删除，可以停用"));
+        if (builtIn(op.plugin)) throw new Rejected("invalid", tr("内置插件不可删除，可停用"));
         for (const b of [...this.d.badges.values()]) if (b.plugin === op.plugin) this.push({ kind: "plugin_badge", before: b, after: null });
         // Kept from a removal before, the data goes now unless kept again.
         if (!op.keep_data) for (const d of [...this.d.pluginData.values()]) if (d.plugin === op.plugin) this.push({ kind: "plugin_data", before: d, after: null });
@@ -806,7 +806,7 @@ class Applier {
         const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value };
         const others = [...this.d.pluginData.values()].filter((d) => d.plugin === op.plugin && d.key !== op.key);
         if (others.reduce((n, d) => n + dataSize(d), dataSize(after)) > PLUGIN_DATA_MAX) {
-          throw new Rejected("invalid", tr("插件的数据不能超过 1 MB"), "value");
+          throw new Rejected("invalid", tr("插件的数据不可超过 1 MB"), "value");
         }
         if (!same(was, after)) this.push({ kind: "plugin_data", before: was ?? null, after });
         return;
@@ -821,7 +821,7 @@ class Applier {
           return;
         }
         const text = op.badge.text.trim();
-        if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，只有一行"), "badge");
+        if (!text || [...text].length > 8 || /[\n\r]/.test(text)) throw new Rejected("invalid", tr("小标签的文字应为 1 到 8 个字，仅一行"), "badge");
         const after: PluginBadge = { plugin: op.plugin, task: op.task, text, color: op.badge.color };
         if (!same(was, after)) this.push({ kind: "plugin_badge", before: was ?? null, after });
         return;
@@ -841,14 +841,14 @@ class Applier {
 
   /** Checks that plugin `p` may be turned on: the blocklist has not its version. */
   private notBlocked(p: Plugin | undefined) {
-    if (p?.package?.blocked) throw new Rejected("invalid", tr("这个插件在停用名单上，不能启用"), "on");
+    if (p?.package?.blocked) throw new Rejected("invalid", tr("该插件在停用名单上，无法启用"), "on");
   }
 
   /** Checks that plugin `id` is installed, its data that of `generation`. */
   private installed(id: PluginId, generation: FileId) {
     const k = this.d.plugins.get(id)?.package;
-    if (!k) throw new Rejected("not_found", tr("没有安装这个插件"));
-    if (k.generation !== generation) throw new Rejected("conflict", tr("插件的数据已经换过，这次的改动没有保存"));
+    if (!k) throw new Rejected("not_found", tr("未安装该插件"));
+    if (k.generation !== generation) throw new Rejected("conflict", tr("插件的数据已被替换，本次改动未保存"));
   }
 
   private setPlugin(was: Plugin | undefined, p: Plugin) {
@@ -858,7 +858,7 @@ class Applier {
   /** `on` as `Enabled` keeps it: the devices listed in order, each once, the user's. */
   private enabled(on: Enabled): Enabled {
     if (!Array.isArray(on)) return on;
-    if (on.length === 0) throw new Rejected("invalid", tr("设备 ID 的列表不能为空，不在任何设备上启用用 none"));
+    if (on.length === 0) throw new Rejected("invalid", tr("设备 ID 的列表不可为空；不在任何设备上启用时用 none"));
     for (const id of on) {
       if (!this.d.devices?.has(id)) throw new Rejected("not_found", tr("设备 {{id}} 不在设备列表中", { id }));
     }

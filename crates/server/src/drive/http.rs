@@ -52,12 +52,12 @@ pub(crate) fn refused(status: u16) -> Failed {
         // S3 says so of a wrong key too, Jianguoyun once the month's upload allowance is used up, and Qiniu
         // of most files from an account not yet verified.
         403 => Failed::Unsent(tr!(
-            "网盘拒绝访问（HTTP 403），请检查密钥和账号对这个文件夹的权限；也可能是网盘的流量或请求次数超出了限额，或账号还没实名认证"
+            "网盘拒绝访问（HTTP 403），请检查密钥和账号对该文件夹的权限；也可能是网盘的流量或请求次数超出限额，或账号尚未实名认证"
         )),
         429 => Failed::Unsent(tr!("网盘暂时限制了请求")),
         // Jianguoyun says so of requests coming too often, and a proxy or tunnel of what is behind it
         // being down.
-        503 => Failed::Unsent(tr!("网盘暂时不可用（HTTP 503）：可能是请求太频繁，也可能是网盘或中间的代理、内网穿透出了问题")),
+        503 => Failed::Unsent(tr!("网盘暂时不可用（HTTP 503）：可能是请求过于频繁，也可能是网盘或中间的代理、内网穿透出现问题")),
         // A gateway's: what is behind it may have done the request.
         502 | 504 => Failed::Unknown(tr!("网盘或中间的代理、内网穿透暂时出错（HTTP {{status}}）", status = status)),
         500.. => Failed::Unknown(tr!("网盘出错（HTTP {{status}}）", status = status)),

@@ -808,14 +808,14 @@ test("an update keeps the version before with its data and badges, which going b
   expect([k().manifest.version, k().file, k().generation, k().declined, k().previous]).toEqual(["1.0.0", v1, anew, "1.1.0", undefined]);
   expect([d.pluginData.get(dataKey("file/pomodoro", "count"))!.value, d.badges.get(badgeKey("file/pomodoro", task))!.text]).toEqual([1, "3"]);
   expect(() => run(d, 15, [set(2)])).toThrow(Rejected);
-  expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "这个插件没有可以退回的版本"));
+  expect(() => run(d, 15, [rollback(id(95))])).toThrow(new Rejected("conflict", "该插件无可退回的版本"));
 });
 
 test("a plugin whose version the blocklist has is not turned on", () => {
   const manifest: Manifest = { name: { en: "Pomodoro" }, description: { en: "Focus" }, author: { name: "A" }, version: "1.0.0", api: "1.0", categories: ["focus"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90), blocked: { zh: "上传用户的事项" } };
   const d = fromSnapshot({ folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, plugins: [{ id: "juniexd/pomodoro", on: "none", package: package_ }], plugin_data: [], plugin_badges: [] });
-  expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "这个插件在停用名单上，不能启用", "on"));
+  expect(() => run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "all" }])).toThrow(new Rejected("invalid", "该插件在停用名单上，无法启用", "on"));
   run(d, 1, [{ op: "plugin.enable", plugin: "juniexd/pomodoro", on: "none" }]);
 });
 

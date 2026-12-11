@@ -39,7 +39,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
   const later = useShown(board.me, "later") || page !== "calendar";
   const ended = useShown(board.me, "ended") || page !== "calendar";
   const spans = useShown(board.me, "spans");
-  const left = [!later && tr("不含以后的几次"), !ended && tr("不含已完成")].filter(Boolean);
+  const left = [!later && tr("不含之后的几次"), !ended && tr("不含已完成")].filter(Boolean);
   const [open, setOpen] = useState(false);
   const on = narrows(filter) || within !== undefined || left.length > 0;
   const name = [withinName(within), left.join(tr("、")), narrows(filter) && filterName(board, filter, saved)].filter(Boolean).join(" · ");
@@ -175,9 +175,9 @@ export function FilterPanel({
         <section className="filter-besides">
           <h2 className="group-title">{tr("显示")}</h2>
           <div className="group">
-            <Switch label={tr("重复事项以后的几次")} on={besides.later} onChange={(on) => besides.set("later", on)} />
+            <Switch label={tr("重复事项之后的几次")} on={besides.later} onChange={(on) => besides.set("later", on)} />
             <Switch label={tr("已完成的事项")} on={besides.ended} onChange={(on) => besides.set("ended", on)} />
-            <Switch label={tr("跨天的事项画成横条")} on={besides.spans} onChange={(on) => besides.set("spans", on)} />
+            <Switch label={tr("跨天的事项显示为横条")} on={besides.spans} onChange={(on) => besides.set("spans", on)} />
           </div>
         </section>
       )}

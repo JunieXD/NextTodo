@@ -72,14 +72,14 @@ async function load() {
       const name = typeof op === "object" && op !== null && "op" in op && typeof op.op === "string" ? op.op : "";
       const schema = schemas.get(name);
       if (!schema) return invalid(tr("第 {{n}} 个不是操作", { n: i + 1 }));
-      if (!ALLOWED.test(name)) return { ok: false, code: "forbidden", message: tr("插件不能提交 {{op}}", { op: name }) };
+      if (!ALLOWED.test(name)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
       const { valid, errors } = schema.validate(op);
       if (valid) continue;
       // Given outermost first, the first not just leading to another.
       const e = errors.find((e) => !LEADING.has(e.keyword)) ?? errors[0];
       const at = e.instanceLocation.slice(2).replaceAll("/", ".");
-      return invalid(tr("第 {{n}} 个操作 {{op}} 不对：{{why}}", { n: i + 1, op: name, why: (at ? `${at} ` : "") + (e.keyword === "format" && why ? why : e.error) }));
+      return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: (at ? `${at} ` : "") + (e.keyword === "format" && why ? why : e.error) }));
     }
     // As the schemas have just found them.
     return { ok: true, ops: list as PluginOp[] };

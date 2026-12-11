@@ -55,7 +55,7 @@ export function SaveBack() {
     // Gone with the session: what is under way stops before it saves or says anything, and the app
     // tells the next page of the file again.
     let live = true;
-    const failed = (e: unknown) => void (live && snack(forUser(tr("存回附件"), e)));
+    const failed = (e: unknown) => void (live && snack(forUser(tr("保存附件的改动"), e)));
 
     /** What was to go into `file`'s place is not saved back: said so, with it on this computer to show. */
     async function left(file: FileId, text: (name: string) => string) {
@@ -77,7 +77,7 @@ export function SaveBack() {
       void verdict(store, made)
         .then((effects) => {
           if (!live) return;
-          if (!effects) return left(op.file, (name) => tr("“{{name}}”的改动没有存回", { name }));
+          if (!effects) return left(op.file, (name) => tr("“{{name}}”的改动未保存", { name }));
           const there = savedInto(effects);
           if (there && !there.before !== !here?.before) told(made, there);
         })
@@ -86,7 +86,7 @@ export function SaveBack() {
     for (const m of store.queued) for (const op of m.ops) if (op.op === "attachment.save") heard(m.id, op, savedInto(store.effectsOf(m.id) ?? []));
 
     async function save(c: Changed) {
-      if (c.size > MAX_FILE_SIZE) return left(c.file, () => tr("超过 20 MB，改动没有存回"));
+      if (c.size > MAX_FILE_SIZE) return left(c.file, () => tr("超过 20 MB，改动未保存"));
       const now = new Uint8Array(await savingBack.read(account, c.id));
       // Not to be had to compare, offline and no longer kept here, it is saved back: once too often at
       // worst.
@@ -111,7 +111,7 @@ export function SaveBack() {
       } catch (e) {
         if (!(e instanceof Rejected)) throw e;
         await dropFiles(user.id, [file]);
-        return left(c.file, () => (e.code === "forbidden" ? tr("只能查看，改动没有存回") : e.code === "not_found" ? tr("事项已删除，改动没有存回") : e.message));
+        return left(c.file, () => (e.code === "forbidden" ? tr("仅可查看，改动未保存") : e.code === "not_found" ? tr("事项已删除，改动未保存") : e.message));
       }
       committed();
       const here = savedInto(made.effects);

@@ -36,7 +36,7 @@ export function Agent() {
         <p className="group-note">{tr("这台设备连接的是电脑上的 NextTodo，接入 agent 在那台电脑上进行。")}</p>
       ) : (
         <div className="group">
-          <Action label={tr("复制接入的话")} onClick={() => void connect()} />
+          <Action label={tr("复制接入指令")} onClick={() => void connect()} />
         </div>
       )}
       <h2 className="group-title">
@@ -197,7 +197,7 @@ function ConnectAgent({ onClose }: { onClose(): void }) {
         />
       </div>
       {error && <p className="form-error">{error}</p>}
-      {code && <Copyable label={tr("接入的话")} text={tr("请阅读 {{url}} ，按说明接入我的 NextTodo，接入码 {{code}}。", { url: guide, code })} />}
+      {code && <Copyable label={tr("接入指令")} text={tr("请阅读 {{url}} ，按说明接入我的 NextTodo，接入码 {{code}}。", { url: guide, code })} />}
     </Modal>
   );
 }

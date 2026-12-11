@@ -640,7 +640,7 @@ impl Reading<'_> {
             PlanRef::Name(s) => match task_ref(s) {
                 Some((None, n)) => Ok(self.task(n)?.0.id),
                 Some((Some(_), _)) => Err(tr!("“{{s}}”不是该文件夹中的事项", s = s)),
-                None => self.refs.get(s).copied().ok_or_else(|| tr!("结果中没有 ref 为“{{name}}”的新事项", name = s)),
+                None => self.refs.get(s).copied().ok_or_else(|| tr!("结果中无 ref 为“{{name}}”的新事项", name = s)),
             },
         }
     }
@@ -1333,7 +1333,7 @@ mod tests {
             err(r#"{"title": "新的", "due": "2026-12-20", "repeat": "1d", "repeat_until": "2026-12-19", "reason": ""}"#),
             "新事项“新的”：重复到不能早于截止日期（due）"
         );
-        assert_eq!(err(r#"{"title": "新的", "requires": ["b"], "reason": ""}"#), "结果中没有 ref 为“b”的新事项");
+        assert_eq!(err(r#"{"title": "新的", "requires": ["b"], "reason": ""}"#), "结果中无 ref 为“b”的新事项");
         assert_eq!(
             err(r#"{"number": 1, "required_by": [2], "reason": ""}"#),
             "修改事项 #1 的建议不能包含 required_by，后续须写在后续事项自身的 requires 中"

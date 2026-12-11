@@ -332,7 +332,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             Package { installed_at: now, updated_at: now, generation: k.file, unconfirmed: true, previous: None, pending: None, ..k };
         let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
         if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
-            return Err(ApiError::invalid(tr!("插件的数据不能超过 1 MB"), None));
+            return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
         }
         for d in data {
             cx.put_plugin_data(None, d.clone())?;

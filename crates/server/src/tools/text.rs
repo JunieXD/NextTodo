@@ -95,16 +95,16 @@ pub fn permissions(m: &Manifest) -> String {
         .permissions
         .iter()
         .map(|p| match p {
-            Permission::Read => tr!("读取你的事项、文件夹和共享"),
-            Permission::Write => tr!("修改你的事项和文件夹"),
+            Permission::Read => tr!("读取事项、文件夹和共享"),
+            Permission::Write => tr!("修改事项和文件夹"),
             Permission::Network if m.network.iter().any(|s| s.as_str() == "*") => tr!("连接任意网站"),
             Permission::Network => {
                 tr!("连接 {{sites}}", sites = m.network.iter().map(Site::as_str).collect::<Vec<_>>().join(&tr!("、")))
             }
-            Permission::Notify => tr!("给你发通知"),
+            Permission::Notify => tr!("发送通知"),
         })
         .collect();
-    if said.is_empty() { tr!("不要权限") } else { said.join(&tr!("；")) }
+    if said.is_empty() { tr!("无需权限") } else { said.join(&tr!("；")) }
 }
 
 /// What plugin `p` is called, with the version installed of one not built in.
@@ -188,7 +188,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let plugin_theme = p.plugin_theme.as_ref().and_then(|id| Some((id, b.plugin_themes(&id.plugin).iter().find(|t| t.id == id.theme)?)));
     let theme = match plugin_theme {
         Some((id, t)) => tr!(
-            "{{theme}}（插件 {{plugin}} 的，用不了它的设备上是{{base}}）",
+            "{{theme}}（来自插件 {{plugin}}，无法使用该主题的设备上显示为{{base}}）",
             theme = t.name.of(i18n::speaking()),
             plugin = id.plugin.as_str(),
             base = own
@@ -207,7 +207,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("事项用文件夹的颜色：{{on}}", on = words(on(p.task_colors))),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
-        tr!("一串做完前留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
+        tr!("一串结束前保留在原处：{{on}}", on = words(p.keep_chains == Some(true))),
         tr!("快速添加到：{{folder}}", folder = adding),
         tr!(
             "新事项位置：{{at}}",

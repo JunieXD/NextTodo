@@ -223,7 +223,7 @@ async fn a_folder_has_a_description_read_in_the_tree_and_whole_in_its_list() {
     let copies = described(&t.ok(&s, "tree", json!({})).await);
     assert_eq!(copies[3..], [(json!("项目 副本"), json!("家里的事")), (json!("装修"), json!("老房翻新，**预算** 10 万…"))]);
     let log = &t.ok(&s, "log", json!({ "limit": 2 })).await["data"][1]["head"];
-    assert_eq!((log["kind"].as_str(), log["detail"].as_str()), (Some("folder_described"), Some("改文件夹的描述")), "{log}");
+    assert_eq!((log["kind"].as_str(), log["detail"].as_str()), (Some("folder_described"), Some("修改文件夹的描述")), "{log}");
     // Undone, and cleared.
     t.ok(&s, "undo", json!({ "batch": set["data"]["batch"] })).await;
     assert_eq!(described(&t.ok(&s, "tree", json!({})).await)[1], (json!("项目"), Value::Null));

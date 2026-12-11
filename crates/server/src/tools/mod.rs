@@ -295,7 +295,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
                     BASE64.decode(data.as_bytes()).map_err(|_| ApiError::invalid(tr!("data 不是有效的 base64"), Some("data".into())))?,
                 ),
                 (None, Some(repo)) => Source::GitHub(repo),
-                _ => return Err(ApiError::invalid(tr!("data 和 repo 要给一个，且只给一个"), None)),
+                _ => return Err(ApiError::invalid(tr!("data 和 repo 须指定且仅指定一个"), None)),
             };
             let (checked, on) = (plugins::checked(st, &auth.user_id, from).await?, a.on);
             (Box::new(move |w| write::install(w, &checked, on.clone())), id)

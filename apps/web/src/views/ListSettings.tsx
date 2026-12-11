@@ -42,7 +42,7 @@ export function Lists() {
             <Stepper label={tr("保留最近完成的事项数")} value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
           </div>
         </div>
-        <Switch label={tr("一串做完前留在原处")} sub={tr("有先后关系的一串事项全部结束前，做完的不收起")} on={prefs.keep_chains === true} onChange={(on) => setPrefs({ keep_chains: on })} />
+        <Switch label={tr("一串结束前保留在原处")} sub={tr("有先后关系的一串事项全部结束前，已完成的不收起")} on={prefs.keep_chains === true} onChange={(on) => setPrefs({ keep_chains: on })} />
         <Select<Sound | "off">
           look="row"
           label={tr("完成音效")}

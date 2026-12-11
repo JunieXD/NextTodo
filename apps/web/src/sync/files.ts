@@ -313,7 +313,7 @@ export class Files {
     const [name, failed] =
       op.op === "attachment.add"
         ? [op.name, copy ? tr("复制") : tr("上传")]
-        : [(this.store.getView().board.snapshot.attachments.find((a) => a.file === op.file) ?? op).name, tr("存回")];
+        : [(this.store.getView().board.snapshot.attachments.find((a) => a.file === op.file) ?? op).name, tr("保存改动")];
     const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name, failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
     await this.unqueue(m.id, told);
     this.hooks.told(told);

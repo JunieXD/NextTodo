@@ -142,7 +142,7 @@ function options(v: unknown): [string, string][] {
 function placed(v: unknown, frame: DOMRect): Box {
   const r = v as Partial<Record<keyof Box, unknown>> | null;
   const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height];
-  if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) throw new Refused("invalid", tr("at 应为插件里的一个元素"));
+  if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) throw new Refused("invalid", tr("at 应为插件中的一个元素"));
   return { x: frame.x + (x as number), y: frame.y + (y as number), width: width as number, height: height as number };
 }
 
@@ -175,7 +175,7 @@ function badge(v: unknown): Badge | null {
   if (v === null) return null;
   const b = v as Partial<Record<keyof Badge, unknown>> | undefined;
   const color = COLORS.find((c) => c === b?.color);
-  if (typeof b?.text !== "string" || !color) throw new Refused("invalid", tr("小标签应为 {text, color} 或 null，color 是 primary、error、warn、neutral 之一"));
+  if (typeof b?.text !== "string" || !color) throw new Refused("invalid", tr("小标签应为 {text, color} 或 null，color 为 primary、error、warn、neutral 之一"));
   return { text: b.text, color };
 }
 
@@ -197,7 +197,7 @@ const wrote = (plugin: string, signal: AbortSignal) =>
     const now = Date.now();
     const writes: Record<string, number[]> = JSON.parse(localStorage.getItem(WRITES_KEY) ?? "{}");
     const recent = Object.fromEntries(Object.entries(writes).map(([p, at]) => [p, at.filter((t) => now - t < 60_000)]));
-    if ((recent[plugin] ?? []).length >= WRITES) throw new Refused("too_fast", tr("插件写得太快，每分钟最多 {{count}} 次", { count: WRITES }));
+    if ((recent[plugin] ?? []).length >= WRITES) throw new Refused("too_fast", tr("插件写入过于频繁，每分钟最多 {{count}} 次", { count: WRITES }));
     recent[plugin] = [...(recent[plugin] ?? []), now];
     localStorage.setItem(WRITES_KEY, JSON.stringify(Object.fromEntries(Object.entries(recent).filter(([, at]) => at.length))));
   });
@@ -272,7 +272,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   const load = useEffectEvent(async () => {
     const path = fileAt(m, at);
     const html = served ? await devFile(served, path) : (await packageFiles(files, k.file)).get(path);
-    if (!html) throw new Error(tr("插件包里没有 {{file}}", { file: path }));
+    if (!html) throw new Error(tr("插件包中缺少 {{file}}", { file: path }));
     return srcdoc(new TextDecoder().decode(html), { network: m.network ?? [], context: now(), look: look() });
   });
   useEffect(() => {
@@ -298,7 +298,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   const answer = useEffectEvent(async (call: string, args: unknown[], signal: AbortSignal): Promise<unknown> => {
     switch (call) {
       case "data": {
-        if (!may("read")) throw new Refused("forbidden", tr("插件没有读取事项的权限"));
+        if (!may("read")) throw new Refused("forbidden", tr("插件无读取事项的权限"));
         const { board } = store.getView();
         const s = board.snapshot;
         const data: Data = {
@@ -313,7 +313,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         return data;
       }
       case "apply": {
-        if (!may("write")) throw new Refused("forbidden", tr("插件没有修改事项的权限"));
+        if (!may("write")) throw new Refused("forbidden", tr("插件无修改事项的权限"));
         await wrote(plugin.id, signal);
         const read = await readOps(args[0]);
         if (!read.ok) throw new Refused(read.code, read.message);
@@ -347,8 +347,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       }
       case "notify.schedule":
       case "notify.cancel": {
-        if (!may("notify")) throw new Refused("forbidden", tr("插件没有发通知的权限"));
-        if (!canNotify) throw new Refused("unsupported", tr("这台设备上不能发通知"));
+        if (!may("notify")) throw new Refused("forbidden", tr("插件无发送通知的权限"));
+        if (!canNotify) throw new Refused("unsupported", tr("这台设备无法发送通知"));
         if (call === "notify.cancel") {
           const id = text(args[0], 64);
           await wrote(plugin.id, signal);
@@ -364,7 +364,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         // Signed out or switched away, the app has the last `made` of the user's: none after it.
         if (!going()) throw new Refused("failed", tr("已退出登录"));
         if (!schedule(user.id, { plugin: plugin.id, generation: k.generation, id, at: n.at, title, body }))
-          throw new Refused("invalid", tr("每个插件最多排着 {{count}} 条通知", { count: MOST }));
+          throw new Refused("invalid", tr("每个插件最多排队 {{count}} 条通知", { count: MOST }));
         return;
       }
       case "ui.toast":
@@ -375,7 +375,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         const id = text(args[0], 36);
         if (board.task(id)) return select(id);
         if (board.hasFolder(id)) return navigate(folderUrl(id));
-        throw new Refused("not_found", tr("没有这个事项或文件夹"));
+        throw new Refused("not_found", tr("事项或文件夹不存在"));
       }
       case "ui.pickTask":
         return pick("task");
@@ -404,14 +404,14 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       }
       case "ui.openUrl": {
         const url = text(args[0], 2000);
-        if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("只能打开 http 和 https 网址"));
+        if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("仅可打开 http 和 https 网址"));
         // Seen and agreed to first: what a plugin read could go in the address, to a site it may not reach.
-        if (at.place === "background") throw new Refused("unsupported", tr("后台不能打开网页"));
-        if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”要打开 {{url}}", { name: said(m.name), url }), ok: tr("打开") })) && !signal.aborted) window.open(url, "_blank", "noopener");
+        if (at.place === "background") throw new Refused("unsupported", tr("后台无法打开网页"));
+        if ((await confirm({ title: tr("打开网页？"), body: tr("“{{name}}”请求打开 {{url}}", { name: said(m.name), url }), ok: tr("打开") })) && !signal.aborted) window.open(url, "_blank", "noopener");
         return;
       }
       case "ui.close":
-        if (!onClose) throw new Refused("unsupported", tr("只有对话框能关掉自己"));
+        if (!onClose) throw new Refused("unsupported", tr("仅对话框可关闭自身"));
         return onClose();
       case "format.date":
         return dateOf(day(checked(args[0], checkDate)), new Date());
@@ -420,7 +420,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       case "format.markdown":
         return (await import("./markdown")).markdownHtml(checked(args[0], checkDescription));
       default:
-        throw new Refused("unsupported", tr("这台设备上的 NextTodo 还不支持 {{call}}", { call }));
+        throw new Refused("unsupported", tr("这台设备上的 NextTodo 尚不支持 {{call}}", { call }));
     }
   });
 
@@ -534,7 +534,7 @@ export function PluginBlock(p: Shown) {
   if (!failed) return <PluginFrame key={`${round} ${k.file} ${k.generation}`} {...p} onError={() => setFailed(true)} />;
   return (
     <div className="plugin-failed">
-      <span>{tr("插件出错了")}</span>
+      <span>{tr("插件出错")}</span>
       <div className="plugin-failed-actions">
         <button
           className="text-btn"

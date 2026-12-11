@@ -441,10 +441,10 @@ fn meaning(status: u16) -> Option<String> {
         402 => tr!("账户余额不足"),
         // As often a model the key may not use, a quota or an account not yet set up, or the provider
         // refusing the region or network.
-        403 => tr!("无权访问：API 密钥不能用这个模型、账户的额度或开通状态受限，或服务商限制了所在的地区或网络"),
+        403 => tr!("无权访问：API 密钥无权使用该模型、账户的额度或开通状态受限，或服务商限制了所在的地区或网络"),
         404 => tr!("接口地址或模型名称有误"),
         // Some say so of a balance used up too, which waiting does not mend.
-        429 => tr!("请求过于频繁，或账户的余额、额度不足：请稍后重试，或到服务商那里查看余额和额度"),
+        429 => tr!("请求过于频繁，或账户的余额、额度不足：请稍后重试，或在服务商处查看余额和额度"),
         500..=599 => tr!("服务商暂时不可用，请稍后重试"),
         _ => return None,
     })

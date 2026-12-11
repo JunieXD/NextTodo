@@ -509,7 +509,7 @@ function Foot({ on, go, sub, children }: { on: boolean; go(to: string): void; su
           {connection === "offline" ? (
             <span className="folder-sub">{pending ? tr("离线，{{count}} 项改动待同步", { count: pending }) : tr("离线")}</span>
           ) : (
-            <span className={`folder-sub${sub?.warn ? " warn" : ""}`}>{sub?.text ?? tr("设置和令牌")}</span>
+            <span className={`folder-sub${sub?.warn ? " warn" : ""}`}>{sub?.text ?? tr("账号和设置")}</span>
           )}
         </span>
       </button>

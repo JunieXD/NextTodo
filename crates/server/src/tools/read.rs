@@ -792,7 +792,7 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         if let Some(n) = &k.pending {
             let (version, permissions) = (n.manifest.version.as_str(), text::permissions(&n.manifest));
             line += &tr!(
-                "；新版本 {{version}} 要更多权限（{{permissions}}），用户同意后用 install 更新",
+                "；新版本 {{version}} 需要更多权限（{{permissions}}），用户同意后使用 install 更新",
                 version = version,
                 permissions = permissions
             );
@@ -810,9 +810,9 @@ pub fn plugins(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     kept.retain(|id| !plugins.iter().any(|p| p.id == *id));
     if !kept.is_empty() {
         let ids: Vec<&str> = kept.iter().map(PluginId::as_str).collect();
-        lines.push(tr!("已删除、留着数据的插件：{{ids}}", ids = ids.join(&tr!("、"))));
+        lines.push(tr!("已删除但保留数据的插件：{{ids}}", ids = ids.join(&tr!("、"))));
     }
-    lines.push(tr!("隐私锁、写入系统日历：只能在那台设备上开关"));
+    lines.push(tr!("隐私锁、写入系统日历：仅可在对应设备上启用或停用"));
     Ok(Output { text: lines.join("\n"), data: json!(data) })
 }
 

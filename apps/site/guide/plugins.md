@@ -92,11 +92,11 @@ await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 
 | 权限 | 能做什么 | 安装时写 |
 |---|---|---|
-| 不要权限 | 自己的界面、`nt.storage`、`nt.badges`、主题 | |
-| `read` | `nt.data()`，事项的事件 | 读取你的事项、文件夹和共享 |
-| `write` | `nt.apply` 改事项、文件夹、依赖和标签，含 `read` | 修改你的事项和文件夹 |
+| 无需权限 | 自己的界面、`nt.storage`、`nt.badges`、主题 | |
+| `read` | `nt.data()`，事项的事件 | 读取事项、文件夹和共享 |
+| `write` | `nt.apply` 改事项、文件夹、依赖和标签，含 `read` | 修改事项和文件夹 |
 | `network` | 连 `network` 写明的网站，只能用 HTTPS | 连接 api.example.com，和 `network_reason` |
-| `notify` | `nt.notify` | 给你发通知 |
+| `notify` | `nt.notify` | 发送通知 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
 

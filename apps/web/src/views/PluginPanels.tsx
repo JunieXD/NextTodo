@@ -48,13 +48,13 @@ export function PanelSwitches({ plugin }: { plugin: Plugin }) {
         {panels.map((panel) => (
           <Switch
             key={panel.id}
-            label={panel.at === "next" ? tr("在“接下来”顶部显示") : tr("在事项详情里显示")}
+            label={panel.at === "next" ? tr("在“接下来”顶部显示") : tr("在事项详情中显示")}
             on={!hidden.includes(`${plugin.id} ${panel.id}`)}
             onChange={(on) => show(plugin, panel, on)}
           />
         ))}
       </div>
-      <p className="group-note">{tr("只在这台设备上开关")}</p>
+      <p className="group-note">{tr("仅对这台设备生效")}</p>
     </>
   );
 }

@@ -850,7 +850,7 @@ pub struct AgentLogin {
 pub async fn agent_login(State(st): State<AppState>, Json(req): Json<AgentLogin>) -> Result<Json<CreatedToken>, ApiError> {
     let now = st.clock.now();
     let (user, scope) = st.agent_codes.redeem(&req.code, now).ok_or_else(|| {
-        ApiError::invalid(tr!("接入码错误或已过期，请在 NextTodo 的“设置 → agent 接入”中重新复制接入的话"), Some("code".into()))
+        ApiError::invalid(tr!("接入码错误或已过期，请在 NextTodo 的“设置 → agent 接入”中重新复制接入指令"), Some("code".into()))
     })?;
     let name = req.name.0;
     st.db.call(move |c| Ok(insert_token(c, &user, TokenKind::Api, name, scope, now)?)).await.map(Json)

@@ -294,7 +294,7 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     let body = json!({ "id": change, "database": database.with_context(not_a_backup)?, "files": files });
     let (status, text) = server.send("/api/v1/import", Some(&token), None, &body).map_err(|e| {
         anyhow!(tr!(
-            "{{error}}；导入可能已完成，重发时加上 --request-id {{id}}，不会重复导入",
+            "{{error}}；导入可能已完成，重发时添加 --request-id {{id}}，不会重复导入",
             error = format!("{:#}", server.unreachable(e)),
             id = change
         ))
@@ -320,7 +320,7 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
             println!("{}", tr!("导入的插件未启用：{{names}}", names = names));
         }
         if let Some(names) = names("skipped_plugins").filter(|n| !n.is_empty()) {
-            println!("{}", tr!("已有的插件没有导入：{{names}}", names = names));
+            println!("{}", tr!("已有的插件未导入：{{names}}", names = names));
         }
     }
     Ok(())

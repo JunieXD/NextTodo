@@ -48,16 +48,16 @@ describe("what a plugin hands nt.apply", () => {
       const r = await readOps([{ op: "task.update", id: task }, op]);
       return r.ok ? "" : `${r.code} ${r.message}`;
     };
-    expect(await wrong({ op: "task.update", id: task, title: "长".repeat(201) })).toBe("invalid 第 2 个操作 task.update 不对：title 标题不能超过 200 个字");
-    expect(await wrong({ op: "task.update", id: task, due: { date: "2026-02-30" } })).toBe("invalid 第 2 个操作 task.update 不对：due.date 日期“2026-02-30”格式错误，应为 YYYY-MM-DD");
-    expect(await wrong({ op: "task.update", id: task, colour: "red" })).toMatch(/^invalid 第 2 个操作 task.update 不对：.*colour/);
-    expect(await wrong({ op: "task.update", id: "42" })).toMatch(/^invalid 第 2 个操作 task.update 不对：id /);
+    expect(await wrong({ op: "task.update", id: task, title: "长".repeat(201) })).toBe("invalid 第 2 个操作 task.update 有误：title 标题不能超过 200 个字");
+    expect(await wrong({ op: "task.update", id: task, due: { date: "2026-02-30" } })).toBe("invalid 第 2 个操作 task.update 有误：due.date 日期“2026-02-30”格式错误，应为 YYYY-MM-DD");
+    expect(await wrong({ op: "task.update", id: task, colour: "red" })).toMatch(/^invalid 第 2 个操作 task.update 有误：.*colour/);
+    expect(await wrong({ op: "task.update", id: "42" })).toMatch(/^invalid 第 2 个操作 task.update 有误：id /);
     // The server takes UUIDv7 only: what crypto.randomUUID() makes is turned down here, not as it syncs.
-    expect(await wrong({ op: "task.create", id: "0190a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b", title: "写初稿" })).toBe("invalid 第 2 个操作 task.create 不对：id ID 应为 nt.id() 生成的 UUIDv7");
+    expect(await wrong({ op: "task.create", id: "0190a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b", title: "写初稿" })).toBe("invalid 第 2 个操作 task.create 有误：id ID 应为 nt.id() 生成的 UUIDv7");
     expect(await wrong({ op: "task.frob", id: task })).toBe("invalid 第 2 个不是操作");
     // What the server would read otherwise: `done: null` as no change, `#写作` as 写作.
-    expect(await wrong({ op: "task.update", id: task, done: null })).toMatch(/^invalid 第 2 个操作 task.update 不对：done /);
-    expect(await wrong({ op: "task.update", id: task, tag: ["#写作"] })).toBe("invalid 第 2 个操作 task.update 不对：tag.0 应写作“写作”");
+    expect(await wrong({ op: "task.update", id: task, done: null })).toMatch(/^invalid 第 2 个操作 task.update 有误：done /);
+    expect(await wrong({ op: "task.update", id: task, tag: ["#写作"] })).toBe("invalid 第 2 个操作 task.update 有误：tag.0 应写作“写作”");
     expect(await wrong({ op: "task.update", id: task, due: null })).toBe("");
   });
 });

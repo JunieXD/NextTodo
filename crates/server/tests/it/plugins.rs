@@ -153,7 +153,7 @@ async fn agents_install_list_turn_on_and_uninstall_plugins() {
     let s = t.admin().await;
     let r = t.ok(&s, "install", json!({ "data": BASE64.encode(package("1.0.0")) })).await;
     let text = r["text"].as_str().unwrap();
-    assert!(text.contains("番茄钟 1.0.0（file/pomodoro）：所有手机") && text.contains("权限：读取你的事项、文件夹和共享"), "{text}");
+    assert!(text.contains("番茄钟 1.0.0（file/pomodoro）：所有手机") && text.contains("权限：读取事项、文件夹和共享"), "{text}");
 
     let r = t.ok(&s, "plugins", json!({})).await;
     assert!(r["text"].as_str().unwrap().contains("番茄钟 1.0.0（file/pomodoro）"), "{}", r["text"]);
@@ -177,7 +177,7 @@ async fn agents_pick_a_plugins_theme_and_go_back_to_one_of_nexttodos_own() {
     let missing = json!({ "plugin_theme": { "plugin": "森林", "theme": "沙漠" } });
     assert_eq!(t.tool(&s, "set_prefs", missing).await.status, StatusCode::NOT_FOUND);
     let r = t.ok(&s, "set_prefs", json!({ "plugin_theme": { "plugin": "森林", "theme": "深林" } })).await;
-    assert!(r["text"].as_str().unwrap().contains("主题：深林（插件 file/forest 的，用不了它的设备上是简洁）"), "{}", r["text"]);
+    assert!(r["text"].as_str().unwrap().contains("主题：深林（来自插件 file/forest，无法使用该主题的设备上显示为简洁）"), "{}", r["text"]);
     let prefs = &t.snapshot(&s).await["prefs"];
     assert_eq!((&prefs["theme"], &prefs["plugin_theme"]), (&json!("plain"), &json!({ "plugin": "file/forest", "theme": "forest" })));
 
@@ -225,7 +225,7 @@ async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
     let big = "x".repeat(600_000);
     assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK);
     let r = t.mutate(&s, json!([set(&generation, "b", json!(big))])).await;
-    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("插件的数据不能超过 1 MB")));
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("插件的数据不可超过 1 MB")));
     assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK, "in place of itself");
     // Not changes to the todos: the history leaves them out.
     assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]));
@@ -348,7 +348,7 @@ async fn removing_a_plugin_takes_its_badges_and_its_data_unless_kept() {
         (0, 1, &json!([]))
     );
     let listed = t.ok(&s, "plugins", json!({})).await;
-    assert!(listed["text"].as_str().unwrap().contains("已删除、留着数据的插件：file/pomodoro"), "{}", listed["text"]);
+    assert!(listed["text"].as_str().unwrap().contains("已删除但保留数据的插件：file/pomodoro"), "{}", listed["text"]);
 
     // Installed again, it goes on with its data, as other data: what was written for the one before is refused.
     let again = installed(&t, &s).await;

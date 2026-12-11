@@ -136,7 +136,7 @@ function useFileActions() {
             (left) =>
               left &&
               snack({
-                text: tr("“{{name}}”的改动没有存回，打开的是电脑上的这一份", { name: a.name }),
+                text: tr("“{{name}}”的改动未保存，已打开电脑上的副本", { name: a.name }),
                 action: tr("显示文件"),
                 onAction: () => void desktop.savingBack.reveal(account, a.id).catch(failed(tr("在文件管理器中显示"))),
                 news: true,

@@ -184,7 +184,7 @@ export class Session {
       // interface is locked (views/save-back.tsx).
       dropped: (m) => {
         for (const op of m.ops)
-          if (op.op === "attachment.save") void desktop.savingBack.stop(accountKey(user.id), op.file).catch((e: unknown) => this.listeners.told(forUser(tr("存回附件"), e)));
+          if (op.op === "attachment.save") void desktop.savingBack.stop(accountKey(user.id), op.file).catch((e: unknown) => this.listeners.told(forUser(tr("保存附件的改动"), e)));
       },
       arrived: (entries) => this.listeners.arrived(entries),
       confirmed: (ms) => this.files.confirmed(ms),

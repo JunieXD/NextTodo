@@ -96,7 +96,7 @@ Ask only for what you use; calls without the permission fail. Installing and upd
 | `read` | `nt.data()`, task events | Read your tasks, folders and shares |
 | `write` | `nt.apply` for tasks, folders, dependencies and tags; includes `read` | Change your tasks and folders |
 | `network` | The sites in `network`, over HTTPS only | Connect to api.example.com, with `network_reason` |
-| `notify` | `nt.notify` | Send you notifications |
+| `notify` | `nt.notify` | Send notifications |
 
 Shared folders keep their members' permissions: a plugin can't change a folder its user can only read.
 

@@ -273,7 +273,7 @@ function updated(entry: LogEntry): { text: string; id: PluginId } | null {
   const name = installedName(k.manifest);
   if (k.blocked && !was.blocked) return { text: tr("“{{name}}”在停用名单上，已停用", { name }), id };
   if (k.manifest.version !== was.manifest.version) return { text: tr("“{{name}}”已更新到 {{version}}", { name, version: k.manifest.version }), id };
-  if (k.pending && k.pending.manifest.version !== was.pending?.manifest.version) return { text: tr("“{{name}}”有新版本 {{version}}，需要你同意", { name, version: k.pending.manifest.version }), id };
+  if (k.pending && k.pending.manifest.version !== was.pending?.manifest.version) return { text: tr("“{{name}}”有新版本 {{version}}，须确认后更新", { name, version: k.pending.manifest.version }), id };
   return null;
 }
 

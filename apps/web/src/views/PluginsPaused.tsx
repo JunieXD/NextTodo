@@ -31,12 +31,12 @@ export function PluginsPaused() {
   return (
     <div className="banner remind">
       <span>
-        {tr("上次插件没能正常运行，已暂停加载插件")}
+        {tr("上次插件未能正常运行，已暂停加载插件")}
         <br />
         <small>{names.join(tr("、"))}</small>
       </span>
       <button className="text-btn" onClick={off}>
-        {names.length > 1 ? tr("停用它们") : tr("停用它")}
+        {names.length > 1 ? tr("全部停用") : tr("停用", { context: "plugin" })}
       </button>
       <button className="text-btn" onClick={resume}>
         {tr("恢复")}

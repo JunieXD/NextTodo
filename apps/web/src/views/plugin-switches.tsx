@@ -30,14 +30,14 @@ export const installedName = (m: Manifest) => said(m.name);
 export function allows(m: Manifest, before?: Manifest): string[] {
   const had = (p: Permission) => !before || !!before.permissions?.includes(p);
   const words = (m.permissions ?? []).map((p) => {
-    if (p === "read") return tr("读取你的事项、文件夹和共享") + added(had(p));
-    if (p === "write") return tr("修改你的事项和文件夹") + added(had(p));
-    if (p === "notify") return tr("给你发通知") + added(had(p));
+    if (p === "read") return tr("读取事项、文件夹和共享") + added(had(p));
+    if (p === "write") return tr("修改事项和文件夹") + added(had(p));
+    if (p === "notify") return tr("发送通知") + added(had(p));
     const reached = (site: string) => had(p) && (!before || !!before.network?.some((s) => s === site || s === "*"));
     if (m.network?.includes("*")) return tr("连接任意网站") + added(reached("*"));
     return tr("连接 {{sites}}", { sites: (m.network ?? []).map((s) => s + added(reached(s))).join(tr("、")) });
   });
-  return words.length ? words : [tr("不要权限")];
+  return words.length ? words : [tr("无需权限")];
 }
 
 /** After what an update asks for that the version installed didn't. */
@@ -45,9 +45,9 @@ export const added = (had: boolean) => (had ? "" : tr("（新增）"));
 
 /** The caution installing plugin `m` gives, by what it may read and where it may send it. */
 export function caution(m: Manifest): string {
-  if (!m.permissions?.some((p) => p === "read" || p === "write")) return tr("只安装你信任的作者的插件。");
-  if (m.permissions.includes("network")) return tr("插件读到的事项可能会被发送到上面的网站。只安装你信任的作者的插件。");
-  return tr("NextTodo 会拦下插件的连接，但不能完全保证它读到的内容不被传出去。只安装你信任的作者的插件。");
+  if (!m.permissions?.some((p) => p === "read" || p === "write")) return tr("请仅安装可信作者的插件。");
+  if (m.permissions.includes("network")) return tr("插件读取的事项可能被发送到上述网站。请仅安装可信作者的插件。");
+  return tr("NextTodo 将拦截插件的网络连接，但无法完全保证其读取的内容不被传出。请仅安装可信作者的插件。");
 }
 
 /** Turns plugin `id` on where `on` says; one imported, what it may do agreed to first, as installing does
@@ -67,7 +67,7 @@ export function useEnable() {
   return (id: PluginId, on: Enabled) => {
     const m = board.snapshot.plugins.find((p) => p.id === id)?.package;
     if (!m?.unconfirmed || on === "none" || !m.manifest.permissions?.length) return commit(id, on);
-    const body = tr("从备份导入的插件，启用前确认它的权限：{{permissions}}。{{caution}}", { permissions: allows(m.manifest).join(tr("、")), caution: caution(m.manifest) });
+    const body = tr("从备份导入的插件，启用前请确认其权限：{{permissions}}。{{caution}}", { permissions: allows(m.manifest).join(tr("、")), caution: caution(m.manifest) });
     void confirm({ title: tr("启用“{{name}}”？", { name: installedName(m.manifest) }), body, ok: tr("启用插件") }).then((ok) => ok && commit(id, on));
   };
 }

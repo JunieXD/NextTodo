@@ -490,7 +490,7 @@ function ConfigEditor({
       {provider.thinking !== "none" && (
         <div className="field">
           <span>
-            {tr("思考程度")} <span className="hint">{tr("多数时候关闭即可，要求复杂、结果不好时再调高")}</span>
+            {tr("思考程度")} <span className="hint">{tr("多数情况下关闭即可，要求复杂或效果不佳时再调高")}</span>
           </span>
           <Seg<AiThinking>
             label={tr("思考程度")}

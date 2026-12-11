@@ -78,7 +78,7 @@ pub fn connect() -> anyhow::Result<(Server, String)> {
     match (url, token) {
         (Some(url), Some(token)) => Ok((Server::at(&url)?, token)),
         (Some(url), None) if url == LOCAL => {
-            bail!(tr!("尚未登录本机模式的 NextTodo：请在 App 的“设置 → agent 接入”中复制接入的话，发给 agent"))
+            bail!(tr!("尚未登录本机模式的 NextTodo：请在 App 的“设置 → agent 接入”中复制接入指令，发给 agent"))
         }
         _ => bail!(tr!("尚未登录：请先运行 nexttodo login --url <服务器地址>，或设置 NEXTTODO_URL 和 NEXTTODO_TOKEN")),
     }
@@ -256,7 +256,7 @@ impl Server {
         // (docs/agent.md#重试).
         let lost = |e: anyhow::Error| match change {
             Some(id) => {
-                anyhow!(tr!("{{error}}；改动可能已生效，重发时加上 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
+                anyhow!(tr!("{{error}}；改动可能已生效，重发时添加 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
             }
             None => e,
         };

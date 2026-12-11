@@ -77,7 +77,7 @@ pub async fn check(State(st): State<AppState>, auth: Auth, Json(asked): Json<Che
     let from = match (asked.file, asked.repo) {
         (Some(file), None) => Source::Uploaded(file),
         (None, Some(repo)) => Source::GitHub(repo),
-        _ => return Err(ApiError::invalid(tr!("file 和 repo 要给一个，且只给一个"), None)),
+        _ => return Err(ApiError::invalid(tr!("file 和 repo 须指定且仅指定一个"), None)),
     };
     Ok(Json(checked(&st, &auth.user_id, from).await?))
 }
@@ -194,7 +194,7 @@ pub(crate) async fn download(st: &AppState, plugin: PluginId, release: github::R
     crate::spawn_blocking(move || {
         let asset = release.assets.iter().find(|a| a.name == "plugin.zip").ok_or_else(|| {
             ApiError::invalid(
-                tr!("{{repo}} 的 {{tag}} 版本里没有 plugin.zip", repo = plugin.as_str(), tag = &release.tag_name),
+                tr!("{{repo}} 的 {{tag}} 版本中无 plugin.zip", repo = plugin.as_str(), tag = &release.tag_name),
                 Some("repo".into()),
             )
         })?;
@@ -213,7 +213,7 @@ pub(crate) async fn download(st: &AppState, plugin: PluginId, release: github::R
 
 #[cfg(target_family = "wasm")]
 async fn from_github(_: &AppState, _: &str) -> Result<(Vec<u8>, Fetched, String), ApiError> {
-    Err(ApiError::invalid(tr!("网页的本机模式只能从文件安装插件"), Some("repo".into())))
+    Err(ApiError::invalid(tr!("网页的本机模式仅可从文件安装插件"), Some("repo".into())))
 }
 
 /// A plugin on the community list (docs/design/plugins.md#安装和更新).
@@ -246,7 +246,7 @@ pub async fn listed(State(st): State<AppState>, _: Auth) -> Result<Json<Communit
     }
     let github = st.github.clone();
     let body = crate::spawn_blocking(move || github.listed()).await.expect("reading the list panicked")?;
-    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("社区列表读不懂：{{e}}", e = e.to_string())))?;
+    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("无法解析社区列表：{{e}}", e = e.to_string())))?;
     // One written as later versions of the list have it is left out, the rest shown.
     let plugins = list
         .plugins
@@ -287,7 +287,7 @@ pub async fn blocklist(st: &AppState) -> Result<Blocklist, ApiError> {
     }
     let github = st.github.clone();
     let body = crate::spawn_blocking(move || github.blocklist()).await.expect("reading the blocklist panicked")?;
-    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("停用名单读不懂：{{e}}", e = e.to_string())))?;
+    let list: List = serde_json::from_slice(&body).map_err(|e| ApiError::upstream(tr!("无法解析停用名单：{{e}}", e = e.to_string())))?;
     // One written as later versions of the list have it is left out, as on the community list.
     Ok(Blocklist(list.blocked.into_iter().filter_map(|b| serde_json::from_value(b).ok()).collect()))
 }
@@ -315,7 +315,7 @@ pub struct PluginRepository {
 #[cfg(not(target_family = "wasm"))]
 pub async fn repository(State(st): State<AppState>, _: Auth, Query(asked): Query<Asking>) -> Result<Json<PluginRepository>, ApiError> {
     if !asked.plugin.github() {
-        return Err(ApiError::invalid(tr!("只有从 GitHub 安装的插件有仓库"), Some("plugin".into())));
+        return Err(ApiError::invalid(tr!("仅从 GitHub 安装的插件有仓库"), Some("plugin".into())));
     }
     let github = st.github.clone();
     let r = crate::spawn_blocking(move || github.repository(&asked.plugin)).await.expect("reading a repository panicked")?;

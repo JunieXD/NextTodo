@@ -31,7 +31,7 @@ export type BuiltInPlugin = BuiltIn | Own;
 const ABOUT: Record<BuiltInPlugin, [string, string]> = {
   calendar: [tr("日历"), tr("日历页，含时间轴视图和热力图")],
   lunar: [tr("农历"), tr("显示农历日期和节气，可按农历重复")],
-  holidays: [tr("节假日"), tr("标出放假和补班，可按法定工作日重复")],
+  holidays: [tr("节假日"), tr("标注放假和补班，可按法定工作日重复")],
   countdown: [tr("倒数日"), tr("截止时间显示为剩余天数")],
   ai: [tr("AI 整理"), tr("用 AI 添加事项、整理文件夹和识别图片")],
   daily_summary: [tr("每日汇总"), tr("每天定时通知今天截止和已逾期的事项")],
@@ -148,16 +148,16 @@ function DevGroup() {
     address === null || dev === undefined
       ? undefined
       : dev === "unreachable"
-        ? tr("连不上开发服务器")
+        ? tr("无法连接开发服务器")
         : dev === "nameless"
-          ? tr("开发服务器上的 plugin.json 没有 name")
+          ? tr("开发服务器上的 plugin.json 缺少 name")
           : served
-            ? tr("正在预览“{{name}}”，改了文件会自动重新加载", { name: installedName(served.package!.manifest) })
-            : tr("还没装“{{name}}”：先用 npm run build 打包，再从文件安装", { name: said(dev.name) });
+            ? tr("正在预览“{{name}}”，修改文件后将自动重新加载", { name: installedName(served.package!.manifest) })
+            : tr("尚未安装“{{name}}”：请先用 npm run build 打包，再从文件安装", { name: said(dev.name) });
   return (
     <>
       <div className="group settings">
-        <Switch label={tr("开发者模式")} sub={tr("用 npm run dev 实时预览自己写的插件")} on={address !== null} onChange={(on) => setDevServer(on ? DEV_SERVER : null)} />
+        <Switch label={tr("开发者模式")} sub={tr("使用 npm run dev 实时预览自己编写的插件")} on={address !== null} onChange={(on) => setDevServer(on ? DEV_SERVER : null)} />
         {address !== null && <Action label={tr("开发服务器")} value={address} onClick={() => void change()} />}
       </div>
       {status && <p className="group-note">{status}</p>}
@@ -207,7 +207,7 @@ function OwnPage({ p, own }: { p: Own; own: OwnState }) {
       <div className="group settings">
         <Switch label={tr("启用")} on={own.on === true} disabled={own.on === null || own.note !== undefined} onChange={own.turn} />
       </div>
-      <p className="group-note">{own.note ?? tr("只在这台设备上开关")}</p>
+      <p className="group-note">{own.note ?? tr("仅对这台设备生效")}</p>
       {own.on && settings && (
         <div className="group settings">
           <Action label={tr("设置")} onClick={() => navigate(settingsUrl(settings))} />

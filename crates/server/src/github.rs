@@ -135,21 +135,21 @@ impl GitHub {
             .map_err(|e| unreachable(&e))?;
         match res.status().as_u16() {
             200..=299 => Ok(res),
-            404 => Err(ApiError::not_found(tr!("GitHub 上没有这个仓库，或它还没有发布版本"))),
+            404 => Err(ApiError::not_found(tr!("GitHub 上无此仓库，或该仓库尚未发布版本"))),
             403 | 429 if res.headers().get("x-ratelimit-remaining").is_some_and(|v| v == "0") => {
-                Err(ApiError::upstream(tr!("GitHub 限制了访问次数，请过一小时再试")))
+                Err(ApiError::upstream(tr!("GitHub 访问次数已达上限，请一小时后重试")))
             }
-            status => Err(ApiError::upstream(tr!("GitHub 出错了（{{status}}）", status = status))),
+            status => Err(ApiError::upstream(tr!("GitHub 出错（{{status}}）", status = status))),
         }
     }
 }
 
 fn unreachable(e: &dyn std::fmt::Display) -> ApiError {
-    ApiError::upstream(tr!("连不上 GitHub：{{e}}", e = e.to_string()))
+    ApiError::upstream(tr!("无法连接 GitHub：{{e}}", e = e.to_string()))
 }
 
 fn json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
-    serde_json::from_slice(body).map_err(|e| ApiError::upstream(tr!("GitHub 的回答读不懂：{{e}}", e = e.to_string())))
+    serde_json::from_slice(body).map_err(|e| ApiError::upstream(tr!("无法解析 GitHub 的响应：{{e}}", e = e.to_string())))
 }
 
 /// A time GitHub writes, `2026-12-10T08:00:00Z`, in milliseconds.

@@ -43,7 +43,7 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
-    #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另写隐私锁和锁定状态"))]
+    #[command(about = tr!("用户的设备：手机还是电脑、哪种 App；网页和桌面 App 另显示隐私锁和锁定状态"))]
     Devices,
     #[command(about = tr!("远程锁定或解锁一台设备"))]
     Lock(LockArgs),
@@ -51,15 +51,15 @@ pub enum Command {
     Plugins,
     #[command(about = tr!("设置插件在哪些设备上启用，none 为停用"))]
     Enable(EnableArgs),
-    #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或给装上的换上新版本"))]
+    #[command(about = tr!("从插件包 plugin.zip 或 GitHub 仓库安装插件，或更新已安装的插件"))]
     Install(InstallArgs),
-    #[command(about = tr!("把插件退回上一个版本，数据回到更新前"))]
+    #[command(about = tr!("将插件退回上一个版本，数据恢复到更新前"))]
     Rollback(RollbackArgs),
     #[command(about = tr!("删除安装的插件"))]
     Uninstall(UninstallArgs),
-    #[command(name = "plugin-data", about = tr!("插件自己存的数据：每个键和它的 JSON 值"))]
+    #[command(name = "plugin-data", about = tr!("插件保存的数据：每个键及其 JSON 值"))]
     PluginData(PluginDataArgs),
-    #[command(name = "plugin-set", about = tr!("写插件自己的数据：一个键一个 JSON 值，null 删掉这个键"))]
+    #[command(name = "plugin-set", about = tr!("写入插件的数据：每个键对应一个 JSON 值，null 表示删除该键"))]
     PluginSet(PluginSetArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
@@ -87,7 +87,7 @@ pub enum Command {
     Mv(MvArgs),
     #[command(about = tr!("设文件夹的颜色和图标"))]
     Style(StyleArgs),
-    #[command(about = tr!("设文件夹的描述：放什么、项目的背景，Markdown，整段替换"))]
+    #[command(about = tr!("设置文件夹的描述：存放的内容、项目背景等，Markdown，整段替换"))]
     Describe(DescribeArgs),
     #[command(about = tr!("我的标签：各有几项待办，颜色、是否在月历上标出和倒数日"))]
     Tags,
@@ -116,7 +116,7 @@ pub enum Command {
     Import(ImportArgs),
     #[command(about = tr!("按计划批量新建文件夹、事项和依赖"), after_help = tr!("计划的格式：
 
-folder: /工作/网站改版   # 放进的文件夹，默认根目录；不存在时一并新建
+folder: /工作/网站改版   # 放入的文件夹，默认根目录；不存在时一并新建
 tasks:
   - ref: design          # 计划内的名称，供 after、before 引用
     title: 出设计稿
@@ -146,7 +146,7 @@ tasks:
 pub struct LoginArgs {
     #[arg(long, help = tr!("服务器地址，如 https://todo.example.com"))]
     pub url: Option<String>,
-    #[arg(long, help = tr!("接入码，代替用户名和密码：在 App 的“设置 → agent 接入”中复制接入的话即可获得"))]
+    #[arg(long, help = tr!("接入码，代替用户名和密码：在 App 的“设置 → agent 接入”中复制接入指令即可获得"))]
     pub code: Option<String>,
     #[arg(long, default_value = tr!("命令行"), help = tr!("令牌名，将显示在改动记录中"))]
     pub name: String,
@@ -170,7 +170,7 @@ pub struct NextArgs {
     pub folders: Option<Vec<String>>,
     #[arg(long = "tag", num_args = 1.., value_name = tr!("标签"), help = tr!("仅列出带其中任一标签的事项"))]
     pub tags: Vec<String>,
-    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出要赶的截止在今天起这么多天以内的，含已逾期；0 为今天"))]
+    #[arg(long, value_name = tr!("天数"), help = tr!("仅列出截止时间（自身的，或更早的后续事项的）在今天起若干天内的，含已逾期；0 为今天"))]
     pub within: Option<u32>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
@@ -266,15 +266,15 @@ pub struct PrefsArgs {
     pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("日历中是否有时间轴视图"))]
     pub time_grid: Option<bool>,
-    #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标出哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
+    #[arg(long, value_name = tr!("地区代码"), help = tr!("节假日插件标注哪个地区的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档"))]
     pub holiday_region: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("事项的勾选圆圈和日历中的事项块是否使用所在文件夹的颜色"))]
     pub task_colors: Option<bool>,
-    #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止都显示为剩余天数"))]
+    #[arg(long, value_name = "true|false", help = tr!("倒数日插件启用时，所有事项的截止均显示为剩余天数"))]
     pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
-    #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹中做完的保留在原处"))]
+    #[arg(long, value_name = "true|false", help = tr!("有先后关系的一串事项全部结束前，文件夹中已完成的保留在原处"))]
     pub keep_chains: Option<bool>,
     #[arg(long, value_name = tr!("路径"), conflicts_with = "no_add_to", help = tr!("快速添加固定放入的文件夹，/ 表示根目录"))]
     pub add_to: Option<String>,
@@ -347,7 +347,7 @@ pub struct AddArgs {
     #[arg(
         long,
         value_name = tr!("天数"),
-        help = tr!("代替 --due：前置（--after）全部完成后多久内截止，30d、2w 或 \"3d 18:00\"，从前置全部完成之日起算，0d 表示当天；没有前置时从今天起算")
+        help = tr!("代替 --due：前置（--after）全部完成后多久内截止，30d、2w 或 \"3d 18:00\"，从前置全部完成之日起算，0d 表示当天；无前置时从今天起算")
     )]
     pub due_after: Option<String>,
     #[arg(long, num_args = 1.., value_name = tr!("提醒"), help = tr!("提醒，可指定多个：提前时长 30m、2h、1d、1w 或分钟数（0 表示截止时），或截止当天的时间 09:00、提前几天的时间 \"1d 20:00\"；按开始时间计算的在前面加 start，如 \"start 30m\"；在某一时刻提醒一次的写 \"2026-12-15 10:00\""))]
@@ -399,7 +399,7 @@ pub struct EditArgs {
     #[arg(
         long,
         conflicts_with = "no_start",
-        help = tr!("开始时间：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；仅写日期时去掉原有的时间", lunar = LUNAR, lunar_time = LUNAR_TIME)
+        help = tr!("开始时间：2026-11-14 或 \"2026-11-14 09:30\"，农历写作 {{lunar}}、\"{{lunar_time}}\"（今天起最近的那天）；仅写日期时移除原有的时间", lunar = LUNAR, lunar_time = LUNAR_TIME)
     )]
     pub start: Option<String>,
     #[arg(long, help = tr!("清除开始时间"))]
@@ -410,7 +410,7 @@ pub struct EditArgs {
         long,
         value_name = tr!("天数"),
         conflicts_with = "no_due",
-        help = tr!("代替 --due：前置全部完成后多久内截止，30d、2w 或 \"3d 18:00\"，从前置全部完成之日起算，0d 表示当天；前置已全部完成或没有前置的，从今天起算")
+        help = tr!("代替 --due：前置全部完成后多久内截止，30d、2w 或 \"3d 18:00\"，从前置全部完成之日起算，0d 表示当天；前置已全部完成或无前置的，从今天起算")
     )]
     pub due_after: Option<String>,
     #[arg(long, help = tr!("清除截止时间，包括前置完成后几天内的截止"))]
@@ -589,7 +589,7 @@ pub struct DetachArgs {
 pub struct AttachmentsArgs {
     #[arg(help = tr!("文件夹路径，含子文件夹，默认全部"))]
     pub folder: Option<String>,
-    #[arg(long, value_name = tr!("关键词"), help = tr!("只列出名称中包含它的"))]
+    #[arg(long, value_name = tr!("关键词"), help = tr!("仅列出名称中包含该文字的"))]
     pub name: Option<String>,
     #[arg(long, help = tr!("最多列出多少项，默认 50，最多 500"))]
     pub limit: Option<u32>,
@@ -657,7 +657,7 @@ pub struct InstallArgs {
     #[arg(
         long,
         num_args = 1..,
-        help = tr!("在哪些设备上启用，写法同 nexttodo enable；不指定时新装的按插件适配的设备，更新的保持原样")
+        help = tr!("在哪些设备上启用，写法同 nexttodo enable；未指定时，新安装的按插件适配的设备启用，更新的保持不变")
     )]
     pub on: Vec<String>,
 }
@@ -672,7 +672,7 @@ pub struct RollbackArgs {
 pub struct UninstallArgs {
     #[arg(help = tr!("插件的 ID 或名称，见 nexttodo plugins"))]
     pub plugin: String,
-    #[arg(long, help = tr!("留着插件的数据，重新安装后接着用；默认一起删除"))]
+    #[arg(long, help = tr!("保留插件的数据，重新安装后可继续使用；默认一并删除"))]
     pub keep_data: bool,
 }
 
@@ -688,7 +688,7 @@ pub struct PluginSetArgs {
     pub plugin: String,
     #[arg(help = tr!("键"))]
     pub key: String,
-    #[arg(help = tr!("JSON 值，如 3、\"文字\"、{\"a\":1}；null 删掉这个键"))]
+    #[arg(help = tr!("JSON 值，如 3、\"文字\"、{\"a\":1}；null 表示删除该键"))]
     pub value: String,
 }
 
@@ -714,7 +714,7 @@ pub enum Skill {
     },
     #[command(about = tr!("输出 skill 的内容，供不支持 skill 的 agent 写入长期记忆或规则文件"))]
     Show {
-        #[arg(default_value = "nexttodo", value_parser = clap::builder::PossibleValuesParser::new(crate::SKILLS.map(|(name, _)| name)), help = tr!("哪个 skill：nexttodo 管理待办，nexttodo-plugin 写插件"))]
+        #[arg(default_value = "nexttodo", value_parser = clap::builder::PossibleValuesParser::new(crate::SKILLS.map(|(name, _)| name)), help = tr!("skill 名称：nexttodo 用于管理待办，nexttodo-plugin 用于编写插件"))]
         name: String,
     },
 }

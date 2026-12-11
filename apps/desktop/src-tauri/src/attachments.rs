@@ -295,14 +295,14 @@ pub async fn open_attachment(app: AppHandle, watching: State<'_, Watching>, requ
     tauri::async_runtime::spawn_blocking(move || open::that(path))
         .await
         .map_err(|e| failed(&e))?
-        .map_err(|_| tr!("没有可打开此类文件的应用"))?;
+        .map_err(|_| tr!("无可打开此类文件的应用"))?;
     Ok(left)
 }
 
 /// What is in file `id` of `account` opened, now: noted as what is saved back.
 #[tauri::command]
 pub async fn read_opened(app: AppHandle, watching: State<'_, Watching>, account: Account, id: AttachmentId) -> Result<Response, String> {
-    let failed = |e: &(dyn std::error::Error + 'static)| for_user(&tr!("读取改过的附件"), e);
+    let failed = |e: &(dyn std::error::Error + 'static)| for_user(&tr!("读取修改过的附件"), e);
     let dir = dir(&app).map_err(|e| failed(&e))?;
     let key = (account, id);
     let mut watching = watching.0.lock().unwrap();
@@ -321,10 +321,10 @@ pub fn saved_back(app: AppHandle, watching: State<'_, Watching>, account: Accoun
     let key = (account, id);
     let mut watching = watching.0.lock().unwrap();
     let w = watching.get_mut(&key).ok_or_else(|| tr!("附件不在这台电脑上打开"))?;
-    let read = w.read.take().ok_or_else(|| tr!("附件还没有读取"))?;
+    let read = w.read.take().ok_or_else(|| tr!("附件尚未读取"))?;
     w.opened = Opened { file, stat: read, ..w.opened.clone() };
     w.told = None;
-    keep(&dir, &key, &w.opened).map_err(|e| for_user(&tr!("存回附件"), &e))
+    keep(&dir, &key, &w.opened).map_err(|e| for_user(&tr!("保存附件的改动"), &e))
 }
 
 /// The file opened of `account` last saved back as `file`, or written as it, if any.
@@ -342,7 +342,7 @@ pub fn stop_saving_back(app: AppHandle, watching: State<'_, Watching>, account: 
     let mut watching = watching.0.lock().unwrap();
     let Some((key, w)) = watching.iter_mut().find(|((a, _), w)| *a == account && w.opened.file == file) else { return Ok(None) };
     w.opened.watched = false;
-    keep(&dir, key, &w.opened).map_err(|e| for_user(&tr!("存回附件"), &e))?;
+    keep(&dir, key, &w.opened).map_err(|e| for_user(&tr!("保存附件的改动"), &e))?;
     Ok(Some(Stopped { id: key.1, name: w.opened.name.clone() }))
 }
 

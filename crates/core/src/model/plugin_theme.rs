@@ -92,14 +92,14 @@ impl PluginTheme {
             return Err(tr!("主题不能基于玻璃"));
         }
         if !self.light.keys().eq(self.dark.keys()) {
-            return Err(tr!("主题 {{theme}} 的浅色和深色要给同样的变量", theme = theme));
+            return Err(tr!("主题 {{theme}} 的浅色和深色须设置相同的变量", theme = theme));
         }
         for name in self.light.keys() {
             let Some(group) = GROUPS.iter().find(|g| g.contains(&name.as_str())) else {
-                return Err(tr!("主题 {{theme}} 的 {{name}} 不是主题能给的变量", theme = theme, name = name));
+                return Err(tr!("主题 {{theme}} 的 {{name}} 不是主题可设置的变量", theme = theme, name = name));
             };
             if let Some(missing) = group.iter().find(|n| !self.light.contains_key(**n)) {
-                return Err(tr!("主题 {{theme}} 给了 {{name}}，就要一起给 {{missing}}", theme = theme, name = name, missing = missing));
+                return Err(tr!("主题 {{theme}} 设置了 {{name}}，须同时设置 {{missing}}", theme = theme, name = name, missing = missing));
             }
         }
         for (values, dark) in [(&self.light, false), (&self.dark, true)] {
@@ -107,7 +107,7 @@ impl PluginTheme {
             for (name, value) in values {
                 if name == "font" {
                     if !font(value) {
-                        return Err(tr!("主题 {{theme}} 的 font 应为逗号隔开的 1 到 5 个字体名", theme = theme));
+                        return Err(tr!("主题 {{theme}} 的 font 应为以逗号分隔的 1 到 5 个字体名", theme = theme));
                     }
                     continue;
                 }
@@ -124,7 +124,7 @@ impl PluginTheme {
                     let ratio = format!("{:.2}", (ratio * 100.0).floor() / 100.0);
                     return Err(if dark {
                         tr!(
-                            "主题 {{theme}} 的深色里 {{text}} 和 {{background}} 的对比度只有 {{ratio}}，至少要 {{needs}}",
+                            "主题 {{theme}} 的深色中 {{text}} 和 {{background}} 的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
                             background = background,
@@ -133,7 +133,7 @@ impl PluginTheme {
                         )
                     } else {
                         tr!(
-                            "主题 {{theme}} 的浅色里 {{text}} 和 {{background}} 的对比度只有 {{ratio}}，至少要 {{needs}}",
+                            "主题 {{theme}} 的浅色中 {{text}} 和 {{background}} 的对比度仅为 {{ratio}}，须至少为 {{needs}}",
                             theme = theme,
                             text = text,
                             background = background,
@@ -228,35 +228,35 @@ mod tests {
         };
         assert_eq!(
             with("dark", json!({ "text-variant": "#4A5E52" })),
-            "主题 forest 的深色里 text-variant 和 surface 的对比度只有 2.40，至少要 4.5"
+            "主题 forest 的深色中 text-variant 和 surface 的对比度仅为 2.40，须至少为 4.5"
         );
         // Secondary text on a background it is put on, though not the page's.
         let grey = json!({ "text": "#000000", "surface": "#FFFFFF", "surface-low": "#FFFFFF", "surface-container": "#767676", "surface-high": "#767676", "text-variant": "#767676" });
-        assert_eq!(with("light", grey), "主题 forest 的浅色里 text-variant 和 surface-container 的对比度只有 1.00，至少要 3");
+        assert_eq!(with("light", grey), "主题 forest 的浅色中 text-variant 和 surface-container 的对比度仅为 1.00，须至少为 3");
         // Overdue in the error colour, on the page.
         assert_eq!(
             with("light", json!({ "error": "#FFFFFF", "error-container": "#000000" })),
-            "主题 forest 的浅色里 error 和 surface 的对比度只有 1.07，至少要 3"
+            "主题 forest 的浅色中 error 和 surface 的对比度仅为 1.07，须至少为 3"
         );
         // What is done, written in outline.
-        assert_eq!(with("light", json!({ "outline": "#FFFFFF" })), "主题 forest 的浅色里 outline 和 surface 的对比度只有 1.07，至少要 3");
+        assert_eq!(with("light", json!({ "outline": "#FFFFFF" })), "主题 forest 的浅色中 outline 和 surface 的对比度仅为 1.07，须至少为 3");
         // The month's days, on the accent's container where something was done.
         let black = json!({ "surface": "#000000", "surface-low": "#000000", "surface-container": "#000000", "surface-high": "#000000", "group": "#000000", "text": "#767676", "text-variant": "#767676" });
-        assert_eq!(with("dark", black), "主题 forest 的深色里 text 和 primary-container 的对比度只有 2.05，至少要 4.5");
+        assert_eq!(with("dark", black), "主题 forest 的深色中 text 和 primary-container 的对比度仅为 2.05，须至少为 4.5");
         // The accent, made for light backgrounds in light.
-        assert_eq!(with("light", forest()["dark"].clone()), "主题 forest 的浅色里 primary 和 surface 的对比度只有 2.59，至少要 4.5");
-        assert_eq!(with("light", json!({ "radius": "4px" })), "主题 forest 的浅色和深色要给同样的变量");
+        assert_eq!(with("light", forest()["dark"].clone()), "主题 forest 的浅色中 primary 和 surface 的对比度仅为 2.59，须至少为 4.5");
+        assert_eq!(with("light", json!({ "radius": "4px" })), "主题 forest 的浅色和深色须设置相同的变量");
         assert_eq!(with("light", json!({ "text": "white" })), "主题 forest 的 text 应为 #RRGGBB 这样的颜色");
         assert_eq!(with("light", json!({ "text": "#+EFE8E" })), "主题 forest 的 text 应为 #RRGGBB 这样的颜色");
-        assert_eq!(with("light", json!({ "font": "\"Comic Sans\", serif" })), "主题 forest 的 font 应为逗号隔开的 1 到 5 个字体名");
+        assert_eq!(with("light", json!({ "font": "\"Comic Sans\", serif" })), "主题 forest 的 font 应为以逗号分隔的 1 到 5 个字体名");
         let mut without = forest();
         let mut radius = forest();
         for scheme in ["light", "dark"] {
             without[scheme].as_object_mut().unwrap().remove("group");
             radius[scheme]["radius"] = json!("4px");
         }
-        assert_eq!(checked(without).unwrap_err(), "主题 forest 给了 error，就要一起给 group");
-        assert_eq!(checked(radius).unwrap_err(), "主题 forest 的 radius 不是主题能给的变量");
+        assert_eq!(checked(without).unwrap_err(), "主题 forest 设置了 error，须同时设置 group");
+        assert_eq!(checked(radius).unwrap_err(), "主题 forest 的 radius 不是主题可设置的变量");
         let mut glass = forest();
         glass["base"] = json!("glass");
         assert_eq!(checked(glass).unwrap_err(), "主题不能基于玻璃");

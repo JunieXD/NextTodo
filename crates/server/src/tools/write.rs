@@ -228,7 +228,7 @@ fn report(b: &Board, mut names: Names, devices: &[Device], batch: Option<i64>, e
             lines.push(tr!("已删除插件的数据 {{count}} 项", count = data_gone));
         }
         if badges_gone > 0 {
-            lines.push(tr!("已去掉插件的小标签 {{count}} 个", count = badges_gone));
+            lines.push(tr!("已移除插件的小标签 {{count}} 个", count = badges_gone));
         }
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "plugins": now }) };
     }
@@ -370,7 +370,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             PlanRef::Name(s) => match task_ref(s) {
                 Some((None, n)) => own(n),
                 Some((Some(user), number)) => Ok(find_task(b, &TaskRef { user: Some(user.to_owned()), number })?.id),
-                None => refs.get(s).copied().ok_or_else(|| ApiError::invalid(tr!("计划中没有 ref 为“{{s}}”的事项", s = s), None)),
+                None => refs.get(s).copied().ok_or_else(|| ApiError::invalid(tr!("计划中无 ref 为“{{s}}”的事项", s = s), None)),
             },
         }
     };
@@ -738,7 +738,7 @@ fn revise(current: &str, replace: Vec<Replace>, append: Option<String>) -> Resul
             return Err(ApiError::invalid(tr!("replace 的 old 不能为空"), Some("replace".into())));
         };
         let Some(at) = revised.find(&old) else {
-            return Err(ApiError::conflict(tr!("描述中没有“{{text}}”，可能已被修改，请先 show 再修改", text = text::excerpt(&old, 30))));
+            return Err(ApiError::conflict(tr!("描述中不含“{{text}}”，可能已被修改，请先 show 再修改", text = text::excerpt(&old, 30))));
         };
         // Also where it overlaps itself, as "aa" twice in "aaa".
         if revised[at + first.len_utf8()..].contains(&old) {
@@ -908,7 +908,7 @@ pub fn mkdir(w: &WriteCx, a: MkdirArgs) -> Result<Write, ApiError> {
 }
 
 pub fn describe(w: &WriteCx, a: DescribeArgs) -> Result<Write, ApiError> {
-    let id = folder_id(w.board, &a.folder, || tr!("根目录没有描述"))?;
+    let id = folder_id(w.board, &a.folder, || tr!("根目录无描述"))?;
     Ok(vec![Op::FolderUpdate {
         id,
         name: None,
@@ -1130,13 +1130,13 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         return Err(invalid(tr!("至少指定一项设置")));
     }
     let (theme, plugin_theme) = match (a.theme, &a.plugin_theme) {
-        (Some(_), Some(_)) => return Err(invalid(tr!("theme 和 plugin_theme 只能给一个"))),
+        (Some(_), Some(_)) => return Err(invalid(tr!("theme 和 plugin_theme 仅可指定一个"))),
         (theme, None) => (theme.map(Some), None),
         (None, Some(t)) => {
             let plugin = plugin_named(w.c, w.user, &t.plugin)?;
             let found = w.board.plugin_themes(&plugin).iter().find(|th| th.id.as_str() == t.theme || th.name.says(&t.theme));
             let found = found.ok_or_else(|| {
-                ApiError::not_found(tr!("插件“{{plugin}}”没有主题“{{theme}}”，见 plugins", plugin = t.plugin, theme = t.theme))
+                ApiError::not_found(tr!("插件“{{plugin}}”无主题“{{theme}}”，见 plugins", plugin = t.plugin, theme = t.theme))
             })?;
             (Some(Some(found.base)), Some(Some(PluginThemeId { plugin, theme: found.id.clone() })))
         }
@@ -1499,7 +1499,7 @@ fn device_named(devices: &[Device], name: &str, field: &str) -> Result<DeviceId,
         devices.iter().filter(|d| d.id.to_string() == name || d.alias.as_ref().unwrap_or(&d.name).as_str() == name).collect();
     match named.as_slice() {
         [d] => Ok(d.id),
-        [] => Err(ApiError::not_found(tr!("没有名为“{{device}}”的设备，见 devices", device = name))),
+        [] => Err(ApiError::not_found(tr!("不存在名为“{{device}}”的设备，见 devices", device = name))),
         _ => Err(ApiError::invalid(tr!("有多台设备均名为“{{device}}”，请使用 ID，见 devices", device = name), Some(field.into()))),
     }
 }
@@ -1528,7 +1528,7 @@ pub fn uninstall(w: &WriteCx, a: UninstallArgs) -> Result<Write, ApiError> {
 pub fn plugin_set(w: &WriteCx, a: PluginSetArgs) -> Result<Write, ApiError> {
     let plugin = plugin_named(w.c, w.user, &a.plugin)?;
     let installed = store::load_plugin(w.c, w.user, &plugin)?.and_then(|p| p.package);
-    let generation = installed.ok_or_else(|| ApiError::not_found(tr!("没有安装这个插件")))?.generation;
+    let generation = installed.ok_or_else(|| ApiError::not_found(tr!("未安装该插件")))?.generation;
     let key = DataKey::try_from(a.key).map_err(|e| ApiError::invalid(e, Some("key".into())))?;
     Ok(vec![Op::PluginSet { plugin, generation, key, value: a.value }].into())
 }
@@ -1551,7 +1551,7 @@ pub(super) fn plugin_named(c: &Connection, user: &str, name: &str) -> Result<Plu
         installed.into_iter().filter(|p| p.id.as_str() == name || p.package.as_ref().is_some_and(|k| k.manifest.name.says(name))).collect();
     match <[_; 1]>::try_from(named) {
         Ok([p]) => Ok(p.id),
-        Err(named) if named.is_empty() => Err(ApiError::not_found(tr!("没有名为“{{plugin}}”的插件，见 plugins", plugin = name))),
+        Err(named) if named.is_empty() => Err(ApiError::not_found(tr!("不存在名为“{{plugin}}”的插件，见 plugins", plugin = name))),
         Err(_) => Err(ApiError::invalid(tr!("有多个插件均名为“{{plugin}}”，请使用 ID，见 plugins", plugin = name), Some("plugin".into()))),
     }
 }

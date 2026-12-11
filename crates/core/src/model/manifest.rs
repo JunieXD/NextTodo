@@ -38,7 +38,7 @@ impl TryFrom<BTreeMap<Language, String>> for Localized {
 
     fn try_from(said: BTreeMap<Language, String>) -> Result<Self, String> {
         if said.is_empty() {
-            return Err(tr!("至少要有一种语言"));
+            return Err(tr!("须至少包含一种语言"));
         }
         if said.values().any(|s| s.trim().is_empty() || s.chars().count() > 500) {
             return Err(tr!("文字不能为空，最多 500 字"));
@@ -97,7 +97,7 @@ text_type!(
             && !s.starts_with('/')
             && !s.contains('\\')
             && s.split('/').all(|part| !matches!(part, "" | "." | ".."));
-        if ok { Ok(s) } else { Err(tr!("文件路径应是包里的相对路径")) }
+        if ok { Ok(s) } else { Err(tr!("文件路径应为包内的相对路径")) }
     }
 );
 
@@ -107,7 +107,7 @@ text_type!(
     PlaceId,
     |s| {
         let ok = !s.is_empty() && s.len() <= 40 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-        if ok { Ok(s) } else { Err(tr!("ID 只能有小写字母、数字和短横线，最多 40 个字符")) }
+        if ok { Ok(s) } else { Err(tr!("ID 仅可包含小写字母、数字和短横线，最多 40 个字符")) }
     }
 );
 
@@ -280,17 +280,17 @@ pub fn web_link(u: &str) -> bool {
 impl Manifest {
     fn check(&self) -> Result<(), String> {
         if !(1..=3).contains(&self.categories.len()) {
-            return Err(tr!("分类要有 1 到 3 个"));
+            return Err(tr!("分类须为 1 到 3 个"));
         }
         if self.screens.is_empty() {
-            return Err(tr!("screens 至少要有一种设备"));
+            return Err(tr!("screens 须至少包含一种设备"));
         }
         if self.screenshots.len() > 5 {
             return Err(tr!("截图最多 5 张"));
         }
         let networked = self.permissions.contains(&Permission::Network);
         if networked == self.network.is_empty() || networked != self.network_reason.is_some() {
-            return Err(tr!("要了 network 权限时须写明 network 和 network_reason，没要时不写"));
+            return Err(tr!("申请 network 权限时须填写 network 和 network_reason，未申请时不填"));
         }
         let unique = |ids: Vec<&PlaceId>| ids.len() == ids.iter().collect::<BTreeSet<_>>().len();
         if !(unique(self.pages.iter().map(|p| &p.id).collect())
@@ -309,7 +309,7 @@ impl Manifest {
         }
         let places = [self.pages.len(), self.views.len(), self.panels.len(), self.menus.len(), self.themes.len()];
         if places.iter().all(|&n| n == 0) && self.settings.is_none() && self.background.is_none() {
-            return Err(tr!("插件至少要加一个页面、视图、面板、菜单项、设置页、后台或主题"));
+            return Err(tr!("插件须至少包含一个页面、视图、面板、菜单项、设置页、后台或主题"));
         }
         Ok(())
     }

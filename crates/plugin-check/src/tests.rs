@@ -81,13 +81,13 @@ fn says_what_goes_against_the_rules_for_plugins() {
     assert_eq!(
         said(page),
         [
-            "timer.html 从网上加载 https://cdn.example.com/lib.js：装上的版本只运行包里的代码，脚本要打包进页面",
-            "timer.html 引用了 ./main.js：每个页面自成一体，脚本、样式和图片要打包进页面",
-            "timer.html 引用了 style.css：每个页面自成一体，脚本、样式和图片要打包进页面",
-            "timer.html 从网上加载 https://esm.sh/x：装上的版本只运行包里的代码，脚本要打包进页面",
-            "timer.html 的样式写死了 5 处颜色：请用 --nt- 开头的主题变量",
-            "timer.html 用了表单：插件的页面里表单提交不了，请用按钮的点击和输入框的回车",
-            "timer.html 用了试用的接口 nt.experimental：社区列表不收用了它的插件",
+            "timer.html 从网上加载 https://cdn.example.com/lib.js：安装后仅运行包内的代码，脚本须打包进页面",
+            "timer.html 引用了 ./main.js：每个页面须自成一体，脚本、样式和图片须打包进页面",
+            "timer.html 引用了 style.css：每个页面须自成一体，脚本、样式和图片须打包进页面",
+            "timer.html 从网上加载 https://esm.sh/x：安装后仅运行包内的代码，脚本须打包进页面",
+            "timer.html 的样式中有 5 处固定的颜色：请改用 --nt- 开头的主题变量",
+            "timer.html 使用了表单：插件页面中的表单无法提交，请改用按钮点击和输入框回车",
+            "timer.html 使用了试用接口 nt.experimental：社区列表不收录使用它的插件",
         ]
     );
 }
@@ -105,19 +105,19 @@ fn says_what_a_page_uses_that_plugin_json_does_not_ask_for() {
     assert_eq!(
         said_of(&reading, page),
         [
-            "timer.html 引用了 pic.png：每个页面自成一体，脚本、样式和图片要打包进页面",
-            "timer.html 用了 nt.apply：plugin.json 的 permissions 要写上 write",
-            "timer.html 用了 nt.notify：plugin.json 的 permissions 要写上 notify",
-            "timer.html 连接 api.example.com：plugin.json 的 network 要写上它",
-            "timer.html 连接 ws://live.example.com：插件只能用 HTTPS 连接",
+            "timer.html 引用了 pic.png：每个页面须自成一体，脚本、样式和图片须打包进页面",
+            "timer.html 使用了 nt.apply：须在 plugin.json 的 permissions 中添加 write",
+            "timer.html 使用了 nt.notify：须在 plugin.json 的 permissions 中添加 notify",
+            "timer.html 连接 api.example.com：须在 plugin.json 的 network 中添加该网站",
+            "timer.html 连接 ws://live.example.com：插件仅可使用 HTTPS 连接",
         ]
     );
     assert_eq!(said(r#"<script type="module">Component.apply(this, a); event.data(); x.nt.notify.y</script>"#), Vec::<String>::new());
     assert_eq!(
         said(r#"<script type="module">nt.on("task.completed", f); nt.data()</script>"#),
         [
-            "timer.html 用了 nt.data：plugin.json 的 permissions 要写上 read",
-            "timer.html 用了 nt.on(\"task.*\")：plugin.json 的 permissions 要写上 read"
+            "timer.html 使用了 nt.data：须在 plugin.json 的 permissions 中添加 read",
+            "timer.html 使用了 nt.on(\"task.*\")：须在 plugin.json 的 permissions 中添加 read"
         ]
     );
 }
@@ -128,9 +128,9 @@ fn says_what_plugin_json_has_in_one_language_and_images_not_shown_as_they_are() 
     assert_eq!(
         check(&zip).unwrap().1,
         [
-            "plugin.json 的 name 要有中文和英文（zh、en）",
-            "plugin.json 的 description 要有中文和英文（zh、en）",
-            "plugin.json 的 pages.week.title 要有中文和英文（zh、en）",
+            "plugin.json 的 name 须包含中文和英文（zh、en）",
+            "plugin.json 的 description 须包含中文和英文（zh、en）",
+            "plugin.json 的 pages.week.title 须包含中文和英文（zh、en）",
             "图标 icon.svg 应为 SVG 文件",
         ]
     );

@@ -635,7 +635,7 @@ impl Cx<'_> {
             Op::DeviceRequest { id, lock, by, at } => {
                 let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表中")))?;
                 if !before.app.locks() {
-                    return Err(ApiError::invalid(tr!("只能远程锁定网页和桌面 App"), None));
+                    return Err(ApiError::invalid(tr!("仅可远程锁定网页和桌面 App"), None));
                 }
                 if *lock && !before.pin && !store::has_password(self.c, self.user)? {
                     return Err(ApiError::invalid(tr!("这台设备未开启隐私锁，账号也未设密码，锁定后只能远程解锁"), None));
@@ -651,9 +651,9 @@ impl Cx<'_> {
                 let before = store::load_plugin(self.c, self.user, plugin)?;
                 match plugin.built_in() {
                     Some(b) if b.on_server() && !matches!(on, Enabled::Kind(EnabledKind::All | EnabledKind::None)) => {
-                        return Err(ApiError::invalid(tr!("这个插件由服务端运行，只能在所有设备上启用（all）或停用（none）"), None));
+                        return Err(ApiError::invalid(tr!("该插件由服务端运行，仅可在所有设备上启用（all）或停用（none）"), None));
                     }
-                    None if before.is_none() => return Err(ApiError::not_found(tr!("没有安装这个插件"))),
+                    None if before.is_none() => return Err(ApiError::not_found(tr!("未安装该插件"))),
                     _ => {}
                 }
                 if *on != Enabled::OFF {
@@ -672,7 +672,7 @@ impl Cx<'_> {
             }
             Op::PluginInstall { plugin, manifest, file, size, on } => {
                 if plugin.built_in().is_some() {
-                    return Err(ApiError::invalid(tr!("内置插件不用安装"), Some("plugin".into())));
+                    return Err(ApiError::invalid(tr!("内置插件无需安装"), Some("plugin".into())));
                 }
                 if !plugin.github() && *plugin != manifest.file_plugin() {
                     return Err(ApiError::invalid(
@@ -692,7 +692,7 @@ impl Cx<'_> {
                     let missing = || ApiError::not_found(tr!("插件包不存在，请重新上传"));
                     let f = store::load_file(self.c, *file)?.filter(|f| f.owner == self.user).ok_or_else(missing)?;
                     if store::file_taken(self.c, *file)? {
-                        return Err(ApiError::conflict(tr!("这个文件已被使用")));
+                        return Err(ApiError::conflict(tr!("该文件已被使用")));
                     }
                     if f.media_type != Package::media_type() || f.size != *size {
                         return Err(ApiError::invalid(tr!("插件包的类型或大小与上传的文件不一致"), Some("file".into())));
@@ -701,7 +701,7 @@ impl Cx<'_> {
                         Some(f) if f.plugin == *plugin => Some(f.release),
                         _ if plugin.github() => {
                             return Err(ApiError::invalid(
-                                tr!("这个插件包不是从 GitHub 的 {{plugin}} 下载的", plugin = plugin.as_str()),
+                                tr!("该插件包不是从 GitHub 的 {{plugin}} 下载的", plugin = plugin.as_str()),
                                 Some("file".into()),
                             ));
                         }
@@ -741,11 +741,11 @@ impl Cx<'_> {
             Op::PluginRollback { plugin, generation } => {
                 let before = store::load_plugin(self.c, self.user, plugin)?;
                 let Some((before, had)) = before.and_then(|p| Some((p.clone(), p.package?))) else {
-                    return Err(ApiError::not_found(tr!("没有安装这个插件")));
+                    return Err(ApiError::not_found(tr!("未安装该插件")));
                 };
-                let Some(previous) = had.previous else { return Err(ApiError::conflict(tr!("这个插件没有可以退回的版本"))) };
+                let Some(previous) = had.previous else { return Err(ApiError::conflict(tr!("该插件无可退回的版本"))) };
                 if *generation == had.generation {
-                    return Err(ApiError::invalid(tr!("generation 要是新生成的 ID"), Some("generation".into())));
+                    return Err(ApiError::invalid(tr!("generation 须为新生成的 ID"), Some("generation".into())));
                 }
                 for d in store::data_of(self.c, self.user, plugin)? {
                     if !previous.data.contains_key(&d.key) {
@@ -783,7 +783,7 @@ impl Cx<'_> {
             }
             Op::PluginRemove { plugin, keep_data } => {
                 if plugin.built_in().is_some() {
-                    return Err(ApiError::invalid(tr!("内置插件不能删除，可以停用"), Some("plugin".into())));
+                    return Err(ApiError::invalid(tr!("内置插件不可删除，可停用"), Some("plugin".into())));
                 }
                 for b in store::badges_of(self.c, self.user, plugin)? {
                     self.delete_plugin_badge(self.user, b)?;
@@ -807,7 +807,7 @@ impl Cx<'_> {
                 }
                 let after = PluginData { plugin: plugin.clone(), key: key.clone(), value: value.clone() };
                 if store::data_size(self.c, self.user, plugin, key)? + after.size() > PLUGIN_DATA_MAX {
-                    return Err(ApiError::invalid(tr!("插件的数据不能超过 1 MB"), Some("value".into())));
+                    return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), Some("value".into())));
                 }
                 self.put_plugin_data(before, after)
             }
@@ -834,8 +834,8 @@ impl Cx<'_> {
     /// Checks that plugin `id` is installed, its data that of `generation`.
     fn installed(&self, id: &PluginId, generation: FileId) -> Result<(), ApiError> {
         match store::load_plugin(self.c, self.user, id)?.and_then(|p| p.package) {
-            None => Err(ApiError::not_found(tr!("没有安装这个插件"))),
-            Some(k) if k.generation != generation => Err(ApiError::conflict(tr!("插件的数据已经换过，这次的改动没有保存"))),
+            None => Err(ApiError::not_found(tr!("未安装该插件"))),
+            Some(k) if k.generation != generation => Err(ApiError::conflict(tr!("插件的数据已被替换，本次改动未保存"))),
             Some(_) => Ok(()),
         }
     }
@@ -858,7 +858,7 @@ impl Cx<'_> {
     /// Checks that plugin `p` may be turned on: the blocklist has not its version.
     fn not_blocked(&self, p: Option<&Plugin>) -> Result<(), ApiError> {
         if p.and_then(|p| p.package.as_ref()).is_some_and(|k| k.blocked.is_some()) {
-            return Err(ApiError::invalid(tr!("这个插件在停用名单上，不能启用"), Some("on".into())));
+            return Err(ApiError::invalid(tr!("该插件在停用名单上，无法启用"), Some("on".into())));
         }
         Ok(())
     }

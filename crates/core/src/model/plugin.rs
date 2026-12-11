@@ -67,7 +67,7 @@ text_type!(
         if ok {
             Ok(s)
         } else {
-            Err(tr!("插件 ID 应为内置插件的名字、GitHub 仓库“所有者/仓库名”或“file/名字”"))
+            Err(tr!("插件 ID 应为内置插件的名称、GitHub 仓库“所有者/仓库名”或“file/名称”"))
         }
     }
 );
@@ -169,7 +169,7 @@ impl Enabled {
     /// On devices `ids`, of which there is one at least.
     pub fn devices(mut ids: Vec<DeviceId>) -> Result<Self, String> {
         if ids.is_empty() {
-            return Err(tr!("设备 ID 的列表不能为空，不在任何设备上启用用 none"));
+            return Err(tr!("设备 ID 的列表不可为空；不在任何设备上启用时用 none"));
         }
         ids.sort();
         ids.dedup();
@@ -384,7 +384,7 @@ text_type!(
         if !t.is_empty() && t.chars().count() <= 8 && !t.contains(['\n', '\r']) {
             Ok(t.to_owned())
         } else {
-            Err(tr!("小标签的文字应为 1 到 8 个字，只有一行"))
+            Err(tr!("小标签的文字应为 1 到 8 个字，仅一行"))
         }
     }
 );

@@ -43,8 +43,8 @@ export function InstalledGroup() {
   if (!installed.length) return null;
   const about = (k: Package) => {
     if (k.blocked) return tr("已停用：在停用名单上");
-    if (!supports(k.manifest.api)) return tr("更新 NextTodo 后才能用");
-    if (k.pending) return tr("有新版本 {{version}}，需要你同意", { version: k.pending.manifest.version });
+    if (!supports(k.manifest.api)) return tr("须更新 NextTodo 后使用");
+    if (k.pending) return tr("有新版本 {{version}}，须确认后更新", { version: k.pending.manifest.version });
     return said(k.manifest.description);
   };
   return (
@@ -111,11 +111,11 @@ export function AddPluginPage() {
         <Action label={tr("从文件安装")} value={checking("file")} onClick={() => install.pick()} />
       </div>
       <p className="group-note">
-        {tr("社区插件未经审核，请只安装你信任的作者的插件。")}
+        {tr("社区插件未经审核，请仅安装可信作者的插件。")}
         {!github && (
           <>
             <br />
-            {tr("网页的本机模式只能从文件安装插件。")}
+            {tr("网页的本机模式仅可从文件安装插件。")}
           </>
         )}
       </p>
@@ -179,7 +179,7 @@ function Community({ checking, onPick }: { checking(key: string): string | undef
       ) : list === null ? (
         <p className="empty">{tr("正在加载")}</p>
       ) : !shown.length ? (
-        <p className="empty">{tr("没有找到插件")}</p>
+        <p className="empty">{tr("未找到插件")}</p>
       ) : (
         <div className="group settings">
           {shown.map((p) => (
@@ -221,8 +221,8 @@ export function InstalledPage({ id }: { id: PluginId }) {
     const name = installedName(m);
     let keep = false;
     if (board.snapshot.plugin_data.some((d) => d.plugin === id)) {
-      const body = tr("各设备上的“{{name}}”随之停用和删除。留着它的数据的话，重新安装后接着用。", { name });
-      const chosen = await choose({ title: tr("删除插件？"), body, options: [tr("连数据一起删除"), tr("删除，留着数据")] });
+      const body = tr("各设备上的“{{name}}”随之停用和删除。如保留数据，重新安装后可继续使用。", { name });
+      const chosen = await choose({ title: tr("删除插件？"), body, options: [tr("连同数据一并删除"), tr("删除，保留数据")] });
       if (chosen === null) return;
       keep = chosen === 1;
     } else if (!(await confirm({ title: tr("删除插件？"), body: tr("各设备上的“{{name}}”随之停用和删除。", { name }), ok: tr("删除"), danger: true }))) {
@@ -233,7 +233,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   };
   const rollback = async (previous: Previous) => {
     const name = installedName(m);
-    const body = tr("“{{name}}”的数据回到更新前，用新版本以后它记下的数据会丢掉。", { name }) + (github ? tr("之后不再自动更新到 {{version}}。", { version: m.version }) : "");
+    const body = tr("“{{name}}”的数据将恢复到更新前，使用新版本后记录的数据将丢失。", { name }) + (github ? tr("之后不再自动更新到 {{version}}。", { version: m.version }) : "");
     if (!(await confirm({ title: tr("退回到 {{version}}？", { version: previous.manifest.version }), body, ok: tr("退回"), danger: true }))) return;
     try {
       store.commit([{ op: "plugin.rollback", plugin: id, generation: uuidv7() }]);
@@ -255,14 +255,14 @@ export function InstalledPage({ id }: { id: PluginId }) {
         <p className="group-note error-text">
           {tr("已停用：{{why}}", { why: said(k.blocked) })}
           <br />
-          {tr("作者发布新版本后，可以更新再启用。")}
+          {tr("作者发布新版本后，可更新后再启用。")}
         </p>
       )}
       {k.pending && (
         <div className="group settings">
           <Action
             label={tr("更新到 {{version}}", { version: k.pending.manifest.version })}
-            sub={tr("新版本要更多权限，同意后才换上")}
+            sub={tr("新版本需要更多权限，确认后才会更新")}
             onClick={() => update.offer({ plugin: id, ...k.pending! })}
           />
         </div>
@@ -273,7 +273,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
           <Action label={tr("设置")} onClick={() => navigate(pluginSettingsUrl(id))} />
         </div>
       )}
-      {!m.screens.includes(thisKind) && <p className="group-note">{thisKind === "phone" ? tr("作者没有适配手机，在这台设备上可能不好用") : tr("作者没有适配电脑，在这台设备上可能不好用")}</p>}
+      {!m.screens.includes(thisKind) && <p className="group-note">{thisKind === "phone" ? tr("作者未适配手机，在这台设备上可能无法正常使用") : tr("作者未适配电脑，在这台设备上可能无法正常使用")}</p>}
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <h2 className="group-title">{tr("关于")}</h2>
@@ -316,7 +316,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
               </div>
             ))}
           </div>
-          <p className="group-note">{tr("插件在后台出的错，只记在这台设备上")}</p>
+          <p className="group-note">{tr("插件在后台的出错记录仅保存在这台设备上")}</p>
         </>
       )}
       {update.element}
@@ -394,7 +394,7 @@ function adds(m: Manifest, before?: Manifest): string[] {
   return [
     ...named(tr("页面"), m.pages),
     ...named(tr("文件夹视图"), m.views),
-    ...(m.panels ?? []).map((p) => (p.at === "detail" ? tr("事项详情里的面板") : tr("“接下来”上方的面板"))),
+    ...(m.panels ?? []).map((p) => (p.at === "detail" ? tr("事项详情中的面板") : tr("“接下来”上方的面板"))),
     ...named(tr("菜单项"), m.menus),
     ...(m.settings ? [tr("设置页")] : []),
     ...(m.background ? [tr("在后台运行") + added(!before || !!before.background)] : []),
@@ -405,8 +405,8 @@ function adds(m: Manifest, before?: Manifest): string[] {
 /** What the devices it runs on cannot do for plugin `m`, as NextTodo knows them (docs/design/plugins.md#适配的设备). */
 function limits(m: Manifest): string[] {
   return [
-    ...(m.permissions?.includes("notify") ? [tr("网页上不能发通知"), tr("桌面 App 退出后不发通知，再打开时补上"), tr("鸿蒙上点通知打开的是系统日历")] : []),
-    ...(m.background ? [tr("手机上 App 退到后台时，后台暂停")] : []),
+    ...(m.permissions?.includes("notify") ? [tr("网页上无法发送通知"), tr("桌面 App 退出后不发送通知，再次打开时补发"), tr("鸿蒙上点按通知时打开系统日历")] : []),
+    ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];
 }
 
@@ -543,7 +543,7 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
           />
         </div>
       )}
-      {!installed && m.one_device && <p className="group-note">{tr("这个插件只应在一台设备上运行，否则几台设备会各做一遍")}</p>}
+      {!installed && m.one_device && <p className="group-note">{tr("该插件应仅在一台设备上运行，否则多台设备将重复执行")}</p>}
     </Modal>
   );
 }

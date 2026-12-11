@@ -1,13 +1,16 @@
 // The plugins' pages (docs/ui/plugins.md#页面): on a computer in the sidebar under the calendar, shown in the
 // middle column; on a phone a tab before the settings, listing them, or the page when there is one.
 
-import { Puzzle } from "lucide-react";
+import { Puzzle, Settings } from "lucide-react";
+import { useState } from "react";
 import { useLocation } from "wouter";
 import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";
 import { type PluginPageOf, usePluginPages, useRunning } from "../plugins/here";
 import { PluginBlock, usePackageImage } from "../plugins/host";
+import { Modal, Tip } from "../ui/feedback";
+import { tr } from "../i18n";
 import { Icon } from "../ui/icons";
 import { PLUGIN_PAGES_URL, pluginPageUrl } from "./nav";
 import { installedName, said } from "./plugin-switches";
@@ -42,6 +45,27 @@ export function PluginPageBody({ of }: { of: PluginPageOf }) {
     <div className="plugin-page">
       <PluginBlock key={pluginPageUrl(of.plugin.id, of.page.id)} plugin={of.plugin} at={{ place: "page", id: of.page.id }} />
     </div>
+  );
+}
+
+/** Beside page `of`'s title, “设置” opening its plugin's settings in a dialog, when it has any. */
+export function PluginSettingsButton({ of }: { of: PluginPageOf }) {
+  const [open, setOpen] = useState(false);
+  const m = of.plugin.package!.manifest;
+  if (!m.settings) return null;
+  return (
+    <>
+      <Tip label={tr("设置")}>
+        <button className="icon-btn" onClick={() => setOpen(true)}>
+          <Icon of={Settings} />
+        </button>
+      </Tip>
+      {open && (
+        <Modal title={installedName(m)} onClose={() => setOpen(false)}>
+          <InstalledSettings id={of.plugin.id} />
+        </Modal>
+      )}
+    </>
   );
 }
 

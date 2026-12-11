@@ -32,7 +32,7 @@ import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
 import { tr } from "../i18n";
-import { PluginIcon, PluginPageBody, PluginPageList, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
+import { PluginIcon, PluginPageBody, PluginPageList, PluginSettingsButton, PluginViewBody, usePluginPageAt, usePluginsTab } from "./PluginPages";
 import { said } from "./plugin-switches";
 import { FolderDescription } from "./folder-description";
 import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachments";
@@ -100,6 +100,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         >
           <div className="hero">
             <h1 className="large-title">{said(pluginPage.page.title)}</h1>
+            <span className="hero-actions">
+              <PluginSettingsButton of={pluginPage} />
+            </span>
           </div>
           <PluginPageBody of={pluginPage} />
         </Screen>

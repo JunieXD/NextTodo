@@ -25,7 +25,7 @@ import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-fo
 import { ByFolderButton, DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults, useShownView } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { PluginIcon, PluginPageBody, PluginViewBody, usePluginPageAt } from "./PluginPages";
+import { PluginIcon, PluginPageBody, PluginSettingsButton, PluginViewBody, usePluginPageAt } from "./PluginPages";
 import { said } from "./plugin-switches";
 import { usePluginPages } from "../plugins/here";
 import { readyIn, useFilter } from "../next-filter";
@@ -169,7 +169,15 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   } else if (at === "plugin") {
     // Turned off here or removed meanwhile, say.
     main = pluginPage ? (
-      <Page title={said(pluginPage.page.title)} scroll={false}>
+      <Page
+        title={said(pluginPage.page.title)}
+        actions={
+          <div className="head-actions">
+            <PluginSettingsButton of={pluginPage} />
+          </div>
+        }
+        scroll={false}
+      >
         <PluginPageBody of={pluginPage} />
       </Page>
     ) : (

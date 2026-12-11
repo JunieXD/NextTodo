@@ -47,7 +47,7 @@
 | 面板 | `panels: [{id, at, file}]`，`at` 是 `detail` 或 `next` | 事项详情里描述下面，或“接下来”的列表上面 |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
 | 小标签 | `nt.badges.set(事项 ID, {text, color})` | 事项的行上和详情里，最多 8 个字，由 NextTodo 画 |
-| 设置页 | `settings: "settings.html"` | 设置“插件”里这个插件的详情页 |
+| 设置页 | `settings: "settings.html"` | 设置“插件”里这个插件的详情页，和它的页面标题旁的“设置” |
 | 后台 | `background: "background.html"` | 不显示，NextTodo 开着时运行，每台设备上同时只在一个页面里；手机上 App 退到后台时暂停 |
 
 面板的高度跟着内容，最高半屏。对话框的标题栏和关闭按钮是 NextTodo 的。

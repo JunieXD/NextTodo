@@ -26,7 +26,7 @@ VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`
 | `version` | A semantic version, the same as the release's tag |
 | `api` | The API version it needs, as `"1.0"`: 1.0 or a later 1.x |
 | `categories` | 1 to 3 of `view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
-| `icon`, `screenshots` | The icon (SVG) and up to 5 screenshots (PNG or JPEG) |
+| `icon`, `screenshots` | The icon (an SVG line icon: only its shape is used, drawn in the interface's text color) and up to 5 screenshots (PNG or JPEG) |
 | `screens` | The devices it is made for: `phone` for phones and tablets, `computer`; only those you tried |
 | `one_device` | `true` when it should be on one device only, as a background that syncs with another service |
 | `permissions` | What it may do, see [Permissions](#permissions) |

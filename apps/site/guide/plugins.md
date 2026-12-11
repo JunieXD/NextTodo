@@ -26,7 +26,7 @@
 | `version` | 语义化版本，和 Release 的标签一致 |
 | `api` | 要的接口版本，如 `"1.0"`：要 1.0 及以后的 1.x |
 | `categories` | 1 到 3 个分类：`view` `focus` `habit` `stats` `reminder` `integration` `theme` `tool` |
-| `icon`、`screenshots` | 图标（SVG）和最多 5 张截图（PNG 或 JPEG） |
+| `icon`、`screenshots` | 图标（SVG 线条图标，只取形状，按界面的文字颜色显示）和最多 5 张截图（PNG 或 JPEG） |
 | `screens` | 适配了哪种设备：`phone` 是手机和平板，`computer` 是电脑，只写试过的 |
 | `one_device` | `true` 时只应在一台设备上启用，比如往别的服务同步的后台 |
 | `permissions` | 要的权限，见[权限](#权限) |

@@ -490,6 +490,6 @@ label.row { cursor: pointer; }
 .plugin-panel > .plugin-frame, .plugin-panel > .plugin-failed { margin: 12px 0; }
 .plugin-panel > .plugin-frame { display: block; max-height: 50vh; }
 .plugin-panel > .plugin-frame[data-empty] { margin: 0; }
-.plugin-icon { flex: none; object-fit: contain; }
+.plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
 .plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }

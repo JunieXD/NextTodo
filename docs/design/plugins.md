@@ -76,7 +76,7 @@
 | `version` | 版本号，语义化版本，同 Release 的标签 |
 | `api` | 要的[接口版本](#接口和版本)，如 `"1.3"` |
 | `categories` | 1 到 3 个分类：`view` 视图、`focus` 专注、`habit` 习惯、`stats` 统计、`reminder` 提醒、`integration` 集成、`theme` 主题、`tool` 工具 |
-| `icon` | 图标，SVG 文件，规格同主体的[图标](../ui.md#其他)；当作图片显示，不放进页面 |
+| `icon` | 图标，SVG 文件，规格同主体的[图标](../ui.md#其他)；只取它的形状，同主体的图标一样用文字的颜色画（选中、深色时跟着变），SVG 里写的颜色不起作用；当作图片显示，不放进页面 |
 | `screenshots` | 截图，最多 5 张 PNG 或 JPEG，当作图片显示 |
 | `homepage`、`license` | 主页和许可证，不写时取 GitHub 仓库的 |
 | `screens` | 适配了哪种设备：`phone`、`computer`，至少一个，见[适配的设备](#适配的设备) |

@@ -34,10 +34,15 @@ export function usePluginsTab(): { to: string; title: string; icon?: [Package, s
   return { to: pluginPageUrl(plugin.id, page.id), title: said(page.title), icon: [plugin.package!, page.icon] };
 }
 
-/** An icon in package `k`, as big as NextTodo's own: the puzzle piece till it is read. */
+/** An icon in package `k`, as big as NextTodo's own and in the text's color like them (an `img` would draw
+ * its `currentColor` black): the puzzle piece till it is read. */
 export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; size?: number }) {
   const url = usePackageImage(k, path);
-  return url ? <img className="plugin-icon" src={url} width={size} height={size} alt="" /> : <Icon of={Puzzle} size={size} />;
+  return url ? (
+    <span className="plugin-icon" style={{ "--size": `${size}px`, "--icon": `url(${url})` }} />
+  ) : (
+    <Icon of={Puzzle} size={size} />
+  );
 }
 
 /** What page `of` shows, filling the room under its title. */

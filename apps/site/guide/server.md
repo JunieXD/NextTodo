@@ -394,7 +394,7 @@ NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上�
 
 ## 升级 {#升级}
 
-出了新版本时，管理员打开 NextTodo 会看到提示条“服务器可升级到 0.1.N”，“设置 → 服务器”里也写着。
+出了新版本时，管理员打开 NextTodo 会看到提示条“服务器可升级到 1.0.N”，“设置 → 服务器”里也写着。
 
 想第一时间知道，可以在 [GitHub 仓库](https://github.com/JunieXD/NextTodo)右上角点 **Watch** → **Custom**，勾选 **Releases** 后点 **Apply**，发布新版本时 GitHub 会发邮件通知。
 

@@ -24,7 +24,7 @@ if [[ $commit != $(git rev-parse origin/main) ]]; then
   echo "当前提交和 origin/main 不同，先推送再发布" >&2
   exit 1
 fi
-version=0.1.$(git rev-list --count "$commit")
+version=$(<deploy/version).$(git rev-list --count "$commit")
 notes=$(awk '/^## /{n++} n==1' CHANGELOG.md)
 english=$(awk '/^## /{n++} n==1' CHANGELOG.en.md)
 if [[ ${notes%%$'\n'*} != "## $version · "* ]]; then

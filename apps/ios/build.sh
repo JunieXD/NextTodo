@@ -9,14 +9,15 @@ cd "$(dirname "$0")"
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 # The version, as the other apps of the same commit have it (docs/ios.md#更新).
 commits=$(git rev-list --count HEAD)
+version=$(<../../deploy/version).$commits
 out=build/release
 rm -rf "$out" build/NextTodo.ipa
 # The packages are public: SwiftPM looks for GitHub's credentials in the netrc file, which needs no
 # answer, rather than in the keychain, which may wait on a prompt that never shows.
 xcodebuild archive -quiet -project App/App.xcodeproj -scheme App -configuration Release -destination generic/platform=iOS \
   -archivePath "$out/NextTodo.xcarchive" -derivedDataPath "$out/derived" -packageAuthorizationProvider netrc \
-  CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="0.1.$commits" CURRENT_PROJECT_VERSION="$commits"
+  CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$commits"
 mkdir -p "$out/Payload"
 cp -R "$out/NextTodo.xcarchive/Products/Applications/App.app" "$out/Payload/"
 (cd "$out" && zip -qr ../NextTodo.ipa Payload)
-echo "已构建 build/NextTodo.ipa（0.1.$commits）"
+echo "已构建 build/NextTodo.ipa（$version）"

@@ -39,7 +39,7 @@ fi
 pnpm install --frozen-lockfile
 # Before the flags below, which would have the checks build everything again.
 ./check.sh
-version=0.1.$(git rev-list --count "$commit")
+version=$(<deploy/version).$(git rev-list --count "$commit")
 # cargo-xwin builds the Windows app with clang-cl and llvm-rc, which Homebrew's llvm has but does not
 # put on the PATH.
 PATH="$(brew --prefix llvm)/bin:$PATH"

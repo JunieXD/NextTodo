@@ -394,7 +394,7 @@ With a QQ bot set up, everyone can link their QQ in "Settings → Reminders → 
 
 ## Upgrades {#升级}
 
-When a new version is out, the admin sees "The server can be upgraded to 0.1.N" on the bar on opening NextTodo, and in "Settings → Server" too.
+When a new version is out, the admin sees "The server can be upgraded to 1.0.N" on the bar on opening NextTodo, and in "Settings → Server" too.
 
 To know at once, click **Watch** → **Custom** at the top right of the [GitHub repository](https://github.com/JunieXD/NextTodo), tick **Releases** and click **Apply**: GitHub emails you on each new release.
 

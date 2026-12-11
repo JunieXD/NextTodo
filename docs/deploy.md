@@ -114,7 +114,7 @@ server {
 
 有新版本时，管理员在网页和 App 的设置“服务器”里会看到提示，见[总体设计](design.md#部署)。两种方法，结果一样，可以混用：
 
-- **在设置里升级**：点“可升级到 0.1.N”旁边的“升级”，见[下文](#在设置里升级)。
+- **在设置里升级**：点“可升级到 1.0.N”旁边的“升级”，见[下文](#在设置里升级)。
 - **用命令**：在服务器上运行下面的命令；在 `.env` 里固定了版本的，先把 `NEXTTODO_IMAGE` 末尾的版本号改成新的。
 
   ```sh
@@ -140,7 +140,7 @@ server {
 | 校验不符，或内容不对（AtomGit 的也不对） | 同上 | 升级失败：下载的内容不完整，请重试 |
 | 新版本运行不了（比如 `data/` 所在的盘不允许执行程序） | 同上 | 升级失败：新版本无法在这台服务器上运行，请用命令升级 |
 | 写不进 `data/`（比如磁盘满了） | 同上 | 升级失败：存储空间不足（按原因写） |
-| 切换时复制数据库失败（比如磁盘满了） | 拿着数据库的连接退出进程，记下 `data/versions/failed`（磁盘满时可能也记不下）。容器重新启动后照常运行原来的版本，删掉下载的 `.part` | 升级到 0.1.N 失败：新版本未能启用，服务器仍是 0.1.M，原因见服务器的日志（docker compose logs）。没记下的，正看着这一行的网页和 App 见到服务器回来、版本没变，也这样写 |
+| 切换时复制数据库失败（比如磁盘满了） | 拿着数据库的连接退出进程，记下 `data/versions/failed`（磁盘满时可能也记不下）。容器重新启动后照常运行原来的版本，删掉下载的 `.part` | 升级到 1.0.N 失败：新版本未能启用，服务器仍是 1.0.M，原因见服务器的日志（docker compose logs）。没记下的，正看着这一行的网页和 App 见到服务器回来、版本没变，也这样写 |
 | 换上后没能确认（迁移失败、启动时崩溃） | 进程退出，容器按重启策略重新启动（`compose.yaml` 里是 `restart: unless-stopped`）。镜像里的服务端看到 `trying`，就把其中的副本原样放回（不经过 `restore`：副本可能来自比镜像新的版本，`restore` 会把它迁移到镜像的版本），删掉 `-wal` 和 `-shm`、新版本，在 `data/versions/failed` 记下它，再按第 4 步启动，回到升级前的版本。每一步也都同步到磁盘，中途断电，下次启动从头再退一次。新版本处理请求前就确认了，没确认就没有写入，不丢数据 | 同上 |
 
 前四种可以直接重试。没有设重启策略的容器，最后一种情况下会停着，手动启动一次，同样会退回；网页和 App 等 3 分钟没等到服务器回来，就写“服务器未重新启动，请在服务器上查看（docker compose ps）”。服务器重新回答以后，网页和 App 向它要版本号（[`/version`](api.md)），是新版本才算升级成功。
@@ -148,7 +148,7 @@ server {
 **限制**：
 
 - 服务器要能连上镜像所在的仓库或 AtomGit，都连不上的用命令升级。Docker 的 `registry-mirrors` 只管 Docker 自己拉取，`NEXTTODO_IMAGE` 写 `juniexd/nexttodo` 的，这里直接连 Docker Hub。要经代理连接的，在 `compose.yaml` 的 `environment` 里加上 `HTTPS_PROXY`。
-- 下载时“服务器”里写“正在下载 0.1.N，12%”；一分钟没有进展（下载得极慢时连接不会超时），后面接着写“进展缓慢”和升级方法的链接。从镜像所在的仓库下载时，一次读取 20 秒没有收到数据就改从 AtomGit 下载；从 AtomGit 下载时 60 秒才算失败。
+- 下载时“服务器”里写“正在下载 1.0.N，12%”；一分钟没有进展（下载得极慢时连接不会超时），后面接着写“进展缓慢”和升级方法的链接。从镜像所在的仓库下载时，一次读取 20 秒没有收到数据就改从 AtomGit 下载；从 AtomGit 下载时 60 秒才算失败。
 - 以前下载的 `compose.yaml` 没有把 `NEXTTODO_IMAGE` 交给服务端的那一行，仍从 GHCR 下载；用命令升级时不重新下载 `compose.yaml`，要自己加上这一行，再用命令升级一次（这个功能以前的版本不看 `NEXTTODO_IMAGE`）；在 NAS 的界面里直接改了 `image:` 的，这一行也写同一个地址。官网的[升级](https://juniexd.github.io/NextTodo/guide/server#升级)写了做法。
 - 只有 Linux 上带版本号构建（`deploy/build.sh`）的服务端能这样升级；开发版、本机模式和加上这个功能以前的版本没有“升级”按钮，照旧附升级方法的链接。
 - 每个版本解压后约 90 MB，升级期间 `data/versions/` 里最多有两个。
@@ -235,7 +235,7 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 
 | 命令 | 做什么 |
 |---|---|
-| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
+| `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `1.0.<提交数>`；Linux 版在 Docker 里和其他平台同时构建（见[桌面 App](desktop.md#构建)）。`target/deploy` 是镜像的内容（两种架构的服务端、网页、`/app/` 下的更新和 `/cli/` 下的[命令行](design/agent-setup.md#命令行从哪下载)），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、鸿蒙 App 查新版本用的 `harmony.json`、各平台的命令行 `nexttodo-*`、[不用 Docker](#不用-docker) 的服务端 `nexttodo-server-linux-*.tar.gz`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
 | `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包先传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)），再传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 

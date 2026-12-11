@@ -19,7 +19,7 @@ dist=apps/site/.vitepress/dist
 touch "$dist/.nojekyll"
 if $app; then
   apps/web/scripts/wasm.sh
-  (cd apps/web && NEXTTODO_VERSION=0.1.$(git rev-list --count HEAD) pnpm exec vite build --mode app)
+  (cd apps/web && NEXTTODO_VERSION=$(<../../deploy/version).$(git rev-list --count HEAD) pnpm exec vite build --mode app)
   cp -R apps/web/dist-app "$dist/app"
 fi
 

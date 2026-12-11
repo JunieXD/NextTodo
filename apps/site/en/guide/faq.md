@@ -13,11 +13,13 @@ The questions asked most in the QQ group. Each answer comes first; follow the li
 | Linux computer (Ubuntu, Debian and the like) | `NextTodo-linux-x64.deb` |
 | Linux computer (Fedora, openSUSE) | `NextTodo-linux-x64.rpm` |
 | Linux computer (other distributions) | `NextTodo-linux-x64.AppImage` |
+| ARM Linux computer | `NextTodo-linux-arm64.deb` or `NextTodo-linux-arm64.rpm` |
 | Mac (Apple silicon) | `NextTodo-macos-arm64.dmg` |
 | Mac (Intel) | `NextTodo-macos-x64.dmg` |
 | iPhone | Not downloaded directly: install it with SideStore, see [iOS](./install#ios) |
+| HarmonyOS phone (HarmonyOS 5 or later) | `NextTodo-harmony.hap`, installed with a sideloading tool, see [HarmonyOS](./install#harmonyos) |
 
-The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, not the app; the `.tar.gz` and `.json` files are for the apps' automatic updates. Most people need neither.
+The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, and those starting with `nexttodo-server-` the [server](./server#no-docker) without Docker, not the app; the other `.tar.gz`, `.sig` and `.json` files and `SHA256SUMS` are for automatic updates and checking downloads. Most people need none of them.
 
 ### Edge says the installer "isn't commonly downloaded" and blocks it {#edge-download}
 
@@ -35,7 +37,7 @@ Yes, though it isn't on the App Store: install it with SideStore, signed with yo
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly. A user installed it in Zhuoyitong: the app works, but its home screen widgets don't. You can also use the [web version](./install#web) in Huawei's browser, with no server. There's no HarmonyOS version.
+Yes. Phones and tablets on HarmonyOS 5 or later (HarmonyOS NEXT) have a HarmonyOS app. It isn't on AppGallery: a sideloading tool signs and installs it with your own Huawei account, see [HarmonyOS](./install#harmonyos). Huawei phones on HarmonyOS 4 and earlier take the Android installer: follow the [Android](./install#android) steps.
 
 ### The Android app opens blank, or says “The system WebView needs updating”? {#webview}
 
@@ -43,7 +45,7 @@ NextTodo's pages are shown by the phone's Android System WebView, which must be 
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, and for ARM64 ones a deb and an rpm, see [Linux](./install#linux). `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, and `nexttodo-server-linux-*.tar.gz` the [server](./server#no-docker); neither is the app.
 
 ## The two ways to use it, and syncing
 
@@ -148,7 +150,7 @@ To note only when something must be done by, a due time is enough. A start time 
 
 ### Birthdays and other repeating tasks are always in Next {#repeating}
 
-A repeating task stays in Next with its next due date. To keep it out until it's close, tap "Start" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, the start moves with it; see [Start time](./basics#start-time).
+A repeating task stays in Next with its next due date. To keep it out until it's close, tap "+" then "Start" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, the start moves with it; see [Start time](./basics#start-time).
 
 To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
 

@@ -7,7 +7,7 @@
   <p>
     <a href="https://github.com/JunieXD/NextTodo/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/JunieXD/NextTodo?label=release&color=2E8E6C"></a>
     <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2E8E6C"></a>
-    <img alt="Web, Android, iOS, macOS, Windows, Linux" src="https://img.shields.io/badge/platforms-Web%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2E8E6C">
+    <img alt="Web, Android, iOS, HarmonyOS, macOS, Windows, Linux" src="https://img.shields.io/badge/platforms-Web%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20HarmonyOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2E8E6C">
   </p>
 </div>
 
@@ -26,7 +26,7 @@
 
 Tasks can depend on one another, forming a directed acyclic graph. From it NextTodo works out each task's state: one whose prerequisites have all ended (done or dropped) and whose start time has come can be started; the rest wait. The home page always lists what you can do now; finish one, and the follow-ups it unlocks appear right away.
 
-The app can work on its own device, with no server or account, and sync between devices through a cloud drive. Or it can connect to a server you run yourself, syncing the web, Android, iOS, macOS, Windows and Linux in real time, and still working offline. Agents can manage all your tasks through the command line and MCP; every change is recorded and can be undone.
+The app can work on its own device, with no server or account, and sync between devices through a cloud drive. Or it can connect to a server you run yourself, syncing the web, Android, iOS, HarmonyOS, macOS, Windows and Linux in real time, and still working offline. Agents can manage all your tasks through the command line and MCP; every change is recorded and can be undone.
 
 ## Features
 
@@ -41,7 +41,7 @@ The app can work on its own device, with no server or account, and sync between 
 - **Plugins**: add plugins such as a Pomodoro timer or habits as you need them, or [write your own](https://juniexd.github.io/NextTodo/en/guide/plugins).
 - **Undo**: 90 days of changes are on record; undo them one by one, and find what was deleted by mistake.
 - **Sync, and offline**: use it on one device, or sync your devices through a cloud drive or your own server; it works offline and catches up once online.
-- **Widgets and the mini window**: widgets on Android, and on computers a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
+- **Widgets and the mini window**: widgets on Android, HarmonyOS and computers, and on computers also a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
 
 How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/guide/basics) on the website.
 
@@ -63,16 +63,18 @@ How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/gui
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
 | iOS | Add the source `https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json` in SideStore, then install | iOS 16.4 or later |
+| HarmonyOS | Install [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) with a sideloading tool, see [Download and install](https://juniexd.github.io/NextTodo/en/guide/install#harmonyos) | HarmonyOS 5 or later |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |
 | Windows | [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 or 11, x64 |
 | Linux | [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) | Ubuntu 22.04, Debian 12 or later, x86_64 |
 | Linux | [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) | Fedora 38, openSUSE Tumbleweed or later, x86_64 |
 | Linux | [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage) | Other distributions with glibc 2.39 or later, x86_64 |
+| Linux | [NextTodo-linux-arm64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.deb), [NextTodo-linux-arm64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.rpm) | As the two above, on ARM64 (such as UOS V25 and deepin 23) |
 | Web | Open the [app page](https://juniexd.github.io/NextTodo/app/): no server, the data stays in that browser; on a phone it can be added to the home screen | No sync with other devices |
 | Web | Open the server's address in a browser; it can be installed as a PWA | A server set up first |
 
-The iOS app isn't on the App Store: install it with [SideStore](https://sidestore.io) and your own Apple ID, at no cost, renewing it in SideStore every 7 days. The macOS and Windows installers aren't commercially signed. macOS blocks the first launch: click "Open Anyway" in System Settings → Privacy & Security. When Windows shows SmartScreen, click "More info → Run anyway"; a double-click installs for the current user, running as administrator installs for all users. On Linux, install the deb with `sudo apt install ./NextTodo-linux-x64.deb`, on Fedora the rpm with `sudo dnf install ./NextTodo-linux-x64.rpm`; make the AppImage executable and run it. See [Download and install](https://juniexd.github.io/NextTodo/en/guide/install) on the website.
+The iOS app isn't on the App Store: install it with [SideStore](https://sidestore.io) and your own Apple ID, at no cost, renewing it in SideStore every 7 days. The HarmonyOS app isn't on Huawei's AppGallery: a sideloading tool signs and installs it with your own Huawei account; Huawei phones on HarmonyOS 4 and earlier take the Android installer. The macOS and Windows installers aren't commercially signed. macOS blocks the first launch: click "Open Anyway" in System Settings → Privacy & Security. When Windows shows SmartScreen, click "More info → Run anyway"; a double-click installs for the current user, running as administrator installs for all users. On Linux, install the deb with `sudo apt install ./NextTodo-linux-x64.deb`, on Fedora the rpm with `sudo dnf install ./NextTodo-linux-x64.rpm`; make the AppImage executable and run it. See [Download and install](https://juniexd.github.io/NextTodo/en/guide/install) on the website.
 
 ### 2. Choose how to use it
 
@@ -99,12 +101,6 @@ curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
 See [Connect agents](https://juniexd.github.io/NextTodo/en/guide/agent) on the website; the tools and the plan format are in [agent docs](docs/agent.md) (in Chinese).
 
 More in the [guide](https://juniexd.github.io/NextTodo/en/guide/).
-
-## Plans
-
-Planned, not started yet:
-
-- **HarmonyOS**: an app for HarmonyOS NEXT.
 
 ## Development
 

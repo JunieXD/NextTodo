@@ -29,7 +29,7 @@ features:
   - title: On your device, or a server
     details: The app can work on its own device, with no server or account, and sync between devices through a cloud drive like Nutstore; or connect to a server you run, syncing in real time and sharing folders with others.
   - title: The same everywhere, offline too
-    details: The web, Android, iOS, macOS, Windows and Linux share one interface; changes take effect at once on the device, and sync when online.
+    details: The web, Android, iOS, HarmonyOS, macOS, Windows and Linux share one interface; changes take effect at once on the device, and sync when online.
 ---
 
 ## Video

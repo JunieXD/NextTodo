@@ -1,6 +1,6 @@
 # Download and install
 
-NextTodo has Android, iOS, macOS, Windows and Linux apps, and without installing anything you can use the [web version](#web) in a browser. The download links below are always the latest version.
+NextTodo has Android, iOS, HarmonyOS, macOS, Windows and Linux apps, and without installing anything you can use the [web version](#web) in a browser. The download links below are always the latest version.
 
 ## Android
 
@@ -97,6 +97,29 @@ The first time you set a reminder, the app asks to send notifications; tap "Allo
 
 If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" and turn on "Allow Notifications" in the system settings that open.
 
+## HarmonyOS {#harmonyos}
+
+Requires a phone or tablet on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).
+
+NextTodo isn't on Huawei's AppGallery: install it with a sideloading tool, which signs the app with your own Huawei account, at no cost.
+
+1. Install a sideloading tool (such as Xiaobai Debug Assistant or Qingqi Installer) and sign in to your Huawei account as it explains.
+2. As the tool explains, turn on developer mode and wireless debugging on the phone, and connect the tool to it.
+3. Download [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) and install it with the tool.
+4. Open NextTodo and [choose how to use it](./#modes).
+
+::: warning Reinstall before the signature expires
+Apps the tool signs expire: after 14 days with a Huawei account not verified with your real name, after 180 days with one that is. Before then, install it again with the same account in the tool; your data stays.
+:::
+
+### Reminders {#harmonyos-reminders}
+
+HarmonyOS doesn't let sideloaded apps send reminders themselves, so NextTodo writes them into the system calendar. The first time you set a reminder, the app asks to read and write calendars: tap "Allow". Reminders go into a calendar named "NextTodo reminders", and the calendar notifies you on time, without the app running; tapping the notification opens the event in the calendar, and the notification has no "Done".
+
+### Home screen cards {#harmonyos-widgets}
+
+Long-press the NextTodo icon on the home screen and add "Next", "Agenda", "Week", "Timeline" or "Month" from "Cards", as the Android [widgets](#android-widgets); set their look in the app's "Settings → Widgets".
+
 ## macOS
 
 Requires macOS 14 or later.
@@ -161,13 +184,15 @@ With the window closed, NextTodo stays in the tray at the bottom right of the ta
 
 ## Linux
 
-Requires x86_64. There are three kinds of installer; pick one by distribution, and once it's installed, [choose how to use it](./#modes):
+For x86_64 computers there are three kinds of installer; pick one by distribution, and once it's installed, [choose how to use it](./#modes):
 
 | Installer | Distributions |
 | --- | --- |
 | [deb](#linux-deb) | Ubuntu 22.04, Debian 12 or later, and distributions based on them |
 | [rpm](#linux-rpm) | Fedora 38, openSUSE Tumbleweed or later |
 | [AppImage](#linux-appimage) | Other distributions (such as Arch), with glibc 2.39 or later, which most released from 2024 on have |
+
+ARM64 computers (such as UOS V25 and deepin 23) have the deb and the rpm: in the commands below, change `x64` in the file names to `arm64`. There's no AppImage for them.
 
 ::: warning Use one kind only
 The AppImage's web component may be older than the system's, and after the deb or rpm, the AppImage can't read the data they left. On Fedora and openSUSE please use the rpm: there the AppImage can't reach HTTPS servers.
@@ -248,7 +273,7 @@ The Android and computer apps check for updates themselves:
 
 The Linux app updates from GitHub either way (from the same mirror when GitHub is slow). The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
 
-The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps".
+The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps". The HarmonyOS app only tells you too: download the new installer and install it again with the same tool and account; your data stays.
 
 The app page and the web version opened over HTTPS check for new versions themselves and download them in the background, saying "Downloading the new version; the page reloads when it's done" at the bottom; once done, they reload after you leave the input box, close dialogs and your changes are saved. Added to the home screen, they do the same. The web version opened over [plain HTTP](./server#http) is the new version as soon as you refresh.
 

@@ -1,6 +1,6 @@
 # 下载和安装
 
-NextTodo 有 Android、iOS、macOS、Windows 和 Linux App，也可以不装 App，在浏览器里使用[网页版](#网页版)。下面的下载链接总是最新版。
+NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以不装 App，在浏览器里使用[网页版](#网页版)。下面的下载链接总是最新版。
 
 ## Android
 
@@ -97,6 +97,29 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 点了“不允许”的，到 App 的“设置 → 提醒”里点“允许”，在打开的系统设置里打开“允许通知”。
 
+## 鸿蒙 {#harmonyos}
+
+要求 HarmonyOS 5 及以上（纯血鸿蒙）的手机或平板。鸿蒙 4 及以前的华为手机装 Android 的安装包，见 [Android](#android)。
+
+NextTodo 不上架华为应用市场，用侧载工具安装：工具用你自己的华为账号给 App 签名，不用花钱。
+
+1. 装一个侧载工具（如小白调试助手、轻启安装器），按它的说明登录自己的华为账号。
+2. 按工具的说明，在手机上打开开发者模式和无线调试，让工具连上手机。
+3. 下载 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，在工具里选它安装。
+4. 打开 NextTodo，[选择用法](./#modes)。
+
+::: warning 签名到期前重新安装
+侧载工具签的 App 有期限：华为账号没实名认证的 14 天，实名认证后 180 天。到期前用同一个账号在工具里再装一次，数据还在。
+:::
+
+### 提醒 {#harmonyos-reminders}
+
+鸿蒙不让侧载的 App 自己发提醒，NextTodo 把提醒写进系统日历。第一次设了提醒后，App 会请求读写日历，点“允许”。提醒写在一个叫“NextTodo 提醒”的日历里，到点由日历弹出通知，App 不用开着；点通知打开的是日历里的这一项，通知上不能直接完成。
+
+### 桌面卡片 {#harmonyos-widgets}
+
+在桌面长按 NextTodo 图标，从“卡片”里添加“接下来”“日程”“一周”“时间轴”或“月历”，和 Android 的[桌面小组件](#android-widgets)一样，外观在 App 的“设置 → 小组件”里调。
+
 ## macOS
 
 要求 macOS 14 及以上。
@@ -161,13 +184,15 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 ## Linux
 
-要求 x86_64。安装包有三种，按发行版选一种，装好后[选择用法](./#modes)：
+x86_64 的电脑有三种安装包，按发行版选一种，装好后[选择用法](./#modes)：
 
 | 安装包 | 适用的发行版 |
 | --- | --- |
 | [deb](#linux-deb) | Ubuntu 22.04、Debian 12 及更新的版本，以及基于它们的发行版 |
 | [rpm](#linux-rpm) | Fedora 38、openSUSE Tumbleweed 及更新的版本 |
 | [AppImage](#linux-appimage) | 其他发行版（如 Arch），要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足 |
+
+ARM64 的电脑（如统信 UOS V25、deepin 23）有 deb 和 rpm，下面命令里的文件名把 `x64` 换成 `arm64`；没有 AppImage。
 
 ::: warning 只用一种安装包
 AppImage 自带的网页组件可能比系统的旧，用过 deb 或 rpm 再换成 AppImage，会读不了之前留下的数据。Fedora 和 openSUSE 上请用 rpm，AppImage 在那里连不上 HTTPS 的服务器。
@@ -248,7 +273,7 @@ Android 和电脑上的 App 会自己检查更新：
 
 Linux 上的 App 不管哪种用法，都从 GitHub 获取更新（GitHub 慢时同样改从国内镜像下载）。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
-iOS 的 App 不能自己更新：有新版本时会提示，到 SideStore 的“My Apps”页更新。
+iOS 的 App 不能自己更新：有新版本时会提示，到 SideStore 的“My Apps”页更新。鸿蒙的 App 同样只提示，下载新的安装包，用同一个侧载工具和账号再装一次，数据还在。
 
 应用页和用 HTTPS 打开的网页版会自己检查新版本，在后台下载，底部提示“正在下载新版本，完成后自动刷新”；下载完后，等你离开输入框、关掉弹窗、改动都存好，自动刷新。添加到主屏幕的也一样。[直接用 HTTP](./server#http) 打开的网页版，刷新页面就是新版本。
 

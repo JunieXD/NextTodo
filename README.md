@@ -7,7 +7,7 @@
   <p>
     <a href="https://github.com/JunieXD/NextTodo/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JunieXD/NextTodo?label=%E7%89%88%E6%9C%AC&color=2E8E6C"></a>
     <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-2E8E6C"></a>
-    <img alt="网页、Android、iOS、macOS、Windows、Linux" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-%E7%BD%91%E9%A1%B5%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2E8E6C">
+    <img alt="网页、Android、iOS、鸿蒙、macOS、Windows、Linux" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-%E7%BD%91%E9%A1%B5%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20%E9%B8%BF%E8%92%99%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2E8E6C">
   </p>
 </div>
 
@@ -26,7 +26,7 @@
 
 事项之间可以设置依赖，组成一张有向无环图。NextTodo 据此算出每个事项的状态：前置都已结束（完成或放弃）、也到了开始时间的可以开始，其余的等着。首页随时列出现在能做的事，完成一项，它解锁的后续随即出现。
 
-App 可以只在本机使用，不需要服务器和账号，几台设备之间可以借网盘同步；也可以连接自己部署的服务器，网页、Android、iOS、macOS、Windows 和 Linux 实时同步，离线时照常使用。agent 可以通过命令行和 MCP 管理全部待办，每次改动都有记录，可以撤销。
+App 可以只在本机使用，不需要服务器和账号，几台设备之间可以借网盘同步；也可以连接自己部署的服务器，网页、Android、iOS、鸿蒙、macOS、Windows 和 Linux 实时同步，离线时照常使用。agent 可以通过命令行和 MCP 管理全部待办，每次改动都有记录，可以撤销。
 
 ## 功能
 
@@ -41,7 +41,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 - **插件**：按需添加番茄钟、习惯打卡这类插件，也可以[自己写](https://juniexd.github.io/NextTodo/guide/plugins)。
 - **改动可撤销**：90 天内的改动都有记录，可以逐条撤销，误删的也能找回。
 - **多端同步，离线可用**：可以只在本机使用，也可以借网盘或自己部署的服务器在各设备之间同步；断网照常使用，联网后自动补上。
-- **小组件和小窗**：Android 有桌面小组件，电脑上可以从菜单栏或托盘弹出小窗，不打开 App 也能查看、勾选和添加。
+- **小组件和小窗**：Android、鸿蒙和电脑上都有桌面小组件，电脑上还可以从菜单栏或托盘弹出小窗，不打开 App 也能查看、勾选和添加。
 
 各功能的详细用法见官网的[基本用法](https://juniexd.github.io/NextTodo/guide/basics)。
 
@@ -63,16 +63,18 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 及以上 |
 | iOS | 在 SideStore 里添加软件源 `https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json` 后安装 | iOS 16.4 及以上 |
+| 鸿蒙 | 用侧载工具安装 [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，见[下载和安装](https://juniexd.github.io/NextTodo/guide/install#harmonyos) | HarmonyOS 5 及以上 |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple 芯片，macOS 14 及以上 |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel 芯片，macOS 14 及以上 |
 | Windows | [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 或 11，x64 |
 | Linux | [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) | Ubuntu 22.04、Debian 12 及更新的版本，x86_64 |
 | Linux | [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) | Fedora 38、openSUSE Tumbleweed 及更新的版本，x86_64 |
 | Linux | [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage) | 其他发行版，glibc 2.39 及以上，x86_64 |
+| Linux | [NextTodo-linux-arm64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.deb)、[NextTodo-linux-arm64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-arm64.rpm) | 同上两种，ARM64（如统信 UOS V25、deepin 23） |
 | 网页 | 打开[应用页](https://juniexd.github.io/NextTodo/app/)，不用服务器，数据存在这个浏览器里；手机上可以添加到主屏幕 | 不能和别的设备同步 |
 | 网页 | 用浏览器打开服务器的地址，可以安装为 PWA | 需要先部署服务端 |
 
-iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的 Apple ID 安装，不用花钱，但每 7 天要在 SideStore 里续签一次。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。Linux 上用 `sudo apt install ./NextTodo-linux-x64.deb` 安装 deb，Fedora 上用 `sudo dnf install ./NextTodo-linux-x64.rpm` 安装 rpm；AppImage 加上可执行权限后直接运行。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
+iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的 Apple ID 安装，不用花钱，但每 7 天要在 SideStore 里续签一次。鸿蒙 App 不上架华为应用市场，用侧载工具和自己的华为账号签名安装，鸿蒙 4 及以前的华为手机装 Android 的安装包。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。Linux 上用 `sudo apt install ./NextTodo-linux-x64.deb` 安装 deb，Fedora 上用 `sudo dnf install ./NextTodo-linux-x64.rpm` 安装 rpm；AppImage 加上可执行权限后直接运行。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
 
 ### 2. 选择用法
 
@@ -99,12 +101,6 @@ curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
 详见官网的[接入 agent](https://juniexd.github.io/NextTodo/guide/agent)，工具列表和计划格式见 [agent 接入](docs/agent.md)。
 
 更多用法见[使用教程](https://juniexd.github.io/NextTodo/guide/)。
-
-## 未来计划
-
-打算做、还没开始的：
-
-- **鸿蒙版**：在纯血鸿蒙（HarmonyOS NEXT）上运行的 App。
 
 ## 开发
 

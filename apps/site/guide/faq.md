@@ -13,11 +13,13 @@ QQ 群里问得多的问题。每条先说结论，详细的步骤点链接去�
 | Linux 电脑（Ubuntu、Debian 等） | `NextTodo-linux-x64.deb` |
 | Linux 电脑（Fedora、openSUSE） | `NextTodo-linux-x64.rpm` |
 | Linux 电脑（其他发行版） | `NextTodo-linux-x64.AppImage` |
+| ARM 的 Linux 电脑 | `NextTodo-linux-arm64.deb` 或 `NextTodo-linux-arm64.rpm` |
 | Mac（Apple 芯片） | `NextTodo-macos-arm64.dmg` |
 | Mac（Intel 芯片） | `NextTodo-macos-x64.dmg` |
 | iPhone | 不直接下载，用 SideStore 安装，见 [iOS](./install#ios) |
+| 鸿蒙手机（HarmonyOS 5 及以上） | `NextTodo-harmony.hap`，用侧载工具安装，见[鸿蒙](./install#harmonyos) |
 
-小写的 `nexttodo-` 开头的是给 agent 用的[命令行](./agent#cli)，不是 App；`.tar.gz`、`.json` 这几个是 App 自动更新用的。普通用户都不用下。
+小写的 `nexttodo-` 开头的是给 agent 用的[命令行](./agent#cli)，`nexttodo-server-` 开头的是不用 Docker 时的[服务端](./server#no-docker)，都不是 App；其余的 `.tar.gz`、`.sig`、`.json` 和 `SHA256SUMS` 是自动更新和校验用的。普通用户都不用下。
 
 ### Edge 提示“通常不会下载”，安装包被拦下了 {#edge-download}
 
@@ -35,7 +37,7 @@ iPhone 和 Linux 上的 App，以及本机模式，不经过服务器，直接�
 
 ### 华为鸿蒙能用吗？ {#harmonyos}
 
-鸿蒙 4 及以前的华为手机能装 Android 安装包，按 [Android](./install#android) 的步骤安装。HarmonyOS 5、6 不直接支持 Android 安装包。有用户在卓易通里装了，App 能用，但桌面小组件用不了；也可以在华为浏览器里用[网页版](./install#网页版)，不用服务器。没有鸿蒙版。
+能。HarmonyOS 5 及以上（纯血鸿蒙）的手机和平板有鸿蒙版 App，不上架应用市场，用侧载工具和自己的华为账号签名安装，见[鸿蒙](./install#harmonyos)。鸿蒙 4 及以前的华为手机装 Android 的安装包，按 [Android](./install#android) 的步骤安装。
 
 ### Android 手机打开是白屏，或者提示“需要更新系统 WebView”？ {#webview}
 
@@ -43,7 +45,7 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 ### Linux 上能用吗？ {#linux}
 
-能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，见 [Linux](./install#linux)。ARM 的 Linux 电脑没有桌面 App，可以在浏览器里用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
+能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，ARM64 的电脑有 deb 和 rpm，见 [Linux](./install#linux)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，`nexttodo-server-linux-*.tar.gz` 是[服务端](./server#no-docker)，都不是 App。
 
 ## 两种用法和同步
 
@@ -148,7 +150,7 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 
 ### 生日这类重复的事项一直挂在“接下来”里 {#repeating}
 
-重复的事项带着下一次的截止留在“接下来”。不想提前看到的，在详情里点“开始”，选“截止前”，“提前几天”填 7，再点“保存”：它到截止前 7 天才进“接下来”，在那之前在文件夹里灰着；每次顺延，开始跟着顺延，见[开始时间](./basics#开始时间)。
+重复的事项带着下一次的截止留在“接下来”。不想提前看到的，在详情里点“＋”选“开始时间”，选“截止前”，“提前几天”填 7，再点“保存”：它到截止前 7 天才进“接下来”，在那之前在文件夹里灰着；每次顺延，开始跟着顺延，见[开始时间](./basics#开始时间)。
 
 只想关注最近几天的，也可以点“以后”这一组的标题，把这一组收起来。收起哪些组记在这台设备上。
 

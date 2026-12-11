@@ -1,6 +1,6 @@
 # Use on this device
 
-No server needed: the Android, iOS, macOS, Windows and Linux apps can work on their own device, with no account, keeping the data on the device. Devices can [sync through a cloud drive](#drive), or phones can [connect to the app on a computer](#lan). Without installing anything, you can also open the [app page](./install#web) in a browser.
+No server needed: the Android, iOS, HarmonyOS, macOS, Windows and Linux apps can work on their own device, with no account, keeping the data on the device. Devices can [sync through a cloud drive](#drive), or phones can [connect to the app on a computer](#lan). Without installing anything, you can also open the [app page](./install#web) in a browser.
 
 ## How it differs from a server
 

@@ -37,7 +37,7 @@ With "View only", the title is headed "shared by Alice · View only", there's no
 
 Tasks in a shared folder can be assigned to one person or several:
 
-- Tick them on the "Assignees" row of the task's details, from the owner and the members who can edit.
+- Tick them from the task's details: "+" then "Assignees", or the assignees' chip once set, from the owner and the members who can edit.
 - To set many at once, choose "Batch actions" in the folder's "…" menu, pick the tasks, and tap "Assignees".
 
 A task with assignees shows their avatars on the right of the list. One without can be done by anyone who can edit.
@@ -48,7 +48,7 @@ Next, "Done" and reminders show only your tasks: your private ones, and those in
 
 The calendar and the calendar widgets also list tasks others are on, paler and marked with the assignee, so you can follow along and remind them in time. They're in the [calendar subscription](./basics#ical) too, with the assignees after the title. If you'd rather not see them, turn off "Show others' tasks in the calendar" at the bottom of the sharing panel; it applies to that folder only, on all your devices, and the calendar then shows only your tasks from it.
 
-<img src="../../../../docs/images/en/guide-share-calendar.webp" width="560" alt="The list for December 5 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
+<img src="../../../../docs/images/en/guide-share-calendar.webp" width="560" alt="The list for December 12 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
 
 Others' changes appear in real time, usually without a word, with two exceptions that concern you:
 

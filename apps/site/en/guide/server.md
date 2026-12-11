@@ -1,6 +1,6 @@
 # Deploy a server
 
-To sync several devices in real time, the web version in a browser included, or share folders with others, you need a server of your own; to use it in one browser only, no server is needed, see [Web](./install#web). The server and the web version come in one Docker image: deploy it once, and the web, Android, iOS, macOS, Windows and Linux apps can all connect.
+To sync several devices in real time, the web version in a browser included, or share folders with others, you need a server of your own; to use it in one browser only, no server is needed, see [Web](./install#web). The server and the web version come in one Docker image: deploy it once, and the web, Android, iOS, HarmonyOS, macOS, Windows and Linux apps can all connect.
 
 If you'd rather not deploy a server, the apps can work on their own device, syncing between devices through a cloud drive; see [Use on this device](./local).
 
@@ -304,13 +304,13 @@ When someone forgets their password (the admin included), see [Manage accounts](
 
 ## 4. Invite others {#invite}
 
-Each person has an account, with data of their own; to work on things together, [share folders](./share). The admin clicks "Create invite code" in the "Invites" group of "Settings → Server", and the invite link is copied: send it to them. They open the link, or choose "Register with invite code" on the sign-in page and enter the code, to register. Each invite code registers one account only.
+Each person has an account, with data of their own; to work on things together, [share folders](./share). The admin clicks "Create invite code" in the "Invites" group of "Settings → Server", and the invite link is copied: send it to them. They open the link, or choose "Invite code" on the sign-in page and enter the code, to register. Each invite code registers one account only.
 
 ## 5. Manage accounts {#accounts}
 
 The admin sees every account in the "Users" group of "Settings → Server". Click "…" on the right of someone's row:
 
-<img src="../../../../docs/images/en/guide-accounts.webp" width="270" alt="Settings → Server, with demo (me) and Alice in the Users group; the … on the right of Alice opens Reset password and Delete account">
+<img src="../../../../docs/images/en/guide-accounts.webp" width="270" alt="Settings → Server, with Demo (me) and Alice in the Users group; the … on the right of Alice opens Reset password and Delete account">
 
 - **Reset password**: when someone forgets their password, give them a new one and tell them. Their signed-in devices must all sign in again with it.
 - **Delete account**: the account's tasks, folders and attachments are deleted, along with the folders it shared with others; this can't be undone. Tasks it added in folders others shared with it stay.

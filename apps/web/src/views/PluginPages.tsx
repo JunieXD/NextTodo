@@ -60,23 +60,26 @@ export function PluginViewBody({ of, folder }: { of: PluginPageOf; folder: Folde
   );
 }
 
-/** The plugins' pages, a row each: its icon and title, its plugin's name under it. */
+/** The plugins' pages, a row each: its icon and title, its plugin's name under it when that is another. */
 export function PluginPageList() {
   const pages = usePluginPages();
   const [, navigate] = useLocation();
   return (
     <div className="group">
-      {pages.map(({ plugin, page }) => (
-        <button key={pluginPageUrl(plugin.id, page.id)} className="row" onClick={() => navigate(pluginPageUrl(plugin.id, page.id))}>
-          <div className="row-inner">
-            <PluginIcon k={plugin.package!} path={page.icon} />
-            <span className="folder-main">
-              <span>{said(page.title)}</span>
-              <span className="folder-sub">{installedName(plugin.package!.manifest)}</span>
-            </span>
-          </div>
-        </button>
-      ))}
+      {pages.map(({ plugin, page }) => {
+        const [title, name] = [said(page.title), installedName(plugin.package!.manifest)];
+        return (
+          <button key={pluginPageUrl(plugin.id, page.id)} className="row" onClick={() => navigate(pluginPageUrl(plugin.id, page.id))}>
+            <div className="row-inner">
+              <PluginIcon k={plugin.package!} path={page.icon} />
+              <span className="folder-main">
+                <span>{title}</span>
+                {name !== title && <span className="folder-sub">{name}</span>}
+              </span>
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }

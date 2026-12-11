@@ -33,6 +33,8 @@
 /* Nothing scrolls here, so a long folder name keeps to two lines and leaves the graph its room. */
 .scroll.fill .large-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 16px 0; }
+/* A group right under the title, as the settings' first is. */
+.hero + .group { margin-top: 12px; }
 /* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. The buttons stay
    for screen readers, whose swipes move between items. */
 .cal-hero { padding-bottom: 4px; }

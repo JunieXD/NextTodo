@@ -81,32 +81,58 @@ function packageFiles(files: Files, file: FileId) {
   return found;
 }
 
-/** `path`, an SVG in package `k`, as the address of a picture; none till it is read, nor while it can't be. */
-export function usePackageImage(k: Package, path: string): string | undefined {
-  const { files } = useSession();
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let live = true;
-    let made: string | undefined;
-    packageFiles(files, k.file).then(
-      (got) => {
-        const svg = got.get(path);
-        if (!live || !svg) return;
-        made = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-        setUrl(made);
-      },
-      // Offline before it was kept here: the puzzle piece meanwhile.
+/** Hands `path` in package `file` to `got` once it is read, none when the package has no such file; read again
+ * once online, should the package not have been kept here then. Until what it gives is called. */
+function readPackage(files: Files, file: FileId, path: string, got: (bytes: Uint8Array<ArrayBuffer> | undefined) => void) {
+  let live = true;
+  const read = () =>
+    void packageFiles(files, file).then(
+      (all) => live && got(all.get(path)),
       (e: unknown) => {
         if (!(e instanceof ApiError)) throw e;
       },
     );
+  read();
+  addEventListener("online", read);
+  return () => {
+    live = false;
+    removeEventListener("online", read);
+  };
+}
+
+/** `path`, a picture in package `k`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
+ * or JPEG, which browsers tell by its bytes. None till it is read: the puzzle piece meanwhile, for an icon. */
+export function usePackageImage(k: Package, path: string, kind: "icon" | "screenshot"): string | undefined {
+  const { files } = useSession();
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    let made: string | undefined;
+    const stop = readPackage(files, k.file, path, (picture) => {
+      if (!picture || made) return;
+      made = URL.createObjectURL(new Blob([picture], { type: kind === "icon" ? "image/svg+xml" : "" }));
+      setUrl(made);
+    });
     return () => {
-      live = false;
+      stop();
       if (made) URL.revokeObjectURL(made);
       setUrl(undefined);
     };
-  }, [files, k.file, path]);
+  }, [files, k.file, path, kind]);
   return url;
+}
+
+/** `path`, a text file in package `k`; none till it is read, nor when the package has no such file. */
+export function usePackageText(k: Package, path: string): string | undefined {
+  const { files } = useSession();
+  const [text, setText] = useState<string>();
+  useEffect(() => {
+    const stop = readPackage(files, k.file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
+    return () => {
+      stop();
+      setText(undefined);
+    };
+  }, [files, k.file, path]);
+  return text;
 }
 
 /** Why a call is turned down, as the frame is told. */
@@ -331,6 +357,7 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       case "storage.remove": {
         const value = call === "storage.set" ? args[1] : null;
         if (value === undefined || !json(value)) throw new Refused("invalid", tr("值应为 JSON"));
+        if (call === "storage.set" && value === null) throw new Refused("invalid", tr("值不能为 null，删除请用 remove"));
         await wrote(plugin.id, signal);
         return void commit([{ op: "plugin.set", plugin: plugin.id, generation: k.generation, key: text(args[0], 200), value }], signal);
       }

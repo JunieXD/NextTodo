@@ -45,7 +45,7 @@ async function build() {
     });
     files.set(page, readFileSync(join(out, page)));
   }
-  for (const file of [...named(manifest), ...(existsSync("README.md") ? ["README.md"] : [])]) {
+  for (const file of [...named(manifest), ...["README.md", "README.en.md"].filter((f) => existsSync(f))]) {
     if (!files.has(file)) files.set(file, readFileSync(file));
   }
   rmSync(join("dist", ".pages"), { recursive: true });

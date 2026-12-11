@@ -22,6 +22,7 @@ import { Rejected } from "../domain/apply";
 import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
+import { usePackageImage, usePackageText } from "../plugins/host";
 import { supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
@@ -32,7 +33,8 @@ import { PanelSwitches } from "./PluginPanels";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
-import { tr } from "../i18n";
+import type { Base } from "../ui/Markdown";
+import { language, tr } from "../i18n";
 import { sizeLabel } from "./attachments";
 import { pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
 import { EnableGroup, PluginRow, added, allows, caution, installedName, said } from "./plugin-switches";
@@ -224,6 +226,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   if (!k) return null;
   const m = k.manifest;
   const github = !id.startsWith("file/");
+  const repo = github ? `https://github.com/${id}` : undefined;
   const homepage = m.homepage ?? repository?.homepage;
   const license = m.license ?? repository?.license;
   const now = new Date();
@@ -284,6 +287,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
         </div>
       )}
       {!m.screens.includes(thisKind) && <p className="group-note">{thisKind === "phone" ? tr("作者未适配手机，在这台设备上可能无法正常使用") : tr("作者未适配电脑，在这台设备上可能无法正常使用")}</p>}
+      <Introduction k={k} repo={repo} />
       <Listed title={tr("权限")} items={allows(m)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <h2 className="group-title">{tr("关于")}</h2>
@@ -332,7 +336,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       {update.element}
       {notes && k.release && (
         <Modal title={tr("更新说明")} onClose={() => setNotes(false)}>
-          <Notes source={k.release.notes} />
+          <Notes source={k.release.notes} base={repo ? within(repo, "") : undefined} />
         </Modal>
       )}
     </>
@@ -348,16 +352,55 @@ function Link({ href, label }: { href: string; label: string }) {
   );
 }
 
-/** A release's notes, Markdown as a task's description is. */
-function Notes({ source }: { source: string }) {
+/** A release's notes or a README, Markdown as a task's description is; links and pictures written without an
+ * address relative to `base`. */
+function Notes({ source, base }: { source: string; base?: Base }) {
   const { snack } = useFeedback();
   return (
     <div className="md">
       <Suspense>
-        <Description source={source} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
+        <Description source={source} base={base} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
       </Suspense>
     </div>
   );
+}
+
+/** What a release's notes, or README `file`, written in GitHub repository `repo`, are read against: the files
+ * there as GitHub shows them. */
+const within = (repo: string, file: string): Base => ({ links: `${repo}/blob/HEAD/${file}`, pictures: `${repo}/raw/HEAD/` });
+
+/** The screenshots and README in package `k`, the English README in English when there is one; installed from
+ * GitHub repository `repo`, which links and pictures without an address are in. */
+function Introduction({ k, repo }: { k: Package; repo?: string }) {
+  const zh = usePackageText(k, "README.md");
+  const en = usePackageText(k, "README.en.md");
+  const english = language === "en" && en !== undefined;
+  const readme = english ? en : zh;
+  const base = repo ? within(repo, english ? "README.en.md" : "README.md") : undefined;
+  const shots = k.manifest.screenshots ?? [];
+  if (!readme && !shots.length) return null;
+  return (
+    <>
+      <h2 className="group-title">{tr("介绍")}</h2>
+      {shots.length > 0 && (
+        <div className="plugin-shots">
+          {shots.map((path) => (
+            <Screenshot key={path} k={k} path={path} />
+          ))}
+        </div>
+      )}
+      {readme && (
+        <div className="group plugin-readme">
+          <Notes source={readme} base={base} />
+        </div>
+      )}
+    </>
+  );
+}
+
+function Screenshot({ k, path }: { k: Package; path: string }) {
+  const url = usePackageImage(k, path, "screenshot");
+  return url ? <img src={url} alt="" /> : null;
 }
 
 /** What GitHub says of the repository plugin `id` was installed from: shown when it answers, the page going

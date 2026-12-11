@@ -37,7 +37,7 @@ export function usePluginsTab(): { to: string; title: string; icon?: [Package, s
 /** An icon in package `k`, as big as NextTodo's own and in the text's color like them (an `img` would draw
  * its `currentColor` black): the puzzle piece till it is read. */
 export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; size?: number }) {
-  const url = usePackageImage(k, path);
+  const url = usePackageImage(k, path, "icon");
   return url ? (
     <span className="plugin-icon" style={{ "--size": `${size}px`, "--icon": `url(${url})` }} />
   ) : (

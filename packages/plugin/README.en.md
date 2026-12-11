@@ -2,7 +2,7 @@
 
 [简体中文](README.md)
 
-Types and commands for writing [NextTodo](https://github.com/JunieXD/NextTodo) plugins. The quickest start is the template [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), which already has this package set up.
+Types and commands for writing [NextTodo](https://github.com/JunieXD/NextTodo) plugins. The quickest start is the template [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), which already has this package set up. The full guide is [Write a plugin](https://juniexd.github.io/NextTodo/en/guide/plugins) on the website.
 
 ```sh
 npm install -D @nexttodo/plugin vite

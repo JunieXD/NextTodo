@@ -59,3 +59,4 @@ See [The basics](./basics).
 - [Shared folders](./share): split up a project between several people, each seeing only their own tasks.
 - [AI](./ai): hand a long note to AI to turn it into tasks in order.
 - [Connect agents](./agent): let AI assistants like Claude Code and Codex manage your tasks.
+- [Use plugins](./using-plugins): add plugins such as a Pomodoro timer or habits as you need them, or [write your own](./plugins).

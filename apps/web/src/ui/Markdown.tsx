@@ -87,13 +87,36 @@ function scheme(href: string): string | null {
   }
 }
 
+/** What links and pictures written without a scheme are read against: for a plugin's README, the README in
+ * its repository, which its anchors are in, and the repository's files as they are. */
+export interface Base {
+  links: string;
+  pictures: string;
+}
+
+/** `url` read against `base`; none when it doesn't read as an address, as `https://` with nothing after. */
+function within(url: string, base: string) {
+  try {
+    return new URL(url, base).href;
+  } catch {
+    return "";
+  }
+}
+
 /** Links of all but the refused schemes, references, and paths on a computer: links only, a picture loading
- * only from where react-markdown allows. */
-export const urlTransform = (url: string, key: string) => {
-  if (url.startsWith(REFERENCE) || (key === "href" && localPath(url))) return url;
-  const s = key === "href" ? scheme(url) : null;
-  return s === null ? defaultUrlTransform(url) : REFUSED.includes(s) ? "" : url;
-};
+ * only from where react-markdown allows. Those without a scheme are relative to `base`, or none without it:
+ * not to NextTodo's own address. */
+export const urlsFrom =
+  (base?: Base) =>
+  (url: string, key: string): string => {
+    // A README's `/a/b` is on its website, not this computer.
+    if (url.startsWith(REFERENCE) || (key === "href" && !base && localPath(url))) return url;
+    const s = scheme(url);
+    // `//example.com` is a website's.
+    if (s === null && !url.startsWith("//")) return base ? within(url, key === "href" ? base.links : base.pictures) : "";
+    return key !== "href" || s === null ? defaultUrlTransform(url) : REFUSED.includes(s) ? "" : url;
+  };
+export const urlTransform = urlsFrom();
 
 /** A reference: the attachment's name as it is now, which opens it; greyed out, with the name it was
  * written with, when it is not one of the task's, or where there are none to open. Written `from` `to`
@@ -116,6 +139,7 @@ export function Description({
   onChange,
   onAttachment,
   onPath,
+  base,
 }: {
   source: string;
   /** The task's; none for a folder's, which refers to none (docs/ui.md#文件夹的描述). */
@@ -125,6 +149,7 @@ export function Description({
   onAttachment?(a: Attachment): void;
   /** A path on a computer clicked (docs/desktop.md). */
   onPath(written: string): void;
+  base?: Base;
 }) {
   const feedback = useFeedback();
   // Web pages and mail open outside the app as links. Paths on a computer, and links to other apps once the
@@ -164,9 +189,10 @@ export function Description({
     <Markdown
       remarkPlugins={[remarkGfm, breaks]}
       rehypePlugins={[positions]}
-      urlTransform={urlTransform}
+      urlTransform={urlsFrom(base)}
       components={{
         a: link,
+        img: ({ node, src, ...props }) => (src ? <img {...props} src={src} /> : null),
         input: ({ checked }) => <Box checked={!!checked} />,
         li: ({ node, className, children, ...props }) => {
           if (!className?.includes("task-list-item")) return <li {...props}>{children}</li>;

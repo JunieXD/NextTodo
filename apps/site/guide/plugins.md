@@ -2,9 +2,11 @@
 
 插件给 NextTodo 加页面、文件夹视图、面板、菜单项、事项的小标签、设置页、后台和主题，在网页和各端 App 里运行。插件是网页代码：每个页面运行在一个沙箱 iframe 里，只能通过全局的 `nt` 读写数据、调用 NextTodo 的界面。
 
-一个插件是一个 GitHub 仓库，每个版本是一个 Release，附件 `plugin.zip` 里是 `plugin.json` 和它写到的页面、图标和截图。用户在“设置 → 插件 → 添加插件”里贴仓库地址就能安装，之后每天自动更新。
+一个插件是一个公开的 GitHub 仓库，每个版本是一个 Release，附件 `plugin.zip` 中是 `plugin.json` 和它用到的页面、图标、截图和介绍。用户在“添加插件”中填写仓库地址即可安装，此后每天自动更新，见[使用插件](./using-plugins)。
 
 ## 五分钟上手
+
+须安装 Node.js 22.12 或更新的版本。还没有 NextTodo 时，安装桌面 App 并选择“在本机使用”即可开发。
 
 1. 打开模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template)，点“Use this template”建自己的仓库，克隆下来。它本身就是一个插件“今天截止”。
 2. `npm install`，再 `npm run build`，打出 `dist/plugin.zip`。
@@ -15,13 +17,15 @@
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板和 `nt.storage`。
 
+用 Claude Code、Codex 等 agent 写插件时，运行 `nexttodo skill install` 为它安装写插件的 skill；命令行的安装见[接入 agent](./agent)。
+
 ## plugin.json
 
 在 VS Code 里打开时有字段的提示和校验（Schema 在 `@nexttodo/plugin` 里）。
 
 | 字段 | 说明 |
 |---|---|
-| `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的写在 `README.md`，显示在插件的详情页 |
+| `name`、`description` | 名字和一句话介绍，写中文和英文：`{"zh": "番茄钟", "en": "Pomodoro"}`。详细的介绍写在 `README.md`（英文写在 `README.en.md`），显示在插件的详情页 |
 | `author` | `{name, url}`，`url` 可以不写 |
 | `version` | 语义化版本，和 Release 的标签一致 |
 | `api` | 要的接口版本，如 `"1.0"`：要 1.0 及以后的 1.x |
@@ -60,10 +64,10 @@
 |---|---|
 | `nt.context` | 在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`）；变了时收到 `context` 事件 |
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录、共享和成员；要 `read` |
-| `nt.on(事件, 函数)` | `context`；`data`：读得到的数据变了，用来重画；`task.created`、`task.completed`、`task.updated`、`task.deleted`：在这台设备的界面里做的改动，要 `read`。返回取消监听的函数 |
+| `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：一起生效，算一步撤销；要 `write` |
 | `nt.id()` | 新建事项、文件夹用的 ID（UUIDv7，服务端只收这种），别用 `crypto.randomUUID()` |
-| `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON，最多 1 MB，同步到用户的各台设备 |
+| `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON（不能是 `null`，删除用 `remove`），最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |
 | `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
@@ -72,13 +76,30 @@
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
 
 ```ts
-// 给今天截止的事项加上小标签，一次给完
-const { tasks } = await nt.data();
-const today = new Date().toISOString().slice(0, 10);
-const badge = { text: "今天", color: "warn" } as const;
-const due = tasks.filter((t) => t.due?.date === today && t.status !== "done");
-await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
+import type { Badge, TaskId } from "@nexttodo/plugin";
+
+// 给今天截止、尚未完成的事项添加小标签，移除已不是今天截止的，一次完成
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+const badges: Record<TaskId, Badge | null> = {};
+for (const { task } of await nt.badges.list()) badges[task] = null;
+for (const t of (await nt.data()).tasks) {
+  if (t.due?.date === today && (t.status === "ready" || t.status === "waiting")) badges[t.id] = { text: "今天", color: "warn" };
+}
+await nt.badges.set(badges);
 ```
+
+日期按这台设备的时区计算，不用 `toISOString()`：它是 UTC 的日期。
+
+### 事件
+
+| 事件 | 何时发出 | 谁收到 |
+|---|---|---|
+| `context` | `nt.context` 变化：位置、语言、主题、布局等 | 运行中的页面，含后台 |
+| `data` | 可读取的数据变化，含其他设备和 agent 的改动；没有 `read` 时仅插件自己的数据 | 显示中的界面，后台收不到 |
+| `task.created`、`task.completed`、`task.updated`、`task.deleted` | 用户在这台设备的界面中添加、完成、修改、删除事项；要 `read` | 运行中的页面，含后台 |
+
+`data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。
 
 ### 通知
 
@@ -104,7 +125,21 @@ await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 
 - 脚本、样式和图片都打进页面（`npm run build` 会做），不从网上加载脚本。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（看 `e.isComposing`，别打断输入法）。
-- 界面用 NextTodo 放进页面的组件：`<nt-button variant="tonal|text|danger">`、`<nt-row clickable chevron>`（插槽 `sub`、`end`）、`<nt-switch checked>`、`<nt-segmented value>`（里面放 `<option>`）、`<nt-badge color>`、`<nt-icon name>`、`<nt-empty icon>`（插槽 `sub`）、和列表里一样的事项行 `<nt-task task="事项 ID">`（要 `read`）、和事项描述一样显示 Markdown 的 `<nt-markdown text="…" checkable>`（带 `checkable` 时点勾选框改文字，发出 `change` 事件，`detail.text` 是改后的文字，由插件存下）、和 NextTodo 一样的下拉框 `<nt-select value>`（里面放 `<option>`，选了发出 `change` 事件）和数字 `<nt-stepper value min max step>`（改了发出 `change` 事件）。普通的 `button`、`input`、`textarea` 也已经是 NextTodo 的样子；普通的 `select` 点开是系统的列表，用 `<nt-select>`。
+- 界面用 NextTodo 放入页面的组件，外观和操作同 NextTodo 一致。普通的 `button`、`input`、`textarea` 也已是 NextTodo 的样式；下拉框用 `<nt-select>`，普通的 `select` 打开的是系统的列表。
+
+  | 组件 | 用途 | 属性、插槽和事件 |
+  |---|---|---|
+  | `<nt-button>` | 按钮 | `variant`：`tonal`、`text`、`danger` |
+  | `<nt-row>` | 列表的一行 | `clickable`、`chevron`；插槽 `sub`、`end` |
+  | `<nt-switch>` | 开关 | `checked`；`change` |
+  | `<nt-segmented>` | 分段选择，其中放 `<option>` | `value`；`change` |
+  | `<nt-select>` | 下拉框，其中放 `<option>` | `value`；`change` |
+  | `<nt-stepper>` | 数字 | `value`、`min`、`max`、`step`；`change` |
+  | `<nt-badge>` | 小标签 | `color` |
+  | `<nt-icon>` | 图标 | `name` |
+  | `<nt-empty>` | 空状态 | `icon`；插槽 `sub` |
+  | `<nt-task>` | 同列表中的事项行，要 `read` | `task`：事项 ID |
+  | `<nt-markdown>` | 同事项描述显示 Markdown | `text`；带 `checkable` 时可点按勾选框，`change` 的 `detail.text` 是修改后的文字，由插件保存 |
 - 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-container`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-radius`、`--nt-radius-small`、`--nt-space`。换主题、深浅色和字号时，页面跟着变。
 
 ## 主题
@@ -114,12 +149,12 @@ await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 - 颜色：`surface`、`surface-low`、`surface-container`、`surface-high`、`group`、`text`、`text-variant`、`outline`、`outline-variant`、`warn`、`on-warn`、`error`、`error-container`，写 `#RRGGBB`
 - 字体：`font`，逗号隔开的 1 到 5 个字体名，排在 `base` 的字体前面
 
-文字在底色上看不清的主题装不上，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
+文字在底色上看不清的主题无法安装，`npm run check` 写明是哪一对、差多少：`text` 在五层底色上、`text-variant` 在 `surface` 和 `group` 上、`on-warn` 在 `warn` 上、`error` 在 `error-container` 上至少 4.5:1；`text-variant` 在另外三层上、`error` 和 `warn` 在五层底色上、`outline` 在 `surface` 和 `group` 上至少 3:1；各个主题色的主色在五层底色上也要至少 4.5:1。所以浅色的底色要够浅，深色的底色够深、文字够浅。
 
 ## 数据怎么存
 
 - 引用事项和文件夹存 ID。一次操作的改动放进一个 `nt.apply`，用户撤销时是一步。
-- `data` 事件只用来重画，不在里面写数据。按数据算，事件只当“该看看了”：别的设备做的改动不触发事件，错过的也不补。
+- `data` 只用于重画，不在其中写数据；按数据计算的，事件只当提示，见[事件](#事件)。
 - `nt.storage` 的同一个键，几台设备都写时以后到服务器的为准。一个键存一件事，不把整份列表或计数放进一个键；一件事只该记一次时，用它开始时定下的 ID 作键。
 - 后台少做事，定时器不短于 1 分钟；只该在一台设备上跑的写 `"one_device": true`。
 
@@ -149,8 +184,10 @@ await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 
 ## 发布
 
+仓库须公开，其他人才能从 GitHub 安装；不公开的插件，请让用户从文件安装。
+
 1. `npm run build` 没有错误，`npm run check -- --strict` 没有提示；在手机和电脑、浅色和深色、中文和英文下各看一遍。
-2. 改 `plugin.json` 的 `version`，提交；打带说明的标签并推送：`git tag -a v1.0.1 -m "更新说明"`，`git push origin v1.0.1`。模板的 GitHub Actions 检查后发 Release，标签的说明就是更新说明。
+2. 改 `plugin.json` 的 `version`，提交（含 `package-lock.json`，发布时按它安装依赖）；打带说明的标签并推送：`git tag -a v1.0.1 -m "更新说明"`，`git push origin v1.0.1`。模板的 GitHub Actions 检查后发 Release，标签的说明就是更新说明。
 3. 想进“添加插件”里的社区插件列表，给 [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) 提 PR，在 `plugins.json` 里加一项。列表只查格式和规范，不审核。
 
-插件出了问题，用户在网址后面加 `?plugins=off` 打开网页就不加载插件，在“设置 → 插件”里停用它。
+用户遇到插件出问题时如何处理，见[使用插件](./using-plugins#出问题时)。

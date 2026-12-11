@@ -2,9 +2,11 @@
 
 Plugins add pages, folder views, panels, menu items, task badges, a settings page, a background and themes to NextTodo, on the web and in every app. A plugin is web code: each of its pages runs in a sandboxed iframe and reaches NextTodo only through the global `nt`, to read and write data and to use NextTodo's interface.
 
-A plugin is a GitHub repository, and each version is a release whose `plugin.zip` holds `plugin.json` with the pages, icon and screenshots it names. People install it by pasting the repository's address in Settings → Plugins → Add plugin, and it updates by itself every day.
+A plugin is a public GitHub repository, and each version is a release whose `plugin.zip` holds `plugin.json` with the pages, icon, screenshots and description it names. People install it by entering the repository in Add plugin, and it updates by itself every day: see [Use plugins](./using-plugins).
 
 ## Five minutes to your first plugin
+
+You need Node.js 22.12 or later. Without a NextTodo yet, install the desktop app and choose Use on this device to develop on it.
 
 1. Open the template, [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template), click "Use this template" to make your own repository, and clone it. It is a plugin itself: "Due today".
 2. `npm install`, then `npm run build`, which makes `dist/plugin.zip`.
@@ -15,13 +17,15 @@ Developer mode finds the installed plugin by the English name in `plugin.json` a
 
 Two complete examples: the Pomodoro timer [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) uses a panel, a menu item, a settings page, badges and notifications, and habits [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) a panel and `nt.storage`.
 
+To write a plugin with an agent such as Claude Code or Codex, run `nexttodo skill install` to give it the skill for writing plugins; to install the command line, see [Connect agents](./agent).
+
 ## plugin.json
 
 VS Code suggests and checks its fields (the schema comes with `@nexttodo/plugin`).
 
 | Field | What it is |
 |---|---|
-| `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md`, which shows on the plugin's page |
+| `name`, `description` | The name and a one-line description, in Chinese and English: `{"zh": "番茄钟", "en": "Pomodoro"}`. Write more in `README.md` (in English in `README.en.md`), which shows on the plugin's page |
 | `author` | `{name, url}`; `url` is optional |
 | `version` | A semantic version, the same as the release's tag |
 | `api` | The API version it needs, as `"1.0"`: 1.0 or a later 1.x |
@@ -60,10 +64,10 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 |---|---|
 | `nt.context` | Where it shows, on which task or folder, the user, the interface's language (`zh`, `en`), the theme and whether it is dark, the layout (`narrow`, `wide`) and what this device can do (`can.notify`); the `context` event tells of a change |
 | `nt.data()` | The data on this device: tasks (with their status, as ready or waiting), folders, dependencies, completions, shares and people; needs `read` |
-| `nt.on(event, listener)` | `context`; `data`: what it can read changed, to draw again; `task.created`, `task.completed`, `task.updated`, `task.deleted`: changes made in this device's interface, with `read`. Returns how to stop listening |
+| `nt.on(event, listener)` | Listens to [events](#events); returns how to stop listening |
 | `nt.apply(ops)` | Makes changes, the [ops](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动) of the API, all or none, undone in one step; needs `write` |
 | `nt.id()` | An ID for a new task or folder (a UUIDv7, the only kind the server takes); don't use `crypto.randomUUID()` |
-| `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values, up to 1 MB, synced to the user's devices |
+| `nt.storage` | The plugin's own data: `get`, `set`, `remove`, `keys`; JSON values (not `null`: `remove` deletes), up to 1 MB, synced to the user's devices |
 | `nt.badges` | `set(task ID, {text, color})` puts a badge on a task, `color` being `primary`, `error`, `warn` or `neutral`; `null` takes it off; `set({task ID: badge or null, …})` sets several at once; `list()` lists those it put |
 | `nt.notify` | `schedule({id, at, title, body})` sends a notification on this device when it is due, `cancel(id)` takes it back; needs `notify`, see [Notifications](#notifications) |
 | `nt.ui` | `open(ID)` opens a task or folder, `toast`, `confirm`, `pickTask`, `pickFolder` and `pickDate` show NextTodo's pickers, `choose` a dropdown menu under an element, `openUrl` opens a site in the browser once the user agrees, `close` closes the plugin's dialog |
@@ -72,13 +76,30 @@ Pages have a global `nt`; its full types and notes are in `@nexttodo/plugin` (`t
 On each device, a plugin writes (`nt.apply`, `nt.storage`, `nt.badges`, `nt.notify`) at most 60 times a minute, each call counting once: badge many tasks in one call.
 
 ```ts
-// Badges on the tasks due today, in one call
-const { tasks } = await nt.data();
-const today = new Date().toISOString().slice(0, 10);
-const badge = { text: "Today", color: "warn" } as const;
-const due = tasks.filter((t) => t.due?.date === today && t.status !== "done");
-await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
+import type { Badge, TaskId } from "@nexttodo/plugin";
+
+// Badges on the tasks due today and not done yet, off those no longer due today, in one call
+const now = new Date();
+const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+const badges: Record<TaskId, Badge | null> = {};
+for (const { task } of await nt.badges.list()) badges[task] = null;
+for (const t of (await nt.data()).tasks) {
+  if (t.due?.date === today && (t.status === "ready" || t.status === "waiting")) badges[t.id] = { text: "Today", color: "warn" };
+}
+await nt.badges.set(badges);
 ```
+
+Dates are this device's: `toISOString()` gives the date in UTC.
+
+### Events
+
+| Event | Sent when | Heard by |
+|---|---|---|
+| `context` | `nt.context` changes: the place, language, theme, layout and so on | Pages running, the background too |
+| `data` | What it can read changes, from other devices and agents too; without `read`, its own data only | Interfaces on show, not the background |
+| `task.created`, `task.completed`, `task.updated`, `task.deleted` | The user adds, completes, changes or deletes a task in this device's interface; with `read` | Pages running, the background too |
+
+Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint.
 
 ### Notifications
 
@@ -104,7 +125,21 @@ Shared folders keep their members' permissions: a plugin can't change a folder i
 
 - Scripts, styles and pictures go into the page (`npm run build` does it); don't load scripts from the internet.
 - Forms in a page can't be submitted: use a button's click and the Enter key in an input (check `e.isComposing`, so as not to cut an input method short).
-- Build the interface with the components NextTodo puts in the page: `<nt-button variant="tonal|text|danger">`, `<nt-row clickable chevron>` (slots `sub` and `end`), `<nt-switch checked>`, `<nt-segmented value>` (with `<option>`s inside), `<nt-badge color>`, `<nt-icon name>`, `<nt-empty icon>` (slot `sub`), and a task's row as the lists have it, `<nt-task task="task ID">` (with `read`), and Markdown as a task's description shows it, `<nt-markdown text="…" checkable>` (with `checkable`, a checkbox clicked changes the text and fires a `change` event whose `detail.text` is the new text, for you to save), a dropdown as NextTodo's, `<nt-select value>` (with `<option>`s inside; a choice fires a `change` event), and a number as NextTodo's, `<nt-stepper value min max step>` (a change fires a `change` event). Plain `button`, `input` and `textarea` already look like NextTodo's; a plain `select` opens the system's list, so use `<nt-select>`.
+- Build the interface with the components NextTodo puts in the page, which look and work as NextTodo's. Plain `button`, `input` and `textarea` already look like NextTodo's; for a dropdown use `<nt-select>`, as a plain `select` opens the system's list.
+
+  | Component | For | Attributes, slots and events |
+  |---|---|---|
+  | `<nt-button>` | A button | `variant`: `tonal`, `text`, `danger` |
+  | `<nt-row>` | A row of a list | `clickable`, `chevron`; slots `sub`, `end` |
+  | `<nt-switch>` | A switch | `checked`; `change` |
+  | `<nt-segmented>` | A segmented choice, `<option>`s inside | `value`; `change` |
+  | `<nt-select>` | A dropdown, `<option>`s inside | `value`; `change` |
+  | `<nt-stepper>` | A number | `value`, `min`, `max`, `step`; `change` |
+  | `<nt-badge>` | A badge | `color` |
+  | `<nt-icon>` | An icon | `name` |
+  | `<nt-empty>` | An empty state | `icon`; slot `sub` |
+  | `<nt-task>` | A task's row as the lists have it, with `read` | `task`: the task's ID |
+  | `<nt-markdown>` | Markdown as a task's description shows it | `text`; with `checkable`, checkboxes can be ticked, and `change`'s `detail.text` is the new text, for the plugin to save |
 - For colours, text sizes, corners and spacing, use the theme variables starting with `--nt-`: `--nt-surface`, `--nt-surface-container`, `--nt-group`, `--nt-text`, `--nt-text-variant`, `--nt-outline`, `--nt-outline-variant`, `--nt-primary`, `--nt-on-primary`, `--nt-primary-container`, `--nt-on-primary-container`, `--nt-success`, `--nt-warn`, `--nt-on-warn`, `--nt-error`, `--nt-error-container`, `--nt-press`, `--nt-chart-1` to `--nt-chart-5` for charts, and `--nt-font`, `--nt-font-size`, `--nt-line-height`, `--nt-radius`, `--nt-radius-small`, `--nt-space`. The page then follows the theme, light or dark and the text size.
 
 ## Themes
@@ -119,7 +154,7 @@ A theme whose text can't be read on its backgrounds can't be installed, and `npm
 ## Keeping data
 
 - Refer to tasks and folders by their IDs. Put the changes of one action in one `nt.apply`, for the user to undo in one step.
-- Use the `data` event to draw again only, not to write. Work from the data, taking events as a hint to look: changes from other devices don't send them, and missed ones don't come later.
+- Use `data` to draw again only, not to write; work from the data, taking events as a hint: see [Events](#events).
 - When several devices write the same `nt.storage` key, the last to reach the server wins. Keep one thing in a key rather than a whole list or a count; for something to be recorded once, key it by an ID fixed when it starts.
 - Do little in the background, with timers no shorter than a minute; set `"one_device": true` for what should run on one device only.
 
@@ -149,8 +184,10 @@ Following these, a plugin feels like part of NextTodo. `npm run check -- --stric
 
 ## Publishing
 
+The repository needs to be public for others to install from GitHub; a plugin kept private can be installed from a file.
+
 1. `npm run build` has no errors and `npm run check -- --strict` nothing to say; look at it on a phone and a computer, light and dark, in Chinese and English.
-2. Change `version` in `plugin.json` and commit; tag with a message and push: `git tag -a v1.0.1 -m "What changed"`, `git push origin v1.0.1`. The template's GitHub Actions check it and publish the release, the tag's message being the release notes.
+2. Change `version` in `plugin.json` and commit, `package-lock.json` included, as publishing installs from it; tag with a message and push: `git tag -a v1.0.1 -m "What changed"`, `git push origin v1.0.1`. The template's GitHub Actions check it and publish the release, the tag's message being the release notes.
 3. To be in the community list under Add plugin, open a pull request to [nexttodo-plugins](https://github.com/JunieXD/nexttodo-plugins) adding it to `plugins.json`. The list checks the format and the rules; it doesn't review plugins.
 
-When a plugin goes wrong, opening the web page with `?plugins=off` after its address loads no plugins, and Settings → Plugins can turn it off.
+For what people can do when a plugin goes wrong, see [Use plugins](./using-plugins#when-something-goes-wrong).

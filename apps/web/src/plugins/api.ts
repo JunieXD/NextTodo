@@ -85,7 +85,7 @@ export interface NtError extends Error {
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
 export interface Events {
-  /** The context changed; only frames on show hear it. */
+  /** The context changed; the background hears it too. */
   context: Context;
   /** The data it can read changed, from anywhere: with `read` any of it, without its own; only frames on show
    * hear it, to draw again. */
@@ -108,8 +108,9 @@ export interface Nt {
   id(): string;
   /** The plugin's own data, up to 1 MB, on all the user's devices. */
   storage: {
-    get(key: string): Promise<Json | undefined>;
-    set(key: string, value: Json): Promise<void>;
+    get(key: string): Promise<NonNullable<Json> | undefined>;
+    /** Not `null`: `remove` takes a key away. */
+    set(key: string, value: NonNullable<Json>): Promise<void>;
     remove(key: string): Promise<void>;
     keys(): Promise<string[]>;
   };

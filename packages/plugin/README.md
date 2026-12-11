@@ -2,7 +2,7 @@
 
 [English](README.en.md)
 
-写 [NextTodo](https://github.com/JunieXD/NextTodo) 插件用的类型和命令。从模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template) 开始最快，它已经配好了这个包。
+写 [NextTodo](https://github.com/JunieXD/NextTodo) 插件用的类型和命令。从模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template) 开始最快，它已经配好了这个包。完整的开发文档见官网[开发插件](https://juniexd.github.io/NextTodo/guide/plugins)。
 
 ```sh
 npm install -D @nexttodo/plugin vite

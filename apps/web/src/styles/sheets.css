@@ -25,7 +25,8 @@
 .d-where { flex: 1; min-width: 0; display: flex; align-items: center; }
 .d-path { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 36px; }
 .d-path > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.d-where .icon-btn { flex: none; }
+/* As small as the path beside it: with the mouse, the ring lit about it 24 across. */
+.d-where .icon-btn { flex: none; width: 32px; height: 32px; }
 .d-number { padding: 0 4px; color: var(--outline); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .d-head { display: flex; align-items: flex-start; gap: 14px; padding: 0 16px 14px; }
 /* Its middle on the title's first line's, whatever size the theme gives it and the system the text. */

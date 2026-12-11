@@ -44,7 +44,7 @@ export function FolderPath({ board, folder, onClick, onReveal }: { board: Board;
       {onReveal && (
         <Tip label={tr("在文件夹中显示")}>
           <button className="icon-btn" onClick={onReveal}>
-            <Icon of={ArrowUpRight} size={18} />
+            <Icon of={ArrowUpRight} size={16} />
           </button>
         </Tip>
       )}

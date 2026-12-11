@@ -304,11 +304,15 @@ export function DueEditor({
           }}
         />}
         {kind === "custom" && (
-          <Controls name={tr("间隔")}>
-            <Stepper label={tr("间隔数")} min={1} value={every} max={365} onChange={setEvery} />
-            <Seg<RepeatUnit>
-              label={tr("间隔单位")}
-              small
+          // “每 2 周”: “间隔 2 周” could be read as every third.
+          <Controls name={tr("频率")}>
+            <span className="controls-lead">
+              {tr("每")}
+              <Stepper label={tr("频率")} min={1} value={every} max={365} onChange={setEvery} />
+            </span>
+            <Select<RepeatUnit>
+              label={tr("频率的单位")}
+              look="text"
               items={units(every)}
               value={unit}
               onChange={(u) => {

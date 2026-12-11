@@ -169,6 +169,8 @@
    side by side too, rather than squeeze it, or the words on them, to a character a line. */
 .row-inner.controls { flex-wrap: wrap; row-gap: 8px; }
 .controls .row-value { flex-wrap: wrap; justify-content: flex-end; }
+/* A word before the stepper, kept on its line: “每 − 2 +”. */
+.controls-lead { display: flex; align-items: center; gap: 8px; }
 /* The panel's shortcut, in a box that takes a new one when clicked. */
 .keys { flex: none; min-width: 88px; text-align: center; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--outline-variant); font-size: 15px; color: var(--on-surface); }
 .keys.none { color: var(--on-surface-variant); }

@@ -28,7 +28,7 @@ import {
 } from "../domain/dates";
 import type { TaskFields } from "../domain/apply";
 import { type Timing, reminderLabels } from "../domain/reminders";
-import { MultiSelect, Seg, Stepper } from "../ui/controls";
+import { MultiSelect, Seg, Select, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Calendar, Controls, TimeRow } from "./due";
 import { tr } from "../i18n";
@@ -209,9 +209,9 @@ export function useRemindBefore(): [ReactNode, RemindBefore] {
   const rows = (
     <Controls name={tr("提前")}>
       <Stepper label={tr("提前多少")} min={1} value={ahead[0]} max={MAX_REMIND / REMIND_UNITS[ahead[1]].minutes} onChange={(n) => setAhead([n, ahead[1]])} />
-      <Seg<RemindUnit>
+      <Select<RemindUnit>
         label={tr("提前的单位")}
-        small
+        look="text"
         items={aheadUnits(ahead[0])}
         value={ahead[1]}
         onChange={(u) => setAhead([Math.min(ahead[0], MAX_REMIND / REMIND_UNITS[u].minutes), u])}

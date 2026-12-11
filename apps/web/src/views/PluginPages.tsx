@@ -13,6 +13,7 @@ import { Modal, Tip } from "../ui/feedback";
 import { tr } from "../i18n";
 import { Icon } from "../ui/icons";
 import { PLUGIN_PAGES_URL, pluginPageUrl } from "./nav";
+import { PanelSwitches } from "./PluginPanels";
 import { installedName, said } from "./plugin-switches";
 
 /** The plugin page `location` asks for: none where it asks for none; `null` where that page isn't here. */
@@ -48,11 +49,12 @@ export function PluginPageBody({ of }: { of: PluginPageOf }) {
   );
 }
 
-/** Beside page `of`'s title, “设置” opening its plugin's settings in a dialog, when it has any. */
+/** Beside page `of`'s title, “设置” opening in a dialog what its plugin has to set: whether its panels show
+ * here, and its settings. */
 export function PluginSettingsButton({ of }: { of: PluginPageOf }) {
   const [open, setOpen] = useState(false);
   const m = of.plugin.package!.manifest;
-  if (!m.settings) return null;
+  if (!m.settings && !m.panels?.length) return null;
   return (
     <>
       <Tip label={tr("设置")}>
@@ -62,7 +64,8 @@ export function PluginSettingsButton({ of }: { of: PluginPageOf }) {
       </Tip>
       {open && (
         <Modal title={installedName(m)} onClose={() => setOpen(false)}>
-          <InstalledSettings id={of.plugin.id} />
+          <PanelSwitches plugin={of.plugin} />
+          {m.settings && <InstalledSettings id={of.plugin.id} />}
         </Modal>
       )}
     </>

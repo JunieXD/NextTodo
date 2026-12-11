@@ -26,6 +26,7 @@ import { supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
 import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
+import { PanelSwitches } from "./PluginPanels";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
@@ -205,7 +206,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const { store } = useSession();
   const { confirm, choose, snack } = useFeedback();
   const update = useInstall(id);
-  const running = useRunning().some((p) => p.id === id);
+  const running = useRunning().find((p) => p.id === id);
   const errors = useErrors(id);
   const repository = useRepository(id);
   const [notes, setNotes] = useState(false);
@@ -266,6 +267,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
           />
         </div>
       )}
+      {running && <PanelSwitches plugin={running} />}
       {m.settings && running && (
         <div className="group settings">
           <Action label={tr("设置")} onClick={() => navigate(pluginSettingsUrl(id))} />

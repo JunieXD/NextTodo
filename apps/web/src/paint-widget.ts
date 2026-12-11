@@ -9,8 +9,11 @@ import { desktopLook, onLook } from "./widget";
  * again whenever either changes. */
 export function paintWidget() {
   const paint = () => {
-    const c = widgetColors(desktopLook(), isDark(), nativePalettes(accent()));
+    const look = desktopLook();
+    const c = widgetColors(look, isDark(), nativePalettes(accent()));
     const root = document.documentElement.style;
+    root.setProperty("--w-opacity", String(look.opacity / 100));
+    document.documentElement.toggleAttribute("data-w-themed", look.background === "system");
     root.setProperty("--w-bg", c.background);
     root.setProperty("--w-text", c.text);
     root.setProperty("--w-secondary", c.secondary);

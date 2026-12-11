@@ -142,6 +142,9 @@ export function applyTheme() {
     if (g.backdrop === "picture" && (!picture || picture.picked !== g.picked)) showPicture(g.picked);
     const shown = behind(a, kindHere(g), night, picture?.url);
     Object.assign(made, { "--surface": shown.surface, "--backdrop": shown.backdrop }, glassLook(g));
+    // The desktop widget's, for its preview in the settings: where the desktop shows through this window,
+    // the gradient the widget has.
+    if (kindHere(g) === "desktop") made["--widget-backdrop"] = behind(a, "gradient", night).backdrop;
   }
   root.dataset.scheme = night ? "dark" : "light";
   if (t === "default") delete root.dataset.theme;

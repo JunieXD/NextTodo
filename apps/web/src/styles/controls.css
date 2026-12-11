@@ -94,7 +94,7 @@
 .settings-page > .widget-stage { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 16px; background: var(--surface); }
 .settings-page > .widget-stage + .group-title { margin-top: 10px; }
 .widget-wall { padding: 16px; border-radius: 14px; background: linear-gradient(90deg, #e3e9e5 50%, #1d2420 50%); }
-.widget-card { max-width: 340px; margin: 0 auto; padding-bottom: 6px; border-radius: 20px; font-size: calc(15px * var(--scale)); }
+.widget-card { position: relative; max-width: 340px; margin: 0 auto; background: var(--w-bg); padding-bottom: 6px; border-radius: 20px; font-size: calc(15px * var(--scale)); }
 .widget-head { display: flex; align-items: center; height: 46px; padding: 10px 14px 4px; }
 .widget-head.low { height: 36px; padding: 4px 14px 0; }
 .widget-head b { flex: 1; font-size: calc(17px * var(--scale)); }

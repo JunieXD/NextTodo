@@ -132,7 +132,7 @@ function DesktopWidget() {
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
       </div>
-      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} tags />
+      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} desktop />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
       <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
       <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
@@ -433,7 +433,7 @@ function Preview({
   head,
   folders,
   due: written,
-  tags = false,
+  desktop = false,
 }: {
   look: ColorLook;
   dark: boolean;
@@ -442,8 +442,9 @@ function Preview({
   /** Whether tasks have a second line with their folder. */
   folders: boolean;
   due: WidgetDue;
-  /** Whether “跟随” goes by tags' “倒数日” too, as the desktop's widgets do; Android's go by “倒数日” alone. */
-  tags?: boolean;
+  /** The desktop's widget: “跟随” goes by tags' “倒数日” too, where Android's go by “倒数日” alone; in its
+   * colour as the theme's, glass's is its backdrop. */
+  desktop?: boolean;
 }) {
   const { board } = useView();
   const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
@@ -452,17 +453,18 @@ function Preview({
   const [counting, prefs] = [useBuiltIn("countdown"), usePrefs()];
   const followed = counting && prefs.countdown_all === true;
   const counts = useCountdown();
-  const countdown = (t: Task) => (written === "follow" ? (tags ? counts(t) : followed) : written === "countdown");
+  const countdown = (t: Task) => (written === "follow" ? (desktop ? counts(t) : followed) : written === "countdown");
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
     <div className="widget-stage" aria-label={tr("小组件预览")} role="img">
       <div className="widget-wall">
         <div
-          className="widget-card"
+          className={`widget-card${desktop && look.background === "system" ? " themed" : ""}`}
           style={{
             paddingTop: headed ? 0 : 10,
-            background: c.background,
+            "--w-bg": c.background,
+            "--w-opacity": look.opacity / 100,
             color: c.text,
             "--scale": SCALES[size],
             "--w-divider": c.divider,

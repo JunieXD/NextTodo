@@ -30,6 +30,9 @@
 /* The calendar page (docs/ui/calendar.md): a month or a week of days tinted by how much was done on each,
    or a year of small ones. A column on desktops, its title row in one line above it. */
 .desk .cal-page:not(.time, .titles) { max-width: 680px; margin-inline: auto; }
+/* The month with titles and the time grid as wide as the quick add above them: its 28 in from the column's
+   edges, less the 12 the column scrolls in by. */
+.desk .cal-page:is(.time, .titles) { margin-inline: 16px; }
 /* Sideways is the page's own, to turn it; up and down scroll. */
 .cal-swipe { touch-action: pan-y pinch-zoom; }
 .cal-bar { display: flex; align-items: center; gap: 4px; min-height: 40px; margin: 14px 16px 6px; scroll-margin-top: 14px; }

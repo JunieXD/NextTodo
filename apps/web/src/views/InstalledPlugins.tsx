@@ -24,6 +24,8 @@ import { defaultOn } from "../domain/plugins";
 import { useErrors } from "../plugins/errors";
 import { supports, useRunning } from "../plugins/here";
 import { useSession, useView } from "../session";
+import { Fold, FoldTitle } from "../ui/fold";
+import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import * as local from "../local";
 import { Action, Info, Select } from "../ui/controls";
 import { PanelSwitches } from "./PluginPanels";
@@ -40,6 +42,7 @@ const kinds = (m: Manifest) => m.screens.map((k) => (k === "phone" ? tr("手机"
 export function InstalledGroup() {
   const { board } = useView();
   const installed = board.snapshot.plugins.flatMap((p) => (p.package ? [{ id: p.id, k: p.package }] : []));
+  const shown = !useClosedGroups(board.me).has("plugins-installed");
   if (!installed.length) return null;
   const about = (k: Package) => {
     if (k.blocked) return tr("已停用：在停用名单上");
@@ -49,12 +52,19 @@ export function InstalledGroup() {
   };
   return (
     <>
-      <h2 className="group-title">{tr("已安装")}</h2>
-      <div className="group settings">
-        {installed.map(({ id, k }) => (
-          <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} blocked={!!k.blocked} />
-        ))}
-      </div>
+      <FoldTitle
+        label={tr("已安装")}
+        open={shown}
+        folded={tr("{{count}} 个", { count: installed.length })}
+        onToggle={() => setGroupClosed(board.me, "plugins-installed", shown)}
+      />
+      <Fold open={shown}>
+        <div className="group settings">
+          {installed.map(({ id, k }) => (
+            <PluginRow key={id} id={id} name={installedName(k.manifest)} about={about(k)} blocked={!!k.blocked} />
+          ))}
+        </div>
+      </Fold>
     </>
   );
 }

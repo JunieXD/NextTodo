@@ -11,6 +11,8 @@ import { canLock } from "../lock";
 import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugins/dev";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
+import { Fold, FoldTitle } from "../ui/fold";
+import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { Action, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
 import { tr } from "../i18n";
@@ -110,14 +112,24 @@ function useCalendar(): OwnState {
 
 export function PluginsPage() {
   const [, navigate] = useLocation();
+  const { board } = useView();
+  const builtIns = useBuiltIns();
+  const shown = !useClosedGroups(board.me).has("plugins-built-in");
   return (
     <>
-      <h2 className="group-title">{tr("内置")}</h2>
-      <div className="group settings">
-        {useBuiltIns().map((p) =>
-          p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} />,
-        )}
-      </div>
+      <FoldTitle
+        label={tr("内置")}
+        open={shown}
+        folded={tr("{{count}} 个", { count: builtIns.length })}
+        onToggle={() => setGroupClosed(board.me, "plugins-built-in", shown)}
+      />
+      <Fold open={shown}>
+        <div className="group settings">
+          {builtIns.map((p) =>
+            p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} />,
+          )}
+        </div>
+      </Fold>
       <InstalledGroup />
       <div className="group settings">
         <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />

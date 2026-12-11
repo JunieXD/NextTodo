@@ -1,5 +1,5 @@
 // Which groups are folded away, of “接下来” by when due or by folder (docs/design.md#接下来), of the panel its filter is picked
-// in (docs/ui/next.md#接下来的筛选), of the change log and of the tags in the settings, kept on this
+// in (docs/ui/next.md#接下来的筛选), of the change log and of the tags and the plugins in the settings, kept on this
 // device for each user. The menu bar panel and other tabs hear changes by `storage`.
 
 import { useSyncExternalStore } from "react";
@@ -21,7 +21,10 @@ export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
 /** A group of the user's tags in the settings, by its name; none for those in none. */
 export type TagsGroup = `tag:${string}`;
 
-type Group = DueGroup | FolderGroup | FilterGroup | LogGroup | TagsGroup;
+/** A group of the plugins in the settings (docs/ui/settings.md#插件). */
+export type PluginsGroup = "plugins-built-in" | "plugins-installed";
+
+type Group = DueGroup | FolderGroup | FilterGroup | LogGroup | TagsGroup | PluginsGroup;
 
 const PREFIX = "nexttodo.closedGroups:";
 

@@ -2,16 +2,90 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
-## 0.1.634 · 2026-12-06
+## 1.0.822 · 2026-12-11
+
+### New features
+
+- A HarmonyOS app, for phones and tablets on HarmonyOS 5 or later, installed with a sideloading tool, with reminders written into the system calendar and five home screen cards: Next, Agenda, Week, Timeline and Month.
+- Linux installers for ARM64 computers (deb and rpm).
+- Server packages for Linux, to run a server without Docker.
+- A new Plugins page in the settings, where built-in features such as the lunar calendar, holidays, countdown, AI, the daily digest and the privacy lock can be turned on or off for each device.
+- Community plugins can be installed from GitHub or a file; they can add panels, pages, badges, themes and notifications, those from GitHub update themselves daily, and they can be rolled back to the previous version.
+- Whole themes to pick from, Default, Plain, Paper and Glass, in "Settings → Appearance".
+- The phone and computer apps can sign in to several accounts and switch between them in the settings.
+- Besides email, reminders can go to QQ, Feishu, DingTalk, WeCom groups and Webhooks.
+- Email reminders have a settings page of their own, with the daily digest, only some folders and tags, hidden content and quiet hours.
+- In the calendar, tasks can be dragged to another day, and in the timeline to another time, or a block stretched or shortened to change its start and due time.
+- The timeline draws tasks with a start and due time on the same day from start to due, side by side where they overlap and there's room; with titles shown, the month view can draw tasks spanning several days as bars.
+- Tags can be grouped, ordered and set to count down, which shows the days left for their tasks' due dates.
+- Next can be grouped by folder.
+- Folders can have a description, which AI adding and organizing take into account.
+- An Attachments page lists the attachments of every task in a folder; search finds tasks by their attachments' names too.
+- Folders can be hidden from Next.
+- A "Keep chains until all done" setting keeps the done tasks of a chain of dependent tasks in place in their folder until the whole chain is done.
+- Completing a task can play a sound, picked in "Sound when done" in "Settings → Lists and adding".
+- In the phone and computer apps, a reminder not dealt with can come again every 5, 10 or 30 minutes (not on HarmonyOS).
+- On Mac and Windows, reminders pop up as cards in a corner of the screen by default, staying until dealt with, without taking the focus from the window in use.
+- Each widget can have its own folders and tags; a Next widget can list only tasks due today or within 7 days, and can be set to show the folder or not, and the due time as a date or as days left.
+- The quick add bar recognizes times in the title, written in Chinese characters too, and can set the due time, reminders and more before adding.
+- The app icon can be changed on Mac and Windows too.
+- Signed-in devices can be renamed, and devices without a PIN can be locked from elsewhere too.
+- Copy one sentence to an agent, and it connects by itself.
+- Attachments opened and changed in the desktop app are saved back once saved.
+- A folder or file path on the computer written in a description, clicked in the desktop app, is selected in Finder or File Explorer.
+- The server's daily snapshots can be uploaded to a cloud drive, and the settings show when and where the last one was made.
+- Admins can set up the sending mailbox, and whether private network addresses may be reached, in the settings.
 
 ### Improvements
 
+- Task details are laid out anew: the folder path above the title, the due time, reminders and the rest that are set as chips, those not set under "+", so the description shows in the half-open sheet on phones.
+- New tasks go at the top of their folder by default, which the settings can change to the bottom.
+- Times are picked with wheels; custom repeats and reminders pick their unit from a menu, and "Interval" is now "Frequency".
+- AI adding puts tasks in suitable folders.
+- Default reminders can count from the start time, follow when a time is added to or removed from the due date, and come with tasks agents add too.
+- The bar with "Undo" can be turned off, to undo from the change history instead; the bar after quick adding can undo too.
+- The change history is grouped into today, yesterday and earlier.
+- The calendar's filter can leave out later times of repeating tasks and done tasks.
+- The calendar's week and month views can be swiped to change page anywhere on the page.
+- Subfolders can be expanded in place on a folder's page.
+- Lists in descriptions can be nested, and the editor has a "Done" button.
+- Links such as obsidian:// and weixin:// in descriptions open the app they're for, after confirming.
+- Next's filter, the calendar's filter and the quick add folder are each kept on their own.
+- On phones, the bottom bar hides while the keyboard is up and while searching.
+- #tags and @folders are recognized right after Chinese text too.
 - The app page and the web version opened over HTTPS check for new versions themselves and reload when idle once one is downloaded; they can also be checked by hand in About.
+- Apps connected to a computer check the computer's version too; an app connected to a server too old asks to upgrade the server first.
+- When GitHub is slow, the apps download updates from AtomGit instead.
+- When a computer's address changes, phone apps paired with it find it again on the local network.
+- The desktop app's main window remembers its position, size and whether maximized; on Windows, double-clicking the tray icon opens it.
+- Narrow widgets show a shorter due time instead of none; desktop widgets docked to an edge show only a short bar in the middle.
+- The Android month widget shows the tags marked on the month calendar too.
+- Observed holidays read just "Observed" in the calendar's cells.
+- Changing a cloud drive's account can no longer switch to another kind of drive; to change drives, stop syncing first.
+- A locked file on a WebDAV drive is explained; a model API dropping the connection right away is retried once; AI and cloud drive errors name the real cause.
+- When the web page's files fail to download, it says why and can retry, instead of a blank page.
+- The interface's wording is plainer.
 
 ### Fixes
 
 - Fixed the web version and the app page staying on the old version after a refresh, and not updating when added to the home screen.
 - Fixed the whole page being pushed up when the keyboard opens in Android browsers such as Chrome and Edge.
+- Fixed the Android and computer apps, when not running, reminding of tasks done, deleted or rescheduled elsewhere as they were.
+- Fixed "Take photo" opening the photo picker on Android.
+- Fixed the quick add window closing itself while taking a photo or picking an attachment.
+- Fixed the quick add window staying on "Saving…" on unreliable networks.
+- Fixed a black screen behind the quick add window on some phones, leaving an extra NextTodo in the background once closed.
+- Fixed the month widget still marking the day before as today after midnight.
+- Fixed the 2-cell-wide Next widget showing no completion circles on some home screens.
+- Fixed text cut off in many places, and bottom bar labels pushed off the screen, with a larger system font size.
+- Fixed the top of the left column overlapping the status bar on tablets in landscape, and menus reaching under the status and navigation bars.
+- Fixed the calendar's title row wrapping onto two lines on narrow phone screens.
+- Fixed the list under the calendar leaving out tasks due that day that were done.
+- Fixed pasting Excel cells turning them into an image attachment.
+- Fixed upgrading a server deployed from a mirror or Docker Hub in the settings getting stuck.
+- Fixed the server failing to reach AI APIs, cloud drives, bots and the like with certificates from their own CA.
+- Fixed opening the app page from the iPhone home screen for the first time showing only "Load failed", with no retry, when the network dropped.
+- Fixed folders with long names not lining up in the left column on computers.
 
 ## 0.1.625 · 2026-12-05
 

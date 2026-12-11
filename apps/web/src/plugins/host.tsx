@@ -2,7 +2,9 @@
 // NextTodo in a sandbox, its calls answered as its permissions allow. Which plugin and place a message is
 // from is the frame it came from, never what it says.
 
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Select as Choice } from "radix-ui";
 import { useLocation } from "wouter";
 import { ApiError } from "../api/http";
 import type { Badge } from "../api/types/Badge";
@@ -25,7 +27,9 @@ import { input } from "../lock";
 import { useSession, useUndo, useView } from "../session";
 import type { Files } from "../sync/files";
 import { onThemeChange, useDark, useTheme } from "../theme";
-import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { useBack } from "../ui/back";
+import { SelectMenu } from "../ui/controls";
+import { Modal, RootContext, forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Calendar } from "../views/due";
 import { folderUrl, useSelection } from "../views/nav";
@@ -126,6 +130,38 @@ function checked(v: unknown, check: (s: string) => Checked): string {
   return c.value;
 }
 
+/** `v`, the options of `nt.ui.choose`: 1 to 100 `{value, label}`, each `value` once. */
+function options(v: unknown): [string, string][] {
+  if (!Array.isArray(v) || !v.length || v.length > 100) throw new Refused("invalid", tr("选项应为 1 到 100 个 {value, label}"));
+  const all = v.map((o: Partial<Record<"value" | "label", unknown>> | null): [string, string] => [text(o?.value, 200), text(o?.label, 100)]);
+  if (new Set(all.map(([value]) => value)).size < all.length) throw new Refused("invalid", tr("选项的 value 不能重复"));
+  return all;
+}
+
+/** Where on the page a frame's element is, `v` where in the frame. */
+function placed(v: unknown, frame: DOMRect): Box {
+  const r = v as Partial<Record<keyof Box, unknown>> | null;
+  const [x, y, width, height] = [r?.x, r?.y, r?.width, r?.height];
+  if (![x, y, width, height].every((n) => typeof n === "number" && Number.isFinite(n))) throw new Refused("invalid", tr("at 应为插件里的一个元素"));
+  return { x: frame.x + (x as number), y: frame.y + (y as number), width: width as number, height: height as number };
+}
+
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What `nt.ui.choose` asked of frame `frame`, `done` told the choice. */
+interface Choosing {
+  items: [string, string][];
+  value?: string;
+  at: Box;
+  frame: HTMLIFrameElement;
+  done(chosen: string | null): void;
+}
+
 function due(v: unknown): Due {
   const d = v as Partial<Due> | null;
   if (typeof d !== "object" || d === null) throw new Refused("invalid", tr("截止应为 {date, time?}"));
@@ -217,6 +253,8 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
   useEffect(() => running(key, plugin.id), [key, plugin.id]);
   // NextTodo's panel the frame waits on, its choice told by `done`.
   const [picking, setPicking] = useState<{ kind: "task" | "folder" | "date"; done(picked: string | null): void } | null>(null);
+  // NextTodo's dropdown the frame waits on, for `nt.ui.choose`.
+  const [choosing, setChoosing] = useState<Choosing | null>(null);
   const pick = (kind: "task" | "folder" | "date") =>
     new Promise<string | null>((resolve) =>
       setPicking({
@@ -345,6 +383,25 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
         return pick("folder");
       case "ui.pickDate":
         return pick("date");
+      case "ui.choose": {
+        const items = options(args[0]);
+        const how = args[1] as { at?: unknown; value?: unknown } | null;
+        const shown = frame.current!;
+        const at = placed(how?.at, shown.getBoundingClientRect());
+        const value = typeof how?.value === "string" ? how.value : undefined;
+        return new Promise<string | null>((resolve) =>
+          setChoosing({
+            items,
+            value,
+            at,
+            frame: shown,
+            done(chosen) {
+              setChoosing(null);
+              resolve(chosen);
+            },
+          }),
+        );
+      }
       case "ui.openUrl": {
         const url = text(args[0], 2000);
         if (!/^https?:\/\//i.test(url)) throw new Refused("invalid", tr("只能打开 http 和 https 网址"));
@@ -426,7 +483,34 @@ function Frame({ plugin, at, on = {}, onClose, fit, onError, served }: Shown & {
       {picking?.kind === "task" && <TaskPicker onPick={(t) => picking.done(t.id)} onClose={() => picking.done(null)} />}
       {picking?.kind === "folder" && <FolderPicker mode="plugin" onPick={picking.done} onClose={() => picking.done(null)} />}
       {picking?.kind === "date" && <PickDate onDone={picking.done} />}
+      {choosing && <Choose {...choosing} />}
     </>
+  );
+}
+
+/** NextTodo's dropdown, a `Select`'s menu, under `at` on the page; `value` ticked. What it hangs from is
+ * in the app's outer element, out of any screen's transform, which `fixed` would be placed in. The choice is
+ * told once the menu has closed and given the focus back to `frame`, for what opened it to take it again
+ * then, not to have it taken away after. */
+function Choose({ items, value, at, frame, done }: Choosing) {
+  const root = useContext(RootContext);
+  const [open, setOpen] = useState(true);
+  const chosen = useRef<string | null>(null);
+  useBack("dialog", open ? () => setOpen(false) : null);
+  return (
+    // Given a value always, for the choice to be told at once: left to itself, it is told later.
+    <Choice.Root open={open} value={value ?? ""} onValueChange={(v) => (chosen.current = v)} onOpenChange={setOpen}>
+      {createPortal(<Choice.Trigger className="choose-at" tabIndex={-1} aria-hidden style={{ left: at.x, top: at.y, width: at.width, height: at.height }} />, root ?? document.body)}
+      <SelectMenu
+        items={items}
+        align="start"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          frame.focus();
+          done(chosen.current);
+        }}
+      />
+    </Choice.Root>
   );
 }
 

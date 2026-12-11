@@ -135,6 +135,9 @@ export interface Nt {
     pickFolder(): Promise<FolderId | null>;
     /** A day, `YYYY-MM-DD`. */
     pickDate(): Promise<string | null>;
+    /** One of `options`, the `value` of the one chosen, from NextTodo's dropdown menu under element `at`;
+     * `value` is ticked. `null` when none is. */
+    choose(options: { value: string; label: string }[], how: { at: Element; value?: string }): Promise<string | null>;
     /** In the system's browser. */
     openUrl(url: string): Promise<void>;
     /** Closes the dialog the plugin is in. */

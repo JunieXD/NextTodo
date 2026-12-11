@@ -75,6 +75,10 @@ const nt: Nt = {
     pickTask: () => call("ui.pickTask"),
     pickFolder: () => call("ui.pickFolder"),
     pickDate: () => call("ui.pickDate"),
+    choose: (options, { at, value }) => {
+      const { x, y, width, height } = at.getBoundingClientRect();
+      return call("ui.choose", options, { at: { x, y, width, height }, value });
+    },
     openUrl: (url) => call("ui.openUrl", url),
     close: () => call("ui.close"),
   },

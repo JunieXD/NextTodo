@@ -157,8 +157,6 @@ export function Select<T extends string>({
   onChange(v: T): void;
   disabled?: boolean;
 }) {
-  const root = useContext(RootContext);
-  const safe = useContext(SafeAreaContext);
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
   const text = items.find((i) => i?.[0] === value)![1];
@@ -185,25 +183,34 @@ export function Select<T extends string>({
           {chevron}
         </Choice.Trigger>
       )}
-      <Choice.Portal container={root}>
-        <Choice.Content className="menu choose" position="popper" align={look ? "end" : "start"} sideOffset={4} collisionBoundary={safe}>
-          <Choice.Viewport>
-            {items.map((i, n) =>
-              i ? (
-                <Choice.Item key={i[0]} value={i[0]} className="menu-item">
-                  <Choice.ItemText>{i[1]}</Choice.ItemText>
-                  <Choice.ItemIndicator className="tick">
-                    <Icon of={CheckIcon} size={18} />
-                  </Choice.ItemIndicator>
-                </Choice.Item>
-              ) : (
-                <Choice.Separator key={n} className="menu-sep" />
-              ),
-            )}
-          </Choice.Viewport>
-        </Choice.Content>
-      </Choice.Portal>
+      <SelectMenu items={items} align={look ? "end" : "start"} />
     </Choice.Root>
+  );
+}
+
+/** The menu a `Select` opens under what opened it: `items`, the chosen one ticked. */
+export function SelectMenu({ items, align, onCloseAutoFocus }: { items: ([string, string] | null)[]; align: "start" | "end"; onCloseAutoFocus?(e: Event): void }) {
+  const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
+  return (
+    <Choice.Portal container={root}>
+      <Choice.Content className="menu choose" position="popper" align={align} sideOffset={4} collisionBoundary={safe} onCloseAutoFocus={onCloseAutoFocus}>
+        <Choice.Viewport>
+          {items.map((i, n) =>
+            i ? (
+              <Choice.Item key={i[0]} value={i[0]} className="menu-item">
+                <Choice.ItemText>{i[1]}</Choice.ItemText>
+                <Choice.ItemIndicator className="tick">
+                  <Icon of={CheckIcon} size={18} />
+                </Choice.ItemIndicator>
+              </Choice.Item>
+            ) : (
+              <Choice.Separator key={n} className="menu-sep" />
+            ),
+          )}
+        </Choice.Viewport>
+      </Choice.Content>
+    </Choice.Portal>
   );
 }
 

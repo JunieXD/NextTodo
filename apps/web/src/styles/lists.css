@@ -482,6 +482,8 @@ label.row { cursor: pointer; }
 /* A plugin's place (docs/ui/plugins.md): its frame takes the room given it. */
 .plugin-page { flex: 1; min-height: 0; display: flex; }
 .plugin-frame { flex: 1; width: 100%; min-height: 0; border: 0; background: transparent; }
+/* What a plugin's dropdown (nt.ui.choose) hangs from: its element's place on the page, unseen. */
+.choose-at { position: fixed; opacity: 0; pointer-events: none; }
 /* A panel's room above and below on what it shows, none while that is nothing. */
 .plugin-panel { padding: 0 16px; }
 .panel-scroll .plugin-panel { padding: 0 12px; }

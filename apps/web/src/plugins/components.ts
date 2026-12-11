@@ -17,6 +17,7 @@ const ICONS: Record<string, string> = {
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
   "chevron-down": '<path d="m6 9 6 6 6-6"/>',
   "chevron-up": '<path d="m18 15-6-6-6 6"/>',
+  "chevrons-up-down": '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',
   "calendar": '<path d="M8 2v3"/><path d="M16 2v3"/><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/>',
   "clock": '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   "timer": '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
@@ -108,11 +109,11 @@ define(
   ["variant", "disabled"],
   (h) => `<button ${h.hasAttribute("disabled") ? "disabled" : ""}><slot></slot></button>`,
   `:host { display: inline-flex; } .in { display: contents; }
-   button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 20px; font: inherit; font-weight: 500; cursor: pointer;
-     display: inline-flex; align-items: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
+   button { min-height: 40px; padding: 0 20px; border: 0; border-radius: 20px; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer;
+     display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: var(--nt-on-primary); background: var(--nt-primary); }
    :host([variant="tonal"]) button { color: var(--nt-on-primary-container); background: var(--nt-primary-container); }
-   :host([variant="text"]) button { color: var(--nt-primary); background: none; padding: 0 12px; }
-   :host([variant="danger"]) button { color: var(--nt-error); background: none; padding: 0 12px; }
+   :host([variant="text"]) button { color: var(--nt-primary); background: none; padding: 0 14px; }
+   :host([variant="danger"]) button { color: var(--nt-error); background: none; padding: 0 14px; }
    button:disabled { opacity: .45; cursor: default; }
    button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: 2px; }`,
 );
@@ -245,6 +246,67 @@ class NtSegmented extends HTMLElement {
   }
 }
 customElements.define("nt-segmented", NtSegmented);
+
+/** One of its `option`s, by `value`, in a box as NextTodo's dropdowns, chosen from NextTodo's menu
+ * (`nt.ui.choose`); tells of changes with `change`. */
+class NtSelect extends HTMLElement {
+  static observedAttributes = ["value", "disabled", "aria-label"];
+  #root: ShadowRoot | undefined;
+  get value() {
+    return this.getAttribute("value") ?? "";
+  }
+  set value(v: string) {
+    this.setAttribute("value", v);
+  }
+  connectedCallback() {
+    if (this.#root) return;
+    // Focused, as after its plugin draws it anew, its button is.
+    this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    this.#root.innerHTML = `<style>
+      :host { display: inline-flex; min-width: 0; }
+      ${HIDDEN}
+      button { flex: 1; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--nt-outline-variant); border-radius: 12px;
+        font: 400 var(--nt-font-size) var(--nt-font); color: var(--nt-text); background: var(--nt-group); cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+      span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      svg { flex: none; color: var(--nt-outline); }
+      button:focus-visible { outline: none; border-color: var(--nt-primary); }
+      button:disabled { opacity: .45; cursor: default; }
+    </style><button role="combobox" aria-expanded="false"><span></span>${svg("chevrons-up-down", 16)}</button>`;
+    const button = this.#root.querySelector("button")!;
+    // The arrows open it too, as they open NextTodo's dropdowns.
+    button.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      button.click();
+    });
+    button.addEventListener("click", async () => {
+      const options = [...this.querySelectorAll("option")].map((o) => ({ value: o.value, label: o.label }));
+      button.ariaExpanded = "true";
+      const chosen = await nt.ui.choose(options, { at: this, value: this.value }).finally(() => (button.ariaExpanded = "false"));
+      // Not once the plugin has taken it away meanwhile, drawing anew: what it would change may be gone.
+      if (!this.isConnected) return;
+      // Back from NextTodo's menu, where the keyboard was.
+      button.focus();
+      if (chosen === null || chosen === this.value) return;
+      this.value = chosen;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    new MutationObserver(() => this.#draw()).observe(this, { childList: true, subtree: true, characterData: true, attributes: true });
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    if (!this.#root) return;
+    this.#root.querySelector("span")!.textContent = [...this.querySelectorAll("option")].find((o) => o.value === this.value)?.label ?? "";
+    const button = this.#root.querySelector("button")!;
+    button.disabled = this.hasAttribute("disabled");
+    // Its name, as the plugin gave the element, on what is focused.
+    button.ariaLabel = this.getAttribute("aria-label");
+  }
+}
+customElements.define("nt-select", NtSelect);
 
 /** The data, shared by the task rows of the frame, read again once it changes. */
 let data: Promise<Data> | undefined;

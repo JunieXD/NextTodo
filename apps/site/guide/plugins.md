@@ -66,7 +66,7 @@
 | `nt.storage` | 插件自己的数据：`get`、`set`、`remove`、`keys`，值是 JSON，最多 1 MB，同步到用户的各台设备 |
 | `nt.badges` | `set(事项 ID, {text, color})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.notify` | `schedule({id, at, title, body})` 在这台设备上到点发通知，`cancel(id)` 取消；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板，`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，`close` 关掉自己的对话框 |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”；`markdown(文字)` 按事项描述的写法转成 HTML |
 
 每个插件在每台设备上的写入（`nt.apply`、`nt.storage`、`nt.badges`、`nt.notify`）合起来每分钟最多 60 次，一次调用算一次：给很多事项加小标签时一次给完。
@@ -104,7 +104,7 @@ await nt.badges.set(Object.fromEntries(due.map((t) => [t.id, badge])));
 
 - 脚本、样式和图片都打进页面（`npm run build` 会做），不从网上加载脚本。
 - 页面里的表单提交不了：用按钮的点击和输入框的回车（看 `e.isComposing`，别打断输入法）。
-- 界面用 NextTodo 放进页面的组件：`<nt-button variant="tonal|text|danger">`、`<nt-row clickable chevron>`（插槽 `sub`、`end`）、`<nt-switch checked>`、`<nt-segmented value>`（里面放 `<option>`）、`<nt-badge color>`、`<nt-icon name>`、`<nt-empty icon>`（插槽 `sub`）、和列表里一样的事项行 `<nt-task task="事项 ID">`（要 `read`）、和事项描述一样显示 Markdown 的 `<nt-markdown text="…" checkable>`（带 `checkable` 时点勾选框改文字，发出 `change` 事件，`detail.text` 是改后的文字，由插件存下）。普通的 `button`、`input`、`select` 也已经是 NextTodo 的样子。
+- 界面用 NextTodo 放进页面的组件：`<nt-button variant="tonal|text|danger">`、`<nt-row clickable chevron>`（插槽 `sub`、`end`）、`<nt-switch checked>`、`<nt-segmented value>`（里面放 `<option>`）、`<nt-badge color>`、`<nt-icon name>`、`<nt-empty icon>`（插槽 `sub`）、和列表里一样的事项行 `<nt-task task="事项 ID">`（要 `read`）、和事项描述一样显示 Markdown 的 `<nt-markdown text="…" checkable>`（带 `checkable` 时点勾选框改文字，发出 `change` 事件，`detail.text` 是改后的文字，由插件存下）、和 NextTodo 一样的下拉框 `<nt-select value>`（里面放 `<option>`，选了发出 `change` 事件）。普通的 `button`、`input`、`textarea` 也已经是 NextTodo 的样子；普通的 `select` 点开是系统的列表，用 `<nt-select>`。
 - 颜色、字号、圆角和间距用 `--nt-` 开头的主题变量：`--nt-surface`、`--nt-surface-container`、`--nt-group`、`--nt-text`、`--nt-text-variant`、`--nt-outline`、`--nt-outline-variant`、`--nt-primary`、`--nt-on-primary`、`--nt-primary-container`、`--nt-on-primary-container`、`--nt-success`、`--nt-warn`、`--nt-on-warn`、`--nt-error`、`--nt-error-container`、`--nt-press`，图表用 `--nt-chart-1` 到 `--nt-chart-5`，还有 `--nt-font`、`--nt-font-size`、`--nt-line-height`、`--nt-radius`、`--nt-radius-small`、`--nt-space`。换主题、深浅色和字号时，页面跟着变。
 
 ## 主题

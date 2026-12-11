@@ -21,6 +21,7 @@ export type Call =
   | "ui.pickTask"
   | "ui.pickFolder"
   | "ui.pickDate"
+  | "ui.choose"
   | "ui.openUrl"
   | "ui.close"
   | "format.date"

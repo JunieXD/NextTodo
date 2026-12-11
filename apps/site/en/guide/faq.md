@@ -269,7 +269,7 @@ For many tasks, loop over `nexttodo add` in a script, or hand the list to an age
 
 ### Can it show how many days are left till the due date? {#countdown}
 
-Yes. Turn on "Countdown" in "Settings → Appearance": for tasks not yet ended, due dates after tomorrow are written as the days left, such as "20 days left", and overdue ones as the days overdue; yesterday, today and tomorrow stay as they are. To have only some tasks written that way, leave it off: give those tasks the same tag, open the tag in "Settings → Tags" and turn on its "Countdown".
+Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every task" in "Settings → Appearance": for tasks not yet ended, due dates after tomorrow are written as the days left, such as "20 days left", and overdue ones as the days overdue; yesterday, today and tomorrow stay as they are. To have only some tasks written that way, leave "Count down for every task" off: give those tasks the same tag, open the tag in "Settings → Tags" and turn on its "Countdown".
 
 ### Can widgets be made transparent or resized? {#widgets}
 
@@ -293,7 +293,7 @@ Tap "Forgot the PIN?" on the lock screen and enter the recovery code you noted w
 
 ### Can I see my tasks in the iPhone's calendar or Google Calendar? {#calendar-apps}
 
-Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. On Android you can also write tasks with due times into the system calendar from "Settings → System".
+Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. On Android and HarmonyOS you can also turn on "Add to system calendar" in "Settings → Plugins" to write tasks with due times into the phone's calendar, see [Writing to the system calendar](./install#android-calendar).
 
 ### Can I count on local mode's backups? {#backup}
 

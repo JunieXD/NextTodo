@@ -140,7 +140,7 @@ Folders keep projects apart; tags sort tasks across folders: things for the morn
 - **Add tags**: write `Groceries #morning` in the add box, and the task is titled "Groceries" with the tag "morning"; all digits (like `#42`) is a task number, not a tag. Or tick them from the details: tap a tag's chip, or "+" then "Tags" when it has none; or add and remove them on the selected tasks in [batch actions](#batch-actions).
 - **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog.
 - **Search**: write `#morning` in the search box to find tasks with that tag, alone or with other words, like `#morning call`.
-- **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due; turn on "Countdown", and tasks with it show the days left till they are due, whether or not "Countdown" is on in "Appearance". New tags, renaming (to an existing name, merging the two) and deleting are here too.
+- **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due; turn on "Countdown", and tasks with it show the days left till they are due, whether or not "Count down for every task" is on; it's there when "Countdown" is on in [Plugins](./using-plugins). New tags, renaming (to an existing name, merging the two) and deleting are here too.
 - Tags go with the task: everyone in a shared folder sees the same tags, and those who can edit can add and remove them; colors, month view marks and saved filters are each person's own, [following the account](#prefs).
 - In [AI organize](./ai), `#morning` in the text becomes a tag.
 
@@ -362,7 +362,7 @@ In "Settings → Appearance" you can set:
 - **Count down for every task**: there when "Countdown" is on in [Plugins](./using-plugins). When on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. When off, only tasks with a [tag](#tags) set to count down read so.
 - **Calendar**: whether the week starts on Monday or Sunday, whose holidays, and "Timeline view".
 
-The language, the theme, the accent color, tasks in folder colors, countdown and these calendar settings [follow the account](#prefs); light or dark follows the device.
+The language, the theme, the accent color, tasks in folder colors, count down for every task and these calendar settings [follow the account](#prefs); light or dark follows the device.
 
 On Android, iPhone, Mac and Windows you can also change the app's icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes; on a Mac only the Dock icon changes; on Windows only the window and tray icons change, not those on the taskbar, in the Start menu or on desktop shortcuts.
 
@@ -373,8 +373,9 @@ On Android, iPhone, Mac and Windows you can also change the app's icon in "App i
 These settings are kept in the account: changed on one device, the others follow, with no need to set each one:
 
 - Default reminders.
-- The language, the accent color, tasks in folder colors, countdown.
-- The calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view".
+- The language, the theme, the accent color, tasks in folder colors, count down for every task.
+- The calendar's "First day of the week", "Holidays" and "Timeline view".
+- Which plugins are installed and on which devices each is on, see [Use plugins](./using-plugins).
 - "Keep recently done".
 - Quick add's "Add to" and its fixed folder, and the position of new tasks.
 - "Show others' tasks in the calendar" in the sharing panel.
@@ -383,7 +384,7 @@ These settings are kept in the account: changed on one device, the others follow
 
 Connected to a server, they're kept on it; used on the device, they sync with the drive when syncing through one, and stay on the device otherwise.
 
-- Other settings are set on each device, like the theme (light or dark), the interface size, widgets, notifications and the privacy lock.
+- Other settings are set on each device, like light or dark, the interface size, widgets, notifications and the privacy lock.
 - Changes made offline catch up when online, though AI setups need a connection to save; when two devices change the same setting, the one reaching the server (or drive) later wins.
 - Changes to these settings aren't in the history, and can't be undone.
 
@@ -391,11 +392,11 @@ Connected to a server, they're kept on it; used on the device, they sync with th
 
 Others sometimes use your work computer? Turn on the privacy lock in the web and computer versions, and NextTodo locks itself when you're away a while, unlocked with a PIN when you're back.
 
-1. Open "Settings → Privacy lock" and turn on the switch.
+1. In "Settings → Plugins", turn on "Privacy lock".
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
-- It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
+- Once it's on, the settings have a "Privacy lock" page: it locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
 - Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.

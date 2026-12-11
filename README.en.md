@@ -41,7 +41,7 @@ The app can work on its own device, with no server or account, and sync between 
 - **Plugins**: add plugins such as a Pomodoro timer or habits as you need them, or [write your own](https://juniexd.github.io/NextTodo/en/guide/plugins).
 - **Undo**: 90 days of changes are on record; undo them one by one, and find what was deleted by mistake.
 - **Sync, and offline**: use it on one device, or sync your devices through a cloud drive or your own server; it works offline and catches up once online.
-- **Widgets and the mini window**: widgets on Android, HarmonyOS and computers, and on computers also a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
+- **Widgets and the mini window**: widgets on Android, HarmonyOS, Mac and Windows, and on computers also a mini window from the menu bar or tray, to see, check off and add tasks without opening the app.
 
 How to use each feature is in [Basics](https://juniexd.github.io/NextTodo/en/guide/basics) on the website.
 

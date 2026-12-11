@@ -39,7 +39,7 @@ Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 
-Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Countdown" in "Appearance"), and whether Week starts today or on the first day of the week.
+Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter. With just one folder picked and no tags, the widget's title is that folder's name (Month's title stays the month).
 
@@ -61,9 +61,9 @@ Gestures, a floating ball, a voice assistant or an automation tool can open the 
 
 ### Writing to the system calendar {#android-calendar}
 
-Turn on "Add to system calendar" in "Settings → System" and allow access to the calendar: open tasks with a due date then show in the phone's calendar, those with only a date as all-day events.
+Turn on "Add to system calendar" in "Settings → Plugins" and allow access to the calendar: open tasks with a due date then show in the phone's calendar, those with only a date as all-day events.
 
-- **Which calendar**: by default a "NextTodo" calendar on this phone only, which is read-only. On the same row you can switch to a Google, Xiaomi or other account's calendar; the events then sync to the cloud with the account, and an event changed or deleted there is written back from the task next time.
+- **Which calendar**: by default a "NextTodo" calendar on this phone only, which is read-only. On Android, "Calendar written to" in "Settings → System" can switch to a Google, Xiaomi or other account's calendar; the events then sync to the cloud with the account, and an event changed or deleted there is written back from the task next time. On HarmonyOS it's this calendar only.
 - **Following the tasks**: tasks done or deleted leave the calendar. Signing out or switching to a server deletes the events written.
 - **No reminders**: NextTodo still sends those.
 

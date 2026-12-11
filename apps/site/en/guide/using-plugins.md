@@ -16,7 +16,7 @@ The web app used on this device can only install from a file.
 
 Before installing, a dialog shows the plugin's introduction and screenshots, and lists the pages and panels it adds, the permissions it needs, and the devices it will be on. Community plugins aren't reviewed: only install plugins from authors you trust.
 
-<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog lists the page, panel and menu item it adds and the access it needs">
+<img src="../../../../docs/images/en/guide-plugin-add.webp" width="560" alt="The Add plugin page lists Install from GitHub, Install from file and the community plugins; after tapping Pomodoro, a dialog shows its introduction and lists the page, panel and menu item it adds and the access it needs">
 
 | Permission | What it means |
 |---|---|

@@ -183,12 +183,12 @@
 :root[data-theme="glass"] :is(.check.done, .check.dropped) { background: var(--primary); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 :root[data-theme="glass"] .check.dropped { background: var(--outline); }
 :root[data-theme="glass"] .screen.scrolled .nav { background: var(--bar-bg); }
-/* What stays put over what scrolls under it is a bar of glass, not the colour under the background; the
-   headers of the calendar's columns, in the column, a strip with round ends. Not in the desktop widget, which
-   is in its own colour. */
+/* What stays put over what scrolls under it is a bar of glass, not the colour under the background; on a
+   computer the headers of the calendar's columns, in the column, a strip with round ends; on a phone, edge to
+   edge, a bar as the title's. Not in the desktop widget, which is in its own colour. */
 :root[data-theme="glass"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
   background: var(--bar-bg); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
-:root[data-theme="glass"]:not(.in-widget) :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
+:root[data-theme="glass"]:not(.in-widget) .desk :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
 /* The two bars, the same glass. */
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }

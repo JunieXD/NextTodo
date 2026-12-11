@@ -70,7 +70,9 @@ button { background: none; border: 0; padding: 0; cursor: pointer; text-align: i
 [data-action] { cursor: pointer; }
 .scrim, .modal-scrim, .dialog-scrim { cursor: default; }
 svg { display: block; flex: none; }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Rings only once a key was pressed (ui/focus.ts), here and wherever else focus shows. */
+:focus-visible { outline: none; }
+:where([data-keys]) :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 /* Not Tailwind's, which mixes the text's color: Chromium before 111 would show it unmixed, like typed text. */
 ::placeholder { color: var(--outline); }
 .app { position: relative; height: calc(100 * var(--dvh)); overflow: hidden; }

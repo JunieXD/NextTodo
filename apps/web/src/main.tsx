@@ -18,6 +18,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
+import { ringsByKeys } from "./ui/focus";
 import { arrive } from "./reload";
 import { restorePage } from "./views/Panel";
 import { ReminderCard } from "./views/ReminderCard";
@@ -39,6 +40,7 @@ applyTheme();
 measureTextScale();
 limitBrowserMenu();
 refuseStrayDrops();
+ringsByKeys();
 // The macOS app draws under the title bar, around the window's buttons.
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
 if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");

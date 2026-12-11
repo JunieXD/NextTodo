@@ -8,6 +8,7 @@ import { ApiError } from "../api/http";
 import type { Checked } from "../domain/text";
 import { useBack } from "./back";
 import { Icon } from "./icons";
+import { ringed } from "./focus";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
 import { UserError, tr } from "../i18n";
@@ -501,7 +502,7 @@ export function Tip({ label, children }: { label: string; children: ReactElement
         asChild
         aria-label={label}
         // Focused from the keyboard, it shows too; not as a panel opens and focuses its first button.
-        onFocus={(e) => e.currentTarget.matches(":focus-visible") || e.preventDefault()}
+        onFocus={(e) => ringed(e.currentTarget) || e.preventDefault()}
       >
         {children}
       </Tooltip.Trigger>

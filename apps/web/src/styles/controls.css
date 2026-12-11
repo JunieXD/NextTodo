@@ -1,7 +1,7 @@
 .title-edit { width: 100%; margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: 600 22px/1.3 var(--font); color: var(--on-surface); field-sizing: content; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0 16px 14px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .field input, .select { height: 48px; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 0 14px; font: 400 16px var(--font); color: var(--on-surface); outline: none; }
-.field input:focus, .select:focus-visible, .select[data-state="open"] { border-color: var(--primary); }
+.field input:focus, :where([data-keys]) .select:focus-visible, .select[data-state="open"] { border-color: var(--primary); }
 /* A choice from a menu, in a box like a text field's. */
 .select { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
 .select svg { color: var(--outline); flex: none; }
@@ -172,7 +172,7 @@
 /* The panel's shortcut, in a box that takes a new one when clicked. */
 .keys { flex: none; min-width: 88px; text-align: center; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--outline-variant); font-size: 15px; color: var(--on-surface); }
 .keys.none { color: var(--on-surface-variant); }
-.keys.taking, .keys:focus-visible { border-color: var(--primary); outline: none; }
+.keys.taking, :where([data-keys]) .keys:focus-visible { border-color: var(--primary); outline: none; }
 .keys.taking { color: var(--primary); }
 .row.pick > .row-inner > svg { margin-left: -4px; color: var(--outline); flex: none; }
 /* The name keeps its width; a long value, such as the names of folders, is cut short instead. */

@@ -308,6 +308,74 @@ class NtSelect extends HTMLElement {
 }
 customElements.define("nt-select", NtSelect);
 
+/** A number from `min` to `max` as NextTodo's steppers: − and + go `step` at a time, or it is typed, one out
+ * of range taking the nearest bound; tells of changes with `change`. */
+class NtStepper extends HTMLElement {
+  static observedAttributes = ["value", "min", "max", "step", "aria-label"];
+  #root: ShadowRoot | undefined;
+  get value() {
+    return this.#number("value", 0);
+  }
+  set value(v: number) {
+    this.setAttribute("value", String(v));
+  }
+  #number(name: string, otherwise: number) {
+    const n = Number(this.getAttribute(name) ?? NaN);
+    return Number.isFinite(n) ? n : otherwise;
+  }
+  connectedCallback() {
+    if (this.#root) return;
+    this.#root = this.attachShadow({ mode: "closed", delegatesFocus: true });
+    const [less, more] = nt.context.language === "en" ? ["Decrease", "Increase"] : ["减少", "增加"];
+    this.#root.innerHTML = `<style>
+      :host { display: inline-flex; align-items: center; padding: 2px; border-radius: 10px; background: var(--nt-surface-container); }
+      ${HIDDEN}
+      button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; display: grid; place-items: center; color: var(--nt-text); background: none; cursor: pointer; }
+      button:disabled { color: var(--nt-outline); opacity: .5; cursor: default; }
+      button:not(:disabled):active { background: var(--nt-press); }
+      button:focus-visible { outline: 2px solid var(--nt-primary); }
+      input { height: 30px; padding: 0; border: 0; outline: none; background: none; text-align: center;
+        font: 600 15px var(--nt-font); font-variant-numeric: tabular-nums; color: var(--nt-text); }
+    </style><button aria-label="${less}">${svg("minus", 16)}</button><input inputmode="numeric" /><button aria-label="${more}">${svg("plus", 16)}</button>`;
+    const [down, up] = this.#root.querySelectorAll("button");
+    const input = this.#root.querySelector("input")!;
+    const set = (n: number) => {
+      const v = Math.min(this.#number("max", Infinity), Math.max(this.#number("min", -Infinity), n));
+      if (v === this.value) return;
+      this.value = v;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    const step = () => this.#number("step", 1);
+    down.addEventListener("click", () => set(this.value - step()));
+    up.addEventListener("click", () => set(this.value + step()));
+    // While typing, what is typed stays, empty say, but too many is the most there can be at once (too few may
+    // be the start of more); left, it shows the value again.
+    input.addEventListener("input", () => {
+      const max = this.#number("max", Infinity);
+      const typed = input.value.replace(/\D/g, "");
+      input.value = Number(typed) > max ? String(max) : typed;
+      if (input.value) set(Number(input.value));
+    });
+    input.addEventListener("blur", () => this.#draw());
+    this.#draw();
+  }
+  attributeChangedCallback() {
+    this.#draw();
+  }
+  #draw() {
+    if (!this.#root) return;
+    const [down, up] = this.#root.querySelectorAll("button");
+    const input = this.#root.querySelector("input")!;
+    const [min, max, step] = [this.#number("min", -Infinity), this.#number("max", Infinity), this.#number("step", 1)];
+    down.disabled = this.value - step < min;
+    up.disabled = this.value + step > max;
+    input.style.width = `${String(Number.isFinite(max) ? max : this.value).length + 1}ch`;
+    input.ariaLabel = this.getAttribute("aria-label");
+    if (this.#root.activeElement !== input) input.value = String(this.value);
+  }
+}
+customElements.define("nt-stepper", NtStepper);
+
 /** The data, shared by the task rows of the frame, read again once it changes. */
 let data: Promise<Data> | undefined;
 nt.on("data", () => {

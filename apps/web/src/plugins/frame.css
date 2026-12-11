@@ -21,5 +21,8 @@ input, select, textarea {
 }
 textarea { padding: 10px 14px; }
 :is(input, select, textarea):focus { outline: none; border-color: var(--nt-primary); }
+/* A number typed, without the browser's arrows squeezed against it: <nt-stepper> steps one. */
+input[type="number"] { appearance: textfield; }
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { appearance: none; margin: 0; }
 input[type="checkbox"], input[type="radio"] { min-height: 0; accent-color: var(--nt-primary); }
 hr { border: 0; border-top: .5px solid var(--nt-outline-variant); }

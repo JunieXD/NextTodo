@@ -3,7 +3,11 @@
 /**
  * The GitHub release a plugin's package was downloaded from, as it was then (docs/design/plugins.md#插件包).
  */
-export type Release = { published_at: number, 
+export type Release = { 
+/**
+ * Not known when GitHub's API turned the server away for the hour (docs/design/plugins.md#安装和更新).
+ */
+published_at?: number, 
 /**
  * What changed, in Markdown; empty when it says nothing.
  */

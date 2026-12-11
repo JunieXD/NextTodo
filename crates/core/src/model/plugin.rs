@@ -276,7 +276,10 @@ pub struct Pending {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Release {
-    pub published_at: i64,
+    /// Not known when GitHub's API turned the server away for the hour (docs/design/plugins.md#安装和更新).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub published_at: Option<i64>,
     /// What changed, in Markdown; empty when it says nothing.
     pub notes: String,
 }

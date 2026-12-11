@@ -179,7 +179,7 @@ impl AppState {
             upgrade: None,
             files: Arc::new(files),
             #[cfg(not(target_family = "wasm"))]
-            github: Arc::new(github::GitHub::new("https://api.github.com")),
+            github: Arc::new(github::GitHub::default()),
             local: None,
             #[cfg(not(target_family = "wasm"))]
             snapshots: None,
@@ -216,7 +216,7 @@ impl AppState {
     /// Reaching GitHub's API at `base`, or what stands in for it.
     #[cfg(not(target_family = "wasm"))]
     pub fn with_github(self, base: &str) -> Self {
-        AppState { github: Arc::new(github::GitHub::new(base)), ..self }
+        AppState { github: Arc::new(github::GitHub::stand_in(base)), ..self }
     }
 
     /// Whether the server sends email reminders.

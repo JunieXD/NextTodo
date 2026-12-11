@@ -297,7 +297,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
       <div className="group">
         <Info label={tr("适配")} value={kinds(m)} />
         <Info label={tr("来源")} value={github ? tr("GitHub · {{repo}}", { repo: id }) : tr("本地文件")} />
-        {k.release && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
+        {k.release?.published_at !== undefined && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
         <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
         {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
         <Info label={tr("大小")} value={sizeLabel(k.size)} />

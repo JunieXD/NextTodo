@@ -447,19 +447,38 @@ async fn from_github(t: &TestApp, s: &str, repo: &str) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn github_turning_calls_away_says_in_how_many_minutes_it_allows_more() {
+async fn while_the_api_turns_the_server_away_plugins_still_install_from_the_website_and_raw_files() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    // All allowed this hour used, more in 22½ minutes by GitHub's clock.
+    // The API has had all it allows this hour, more in 22½ minutes by GitHub's clock; the website and the files
+    // as they are answer.
     let limited = || async {
         let headers = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1796986950"), ("date", "Fri, 11 Dec 2026 10:40:00 GMT")];
         (StatusCode::FORBIDDEN, headers, "{}")
     };
-    nexttodo_server::spawn(axum::serve(listener, Router::new().fallback(limited)).into_future());
+    let to = |status: StatusCode, location: String| move || std::future::ready((status, [("location", location)]));
+    let list = json!({ "plugins": [{ "id": "juniexd/pomodoro", "name": { "zh": "番茄钟" }, "description": { "zh": "专注 25 分钟" },
+        "author": { "name": "A" }, "categories": ["focus"], "screens": ["phone"], "added": "2026-12-01" }] });
+    let app = Router::new()
+        .route("/JunieXD/nexttodo-plugins/HEAD/plugins.json", get(move || std::future::ready(list.to_string())))
+        .route("/JunieXD/nexttodo-plugins/HEAD/blocked.json", get(|| async { r#"{"blocked":[]}"# }))
+        // Renamed: its old name goes to its new one first.
+        .route("/juniexd/pomodoro/releases/latest", get(to(StatusCode::MOVED_PERMANENTLY, format!("{base}/juniexd/timer/releases/latest"))))
+        .route("/juniexd/timer/releases/latest", get(to(StatusCode::FOUND, format!("{base}/juniexd/timer/releases/tag/v1.0.0"))))
+        .route("/juniexd/timer/releases/download/v1.0.0/plugin.zip", get(|| async { package("1.0.0") }))
+        .fallback(limited);
+    nexttodo_server::spawn(axum::serve(listener, app).into_future());
     let t = TestApp::with_github(&base);
     let s = t.admin().await;
-    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
-    assert_eq!((status, body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("GitHub 访问次数已达上限，请 23 分钟后重试")));
+    let (status, checked) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!(status, StatusCode::OK, "{checked}");
+    // The website doesn't tell when it was published, nor what changed.
+    assert_eq!((&checked["manifest"]["version"], &checked["release"]), (&json!("1.0.0"), &json!({ "notes": "" })));
+    let r = t.call("GET", "/plugins/listed", Some(&s), None).await;
+    assert_eq!(r.body["plugins"][0]["id"], json!("juniexd/pomodoro"), "{}", r.body);
+    // What only the API tells waits for it.
+    let r = t.call("GET", "/plugins/repository?plugin=juniexd/pomodoro", Some(&s), None).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("GitHub 访问次数已达上限，请 23 分钟后重试")));
 }
 
 #[tokio::test]

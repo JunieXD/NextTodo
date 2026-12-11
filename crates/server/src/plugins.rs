@@ -170,11 +170,11 @@ async fn from_github(st: &AppState, said: &str) -> Result<(Vec<u8>, Fetched, Str
     })
     .await
     .expect("reading a release panicked")?;
-    if let Some(why) = blocklist.reason(&plugin, version_of(&release.tag_name)) {
+    if let Some(why) = blocklist.reason(&plugin, version_of(&release.tag)) {
         let m = tr!(
             "{{plugin}} 的 {{tag}} 版本在停用名单上：{{why}}",
             plugin = plugin.as_str(),
-            tag = &release.tag_name,
+            tag = &release.tag,
             why = why.of(i18n::speaking())
         );
         return Err(ApiError::invalid(m, Some("repo".into())));
@@ -192,20 +192,19 @@ pub(crate) fn version_of(tag: &str) -> &str {
 pub(crate) async fn download(st: &AppState, plugin: PluginId, release: github::Release) -> Result<(Vec<u8>, Fetched, String), ApiError> {
     let github = st.github.clone();
     crate::spawn_blocking(move || {
-        let asset = release.assets.iter().find(|a| a.name == "plugin.zip").ok_or_else(|| {
+        let missing = || {
             ApiError::invalid(
-                tr!("{{repo}} 的 {{tag}} 版本中无 plugin.zip", repo = plugin.as_str(), tag = &release.tag_name),
+                tr!("{{repo}} 的 {{tag}} 版本中无 plugin.zip", repo = plugin.as_str(), tag = &release.tag),
                 Some("repo".into()),
             )
-        })?;
-        let zip = github.download(asset)?;
-        let notes = release.body.unwrap_or_default();
-        let notes = match notes.char_indices().nth(MAX_NOTES) {
-            Some((cut, _)) => format!("{}…", &notes[..cut]),
-            None => notes,
+        };
+        let zip = release.package.as_deref().map(|url| github.download(url)).transpose()?.flatten().ok_or_else(missing)?;
+        let notes = match release.notes.char_indices().nth(MAX_NOTES) {
+            Some((cut, _)) => format!("{}…", &release.notes[..cut]),
+            None => release.notes,
         };
         let fetched = Fetched { plugin, release: Release { published_at: release.published_at, notes } };
-        Ok((zip, fetched, release.tag_name))
+        Ok((zip, fetched, release.tag))
     })
     .await
     .expect("downloading a package panicked")

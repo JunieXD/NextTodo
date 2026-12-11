@@ -55,7 +55,7 @@ async fn newer(st: &AppState, id: &PluginId, users: &[(String, Package)], blockl
     })
     .await
     .expect("reading a release panicked")?;
-    let version = super::version_of(&release.tag_name);
+    let version = super::version_of(&release.tag);
     let Ok(version) = PluginVersion::try_from(version.to_owned()) else { return Ok(None) };
     if !users.iter().any(|(_, k)| wanted(k, &version)) || blocklist.reason(id, version.as_str()).is_some() {
         return Ok(None);

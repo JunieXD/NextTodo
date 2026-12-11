@@ -1036,7 +1036,7 @@ async fn github(latest: Arc<Mutex<(String, Vec<u8>)>>) -> String {
     let (asset, released) = (format!("{base}/asset"), latest.clone());
     let release = move || {
         let (tag, zip) = released.lock().unwrap().clone();
-        let assets = json!([{ "name": "plugin.zip", "url": asset, "size": zip.len() }]);
+        let assets = json!([{ "name": "plugin.zip", "browser_download_url": asset, "size": zip.len() }]);
         async move { axum::Json(json!({ "tag_name": tag, "published_at": "2026-12-01T08:00:00Z", "assets": assets })) }
     };
     let app = axum::Router::new()

@@ -1,5 +1,6 @@
 //! GitHub, as plugins are installed from it and shown (docs/design/plugins.md#安装和更新): read through its
-//! API without an account, which allows 60 calls an hour, so what does not change often is kept a day.
+//! API without an account, which allows 60 calls an hour, so what does not change often is kept a day; packages
+//! are downloaded by their public links, which are not calls of it.
 
 use std::collections::HashMap;
 use std::io::Read;
@@ -48,8 +49,8 @@ pub struct Release {
 #[derive(Deserialize)]
 pub struct Asset {
     pub name: String,
-    /// Where the API gives it.
-    pub url: String,
+    /// Where anyone downloads it.
+    pub browser_download_url: String,
     pub size: u64,
 }
 
@@ -103,7 +104,7 @@ impl GitHub {
         if asset.size > u64::from(MAX_FILE_SIZE) {
             return Err(ApiError::too_large());
         }
-        let mut body = self.get(&asset.url, "application/octet-stream")?.into_body();
+        let mut body = self.get(&asset.browser_download_url, "application/octet-stream")?.into_body();
         let mut bytes = Vec::new();
         body.as_reader().take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).map_err(|e| unreachable(&e))?;
         if bytes.len() > MAX_FILE_SIZE as usize {
@@ -133,15 +134,30 @@ impl GitHub {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .call()
             .map_err(|e| unreachable(&e))?;
-        match res.status().as_u16() {
+        let status = res.status().as_u16();
+        if matches!(status, 403 | 429)
+            && let Some(minutes) = limited(res.headers())
+        {
+            return Err(ApiError::upstream(tr!("GitHub 访问次数已达上限，请 {{count}} 分钟后重试", count = minutes)));
+        }
+        match status {
             200..=299 => Ok(res),
             404 => Err(ApiError::not_found(tr!("GitHub 上无此仓库，或该仓库尚未发布版本"))),
-            403 | 429 if res.headers().get("x-ratelimit-remaining").is_some_and(|v| v == "0") => {
-                Err(ApiError::upstream(tr!("GitHub 访问次数已达上限，请一小时后重试")))
-            }
             status => Err(ApiError::upstream(tr!("GitHub 出错（{{status}}）", status = status))),
         }
     }
+}
+
+/// When GitHub turned a call away for having had all it allows this hour, in how many minutes it allows more: by
+/// its own clock, which the server's may be off from.
+fn limited(headers: &ureq::http::HeaderMap) -> Option<i64> {
+    let header = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    if header("x-ratelimit-remaining")? != "0" {
+        return None;
+    }
+    let reset: i64 = header("x-ratelimit-reset")?.parse().ok()?;
+    let now = jiff::fmt::rfc2822::DateTimeParser::new().parse_timestamp(header("date")?).ok()?;
+    Some((reset - now.as_second() + 59).div_euclid(60).max(1))
 }
 
 fn unreachable(e: &dyn std::fmt::Display) -> ApiError {

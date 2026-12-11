@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use crate::common::{TestApp, id};
 use axum::Router;
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use base64::Engine;
@@ -400,7 +400,7 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new()
         .route("/repos/juniexd/pomodoro/releases/latest", get(release))
-        .route("/assets/1", get(asset))
+        .route("/download/plugin.zip", get(asset))
         .route(
             "/repos/juniexd/pomodoro",
             get(|| async {
@@ -430,21 +430,36 @@ async fn github(latest: Latest, blocked: Blocked) -> String {
 
 async fn release(State(s): State<Stub>) -> Response {
     let (tag, zip) = s.latest.lock().unwrap().clone();
-    let assets: Vec<Value> =
-        zip.iter().map(|z| json!({ "name": "plugin.zip", "url": format!("{}/assets/1", s.base), "size": z.len() })).collect();
+    let assets: Vec<Value> = zip
+        .iter()
+        .map(|z| json!({ "name": "plugin.zip", "browser_download_url": format!("{}/download/plugin.zip", s.base), "size": z.len() }))
+        .collect();
     axum::Json(json!({ "tag_name": tag, "published_at": "2026-12-01T08:00:00Z", "body": "修好了计时", "assets": assets })).into_response()
 }
 
-async fn asset(State(s): State<Stub>, headers: HeaderMap) -> Response {
-    if headers.get(header::ACCEPT).is_none_or(|a| a != "application/octet-stream") {
-        return StatusCode::NOT_ACCEPTABLE.into_response();
-    }
+async fn asset(State(s): State<Stub>) -> Response {
     s.latest.lock().unwrap().1.clone().map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
 }
 
 async fn from_github(t: &TestApp, s: &str, repo: &str) -> (StatusCode, Value) {
     let r = t.call("POST", "/plugins/check", Some(s), Some(json!({ "repo": repo }))).await;
     (r.status, r.body)
+}
+
+#[tokio::test]
+async fn github_turning_calls_away_says_in_how_many_minutes_it_allows_more() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    // All allowed this hour used, more in 22½ minutes by GitHub's clock.
+    let limited = || async {
+        let headers = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1796986950"), ("date", "Fri, 11 Dec 2026 10:40:00 GMT")];
+        (StatusCode::FORBIDDEN, headers, "{}")
+    };
+    nexttodo_server::spawn(axum::serve(listener, Router::new().fallback(limited)).into_future());
+    let t = TestApp::with_github(&base);
+    let s = t.admin().await;
+    let (status, body) = from_github(&t, &s, "juniexd/pomodoro").await;
+    assert_eq!((status, body["message"].as_str()), (StatusCode::BAD_GATEWAY, Some("GitHub 访问次数已达上限，请 23 分钟后重试")));
 }
 
 #[tokio::test]

@@ -168,7 +168,8 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
   const { confirm, snack } = useFeedback();
   const [busy, setBusy] = useState<"save" | "stop" | null>(null);
   const [error, setError] = useState<FieldError | null>(null);
-  const drive = useDriveFields(shown, tr("NextTodo 备份"), error, () => setError(null));
+  // A folder's name with neither Chinese nor a space, which some drives and the scripts at them trip on.
+  const drive = useDriveFields(shown, "NextTodo-Backup", error, () => setError(null));
   const run = async (what: "save" | "stop", f: () => Promise<void>) => {
     setBusy(what);
     setError(null);

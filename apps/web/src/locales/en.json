@@ -278,7 +278,6 @@
   "NextTodo {{version}} 可供安装": "NextTodo {{version}} is ready to install",
   "NextTodo {{version}} 已发布，请在 SideStore 中更新": "NextTodo {{version}} is out; update it in SideStore",
   "NextTodo {{version}} 已发布，请用侧载工具重新安装": "NextTodo {{version}} is out; install it again with your sideloading tool",
-  "NextTodo 备份": "NextTodo Backups",
   "NextTodo 将拦截插件的网络连接，但无法完全保证其读取的内容不被传出。请仅安装可信作者的插件。": "NextTodo blocks the plugin's connections but can't fully guarantee that what it reads stays here. Only install plugins from authors you trust.",
   "NextTodo 将重新启动。": "NextTodo will restart.",
   "NextTodo 已在另一个窗口打开": "NextTodo is open in another window",

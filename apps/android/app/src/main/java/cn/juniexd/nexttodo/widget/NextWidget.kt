@@ -124,9 +124,14 @@ internal val COMPACT_BELOW = 260.dp
  * right would leave it a character or two. */
 internal val NARROW_BELOW = 220.dp
 
-/** Narrower than this, a cell on most phones, a title leaves a few characters: too few to tell which
- * task a circle would complete, or to fit a header. A row is the title alone, which opens the task. */
+/** Narrower than this, a cell on most phones and two on some, a row is the title alone, which opens the
+ * task: a deadline would leave the title nothing; nor does a header fit. */
 internal val TINY_BELOW = 130.dp
+
+/** Narrower than this, a cell, a title leaves two or three characters: too few to tell which task a
+ * circle would complete. Not `TINY_BELOW`: Android has two cells about 130dp across, some home screens
+ * less (#44). */
+private val NO_CIRCLE_BELOW = 100.dp
 
 /** How far the content keeps from the widget's sides, and from its top. Inside what is tapped there:
  * the widget leaves no gap, which HyperOS's launcher would give to whichever action it picks
@@ -144,6 +149,7 @@ private fun Content(context: Context, shown: Shown) {
     val tiny = LocalSize.current.width < TINY_BELOW
     val compact = tiny || look.oneLine(LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder(shown.items.map { it.folder }))
     val narrow = LocalSize.current.width < NARROW_BELOW
+    val circle = LocalSize.current.width >= NO_CIRCLE_BELOW
     Card {
         Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
         when {
@@ -163,8 +169,8 @@ private fun Content(context: Context, shown: Shown) {
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 Box(GlanceModifier.fillMaxSize().clickable(open(context, "nexttodo://home"))) {}
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
-                    itemsIndexed(shown.items) { i, item -> TaskItem(context, item, i == 0, (item.id to item.occurrence) in shown.ticked, now, shown.countdown, compact, narrow, tiny, look.scale) }
-                    if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (tiny) 0.dp else CIRCLE, look.scale) }
+                    itemsIndexed(shown.items) { i, item -> TaskItem(context, item, i == 0, (item.id to item.occurrence) in shown.ticked, now, shown.countdown, compact, narrow, tiny, circle, look.scale) }
+                    if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (circle) CIRCLE else 0.dp, look.scale) }
                 }
             }
         }
@@ -183,11 +189,11 @@ internal fun Divider(indent: Dp = CIRCLE) {
  * rest of the item, the line above it too, opens it. The two are side by side in the tree, the circle
  * drawn over the start of the other, which comes first and leaves no gap: HyperOS's launcher takes a
  * tap on a clickable with another inside as a tap on the inner one, and a tap on none as a tap on
- * the first in the item. Too narrow to tell which task it is, `tiny`, it has no circle. */
+ * the first in the item. `tiny`, it is the title alone; narrower still, not `circle`, it has no circle. */
 @Composable
-private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, scale: Float) {
+private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, circle: Boolean, scale: Float) {
     val colors = LocalColors.current
-    val indent = if (tiny) 0.dp else CIRCLE
+    val indent = if (circle) CIRCLE else 0.dp
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${item.id}"))) {
             if (!first) Divider(indent)
@@ -238,7 +244,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 }
             }
         }
-        if (!tiny) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
+        if (circle) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
     }
 }
 

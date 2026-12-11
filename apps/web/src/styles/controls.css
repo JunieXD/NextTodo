@@ -11,11 +11,6 @@
 .field .link-btn { color: var(--primary); font-weight: 500; }
 .field.field-switch { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
 .field-switch > span { display: flex; flex-direction: column; gap: 6px; }
-/* A part of a form page that is not of the form above it. */
-.field.part { margin-top: 36px; }
-.field.part h2 { margin: 0; font: inherit; }
-.field.part p { margin: 0; }
-.field .hint.full { line-height: 1.5; }
 /* Under a group, where its title is. */
 .group-note { margin: 8px 32px 0; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); overflow-wrap: break-word; }
 .modal .group-note { margin: 0 16px 14px; }

@@ -65,10 +65,7 @@ export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
   }, [open, idle, snack]);
   return (
     <>
-      <div className="field part">
-        <h2>{tr("用量")}</h2>
-        {here && <p className="hint full">{tr("仅列出这台设备上的调用。")}</p>}
-      </div>
+      <h2 className="group-title">{tr("用量")}</h2>
       <div className="group settings">
         <button className="row" onClick={() => setOpen(true)}>
           <div className="row-inner">
@@ -82,6 +79,7 @@ export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
           </div>
         </button>
       </div>
+      {here && <p className="group-note">{tr("仅列出这台设备上的调用。")}</p>}
       {open && <Calls onClose={() => setOpen(false)} />}
     </>
   );

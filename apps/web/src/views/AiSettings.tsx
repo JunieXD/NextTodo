@@ -234,24 +234,24 @@ export function AiPage() {
       {/* The local user's server, here or on the computer this device is paired to, has no key to seal
           settings with: they go through a drive as they are, when syncing through one (docs/local.md#界面). */}
       {(!user.local || toDrive) && (
-        <div className="field part">
-          <span>
-            {tr("保存位置")}{" "}
-            <span className="hint">
-              {place === "local" ? (toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")) : toDrive ? tr("密钥不加密，任一台已打开的设备均可整理") : tr("提交后设备可离线，由服务器整理")}
-            </span>
-          </span>
-          <Seg<Place>
-            label={tr("保存位置")}
-            items={[
-              ["local", tr("仅本机")],
-              ["synced", toDrive ? tr("同步到网盘") : tr("同步到服务器")],
-            ]}
-            value={place}
-            onChange={move}
-            disabled={busy ? ["local", "synced"] : undefined}
-          />
-        </div>
+        <>
+          <h2 className="group-title">{tr("保存位置")}</h2>
+          <div style={{ margin: "0 16px" }}>
+            <Seg<Place>
+              label={tr("保存位置")}
+              items={[
+                ["local", tr("仅本机")],
+                ["synced", toDrive ? tr("同步到网盘") : tr("同步到服务器")],
+              ]}
+              value={place}
+              onChange={move}
+              disabled={busy ? ["local", "synced"] : undefined}
+            />
+          </div>
+          <p className="group-note">
+            {place === "local" ? (toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")) : toDrive ? tr("密钥不加密，任一台已打开的设备均可整理") : tr("提交后设备可离线，由服务器整理")}
+          </p>
+        </>
       )}
       {error && <p className="form-error">{error}</p>}
       <PicturesKept />
@@ -291,22 +291,22 @@ function PicturesKept() {
   const kept = usePrefs().ai_pictures ?? "auto";
   const setPrefs = useSetPrefs();
   return (
-    <div className="field part">
-      <span>
-        {tr("识别过的图片")}{" "}
-        <span className="hint">{kept === "keep" ? tr("整理后附在事项上") : kept === "drop" ? tr("整理后删除") : tr("照片、票据等附在事项上，文字截图删除")}</span>
-      </span>
-      <Seg<AiPictures>
-        label={tr("识别过的图片")}
-        items={[
-          ["keep", tr("保留")],
-          ["drop", tr("不保留")],
-          ["auto", tr("AI 判断")],
-        ]}
-        value={kept}
-        onChange={(to) => setPrefs({ ai_pictures: to })}
-      />
-    </div>
+    <>
+      <h2 className="group-title">{tr("识别过的图片")}</h2>
+      <div style={{ margin: "0 16px" }}>
+        <Seg<AiPictures>
+          label={tr("识别过的图片")}
+          items={[
+            ["keep", tr("保留")],
+            ["drop", tr("不保留")],
+            ["auto", tr("AI 判断")],
+          ]}
+          value={kept}
+          onChange={(to) => setPrefs({ ai_pictures: to })}
+        />
+      </div>
+      <p className="group-note">{kept === "keep" ? tr("整理后附在事项上") : kept === "drop" ? tr("整理后删除") : tr("照片、票据等附在事项上，文字截图删除")}</p>
+    </>
   );
 }
 

@@ -144,10 +144,7 @@ export function AiNotes() {
   };
   return (
     <>
-      <div className="field part">
-        <h2>{tr("说明")}</h2>
-        <p className="hint full">{tr("AI 整理时遵循，如“标题以模块名开头”。文件夹的说明也适用于其子文件夹，全局说明适用于所有文件夹。")}</p>
-      </div>
+      <h2 className="group-title">{tr("说明")}</h2>
       <div className="group settings">
         {row(null)}
         {board
@@ -161,6 +158,7 @@ export function AiNotes() {
           </div>
         </button>
       </div>
+      <p className="group-note">{tr("AI 整理时遵循，如“标题以模块名开头”。文件夹的说明也适用于其子文件夹，全局说明适用于所有文件夹。")}</p>
       {picking && <FolderPicker mode="note" onPick={setEditing} onClose={() => setPicking(false)} />}
       {/* Not for a folder gone meanwhile: deleted, or no longer shared with the user. */}
       {editing !== undefined && board.hasFolder(editing) && <NoteEditor folder={editing} notes={notes} onSaved={() => void load()} onClose={() => setEditing(undefined)} />}

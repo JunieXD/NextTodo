@@ -438,6 +438,7 @@
   "今天仍有 {{count}} 项未完成_other": "{{count}} tasks still open today",
   "今天已完成": "Done today",
   "今天暂无要截止的可做事项": "Nothing ready is due today",
+  "介绍": "Introduction",
   "仍然使用": "Use anyway",
   "仍然停止": "Stop anyway",
   "仍然停止同步？": "Stop syncing anyway?",
@@ -504,6 +505,7 @@
   "倒数日": "Countdown",
   "借网盘同步": "Sync through a cloud drive",
   "借网盘同步到 {{v1}}，{{v2}}": "Syncing through {{v1}} · {{v2}}",
+  "值不能为 null，删除请用 remove": "The value can't be null: use remove to delete it",
   "值应为 JSON": "The value should be JSON",
   "停止上传": "Stop uploading",
   "停止上传到网盘？": "Stop uploading to the cloud drive?",
@@ -2173,7 +2175,5 @@
   "黄": "Yellow",
   "黑白": "Black and white",
   "黑色": "Black",
-  "默认": "Default",
-  "介绍": "Introduction",
-  "值不能为 null，删除请用 remove": "The value can't be null: use remove to delete it"
+  "默认": "Default"
 }

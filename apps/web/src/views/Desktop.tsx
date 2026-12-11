@@ -211,7 +211,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       )
     );
     const icon = !batch.on && styled(board, id) && <FolderGlyph board={board} id={id} size={24} className="title-ic" />;
-    const description = f && !batch.on && <FolderDescription key={f.id} folder={f} />;
+    const description = f && !batch.on && <FolderDescription key={`${f.id} description`} folder={f} />;
     main =
       view === "graph" ? (
         <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} scroll={false}>

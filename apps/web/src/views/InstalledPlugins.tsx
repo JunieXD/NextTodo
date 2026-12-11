@@ -574,7 +574,7 @@ function InstallDialog({ checked, installed, onClose, onInstall }: { checked: Ch
           </div>
         </>
       )}
-      <Listed title={tr("加入")} items={adds(m, installed)} />
+      <Listed title={tr("加入", { context: "plugin" })} items={adds(m, installed)} />
       <Listed title={tr("权限")} items={allows(m, installed)} />
       {m.network_reason && <p className="group-note">{said(m.network_reason)}</p>}
       <p className="group-note">{caution(m)}</p>

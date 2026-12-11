@@ -44,6 +44,8 @@ A plugin installed from GitHub has the ID `owner/repository`; one installed from
 
 Each extension point names an HTML file. A plugin's interface loads when it shows; its background, as NextTodo opens.
 
+<img src="../../../../docs/images/en/guide-plugin-places.webp" width="560" alt="Above Next, the Pomodoro and Habits panels; a badge with the number of pomodoros on a task's row; the plugins' pages under Plugins in the bottom bar; Focus on this as a menu item under … at the top right of a task's details">
+
 | Extension point | How | Where |
 |---|---|---|
 | Page | `pages: [{id, title, icon, file}]` | In the sidebar on a computer, under Plugins in a phone's bottom bar |

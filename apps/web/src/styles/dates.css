@@ -264,13 +264,21 @@
 .time-input { display: block; width: 100%; min-height: 40px; margin-bottom: 6px; border: 1px solid transparent; border-radius: 10px; background: var(--surface-container); padding: 0 8px; text-align: center; font: 400 16px var(--font); font-variant-numeric: tabular-nums; color: var(--on-surface); outline: none; }
 .time-input:focus { border-color: var(--primary); }
 .time-input[aria-invalid="true"] { border-color: var(--error); }
-.time-cols { display: flex; gap: 4px; margin-bottom: 4px; }
-.time-cols > div { position: relative; width: 76px; height: 216px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.time-cols button { flex: none; min-height: 40px; border-radius: 10px; font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; outline: none; transition: background-color .15s, color .15s; }
-.time-cols button:disabled { color: var(--outline); cursor: default; }
-.time-cols button.on { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+/* Two wheels, five rows in sight (due.tsx's ROW high), a band across their middle: what is in it is picked;
+   fading away above and below it. */
+.time-cols { position: relative; display: flex; gap: 4px; margin-bottom: 4px; }
+.time-cols::before { content: ""; position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 10px; background: var(--primary); opacity: .12; pointer-events: none; }
+/* Sharing the width the field above gives, as much as it is: no room beside them under the band. Not
+   anchored: a minute typed comes in under the middle row, which keeps its place. */
+.time-cols > div { flex: 1 0 76px; height: 200px; overflow-y: auto; display: flex; flex-direction: column; scroll-snap-type: y mandatory; overscroll-behavior: contain; overflow-anchor: none; scrollbar-width: none;
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.time-cols > div::-webkit-scrollbar { display: none; }
+/* Room for the first and the last to come to the middle. */
+.time-cols > div::before, .time-cols > div::after { content: ""; flex: none; height: 80px; }
+.time-cols button { flex: none; height: 40px; border-radius: 10px; scroll-snap-align: center; font-size: 17px; font-variant-numeric: tabular-nums; text-align: center; color: var(--on-surface-variant); outline: none; transition: background-color .15s, color .15s; }
+.time-cols button.on { color: var(--primary); font-weight: 600; }
 :where([data-keys]) .time-cols button:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); }
-@media (hover: hover) { .time-cols button:not(.on, :disabled):hover { background: var(--press); } }
+@media (hover: hover) { .time-cols button:not(.on):hover { background: var(--press); } }
 .time-menu > .menu-item, .until-menu > .menu-item { width: 100%; justify-content: center; color: var(--primary); font-weight: 500; }
 .time-menu > .menu-item:hover, :where([data-keys]) .time-menu > .menu-item:focus-visible, .until-menu > .menu-item:hover, :where([data-keys]) .until-menu > .menu-item:focus-visible { background: var(--press); }
 /* The month to pick the last day of a repeat in, in a menu of its own. */

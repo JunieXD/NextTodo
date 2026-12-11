@@ -2,7 +2,7 @@
 
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown } from "lucide-react";
 import { Popover } from "radix-ui";
-import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
@@ -628,7 +628,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const FIVES = Array.from({ length: 12 }, (_, i) => i * 5);
 
-/** The time of day, `HH:MM`: typed, or the hour, then the minute, every 5, from two columns. The
+/** The time of day, `HH:MM`: typed, or the hour, then the minute, every 5, from two wheels. The
  * minutes of `extra`, the time it was, and of the time now are there to pick too. `optional`, it can
  * be none, "": opened then, it starts at the next five minutes, not before `min` nor after `max`, to take
  * as it is or change. */
@@ -653,31 +653,18 @@ export function TimeRow({
   const safe = useContext(SafeAreaContext);
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
-  const hours = useRef<HTMLDivElement>(null);
-  const mins = useRef<HTMLDivElement>(null);
-  const hour = value ? Number(value.slice(0, 2)) : null;
-  const minute = value ? Number(value.slice(3)) : null;
+  const cols = useRef<HTMLDivElement>(null);
+  // Opened, it has a time: none is set as it opens.
+  const hour = value ? Number(value.slice(0, 2)) : 0;
+  const minute = value ? Number(value.slice(3)) : 0;
   const minutes = [...new Set([...FIVES, ...[extra, value].filter((t) => t).map((t) => Number(t!.slice(3)))])].sort((a, b) => a - b);
   // Picked from the columns, what was typed is no longer the time: the field starts afresh.
   const [picks, setPicks] = useState(0);
   const pick = (time: string) => (onChange(time), setPicks((n) => n + 1));
-  // Each column at what is picked, the hours at `h` if none is.
-  const scroll = (h: number) => {
-    const centre = (col: HTMLElement, el: HTMLElement) => (col.scrollTop = el.offsetTop - (col.clientHeight - el.offsetHeight) / 2);
-    const at = hours.current!.querySelectorAll("button")[h];
-    centre(hours.current!, at);
-    const m = mins.current!.querySelector<HTMLElement>(".on");
-    if (m) centre(mins.current!, m);
-    return at;
-  };
+  // The hour picked takes the focus, for the arrow keys.
   const show = (e: Event) => {
     e.preventDefault();
-    scroll(hour!).focus({ preventScroll: true });
-  };
-  // Typed, the columns show it at once: its minute may be a new one.
-  const typed = (time: string) => {
-    flushSync(() => onChange(time));
-    scroll(Number(time.slice(0, 2)));
+    cols.current!.querySelector<HTMLElement>(".on")!.focus({ preventScroll: true });
   };
   return (
     <Popover.Root
@@ -701,28 +688,16 @@ export function TimeRow({
       </Popover.Trigger>
       <Popover.Portal container={root}>
         <Popover.Content className="menu time-menu" align="end" sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show}>
-          <TimeInput key={picks} onChange={typed} onDone={() => setOpen(false)} />
-          <div className="time-cols">
-            <div ref={hours} role="group" aria-label={tr("时")}>
-              {HOURS.map((h) => (
-                <button key={h} className={h === hour ? "on" : undefined} aria-pressed={h === hour} onClick={() => pick(`${pad(h)}:${pad(minute ?? 0)}`)}>
-                  {pad(h)}
-                </button>
-              ))}
-            </div>
-            <div ref={mins} role="group" aria-label={tr("分")}>
-              {minutes.map((m) => (
-                <button
-                  key={m}
-                  className={m === minute ? "on" : undefined}
-                  aria-pressed={m === minute}
-                  disabled={hour === null}
-                  onClick={() => (pick(`${pad(hour!)}:${pad(m)}`), setOpen(false))}
-                >
-                  {pad(m)}
-                </button>
-              ))}
-            </div>
+          <TimeInput key={picks} onChange={onChange} onDone={() => setOpen(false)} />
+          <div ref={cols} className="time-cols">
+            <Wheel label={tr("时")} items={HOURS.map(pad)} at={hour} onPick={(i) => pick(`${pad(i)}:${pad(minute)}`)} />
+            <Wheel
+              label={tr("分")}
+              items={minutes.map(pad)}
+              at={minutes.indexOf(minute)}
+              onPick={(i) => pick(`${pad(hour)}:${pad(minutes[i])}`)}
+              onTap={(i) => (pick(`${pad(hour)}:${pad(minutes[i])}`), setOpen(false))}
+            />
           </div>
           {optional && (
             <button className="menu-item" onClick={() => (onChange(""), setOpen(false))}>
@@ -732,6 +707,62 @@ export function TimeRow({
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** The height of a wheel's row, CSS's `.time-cols button`. */
+const ROW = 40;
+
+/** A wheel of `items` with `at` in its middle, as a phone's time picker: the one scrolled to the middle is
+ * picked, as is one tapped, unless `onTap` says otherwise; the arrow keys move it by one. */
+function Wheel({ label, items, at, onPick, onTap = onPick }: { label: string; items: string[]; at: number; onPick(i: number): void; onTap?(i: number): void }) {
+  const col = useRef<HTMLDivElement>(null);
+  const settle = useRef<number>(undefined);
+  const opened = useRef(true);
+  // What it comes to rest on is picked as things are by then: the other wheel may have picked meanwhile.
+  const latest = useRef({ at, onPick });
+  useLayoutEffect(() => {
+    latest.current = { at, onPick };
+  });
+  // At what is picked: at once as it opens, or as it is typed; turning to it after a tap. Again as the list
+  // changes under it, a minute typed coming in before it.
+  const picked = items[at];
+  useLayoutEffect(() => {
+    const el = col.current!;
+    const still = opened.current || matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (Math.round(el.scrollTop / ROW) !== at) el.scrollTo({ top: at * ROW, behavior: still ? "auto" : "smooth" });
+    opened.current = false;
+  }, [at, picked]);
+  useEffect(() => () => clearTimeout(settle.current), []);
+  return (
+    <div
+      ref={col}
+      role="group"
+      aria-label={label}
+      // Picked once it comes to rest, snapped to a row: what is in the middle as it scrolls is passed by.
+      onScroll={() => {
+        clearTimeout(settle.current);
+        settle.current = window.setTimeout(() => {
+          const el = col.current!;
+          const i = Math.min(el.children.length - 1, Math.max(0, Math.round(el.scrollTop / ROW)));
+          // At once, for the other wheel's, coming to rest in the same frame, to pick with this one's.
+          if (i !== latest.current.at) flushSync(() => latest.current.onPick(i));
+        }, 120);
+      }}
+      onKeyDown={(e) => {
+        const to = e.key === "ArrowUp" ? at - 1 : e.key === "ArrowDown" ? at + 1 : -1;
+        if (to < 0 || to >= items.length) return;
+        e.preventDefault();
+        onPick(to);
+        (e.currentTarget.children[to] as HTMLElement).focus({ preventScroll: true });
+      }}
+    >
+      {items.map((item, i) => (
+        <button key={item} className={i === at ? "on" : undefined} aria-pressed={i === at} tabIndex={i === at ? 0 : -1} onClick={() => onTap(i)}>
+          {item}
+        </button>
+      ))}
+    </div>
   );
 }
 

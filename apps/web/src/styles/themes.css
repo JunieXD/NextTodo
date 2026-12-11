@@ -189,6 +189,9 @@
 :root[data-theme="glass"]:not(.in-widget) :is(.screen.pinned :is(.nav, .hero), .cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .tg-head, .settings-page > .widget-stage) {
   background: var(--bar-bg); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 :root[data-theme="glass"]:not(.in-widget) .desk :is(.cal-page.titles:not(.fill) .cal-week, .tg-head) { border-radius: 16px; box-shadow: var(--bar-rim); }
+/* The widgets' preview, a pane of glass as wide as the groups, apart from the one above it, rounded about the
+   wallpaper's corners: a bar across the page would show as a box of its own. */
+:root[data-theme="glass"] .settings-page > .widget-stage { margin: 12px 16px 0; padding: 10px; border-radius: 24px; box-shadow: var(--bar-rim); }
 /* The two bars, the same glass. */
 :root[data-theme="glass"] :is(.quick-add, .tabbar) { background: var(--bar-tint); -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); box-shadow: var(--bar-rim), var(--glass-shadow); }
 :root[data-theme="glass"] .quick-add { border-radius: 26px; }
@@ -272,6 +275,11 @@
 :root[data-theme="glass"] .dialog-scrim.enter .dialog { animation: grow .35s var(--glide); }
 :root[data-theme="glass"] :is(.desk .modal.enter, .desk .editor.enter) { animation: grow .35s var(--glide); }
 :root[data-theme="glass"] .menu[data-state="open"] { animation: lens-open .25s var(--glide); }
+/* A page of the middle column, and a screen gone back to, come without fading: inside what fades, WebKit leaves
+   the glass bars unblurred till it ends, what scrolls under them showing through. */
+:root[data-theme="glass"] .main > :not(.main-tools) { animation: none; }
+:root[data-theme="glass"] .screen.anim-pop { animation-name: glass-pop-in; }
+@keyframes glass-pop-in { from { transform: translateX(-28%); } }
 @keyframes grow { from { opacity: 0; transform: translate(calc(var(--tap-x, 50vw) - 50vw), calc(var(--tap-y, 50vh) - 50vh)) scale(.2); } }
 @keyframes lens-open { from { opacity: 0; transform: scale(.6); } }
 

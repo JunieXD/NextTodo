@@ -34,10 +34,10 @@
    nothing, below a button's own shadow and transitions, which take this one's in. */
 :where(.filled-btn, .tonal-btn, .text-btn, .icon-btn, .qa-btn, .fab, .next-filter, .chip, .stepper button, .snackbar button, .copy-value) { --hover: transparent; box-shadow: inset 0 0 0 100vmax var(--hover); transition: box-shadow .15s; }
 @media (hover: hover) { :where(.filled-btn, .tonal-btn, .text-btn, .icon-btn, .qa-btn, .fab, .next-filter, .chip, .stepper button, .snackbar button, .copy-value):not(:disabled):hover { --hover: color-mix(in srgb, currentColor 8%, transparent); } }
-/* The buttons that end a panel, all one height: the main one filled, others tonal or plain, and one
-   that removes something apart on the left. */
+/* The buttons that end a panel, all one height: the main one filled, others tonal or plain, and one apart
+   on the left: one that removes something, or goes another way. */
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 22px 16px 0; }
-.actions .danger-text { margin-right: auto; }
+.actions :is(.danger-text, .apart) { margin-right: auto; }
 /* Its own height, not more, to scroll within `.app`: with the keyboard up, the form's end too. */
 .login { height: calc(100 * var(--dvh)); display: grid; place-items: center; padding: calc(24px + var(--safe-top)) 0 calc(24px + var(--safe-bottom)); overflow-y: auto; }
 .login-card { width: min(420px, 100%); }

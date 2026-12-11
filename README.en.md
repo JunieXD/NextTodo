@@ -89,7 +89,7 @@ The first time the app opens, pick one of two ways; their data is kept apart:
 
 ### 3. Connect agents
 
-Make a token in the app's settings; the page gives you the Claude Code and Codex setup filled in. Install the command line from the desktop app's settings, or with the script:
+In the app, click "Copy the connect message" in Settings → Agents and send the message to an agent that can run commands (WorkBuddy, Claude Code, Codex and others): it installs the command line, connects and learns how to use NextTodo by itself. For a client that only speaks MCP, create a token by hand in the same dialog and fill in the MCP address and request header the page gives (in local mode, the `nexttodo mcp` command and environment variables). To install the command line yourself, use the desktop app's settings, or the script:
 
 ```sh
 curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh

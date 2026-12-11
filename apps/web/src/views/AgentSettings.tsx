@@ -1,6 +1,6 @@
 // Connecting agents (docs/agent.md): API tokens, the command line, and how to set them up.
 
-import { KeyRound, Plus, SquareTerminal } from "lucide-react";
+import { KeyRound, SquareTerminal } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { ApiError, api, app, desktopOs, serverUrl } from "../api/http";
 import type { AgentCode } from "../api/types/AgentCode";
@@ -39,24 +39,25 @@ export function Agent() {
           <Action label={tr("复制接入指令")} onClick={() => void connect()} />
         </div>
       )}
-      <h2 className="group-title">
-        <span>{tr("令牌")}</span>
-        <span>{tr("供 agent 和命令行使用")}</span>
-      </h2>
-      <div className="group">
-        {tokens?.map((t) => (
-          <TokenRow key={t.id} icon={KeyRound} title={t.name} sub={tr("{{v1}}，{{v2}}", { v1: t.scope === "write" ? tr("读写") : tr("只读"), v2: used(t, now) })} action={[tr("删除"), () => revoke(t)]} />
-        ))}
-        <button className="row add-row" onClick={() => setDialog("new")}>
-          <div className="row-inner">
-            <Icon of={Plus} />
-            {tr("生成令牌")}
+      {/* Made in the dialog above, by an agent with its code or by hand (docs/design/agent-setup.md#那句话). */}
+      {!!tokens?.length && (
+        <>
+          <h2 className="group-title">
+            <span>{tr("令牌")}</span>
+            <span>{tr("供 agent 和命令行使用")}</span>
+          </h2>
+          <div className="group">
+            {tokens.map((t) => (
+              <TokenRow key={t.id} icon={KeyRound} title={t.name} sub={tr("{{v1}}，{{v2}}", { v1: t.scope === "write" ? tr("读写") : tr("只读"), v2: used(t, now) })} action={[tr("删除"), () => revoke(t)]} />
+            ))}
           </div>
-        </button>
-      </div>
+        </>
+      )}
       {app === "desktop" && <CommandLine {...commandLine} />}
-      {dialog === "connect" && <ConnectAgent onClose={() => (setDialog(null), void load())} />}
-      {dialog === "new" && <TokenPage onCreated={(c) => (void load(), setDialog({ secret: c.secret, name: c.token.name }))} onClose={() => setDialog(null)} />}
+      {dialog === "connect" && <ConnectAgent onByHand={() => setDialog("new")} onClose={() => (setDialog(null), void load())} />}
+      {dialog === "new" && (
+        <TokenPage onCreated={(c) => (void load(), setDialog({ secret: c.secret, name: c.token.name }))} onBack={() => setDialog("connect")} onClose={() => setDialog(null)} />
+      )}
       {typeof dialog === "object" && dialog && <TokenCreated {...dialog} onDone={() => setDialog(null)} />}
     </>
   );
@@ -124,9 +125,9 @@ const tokens = () => api<TokenInfo[]>("GET", "/tokens");
 let making: Promise<unknown> = Promise.resolve();
 
 /** The sentence that has an agent connect itself, with a new code in it for each scope chosen; once the
- * agent has a token, which one not there as the dialog opened shows, done
- * (docs/design/agent-setup.md#那句话). */
-function ConnectAgent({ onClose }: { onClose(): void }) {
+ * agent has a token, which one not there as the dialog opened shows, done; or a token made `onByHand`, for
+ * a client that can only connect over MCP (docs/design/agent-setup.md#那句话). */
+function ConnectAgent({ onByHand, onClose }: { onByHand(): void; onClose(): void }) {
   const { snack } = useFeedback();
   const [scope, setScope] = useState<Scope>("write");
   const [code, setCode] = useState<string | null>(null);
@@ -175,15 +176,22 @@ function ConnectAgent({ onClose }: { onClose(): void }) {
       title={tr("接入 agent")}
       onClose={onClose}
       footer={
-        <button className="filled-btn" onClick={onClose}>
-          {tr("完成")}
-        </button>
+        <>
+          <button className="text-btn apart" onClick={onByHand}>
+            {tr("手动生成令牌")}
+          </button>
+          <button className="filled-btn" onClick={onClose}>
+            {tr("完成")}
+          </button>
+        </>
       }
     >
       <p className="empty">
         {inLocal
           ? tr("将以下内容发给这台电脑上的 agent，如 WorkBuddy、Claude Code，agent 将自行接入。接入码 10 分钟内有效，仅能使用一次。")
           : tr("将以下内容发给电脑上的 agent，如 WorkBuddy、Claude Code，agent 将自行安装命令行并接入。接入码 10 分钟内有效，仅能使用一次。")}
+        {BETWEEN}
+        {tr("仅支持 MCP、无法运行命令的客户端，请手动生成令牌。")}
       </p>
       <div style={{ margin: "0 16px 14px" }}>
         <Seg<Scope>
@@ -202,7 +210,8 @@ function ConnectAgent({ onClose }: { onClose(): void }) {
   );
 }
 
-function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onClose(): void }) {
+/** A token made by hand, as the connecting dialog's next page. */
+function TokenPage({ onCreated, onBack, onClose }: { onCreated(c: CreatedToken): void; onBack(): void; onClose(): void }) {
   const [name, setName] = useState("");
   const [scope, setScope] = useState<Scope>("write");
   const [error, setError] = useState("");
@@ -220,8 +229,9 @@ function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; o
   const form = useId();
   return (
     <Modal
-      title={tr("生成令牌")}
+      title={tr("手动生成令牌")}
       onClose={onClose}
+      onBack={onBack}
       footer={
         <>
           {error && <p className="form-error">{error}</p>}
@@ -237,7 +247,7 @@ function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; o
       <form id={form} onSubmit={submit}>
         <label className="field">
           <span>
-            {tr("名称")} <span className="hint">{tr("显示在它所做的改动旁，如 Claude Code")}</span>
+            {tr("名称")} <span className="hint">{tr("显示在它所做的改动旁，如客户端或脚本的名字")}</span>
           </span>
           <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
         </label>
@@ -257,14 +267,12 @@ function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; o
   );
 }
 
-/** A new token, shown this once, and the ways to connect an agent with it, filled in. In local mode
- * the app's address changes each time it starts: agents go through the command line, which finds
- * it (docs/local.md#agent-接入). */
-/** In place of the form it was made with, as its next page. */
+/** A new token, shown this once, in place of the form it was made with, and what any MCP client or script
+ * is set up with, filled in. In local mode the app's address changes each time it starts: clients go
+ * through the command line, which finds it (docs/local.md#agent-接入). */
 function TokenCreated({ name, secret, onDone }: { name: string; secret: string; onDone(): void }) {
   const inLocal = local.inLocalMode();
   const url = inLocal ? "local" : serverUrl() || location.origin;
-  const viaCli = (agent: string) => `${agent} mcp add nexttodo --env NEXTTODO_URL=local --env NEXTTODO_TOKEN=${secret} -- nexttodo mcp`;
   return (
     <Modal
       title={tr("令牌已生成")}
@@ -278,36 +286,33 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
     >
       <p className="empty">
         {inLocal
-          ? tr("“{{name}}”的令牌仅显示这一次。下方内容已填好令牌，须先安装命令行，复制即可。", { name })
+          ? tr("“{{name}}”的令牌仅显示这一次。下方内容已填好令牌，复制即可。本机模式的地址每次启动都不同，MCP 客户端须经命令行连接。", { name })
           : tr("“{{name}}”的令牌仅显示这一次。下方内容已填好服务器地址和令牌，复制即可。", { name })}
         {BETWEEN}
         {app === "desktop" ? tr("命令行在本页下方的“命令行”一组安装。") : <Help to="agent#cli">{tr("如何安装命令行")}</Help>}
       </p>
       <Copyable label={tr("令牌")} text={secret} />
       {inLocal ? (
-        <Copyable label="Claude Code" text={viaCli("claude")} />
+        <Copyable label={tr("MCP 命令")} hint={tr("stdio，环境变量见下")} text="nexttodo mcp" />
       ) : (
-        <Copyable label="Claude Code" text={`claude mcp add --transport http nexttodo ${url}/mcp --header "Authorization: Bearer ${secret}"`} />
+        <>
+          <Copyable label={tr("MCP 地址")} hint="Streamable HTTP" text={`${url}/mcp`} />
+          <Copyable label={tr("MCP 请求头")} text={`Authorization: Bearer ${secret}`} />
+        </>
       )}
       <EnvVars url={url} secret={secret} />
-      {inLocal ? (
-        <Copyable label="Codex" text={viaCli("codex")} />
-      ) : (
-        <Copyable label="Codex" hint="~/.codex/config.toml" text={`[mcp_servers.nexttodo]\nurl = "${url}/mcp"\nbearer_token_env_var = "NEXTTODO_TOKEN"`} />
-      )}
-      <Copyable label={tr("为 agent 安装 skill")} text="nexttodo skill install" />
     </Modal>
   );
 }
 
-/** The environment variables the command line, and Codex but in local mode, read: as a shell
+/** The environment variables the command line reads, and in local mode `nexttodo mcp` too: as a shell
  * profile has them, or set for good on Windows. */
 function EnvVars({ url, secret }: { url: string; secret: string }) {
   const [os, setOs] = useState<"unix" | "windows">(desktopOs === "Windows" ? "windows" : "unix");
   const unix = os === "unix";
   return (
     <Copyable
-      label={url === "local" ? tr("命令行用的环境变量") : tr("命令行和 Codex 用的环境变量")}
+      label={url === "local" ? tr("MCP 命令和命令行用的环境变量") : tr("命令行用的环境变量")}
       hint={unix ? tr("写入 ~/.zshrc 等 shell 配置") : tr("运行后重新打开终端")}
       text={unix ? `export NEXTTODO_URL=${url}\nexport NEXTTODO_TOKEN=${secret}` : `setx NEXTTODO_URL "${url}"\nsetx NEXTTODO_TOKEN "${secret}"`}
     >

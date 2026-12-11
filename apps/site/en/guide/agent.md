@@ -1,32 +1,43 @@
 # Connect agents
 
-Agents are AI assistants like Claude Code and Codex that can run commands on your computer. Connected to NextTodo, they can break down plans, add tasks, set their order, due dates (lunar days and "within days after the prerequisites" too) and reminders, mark them done or dropped, and add and read attachments, just as in the app; their changes sync to every device.
+Agents are AI assistants like WorkBuddy, Claude Code and Codex that can run commands on your computer. Connected to NextTodo, they can break down plans, add tasks, set their order, due dates (lunar days and "within days after the prerequisites" too) and reminders, mark them done or dropped, and add and read attachments, just as in the app; their changes sync to every device.
 
-An agent can connect in one of two ways:
+<img class="light-only" src="../../../../docs/images/en/steps-agent-light.svg" width="400" alt="Three steps: click &quot;Copy the connect message&quot; in Settings → Agents; send it to the agent, which installs the command line, gets its token and learns how to use NextTodo; its changes sync to every device, and Undo on the bar takes them back">
+<img class="dark-only" src="../../../../docs/images/en/steps-agent-dark.svg" width="400" alt="Three steps: click &quot;Copy the connect message&quot; in Settings → Agents; send it to the agent, which installs the command line, gets its token and learns how to use NextTodo; its changes sync to every device, and Undo on the bar takes them back">
 
-- **MCP**: the agent talks to NextTodo directly, set up once.
-- **Command line**: install the `nexttodo` command line, through which the agent reads and writes your tasks; then install the skill, and the agent knows how to use it.
+## Copy the connect message {#connect}
 
-<img class="light-only" src="../../../../docs/images/en/steps-agent-light.svg" width="400" alt="Three steps: create a token in Settings → Agents; give the agent the Claude Code or Codex setup, or use the command line; its changes sync to every device, and Undo on the bar takes them back">
-<img class="dark-only" src="../../../../docs/images/en/steps-agent-dark.svg" width="400" alt="Three steps: create a token in Settings → Agents; give the agent the Claude Code or Codex setup, or use the command line; its changes sync to every device, and Undo on the bar takes them back">
+1. Open "Settings → Agents", and click "Copy the connect message".
+2. Pick "Read and write" or "Read only", and copy the message below.
+3. Send it to the agent on your computer. It follows the instructions: it installs the command line, trades the code in the message for a token of its own, and learns how to use NextTodo. Once it's connected, the dialog closes by itself and says "Connected “WorkBuddy”".
 
-## 1. Create a token
+The code works once, within 10 minutes; if it runs out, open the dialog again. You can copy the message on your phone too, and send it to the agent on your computer.
 
-A token is an agent's pass. Give each agent its own, to tell who did what.
+Connected agents are listed in the "Token" group, and their names are shown beside the changes they make. When one is no longer needed, delete its token, and it loses access at once.
 
-1. Open "Settings → Agents", and click "Create token" in the "Token" group.
-2. For the name, write the agent's, like "Claude Code": it's shown beside the changes this agent makes.
-3. Pick "Read and write" or "Read only", and click "Create".
+### On this device {#on-this-device}
 
-The token is shown only this once. The page also gives the Claude Code and Codex setups and the command line's environment variables, filled in with the server's address and the token: copy them with the buttons on the right. When it's no longer needed, delete it in "Settings → Agents", and agents using it lose access at once.
+With the app running on this device, you copy the connect message too: the agent uses the app's own command line, which finds the app as it runs now. It works only on a computer, while NextTodo is running (with its window closed too). Local mode on a phone can't connect agents; syncing through a drive, the changes an agent makes on the computer reach the phone.
 
-## 2. Install the command line {#cli}
+## Clients that only speak MCP {#mcp}
 
-If you connect to a server with MCP, skip this step.
+A client that can't run commands and only connects over MCP uses a token:
+
+1. At the bottom of the "Connect an agent" dialog, click "Create token by hand".
+2. For the name, write the client's: it's shown beside the changes it makes. Pick "Read and write" or "Read only", and click "Create".
+3. The token is shown only this once. In the client, add an MCP server with the "MCP address" and "MCP request header" the page gives.
+
+With the app running on this device, its address changes each time it starts, so the client connects through the command line: first [install the command line](#cli), then give `nexttodo mcp` as the MCP server's command (stdio), and set the environment variables as the page shows.
+
+Scripts of your own can use such a token too: set the environment variables as the page shows, then run `nexttodo` commands.
+
+## Install the command line {#cli}
+
+The connect message has the agent install the command line itself, so you seldom need to. You do for a client that only speaks MCP with the app running on this device, or for scripts of your own.
 
 **With the desktop app (macOS, Windows and Linux)**:
 
-On Linux with the deb, the command line came with the app: go straight to step 3.
+On Linux with the deb, the command line came with the app.
 
 1. Open "Settings → Agents", and click "Install" in the "Command line" group.
 2. On macOS the system may ask for your login password to confirm.
@@ -48,31 +59,6 @@ curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
 The script installs the latest version into `~/.local/bin`. If that folder isn't in your `PATH`, it gives you a line to add to your shell's config file. When the server upgrades, run it again to update.
 
 **Download it yourself**: download the file for your platform from [GitHub Releases](https://github.com/JunieXD/NextTodo/releases/latest), rename it `nexttodo` (`nexttodo.exe` on Windows), and put it in a folder in your `PATH`.
-
-## 3. Connect
-
-### With a server
-
-- **Claude Code**: copy the Claude Code command from the token page and run it in a terminal.
-- **Codex**: add the Codex setup from the token page to `~/.codex/config.toml`, and set the environment variables as the page shows.
-- **Command line**: sign in, then install the skill for the agent:
-
-  ```sh
-  nexttodo login --url https://todo.example.com --name "Claude Code"
-  nexttodo skill install
-  nexttodo next
-  ```
-
-  `login` asks for your username and password, and makes a token for this computer; `next` lists what you can do now, and seeing it means you're connected.
-
-### On this device
-
-The app running on the device has a different address each time it starts, so agents connect through the command line:
-
-1. [Install the command line](#cli) first.
-2. After creating a token, set up Claude Code or Codex as the token page shows, or set the environment variables `NEXTTODO_URL=local` and `NEXTTODO_TOKEN`.
-
-This works only on a computer, while NextTodo is running (with its window closed counts). Local mode on phones can't connect agents; with cloud drive sync, an agent's changes on the computer sync to the phone.
 
 ## Undo an agent's changes
 

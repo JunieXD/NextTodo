@@ -37,7 +37,7 @@ When phones and computers all work on their own, a cloud drive can sync them, wi
 
 ### Other devices
 
-On the other devices, follow the same steps with the same drive and folder. Turning it on asks "Replace all data on this device with the data on the drive?"; confirm, and the app restarts with the drive's data. The device's own data isn't merged in, so turn it on first on the device with the most complete data. If an agent was connected on a computer, create a new token after taking the drive's data.
+On the other devices, follow the same steps with the same drive and folder. Turning it on asks "Replace all data on this device with the data on the drive?"; confirm, and the app restarts with the drive's data. The device's own data isn't merged in, so turn it on first on the device with the most complete data. If an agent was connected on a computer, connect it again after taking the drive's data.
 
 ### Nutstore's app password
 

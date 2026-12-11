@@ -89,7 +89,7 @@ App 第一次打开时，在两种用法之间选一种，两者的数据互不�
 
 ### 3. 接入 agent
 
-在 App 的设置里生成令牌，页面上会给出填好的 Claude Code、Codex 配置。命令行可以在桌面 App 的设置里一键安装，也可以用安装脚本：
+在 App 的“设置 → agent 接入”里点“复制接入指令”，把那句话发给能运行命令的 agent（WorkBuddy、Claude Code、Codex 等），它会自己装上命令行、接入、学会用法。只支持 MCP 的客户端，在同一个弹窗里手动生成令牌，填上页面给出的 MCP 地址和请求头（本机模式下是 `nexttodo mcp` 命令和环境变量）。命令行也可以自己装：在桌面 App 的设置里一键安装，或者用安装脚本：
 
 ```sh
 curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh

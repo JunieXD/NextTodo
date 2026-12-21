@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <!-- Plugins' frames are written into the page and can't be sent anywhere else (docs/design/plugins.md#运行). -->
+    <!-- Plugins' frames are written into the page and can't be sent anywhere else (docs/design/plugins/runtime.md). -->
     <meta http-equiv="Content-Security-Policy" content="frame-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="theme-color" content="#F5FBF6" />
@@ -11,6 +11,7 @@
     <link rel="icon" href="/NextTodo/app/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/NextTodo/app/apple-touch-icon.png" />
     <title>NextTodo</title>
+    <style>#launch{z-index:2147483647;background:var(--surface,#f5fbf6);place-items:center;display:grid;position:fixed;inset:0}:root[data-scheme=dark] #launch{background:var(--surface,#0f1512)}#launch svg{width:var(--launch-size,152px);height:var(--launch-size,152px)}#launch [class^=l-]{transform-box:view-box}#launch .l-todo{animation:.26s cubic-bezier(.2,.8,.2,1) .28s both launch-todo}#launch .l-done{opacity:0;animation:.42s cubic-bezier(.34,1.56,.64,1) .28s both launch-done}#launch .l-title{animation:.3s cubic-bezier(.45,0,.55,1) .5s both launch-title}#launch .l-rail{animation:.26s cubic-bezier(.2,.8,.2,1) .53s both launch-rail;transform:scaleY(0)}#launch .l-ready{animation:.38s cubic-bezier(.45,0,.55,1) .74s both launch-ready}#launch .l-glow{opacity:0;animation:.48s cubic-bezier(.2,.8,.2,1) .74s forwards launch-glow}#launch.out{pointer-events:none;animation:.3s ease-out 60ms both launch-out}#launch.out svg{animation:.26s ease-in both launch-leave}@keyframes launch-todo{to{opacity:0;transform:scale(.7)}}@keyframes launch-done{0%{opacity:0;transform:scale(.45)}to{opacity:1;transform:none}}@keyframes launch-title{to{opacity:.45}}@keyframes launch-rail{0%{transform:scaleY(0)}to{transform:none}}@keyframes launch-ready{45%{transform:scale(1.16)}}@keyframes launch-glow{0%{opacity:.5;transform:none}to{opacity:0;transform:scale(2.3)}}@keyframes launch-out{to{opacity:0}}@keyframes launch-leave{to{opacity:0;transform:scale(1.12)}}@media (prefers-reduced-motion:reduce){#launch [class^=l-],#launch.out svg{animation:none}}</style>
     <script>
       // Before the first paint, which comes before the app's modules run: light or dark, the theme, and
       // the surface and the glass's backdrop the page last had (theme.ts), for it not to show another look
@@ -25,6 +26,8 @@
         const scheme = localStorage.getItem("nexttodo.scheme");
         const dark = scheme === "dark" || (scheme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
         const root = document.documentElement;
+        // Android's quick add card shows the app it is over around its sheet (api/http.ts `inCard`).
+        if (location.pathname === "/quick-add" && "androidBridge" in globalThis) root.classList.add("in-card");
         root.dataset.scheme = dark ? "dark" : "light";
         const theme = localStorage.getItem("nexttodo.lookTheme");
         if (["plain", "paper", "glass"].includes(theme)) root.dataset.theme = root.dataset.controls = theme;
@@ -51,6 +54,7 @@
           : ["Sort out what comes first, and focus on now", "Couldn't load NextTodo. Check your network and try again.", "Retry"];
         document.documentElement.lang = zh ? "zh-CN" : "en";
         const icon = document.querySelector('link[rel="icon"]').href;
+        document.getElementById("launch")?.remove();
         const app = document.getElementById("app");
         app.innerHTML = `<div class="login"><div class="login-card"><div class="login-brand"><img class="brand-mark" src="${icon}" alt="" /><h1>NextTodo</h1><p>${motto}</p></div><p class="form-error">${text}</p><button class="filled-btn">${again}</button></div></div>`;
         app.querySelector("button").onclick = () => location.reload();
@@ -60,14 +64,33 @@
       // then on, the app shows what fails to load.
       addEventListener("vite:preloadError", () => "running" in document.documentElement.dataset || unloaded());
     </script>
-    <script type="module" crossorigin src="/NextTodo/app/assets/index-DeChiHdA.js"></script>
+    <script type="module" crossorigin src="/NextTodo/app/assets/index-DebG2Q-g.js"></script>
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/rolldown-runtime-COiEfhsA.js">
     <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/dist-CPrVJynL.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/md-caret-CvyM_57o.js">
-    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/quick-add-CNDuXzjR.js">
-    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-BxKTazNV.css">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/md-caret-CicQuFAy.js">
+    <link rel="modulepreload" crossorigin href="/NextTodo/app/assets/quick-add-CrE2Ybz9.js">
+    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/index-BzWMumff.css">
   <link rel="manifest" href="/NextTodo/app/manifest.webmanifest"></head>
   <body>
+    <div id="launch"><svg viewBox="0 0 1024 1024" aria-hidden="true"><defs><linearGradient id="launch-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2E8E6C"/><stop offset="1" stop-color="#14563F"/></linearGradient></defs><rect width="1024" height="1024" rx="230" fill="url(#launch-g)"/><path d="M266,514A66,66 0 1 0 398,514A66,66 0 1 0 266,514Z" fill="#FFFFFF" fill-rule="evenodd" class="l-glow" style="transform-origin:332px 514px"/><path d="M332,354L332,448" fill="none" stroke="#A6F2D1" stroke-width="40" stroke-linecap="butt" class="l-rail" style="transform-origin:332px 354px"/><path d="M332,580L332,668" fill="none" stroke="#A6F2D1" stroke-width="40" stroke-linecap="butt"/><path d="M266,294A66,66 0 1 0 398,294A66,66 0 1 0 266,294Z" fill="none" stroke="#A6F2D1" stroke-width="34" stroke-linecap="butt" class="l-todo" style="transform-origin:332px 294px"/><path d="M248,294A84,84 0 1 0 416,294A84,84 0 1 0 248,294ZM286.28,306.45L313.16,332.49A15,15 0 0 0 324.23,336.71A15,15 0 0 0 334.9,331.58L381.1,278.66A15,15 0 0 0 379.66,257.5A15,15 0 0 0 358.5,258.94L322.69,299.95L307.16,284.91A15,15 0 0 0 285.95,285.24A15,15 0 0 0 286.28,306.45Z" fill="#FFFFFF" fill-rule="evenodd" class="l-done" style="transform-origin:332px 294px"/><path d="M266,514A66,66 0 1 0 398,514A66,66 0 1 0 266,514Z" fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="butt" class="l-ready" style="transform-origin:332px 514px"/><path d="M310.4,671.63A66,66 0 0 1 353.6,671.63" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M375.21,684.11A66,66 0 0 1 396.81,721.52" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M396.81,746.48A66,66 0 0 1 375.21,783.89" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M353.6,796.37A66,66 0 0 1 310.4,796.37" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M288.79,783.89A66,66 0 0 1 267.19,746.48" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M267.19,721.52A66,66 0 0 1 288.79,684.11" fill="none" stroke="#A6F2D1" stroke-width="28" stroke-linecap="butt"/><path d="M498,294L704,294" fill="none" stroke="#FFFFFF" stroke-width="64" stroke-linecap="round" class="l-title" style="transform-origin:498px 294px"/><path d="M498,514L744,514" fill="none" stroke="#FFFFFF" stroke-width="64" stroke-linecap="round"/><path d="M498,734L654,734" fill="none" stroke="#A6F2D1" stroke-width="64" stroke-linecap="round"/></svg></div>
     <div id="app"></div>
+    <script>
+      // Only where the app waits for it to be up, to let its own go: the phone apps' page, not the quick add
+      // card's. Android and iOS hear it from here, HarmonyOS sees it drawn.
+      (() => {
+        const launch = document.getElementById("launch");
+        const tell = globalThis.nextTodoLaunch ?? globalThis.webkit?.messageHandlers?.nextTodoLaunch;
+        if (tell) return tell.postMessage("");
+        if (!("NextTodoHarmony" in globalThis)) return launch.remove();
+        // HarmonyOS draws its launch window's icon at its pixels, 532 (scripts/icons.js), whatever the screen.
+        launch.style.setProperty("--launch-size", `${532 / devicePixelRatio}px`);
+      })();
+      // The quick add card's sheet at once, as tall as its bar last was, until the app has its own drawn
+      // (views/Card.tsx `CardWaiting`).
+      if (document.documentElement.classList.contains("in-card")) {
+        const bar = Number(localStorage.getItem("nexttodo.cardBar")) || 91;
+        document.getElementById("app").innerHTML = `<div class="app phone card"><div class="card-page"><div class="card-sheet"><div style="height: ${bar}px"></div></div></div></div>`;
+      }
+    </script>
   </body>
 </html>

@@ -28,7 +28,11 @@ export const dataCalls = {
     const data: Data = {
       user,
       folders: s.folders.map((f) => (f.parent_id === null || ids.has(f.parent_id) ? f : { ...f, parent_id: null })),
-      tasks: s.tasks.map((t) => ({ ...t, status: states.status(t) })),
+      // Archived with its folder, as good as paused to them: `archived_at` of the folder says which.
+      tasks: s.tasks.map((t) => {
+        const status = states.status(t);
+        return { ...t, status: status === "archived" ? "paused" : status };
+      }),
       dependencies: s.dependencies,
       completions: s.completions,
       shares: s.shares,

@@ -300,6 +300,7 @@ local/
 - 格式 35：[日历里的 AI 整理](ai.md#提示词和结果)请求可以带拖出的一段时间的开始 `from_time`。数据库升到版本 93，保存它。
 - 格式 36：提交的各项压缩了再写，见[网盘里的文件](local/drive.md#网盘里的文件)。[保存的筛选](design/tags.md#保存的筛选)可以按截止（`due`）、不含子文件夹（`direct`），可以做成一页（`page`），[邮件和推送](design/push.md#设置页)的范围和回顾的筛选可以不含子文件夹。处理提醒的 `reminder.handle` 和变化可以带 `asked`，即[稍后提醒](design/dates.md#提醒)。插件的[卡片](design/plugins/runtime.md#卡片)的 `html` 最多 16 KB，以前是 4 KB。数据库升到版本 94，处理提醒的记录记下它（`reminder_handles.asked`）。
 - 格式 37：保存的筛选可以按状态（`state`）、负责人（`assignee`）、多少天没动过（`idle`）选，标签可以要全部都带（`every_tag`），见[更多条件](ui/pages.md#更多条件)。不重复的事项也能[暂停](design.md#暂停)，可以写上在等什么（`pause_note`）；数据库升到版本 95，事项记下它（`tasks.pause_note`）。跟着账号的设置有固定的[时区](design/dates.md#时区) `fixed_time_zone`。
+- 格式 38：文件夹可以[归档](design.md#归档)，`folder.update` 可以带 `archived`。数据库升到版本 96，文件夹记下归档的时刻（`folders.archived_at`）。
 
 ## 不做
 

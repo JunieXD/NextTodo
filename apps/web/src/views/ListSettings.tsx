@@ -228,9 +228,6 @@ function SendKeys() {
   );
 }
 
-/** What a fixed folder for quick add shows as once deleted, no longer shared or out of the folder tree. */
-const GONE = tr("已不在");
-
 /** Which folder quick add puts a task in, outside a folder (docs/ui.md#其他). Fixing one picks it
  * first: without a pick, it stays as it was. */
 function AddTo() {
@@ -273,13 +270,13 @@ function AddTo() {
             </span>
           </div>
         </div>
-        {fixed !== undefined && <Action label={tr("文件夹", { context: "single" })} value={gone ? GONE : board.folderName(fixed)} onClick={() => setPicking(true)} />}
+        {fixed !== undefined && <Action label={tr("文件夹", { context: "single" })} value={gone ? (board.archived(fixed) ? tr("已归档") : tr("已不在")) : board.folderName(fixed)} onClick={() => setPicking(true)} />}
       </div>
       <p className="group-note">
         {fixed === undefined
           ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹，文件夹页使用上次选择的子文件夹。")
           : gone
-            ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选其他文件夹。")
+            ? tr("该文件夹已删除、归档或不再共享，恢复前改用默认位置，也可另选其他文件夹。")
             : tr("“接下来”和日历的快速添加栏始终使用该文件夹，在栏中临时选择的仅生效一次。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}

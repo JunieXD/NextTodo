@@ -198,6 +198,10 @@ impl World {
         seen.insert("folders".into(), by("folders", &|f| self.name(&f["parent_id"])));
         seen.insert("folder_names".into(), by("folders", &|f| f["name"].clone()));
         seen.insert("sorts".into(), by("folders", &|f| f["sort_by"].clone()));
+        let mut archived: Vec<String> =
+            all("folders").iter().filter(|f| !f["archived_at"].is_null()).map(|f| self.names[f["id"].as_str().unwrap()].clone()).collect();
+        archived.sort();
+        seen.insert("archived".into(), archived.into());
         let descriptions: Map<String, Value> = all("folders")
             .iter()
             .filter(|f| f["description"] != "")

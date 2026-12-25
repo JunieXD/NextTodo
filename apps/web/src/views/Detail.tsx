@@ -41,7 +41,7 @@ import { PluginPanels } from "./PluginPanels";
 import { DetailBar } from "./detail-bar";
 import { Adders, Links } from "./detail-links";
 
-const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), done: tr("已完成"), dropped: tr("已放弃") };
+const STATUS = { ready: tr("可做"), waiting: tr("等待中"), paused: tr("已暂停"), archived: tr("已归档"), done: tr("已完成"), dropped: tr("已放弃") };
 
 type Panel = "folder" | "tags" | "assignees" | "start" | "from" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
 
@@ -139,8 +139,8 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
   const ghost = !leaving.has(id) && was.get(id);
   const shown = ghost ? "done" : status;
   const shared = board.sharedRoot(t.folder_id);
-  // None while paused, nor overdue (docs/design.md#暂停); till the start of a span, till then.
-  const countdown = t.due && status !== "paused" && t.done_at === null ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
+  // None while put aside, nor overdue (docs/design.md#暂停); till the start of a span, till then.
+  const countdown = t.due && board.active(t) ? (spanIn(t.due, now, status === "ready") ?? dueIn(t.due, now)) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
   const spent = took(t);
@@ -220,7 +220,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
                   {t.pause_note ?? tr("写上在等什么")}
                 </button>
               ))}
-            {countdown && <span className={dueClass(t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
+            {countdown && <span className={dueClass(board, t, now) === "overdue" ? "overdue" : undefined}>{countdown}</span>}
             {today && <span>{tr("今天已完成")}</span>}
             {spent && <span>{tr("用时 {{v1}}", { v1: spent })}</span>}
             {by &&

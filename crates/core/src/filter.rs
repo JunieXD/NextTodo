@@ -36,9 +36,9 @@ pub fn passes<'a>(b: &'a Board, filter: &'a Picks, badges: &'a [PluginBadge], ne
     }
 }
 
-/// Whether task `t` is, as a filter's page has it, one that can be done, as those ended were, or one that can't yet, paused too.
+/// Whether task `t` is, as a filter's page has it, one that can be done, as those ended were, or one that can't yet, put aside too.
 pub fn in_state(b: &Board, state: FilterState, t: &Task) -> bool {
-    matches!(b.status(t), Status::Waiting { .. } | Status::Paused) == (state == FilterState::Waiting)
+    matches!(b.status(t), Status::Waiting { .. } | Status::Paused | Status::Archived) == (state == FilterState::Waiting)
 }
 
 /// What can't be done yet, as a filter's page by `state` lists it, but for those the rest of the filter leaves out: those waiting;

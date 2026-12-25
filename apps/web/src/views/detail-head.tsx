@@ -149,7 +149,7 @@ export function PropChips({
     );
   return (
     <div className="d-chips">
-      {(t.due || t.due_after) && chip(Clock, dueText(t.due, t.due_after, now), "due", dueClass(t, now))}
+      {(t.due || t.due_after) && chip(Clock, dueText(t.due, t.due_after, now), "due", dueClass(board, t, now))}
       {t.done_at !== null && chip(CalendarCheck, upperFirst(t.dropped ? tr("{{when}} 放弃", { when: formatEnded(t.done_at, now) }) : tr("{{when}} 完成", { when: formatEnded(t.done_at, now) })), "doneAt")}
       {onOpen
         ? !ended && (

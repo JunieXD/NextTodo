@@ -211,13 +211,18 @@ export function resumeTo(r: Repeat, due: string, today: string): string | null {
   return next !== null && !(r.until && next > r.until) ? next : null;
 }
 
-/** The change taking paused task `t` up again `today`: a past due date, and the start with it, moved on
- * from today (docs/design.md#暂停). */
-export function resumeOp(t: Task, today: string): Extract<Op, { op: "task.update" }> {
+type Update = Extract<Op, { op: "task.update" }>;
+
+/** The change taking repeating task `t` up again `today`, its due date past: that, and the start with it, moved on from
+ * today (docs/design.md#暂停); null when it stays as it is. */
+export function fromToday(t: Task, today: string): Update | null {
   const next = t.due?.repeat ? resumeTo(t.due.repeat, t.due.date, today) : null;
-  if (!t.due || !next) return { op: "task.update", id: t.id, paused: false };
-  return { op: "task.update", id: t.id, paused: false, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
+  if (!t.due || !next) return null;
+  return { op: "task.update", id: t.id, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
 }
+
+/** The change taking paused task `t` up again `today`. */
+export const resumeOp = (t: Task, today: string): Update => ({ ...(fromToday(t, today) ?? { op: "task.update", id: t.id }), paused: false });
 
 /** Whether a task can skip to its next time `today`: it repeats, is to do, and this isn't the last time. */
 export const skippable = (t: Task, today: string) => t.done_at === null && t.due !== null && skipTo(t.due, today) !== null;

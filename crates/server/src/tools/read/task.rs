@@ -3,7 +3,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::Board;
-use nexttodo_core::model::{Attachment, Completion, Holder, Show, Task};
+use nexttodo_core::model::{Attachment, Completion, Holder, Task};
 use nexttodo_core::reminders::to_come;
 use nexttodo_core::tr;
 use rusqlite::Connection;
@@ -194,7 +194,7 @@ pub fn attachments(c: &Connection, cx: &Cx, a: AttachmentsArgs) -> Result<Output
             Holder::Task(t) => Some((at, b.task(t)?)),
             Holder::Job(_) => None,
         })
-        .filter(|(_, t)| b.in_subtree(t.folder_id, scope) && b.shows(t.folder_id, Show::Tree))
+        .filter(|(_, t)| b.listed_in(t.folder_id, scope))
         .collect();
     found.sort_by_key(|(at, _)| std::cmp::Reverse((at.created_at, at.id)));
     let total = found.len();

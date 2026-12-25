@@ -44,6 +44,7 @@ import { type DueGroup, type FolderGroup, type PageGroup, type TagsGroup, setGro
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
 import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { EditFilter } from "./filter";
+import { ArchivedFolders } from "./archived";
 import { FirstPlan } from "./first-plan";
 import { useMarking, useMarks } from "./marks";
 import { useTags } from "./tags";
@@ -371,7 +372,7 @@ function PageEmpty({ of }: { of: PagedFilter }) {
   return (
     <div className="empty">
       <EmptyArt />
-      <p>{tr("所选文件夹已不在")}</p>
+      <p>{tr("所选文件夹已不在或已归档")}</p>
       <button className="text-btn" onClick={() => setEditing(true)}>
         {tr("修改筛选")}
       </button>
@@ -458,6 +459,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   const [showing, revealed] = useShowing(board, folder);
   const { selected } = useSelection();
   const actions = useTaskActions();
+  const [, navigate] = useLocation();
   const [doneOpen, setDoneOpen] = useState(false);
   const subs = board.subfolders(folder);
   const held = useHeld();
@@ -513,7 +515,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
         <>
           <h2 className="group-title">
             <span>{tr("事项")}</span>
-            <span>{tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })}</span>
+            {!board.archived(folder) && <span>{tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })}</span>}
           </h2>
           <div className="group tasks">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
@@ -533,10 +535,11 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
         subs.length === 0 && (
           <p className="empty">
             <EmptyArt />
-            {board.editable(folder) ? tr("暂无事项。可直接添加，或让 agent 拆分计划。") : tr("暂无事项")}
+            {board.editable(folder) && !board.archived(folder) ? tr("暂无事项。可直接添加，或让 agent 拆分计划。") : tr("暂无事项")}
           </p>
         )
       )}
+      {folder === null && !wide && <ArchivedFolders go={navigate} />}
     </>
   );
 }
@@ -748,7 +751,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
   const q = searching(query);
-  const folders = findFolders(q, board.folderTree().flatMap((f) => (f ? [board.folder(f)!] : [])));
+  const folders = findFolders(q, board.knownFolders().flatMap((f) => (f ? [board.folder(f)!] : [])));
   const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
   // The search whose other folders are unfolded: another one starts with them folded.
   const [unfolded, setUnfolded] = useState<string>();
@@ -764,7 +767,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
       </p>
     );
   const few = folders.length > FOLDERS_FOUND ? FOLDERS_FOUND - 1 : folders.length;
-  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} found onOpen={() => go(folderUrl(f.id))} />;
+  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} listed="found" onOpen={() => go(folderUrl(f.id))} />;
   return (
     <>
       {folders.length > 0 && (

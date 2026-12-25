@@ -25,6 +25,7 @@ import { BackgroundTip } from "./Background";
 import { BatchBar, BatchButton, BatchHead, useBatch } from "./batch";
 import { CalendarBody, type CalendarPick, type CalendarView, useCalendarPick, useCalendarView } from "./calendar-view";
 import { Detail } from "./Detail";
+import { ArchivedNote } from "./archived";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
@@ -156,10 +157,10 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     screen = next ? <NextScreen key="next" anim={anim} now={now} /> : <NextGone />;
   }
   // Gone meanwhile, out of the folder tree, or the plugin turned off here.
-  else if (listing && !board.inTree(listing)) screen = <Redirect to="/folders" replace />;
+  else if (listing && !board.known(listing)) screen = <Redirect to="/folders" replace />;
   else if (listing !== undefined && !attaching) screen = <Redirect to={folderUrl(listing)} replace />;
   else if (listing !== undefined) screen = <AttachmentsScreen key={`attachments ${listing}`} anim={anim} folder={listing} />;
-  else if (folder && !board.inTree(folder)) screen = <Redirect to="/folders" replace />;
+  else if (folder && !board.known(folder)) screen = <Redirect to="/folders" replace />;
   else screen = <FolderScreen key={folder ?? "root"} anim={anim} folder={folder} now={now} onSearching={setSearching} />;
 
   const bar = pages.shown.bar.filter((e) => e === TAB || isPage(e));
@@ -534,12 +535,13 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
   const plugin = typeof view === "string" ? null : view;
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
   const viewing = !board.editable(folder);
+  const adds = !viewing && !board.archived(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
   // With “接下来” off here, the root's page has what it had and nothing else does (docs/ui/pages.md#排列).
   const next = useBuiltIn("next");
   const stands = folder === null && !next;
   return (
-    <Screen title={title} up={up} level={level} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={viewing ? undefined : !graph && !batch.on && !searching && <QuickAdd folder={folder} floats />}>
+    <Screen title={title} up={up} level={level} anim={anim} fill={graph || !!plugin} choosing={batch.on} after={adds ? !graph && !batch.on && !searching && <QuickAdd folder={folder} floats /> : undefined}>
       {by && (
         <p className="over-title">
           {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只读")}
@@ -570,6 +572,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
           {app === "android" && <BackgroundTip />}
         </>
       )}
+      {f && !batch.on && <ArchivedNote folder={f.id} />}
       {f && !batch.on && <FolderDescription key={f.id} folder={f} />}
       {batch.on ? null : f ? (
         <div className="view-seg">

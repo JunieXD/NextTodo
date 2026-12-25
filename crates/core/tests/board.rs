@@ -70,6 +70,12 @@ struct Expect {
     /// The tasks in a folder and its subfolders, by name.
     #[serde(default)]
     within: HashMap<String, Vec<String>>,
+    /// The archived folders, by name, as they are listed; and the folders there are to pick.
+    archive: Option<Vec<String>>,
+    tree: Option<Vec<String>>,
+    /// The tasks elsewhere that wait for one in an archived folder, by name.
+    #[serde(default)]
+    held_by: HashMap<String, Vec<String>>,
     /// What “接下来” lists picked from a folder, `/` being the root, by name.
     #[serde(default)]
     in_next: HashMap<String, Vec<String>>,
@@ -164,7 +170,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
             json!({
                 "id": names.id(f["id"].as_str().unwrap()),
                 "parent_id": s(&f["parent"]).map(|p| names.id(&p)),
-                "name": f["name"], "sort_key": f["key"], "sort_by": f["sort"], "plugin": f["plugin"], "created_at": 0, "updated_at": 0,
+                "name": f["name"], "sort_key": f["key"], "sort_by": f["sort"], "archived_at": f["archived"], "plugin": f["plugin"], "created_at": 0, "updated_at": 0,
             })
         })
         .collect();
@@ -244,6 +250,7 @@ fn status_name(s: Status) -> String {
         Status::Waiting { on: 0, not_started: true } => "not started".to_owned(),
         Status::Waiting { on, not_started: true } => format!("waiting {on}, not started"),
         Status::Paused => "paused".to_owned(),
+        Status::Archived => "archived".to_owned(),
         Status::Done => "done".to_owned(),
         Status::Dropped => "dropped".to_owned(),
     }
@@ -306,6 +313,16 @@ fn board_matches_fixtures() {
             let f = folder(&mut names, f);
             assert_eq!(&board.path(f), want, "{c}: path");
             assert_eq!(board.find_folder(want), Some(f), "{c}: find {want}");
+        }
+        if let Some(want) = &case.expect.archive {
+            assert_eq!(&board.archive().into_iter().map(|f| f.name.as_str().to_owned()).collect::<Vec<_>>(), want, "{c}: archive");
+        }
+        for (f, want) in &case.expect.held_by {
+            let f = folder(&mut names, f).unwrap();
+            assert_eq!(&list(&names, board.held_by(f)), want, "{c}: held by {f:?}");
+        }
+        if let Some(want) = &case.expect.tree {
+            assert_eq!(&board.folder_tree().into_iter().map(|f| board.path(f)).collect::<Vec<_>>(), want, "{c}: folder tree");
         }
         if let Some(want) = &case.expect.agenda {
             let from = want.from.clone().map_or_else(|| board.now().today.clone(), |d| Date::try_from(d).unwrap());

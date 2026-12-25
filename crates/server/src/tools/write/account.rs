@@ -14,7 +14,7 @@ use crate::store;
 use crate::tools::args::{DeviceArgs, FilterArg, LockArgs, SetPrefsArgs, TagArgs};
 use crate::tools::dates::on_days;
 use crate::tools::typed::RemindText;
-use crate::tools::{assignee, find_folder};
+use crate::tools::{assignee, find_folder, open_folder};
 
 /// Renames or deletes a tag, or sets its place among the others, its colour, mark and countdown; given only
 /// its name, makes it, for it to be there before any task has it (docs/design/tags.md#标签是什么).
@@ -139,7 +139,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         Some((!timed.is_empty() || !dated.is_empty()).then(|| DefaultReminders::new(timed, dated)).transpose().map_err(invalid)?)
     };
     let add_to = match a.add_to {
-        Some(Some(path)) => Some(Some(AddTo { folder: find_folder(w.board, &path)? })),
+        Some(Some(path)) => Some(Some(AddTo { folder: open_folder(w.board, &path)? })),
         Some(None) => Some(None),
         None => None,
     };

@@ -48,7 +48,8 @@ export function find(board: Board, q: Query, tasks: Task[]): Task[] {
     q.words.every((w) => as(t.title, w) || written(t.description, w) || board.attachments(t.id).some((a) => as(a.name, w)));
   const exact = new Set(tasks.filter(by(written)));
   const numbered = (t: Task) => (q.number === undefined ? null : numbers(q, board.label(t)));
-  const rank = (t: Task) => numbered(t) ?? 2 + (t.done_at === null ? 0 : 2) + (exact.has(t) ? 0 : 1);
+  // Those in archived folders after the rest, open or ended.
+  const rank = (t: Task) => numbered(t) ?? 2 + (t.done_at === null ? 0 : 4) + (board.archived(t.folder_id) ? 2 : 0) + (exact.has(t) ? 0 : 1);
   return board.sort(tasks.filter((t) => numbered(t) !== null || exact.has(t) || by(holds)(t))).sort((a, b) => rank(a) - rank(b));
 }
 

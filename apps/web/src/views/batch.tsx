@@ -176,13 +176,18 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
   /** `tasks` as they are now that the dialog is answered, those still on the page, in the folder they
    * were listed in, and it still here: another device may have changed them meanwhile. */
-  const still = (tasks: Task[]) =>
-    tasks.flatMap((was) => {
-      const t = board().task(was.id);
-      if (!t) return [];
-      const here = place === "done" ? t.done_at !== null : t.folder_id === was.folder_id && (place === "next" ? board().editable(t.folder_id) : board().inSubtree(t.folder_id, place));
-      return here ? [t] : [];
+  const still = (tasks: Task[]) => {
+    const b = board();
+    const here = (t: Task, was: Task) => {
+      if (place === "done") return t.done_at !== null;
+      if (t.folder_id !== was.folder_id) return false;
+      return place === "next" ? b.editable(t.folder_id) && b.archived(t.folder_id) === undefined : b.listedIn(t.folder_id, place);
+    };
+    return tasks.flatMap((was) => {
+      const t = b.task(was.id);
+      return t && here(t, was) ? [t] : [];
     });
+  };
   /** Says what was done, with the undo, and ends the batch. */
   const done = (r: { id: MutationId }, text: string, more?: Snack["more"]) => {
     snack({ text, more, action: tr("撤销"), onAction: () => undo(r.id) });
@@ -377,7 +382,9 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), disabled: none, run: reopen };
   const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, disabled: none, run: remove };
   const copying = { icon: CopyPlus, label: tr("复制一份") };
-  if (place === "done") return { actions: [reopening, { ...copying, disabled: none, run: copy }, deleting], remove, panel: null };
+  // The copies go beside them: none in an archived folder, which takes nothing more.
+  const copies = !chosen.some((t) => board().archived(t.folder_id));
+  if (place === "done") return { actions: [reopening, { ...copying, disabled: none || !copies, run: copy }, deleting], remove, panel: null };
   const allDone = !none && open.length === 0;
   // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
   // to where they all are.
@@ -397,7 +404,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         disabled: none,
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
-          { ...copying, onSelect: () => void copy() },
+          ...(copies ? [{ ...copying, onSelect: () => void copy() }] : []),
           ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
           ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),

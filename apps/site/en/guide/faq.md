@@ -228,7 +228,7 @@ Set the due time to when it ends, then tap "Start" at the top of the panel you p
 
 ### How do I archive finished projects? {#archive}
 
-Make an "Archive" folder, choose "Hide from Next" in its menu, drag finished projects' folders into it, and fold it up. Tasks left undone in them stay out of Next, and you can still open and search them.
+Tap "Archive" under "More" in the folder's "…" menu (on computers you can also right-click it). Its tasks no longer remind you, nor show in Next and the calendar, with everything kept. Archived folders are under "Archived" at the end of the Folders page (the sidebar on computers), where you can still open and search them; "Restore" puts one back where it was, see [Folders](./basics#folders).
 
 ### Can I have pages like Today, Next 7 days or Inbox? {#upcoming}
 

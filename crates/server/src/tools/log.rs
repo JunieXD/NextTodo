@@ -201,6 +201,8 @@ enum Kind {
     FolderSortBy,
     FolderStyled,
     FolderDescribed,
+    FolderArchived,
+    FolderRestored,
     FolderShown,
     FolderDeleted,
     TaskCreated,
@@ -247,6 +249,8 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式", context = "log"),
             Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
             Kind::FolderDescribed => tr!("修改文件夹的描述", context = "log"),
+            Kind::FolderArchived => tr!("归档文件夹", context = "log"),
+            Kind::FolderRestored => tr!("恢复文件夹", context = "log"),
             Kind::FolderShown => tr!("改文件夹出现的位置", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
             Kind::TaskCreated => tr!("添加", context = "log"),
@@ -291,6 +295,8 @@ impl Kind {
             Kind::FolderSortBy => tr!("改排序方式 {{count}} 个文件夹", count = count),
             Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
             Kind::FolderDescribed => tr!("修改 {{count}} 个文件夹的描述", count = count),
+            Kind::FolderArchived => tr!("归档 {{count}} 个文件夹", count = count),
+            Kind::FolderRestored => tr!("恢复 {{count}} 个文件夹", count = count),
             Kind::FolderShown => tr!("改 {{count}} 个文件夹出现的位置", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
             Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
@@ -343,6 +349,8 @@ impl Kind {
             | Kind::FolderSortBy
             | Kind::FolderStyled
             | Kind::FolderDescribed
+            | Kind::FolderArchived
+            | Kind::FolderRestored
             | Kind::FolderShown
             | Kind::TaskDone
             | Kind::TaskDropped
@@ -376,6 +384,8 @@ impl Kind {
             Kind::FolderSortBy => "folder_sort_by",
             Kind::FolderStyled => "folder_styled",
             Kind::FolderDescribed => "folder_described",
+            Kind::FolderArchived => "folder_archived",
+            Kind::FolderRestored => "folder_restored",
             Kind::FolderShown => "folder_shown",
             Kind::FolderDeleted => "folder_deleted",
             Kind::TaskCreated => "task_created",
@@ -519,6 +529,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             }
             if before.description != after.description {
                 found.push((Kind::FolderDescribed, old.clone(), json!({ "folder": old })));
+            }
+            match (before.archived_at, after.archived_at) {
+                (None, Some(_)) => found.push((Kind::FolderArchived, old.clone(), json!({ "folder": old }))),
+                (Some(_), None) => found.push((Kind::FolderRestored, old.clone(), json!({ "folder": old }))),
+                _ => {}
             }
             // As its plugin chose; not as one removed leaves it, an ordinary folder.
             if let (Some(b), Some(a)) = (&before.plugin, &after.plugin)

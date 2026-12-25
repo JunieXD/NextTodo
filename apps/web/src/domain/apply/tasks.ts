@@ -7,7 +7,6 @@ import type { ReminderHandle } from "../../api/types/ReminderHandle";
 import type { Task } from "../../api/types/Task";
 import type { TaskId } from "../../api/types/TaskId";
 import { tr } from "../../i18n";
-import { standsAside } from "../board";
 import { same } from "../data";
 import { MAX_UNTIL, timesInOrder } from "../dates";
 import { firstKeys, lastKey } from "../keys";
@@ -123,7 +122,7 @@ export function taskUpdate(cx: Cx, op: OpOf<"task.update">) {
   const time = occurrence(before);
   const behind = !!op.occurrence && (!!t.paused || (!!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions)));
   // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
-  if (op.done && standsAside(t) && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
+  if (op.done && t.paused && t.due?.repeat && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
   // Done once given up, it was done after all, ending when it did; not a time of a repeating one
   // a list behind showed, which giving it up ended (docs/api.md#改动).
   if (op.done && t.dropped) {

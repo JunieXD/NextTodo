@@ -133,6 +133,7 @@ const seen = (d: Data) => ({
   folders: Object.fromEntries([...d.folders.values()].map((f) => [f.id, f.parent_id])),
   folder_names: Object.fromEntries([...d.folders.values()].map((f) => [f.id, f.name])),
   sorts: Object.fromEntries([...d.folders.values()].map((f) => [f.id, f.sort_by ?? null])),
+  archived: [...d.folders.values()].filter((f) => f.archived_at !== undefined).map((f) => f.id).toSorted(),
   descriptions: Object.fromEntries([...d.folders.values()].flatMap((f) => (f.description ? [[f.id, f.description]] : []))),
   tasks: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.folder_id])),
   titles: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.title])),

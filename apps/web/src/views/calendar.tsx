@@ -243,7 +243,7 @@ export function CalendarBody({
   // Those still in the calendar: moved out of what it is filtered by elsewhere, say, one is let go of, as from a list.
   const elsewhere = [...(choice.ids ?? [])]
     .flatMap((id) => (shownTasks.some((t) => t.id === id) ? [] : (board.task(id) ?? [])))
-    .filter((t) => shows.task(t) && (t.done_at === null ? !!t.due && !t.paused : shows.ended) && board.editable(t.folder_id));
+    .filter((t) => shows.task(t) && (t.done_at === null ? !!t.due && !board.aside(t) : shows.ended) && board.editable(t.folder_id));
   useListed(withByDue(shownTasks, board.byDue(elsewhere)));
   // The year has nothing to choose.
   const batch = useBatch();

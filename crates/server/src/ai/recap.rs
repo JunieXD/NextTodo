@@ -239,8 +239,8 @@ pub fn prompt(j: &AiJob, snap: &Snapshot, owner: &str, postponed: &[(TaskId, i64
             summary.created_done += 1;
         }
     }
-    let waiting: Vec<&&Task> = tasks.iter().filter(|t| open(t) && !t.paused).collect();
-    summary.open_now = tasks.iter().filter(|t| open(t)).count();
+    let waiting: Vec<&&Task> = tasks.iter().filter(|t| b.active(t)).collect();
+    summary.open_now = tasks.iter().filter(|t| open(t) && b.archived(t.folder_id).is_none()).count();
     let mut late_now: Vec<&&Task> = waiting.iter().copied().filter(|t| past_due(t, &now)).collect();
     late_now.sort_by_key(|t| due_on(t).cloned());
     summary.overdue_now = late_now.len();

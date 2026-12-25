@@ -241,6 +241,10 @@ label.row.off > .row-inner { opacity: .5; }
 /* Tips at the top of “接下来”: the Android app's first-start one, the start time one. */
 .tip-card { margin: 8px 16px 4px; padding: 14px 16px 6px; border-radius: 14px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; line-height: 1.5; }
 .tip-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+/* On an archived folder's page, with the way back beside what it says (docs/ui.md#已归档的文件夹). */
+.tip-card.archived { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 6px 6px 16px; }
+.tip-card.archived .text-btn { flex: none; }
+.desk .tip-card.archived { margin: -2px 28px 8px; }
 
 /* A number, stepped by − and + or typed. */
 .stepper { display: inline-flex; align-items: center; padding: 2px; border-radius: 10px; background: var(--surface-container); }

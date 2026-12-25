@@ -29,8 +29,13 @@ fn counts(b: &Board, f: Option<FolderId>, name: &str) -> (String, usize, usize) 
 
 /// Folder `f` in a list, its line by `name` and as data.
 fn folder_line(b: &Board, f: &Folder, name: &str) -> (String, Value) {
-    let (text, pending, ready) = counts(b, Some(f.id), name);
-    (text, json!({ "path": b.path(Some(f.id)), "name": f.name, "pending": pending, "ready": ready }))
+    let (mut text, pending, ready) = counts(b, Some(f.id), name);
+    let mut data = json!({ "path": b.path(Some(f.id)), "name": f.name, "pending": pending, "ready": ready });
+    if b.archived(Some(f.id)).is_some() {
+        text += &format!(" · {}", tr!("已归档"));
+        data["archived"] = true.into();
+    }
+    (text, data)
 }
 
 pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
@@ -68,6 +73,11 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         lines.push(line);
         data.push(v);
     }
+    for f in b.archive() {
+        let (line, v) = folder_line(&b, f, &b.path(Some(f.id)));
+        lines.push(line);
+        data.push(v);
+    }
     Ok(Output { text: lines.join("\n"), data: data.into() })
 }
 
@@ -83,6 +93,10 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
         lines.push(format!("  {}", tr!("描述：")));
         lines.extend(text.trim_matches('\n').lines().map(|l| format!("    {l}")));
         data["description"] = text.into();
+    }
+    if let Some(away) = b.archived(f) {
+        lines.push(format!("  {}", tr!("已归档：事项不进 next 和日程，也不提醒，恢复用 resume 给出 {{path}}", path = b.path(Some(away)))));
+        data["archived"] = true.into();
     }
     if let Some((said, share)) = b.share(f).map(|s| shared(&b, s)) {
         lines.push(format!("  {said}"));
@@ -252,7 +266,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     }
     let snap = store::shown(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let mut folders = query.folders(b.folder_tree().into_iter().flatten().filter_map(|f| b.folder(f)));
+    let mut folders = query.folders(b.known_folders().into_iter().flatten().filter_map(|f| b.folder(f)));
     let folders_total = folders.len();
     folders.truncate(limit);
     let mut found: Vec<&Task> = snap
@@ -261,8 +275,8 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
         .filter(|t| b.shows(t.folder_id, Show::Tree) && (query.numbers(&b.label(t)).is_some() || query.finds(t, b.attachments(t))))
         .collect();
     b.sort(&mut found);
-    // The one with the number looked for before all others, done or not.
-    found.sort_by_key(|t| (query.numbers(&b.label(t)).unwrap_or(2), t.done_at.is_some()));
+    // The one with the number looked for before all others, done or not; those in archived folders after the rest.
+    found.sort_by_key(|t| (query.numbers(&b.label(t)).unwrap_or(2), t.done_at.is_some(), b.archived(t.folder_id).is_some()));
     let total = found.len();
     found.truncate(limit);
     // Those whose names have what was looked for, under their task.

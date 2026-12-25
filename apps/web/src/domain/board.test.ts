@@ -24,7 +24,7 @@ interface Case {
   name: string;
   today?: string;
   time?: string;
-  folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy; plugin?: PluginFolder }[];
+  folders: { id: string; parent?: string; name: string; key: string; sort?: SortBy; archived?: number; plugin?: PluginFolder }[];
   tasks: { id: string; folder?: string; key: string; created?: number; updated?: number; done_at?: number; dropped?: boolean; paused?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"]; tags?: string[]; starred?: boolean }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
@@ -49,6 +49,11 @@ interface Case {
     paths?: Record<string, string>;
     /** The tasks in a folder and its subfolders, by name. */
     within?: Record<string, string[]>;
+    /** The archived folders, by name, as they are listed; and the folders there are to pick, by path. */
+    archive?: string[];
+    tree?: string[];
+    /** The tasks elsewhere that wait for one in an archived folder, by name. */
+    held_by?: Record<string, string[]>;
     /** What “接下来” lists picked from a folder, `/` being the root, by name. */
     in_next?: Record<string, string[]>;
     /** What a kept filter, its folders by name, lets through of what can be done and of what can't yet. */
@@ -116,6 +121,7 @@ function snapshot(c: Omit<Case, "expect">, id: (name: string) => string): Snapsh
     created_at: 0,
     updated_at: 0,
     ...(f.sort && { sort_by: f.sort }),
+    ...(f.archived && { archived_at: f.archived }),
     ...(f.plugin && { plugin: f.plugin }),
   }));
   const tasks = c.tasks.map((t, i) => ({
@@ -225,6 +231,11 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   });
   test("within", () => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);
+  });
+  test("archive", () => {
+    if (c.expect.archive) expect(board.archive().map((f) => f.name)).toEqual(c.expect.archive);
+    if (c.expect.tree) expect(board.folderTree().map((f) => board.folderPath(f))).toEqual(c.expect.tree);
+    for (const [f, want] of Object.entries(c.expect.held_by ?? {})) expect(titles(board.heldBy(id(f))), f).toEqual(want);
   });
   test("in next", () => {
     for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.picks(t.folder_id, ticked(folder(f)), true))), f).toEqual(want);
@@ -442,6 +453,9 @@ function outputs(board: Board, c: Omit<Case, "expect">, id: (name: string) => st
     steps: perTask((t) => board.step(t) ?? null),
     completions: perTask((t) => board.completionsOf(t) ?? null),
     order: perFolder((f) => titles(board.tasksIn(f))),
+    archive: board.archive().map((f) => board.folderPath(f.id)),
+    tree: board.folderTree().map((f) => board.folderPath(f)),
+    held_by: perFolder((f) => (f ? titles(board.heldBy(f)) : [])),
     within: perFolder((f) => titles(board.within(f)).sort()),
     in_next: perFolder((f) => titles(board.next().filter((t) => board.picks(t.folder_id, ticked(f), true)))),
     // All but it, those it holds back from “接下来” there too.

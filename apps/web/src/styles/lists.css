@@ -79,7 +79,7 @@
 .title-star { flex: none; align-self: center; display: inline-flex; color: var(--warn); }
 .title-star svg { width: .9em; height: .9em; fill: currentColor; }
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
-.task:is(.waiting, .paused, .done-today) .task-title { color: var(--on-surface-variant); }
+.task:is(.waiting, .paused, .archived, .done-today) .task-title { color: var(--on-surface-variant); }
 /* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
 .task.theirs > .row-inner > :not(.people) { opacity: .55; }
 .task.done .task-title, .task.dropped .task-title { --strike: color-mix(in srgb, var(--outline), transparent 40%); color: var(--on-surface-faint); text-decoration: line-through; text-decoration-color: var(--strike); }
@@ -188,6 +188,9 @@
 /* Found by a search, with no arrow: in line with the tasks found under it. */
 .folder-row.found { --sep-left: 52px; }
 .folder-row.found > .row-inner { padding-left: 16px; }
+/* Archived, out of the way of the others (docs/ui.md#已归档的文件夹). */
+.folder-row.away .folder-main > span:first-child, .sb-item.away:not(.on) { color: var(--on-surface-variant); }
+:is(.folder-row, .sb-item:not(.on)).away .folder-glyph { opacity: .6; }
 .unfold { flex: none; align-self: stretch; display: flex; align-items: center; gap: 4px; margin: -10px 0; padding: 10px 0; }
 .unfold .tw { width: 16px; display: grid; place-items: center; color: var(--outline); transition: transform .15s; }
 .unfold.open .tw { transform: rotate(90deg); }

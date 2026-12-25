@@ -9,6 +9,7 @@ import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Mutation } from "../api/types/Mutation";
 import type { Op } from "../api/types/Op";
+import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { TaskUpdate } from "../api/types/TaskUpdate";
 import { tr } from "../i18n";
@@ -19,7 +20,7 @@ import { depAdd, depRemove, relink } from "./apply/dependencies";
 import { deviceAlias, deviceNote, deviceRemove, deviceRequest, deviceSet } from "./apply/devices";
 import { folderCreate, folderDelete, folderUpdate } from "./apply/folders";
 import { aiJobCreate, aiJobDelete, aiJobRetry } from "./apply/jobs";
-import { areaIn } from "./apply/places";
+import { archived, areaIn, subtreeTasks } from "./apply/places";
 import { pluginAutoUpdate, pluginBadge, pluginCard, pluginEnable, pluginInstall, pluginMark, pluginRemove, pluginRollback, pluginScope, pluginSet } from "./apply/plugins";
 import { prefsSet } from "./apply/prefs";
 import { retagAll } from "./apply/tags";
@@ -160,44 +161,52 @@ function run(cx: Cx, op: Op) {
   }
 }
 
+/** As `Board.holdsUp`, `t` in its folder as that is now, archived or not. */
+const held = (cx: Cx, t: Task) => holdsUp(t, !!t.paused || archived(cx, t.folder_id), cx.local);
+
 /** As `Cx::settle` in mutate/mod.rs: of the tasks due some days after their prerequisites are done that
  * the change concerns, gives those with all of them done the day it was made, and takes that back
  * from those a prerequisite came to hold up in it, but for a repeating one done before, its time come
  * round again (docs/design/dates.md#前置完成后的截止). */
 function settle(cx: Cx) {
-  const local = cx.local;
   const concerned = new Set<TaskId>();
   // A prerequisite that came to hold up a task, and the task, as `depKey` has them.
-  const held = new Set<string>();
+  const newly = new Set<string>();
   // Tasks that came to hold up those after them, or stopped.
   const turned: [TaskId, boolean][] = [];
   for (const e of cx.effects) {
     if (e.kind === "task" && e.after) {
       if (!same(e.before?.due_after, e.after.due_after)) concerned.add(e.after.id);
-      const holds = holdsUp(e.after, local);
-      if (e.before && holds !== holdsUp(e.before, local)) turned.push([e.after.id, holds]);
+      const holds = held(cx, e.after);
+      // Moved, by what it was in then, which the change may have restored or deleted since.
+      if (e.before && (e.before.folder_id !== e.after.folder_id || holds !== held(cx, e.before))) turned.push([e.after.id, holds]);
+    } else if (e.kind === "folder" && e.before && e.after) {
+      // Archived or taken back out, itself or with where it is: the repeating tasks in it hold up nothing meanwhile.
+      const as = (f: Folder) => [f.archived_at === undefined, f.parent_id];
+      if (same(as(e.before), as(e.after)) || !cx.d.folders.has(e.after.id)) continue;
+      for (const t of subtreeTasks(cx, e.after.id)) if (t.due?.repeat) turned.push([t.id, held(cx, t)]);
     } else if (e.kind === "dependency") {
       const dep = (e.before ?? e.after)!;
       concerned.add(dep.after);
-      if (e.after) held.add(depKey(dep.before, dep.after));
+      if (e.after) newly.add(depKey(dep.before, dep.after));
     }
   }
   for (const [id, holds] of turned) {
     for (const dep of cx.d.dependencies.values()) {
       if (dep.before !== id) continue;
       concerned.add(dep.after);
-      if (holds) held.add(depKey(dep.before, dep.after));
+      if (holds) newly.add(depKey(dep.before, dep.after));
     }
   }
   for (const id of concerned) {
     const t = cx.d.tasks.get(id);
     if (!t?.due_after) continue;
-    const holding = [...cx.d.dependencies.values()].filter((dep) => dep.after === id && holdsUp(cx.d.tasks.get(dep.before)!, local));
+    const holding = [...cx.d.dependencies.values()].filter((dep) => dep.after === id && held(cx, cx.d.tasks.get(dep.before)!));
     // As the rules have it, in a plugin's view-only folder too.
     const unbarred = cx.unbarred;
     cx.unbarred = true;
-    if (!t.unlocked_on && !holding.length) updateTask(cx, t, { ...t, unlocked_on: local.today });
-    else if (t.unlocked_on && holding.some((dep) => held.has(depKey(dep.before, id)) && !comesRound(cx.d.tasks.get(dep.before)!))) {
+    if (!t.unlocked_on && !holding.length) updateTask(cx, t, { ...t, unlocked_on: cx.local.today });
+    else if (t.unlocked_on && holding.some((dep) => newly.has(depKey(dep.before, id)) && !comesRound(cx.d.tasks.get(dep.before)!))) {
       updateTask(cx, t, { ...t, unlocked_on: undefined });
     }
     cx.unbarred = unbarred;

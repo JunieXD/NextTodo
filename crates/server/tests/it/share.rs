@@ -252,7 +252,7 @@ async fn a_shared_folder_moves_and_is_renamed_only_by_its_owner() {
     let s = shared().await;
     let t = &s.t;
     let r = t.tool(&s.bob, "rename", json!({ "folder": "@alice/装修", "name": "新家" })).await;
-    assert_eq!(r.body["message"], "仅共享人可改名、移动或删除共享的文件夹");
+    assert_eq!(r.body["message"], "仅共享人可改名、移动、归档或删除共享的文件夹");
     // Its subfolders are everyone's to change.
     t.ok(&s.bob, "rename", json!({ "folder": "@alice/装修/水电", "name": "水电改造" })).await;
     // Bob sees it at the top of his tree, wherever Alice keeps it.

@@ -791,7 +791,7 @@ test("sharing: undoing a move links nothing again that has been moved to another
 
 test("sharing: a shared folder is its owner's to change, goes into no other, and people are added online", () => {
   const d = sharing();
-  const owners = "仅共享人可改名、移动或删除共享的文件夹";
+  const owners = "仅共享人可改名、移动、归档或删除共享的文件夹";
   expect(() => apply(d, [{ op: "folder.update", id: id(6), name: "旧家" }], cx)).toThrow(owners);
   expect(() => apply(d, [{ op: "folder.delete", id: id(6) }], cx)).toThrow(owners);
   expect(() => apply(d, [{ op: "folder.update", id: id(1), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能移入另一个共享的文件夹");

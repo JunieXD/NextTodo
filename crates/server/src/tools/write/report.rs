@@ -178,6 +178,19 @@ pub(super) fn report(
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
     }
+    let archived = effects.iter().filter_map(|e| match e {
+        Effect::Folder(Change::Updated { before, after }) if before.archived_at.is_none() && after.archived_at.is_some() => Some(after.id),
+        _ => None,
+    });
+    let mut held: Vec<&Task> = archived.flat_map(|f| b.held_by(f)).collect();
+    b.sort(&mut held);
+    held.dedup_by_key(|t| t.id);
+    if !held.is_empty() {
+        let items: Vec<String> = held.iter().map(|t| text::item(b, t)).collect();
+        let tasks = log::listed(&items, LISTED);
+        lines.push(tr!("别处仍有 {{count}} 项在等其中的事项：{{tasks}}", count = held.len(), tasks = tasks));
+        data["still_waiting"] = held.iter().map(|t| task_view(b, t)).collect();
+    }
     // Set now, a deadline later than a task after it is to be done by is most likely a mistake, or has that to be put off too.
     let set = |e: &Effect| match e {
         Effect::Task(Change::Created(t)) => Some(t.id),

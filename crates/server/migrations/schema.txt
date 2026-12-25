@@ -1740,3 +1740,14 @@ table tasks:
         starred INTEGER NOT NULL DEFAULT 0 CHECK (starred IN (0, 1)),
         UNIQUE (owner_id, number)
     ) STRICT
+-- migration 96
+table folders:
+    CREATE TABLE folders (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        parent_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+    , color TEXT, icon TEXT, description TEXT NOT NULL DEFAULT '', sort_by TEXT, plugin TEXT, access TEXT CHECK (access IN ('edit', 'view', 'hidden') AND plugin IS NOT NULL OR access IS NULL AND plugin IS NULL), show TEXT CHECK (show IS NULL OR (access IN ('edit', 'view') AND json_valid(show))), plugins TEXT CHECK (plugins IS NULL OR (access = 'hidden' AND plugins IN ('read', 'write'))), archived_at INTEGER) STRICT

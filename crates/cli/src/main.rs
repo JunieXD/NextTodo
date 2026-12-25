@@ -318,8 +318,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Reopen(args) => write("reopen", given(args), j),
         Command::Skip(args) => write("skip", given(args), j),
         Command::Snooze(args) => write("snooze", given(args), j),
-        Command::Pause(args) => write("pause", given(args), j),
-        Command::Resume(args) => write("resume", given(args), j),
+        Command::Pause(args) => write("pause", with_items(given(&args), &args.items), j),
+        Command::Resume(ResumeArgs { items }) => write("resume", with_items(json!({}), &items), j),
         Command::Mkdir(args) => write("mkdir", given(args), j),
         Command::Describe(DescribeArgs { folder, description, clear: _ }) => {
             write("describe", json!({ "folder": folder, "description": description.unwrap_or_default() }), j)

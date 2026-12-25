@@ -52,6 +52,7 @@ export function folderUpdate(cx: Cx, op: OpOf<"folder.update">) {
   if (op.color !== undefined) f.color = op.color;
   if (op.icon !== undefined) f.icon = op.icon;
   if (op.description !== undefined) f.description = op.description;
+  if (op.archived !== undefined) f.archived_at = op.archived ? (f.archived_at ?? cx.now) : undefined;
   if (op.show !== undefined) {
     // As in mutate/folders.rs: not another's, shared.
     if (!f.plugin || f.plugin.id !== cx.plugin || ownerIn(cx, f.id) !== cx.me) throw unownedShow();
@@ -86,12 +87,12 @@ export function unclaimed(cx: Cx, f: Folder): Folder {
  * name apart from the user's, takes one free among them. */
 export function disowned(cx: Cx, f: Folder): Folder {
   const { plugin: _, ...own } = f;
-  return namedAmong(f) ? { ...own, name: copyName(f.name, (n) => nameTaken(cx, own, n)) } : own;
+  return namedAmong(f) ? { ...own, name: copyName(f.name, (n) => !!named(cx, own, n)) } : own;
 }
 
-/** Whether another folder beside `f`, among the names it is to be unique among, is called `name`. */
-function nameTaken(cx: Cx, f: Folder, name: string) {
-  return [...cx.d.folders.values()].some((o) => {
+/** Another folder beside `f`, among the names it is to be unique among, called `name`. */
+function named(cx: Cx, f: Folder, name: string): Folder | undefined {
+  return [...cx.d.folders.values()].find((o) => {
     // Folders others share are at the top of no tree of the user's.
     const elsewhere = cx.d.shares.get(o.id)?.owner !== undefined && cx.d.shares.get(o.id)!.owner !== cx.me;
     return o.id !== f.id && o.parent_id === f.parent_id && o.name === name && !elsewhere && namedAmong(o) === namedAmong(f);
@@ -99,7 +100,10 @@ function nameTaken(cx: Cx, f: Folder, name: string) {
 }
 
 function checkName(cx: Cx, f: Folder) {
-  if (nameTaken(cx, f, f.name)) throw new Rejected("conflict", tr("同一层级已有名为“{{name}}”的文件夹", { name: f.name }));
+  const other = named(cx, f, f.name);
+  if (!other) return;
+  const { name } = f;
+  throw new Rejected("conflict", other.archived_at === undefined ? tr("同一层级已有名为“{{name}}”的文件夹", { name }) : tr("同一层级已有名为“{{name}}”的文件夹，它已归档", { name }));
 }
 
 /** As `Cx::placed`: a plugin's fenced folder at the root, and none in one. */
@@ -125,7 +129,7 @@ export function updateFolder(cx: Cx, before: Folder, after: Folder) {
   // Its description and how it lists its tasks are of what is in it, which the members who can edit
   // change too.
   if (shared && from.owner !== cx.me && !same({ ...after, description: before.description, sort_by: before.sort_by }, before)) {
-    throw new Rejected("forbidden", tr("仅共享人可改名、移动或删除共享的文件夹"));
+    throw new Rejected("forbidden", tr("仅共享人可改名、移动、归档或删除共享的文件夹"));
   }
   let to = from;
   if (after.parent_id !== before.parent_id && after.parent_id !== null) {
@@ -178,7 +182,7 @@ export function deleteFolder(cx: Cx, id: FolderId) {
   spaceOf(cx, id);
   const share = cx.d.shares.get(id);
   if (share) {
-    if (share.owner !== cx.me) throw new Rejected("forbidden", tr("仅共享人可改名、移动或删除共享的文件夹"));
+    if (share.owner !== cx.me) throw new Rejected("forbidden", tr("仅共享人可改名、移动、归档或删除共享的文件夹"));
     for (const t of subtreeTasks(cx, id)) if (t.assignees.length) push(cx, { kind: "task", before: t, after: { ...t, assignees: [] } });
     push(cx, { kind: "share", before: share, after: null });
   } else if (!sharedRoot(cx, id)) {

@@ -118,7 +118,7 @@ fn restore_folder(step: Step<Folder>) -> Folder {
     // plugin's folder made the user's stays theirs.
     let its = step.before.plugin.is_some() && step.after.plugin.is_some();
     let plugin = if its { step.back(false, |f| f.plugin.clone()) } else { step.cur.plugin.clone() };
-    Folder { plugin, ..restore!(step, name, sort_by, color, icon, description) }
+    Folder { plugin, ..restore!(step, name, sort_by, archived_at, color, icon, description) }
 }
 
 /// Task `step.cur` with the step undone, but where it is; `again`, being that time of a repeating task once more. The times

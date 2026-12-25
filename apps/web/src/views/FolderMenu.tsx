@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -27,6 +27,7 @@ import { jobReminders } from "../remind-settings";
 import { isSendKey, useEnterSends } from "../ui/keys";
 import { ContextMenu, type MenuItem, MenuButton } from "../ui/menu";
 import { useAiNote } from "./AiNotes";
+import { useArchive } from "./archive";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
 import { useBatch } from "./batch";
 import { FolderLookDialog, RootLookDialog } from "./folder-look";
@@ -62,7 +63,7 @@ function useCopyFolder() {
   const { store } = useSession();
   return async (f: Folder) => {
     const parent = copyPlace(store.getView().board, f.id);
-    const taken = (n: string) => store.getView().board.subfolders(parent).some((s) => s.name === n);
+    const taken = (n: string) => store.getView().board.taken(parent, n);
     const name = await prompt({
       title: tr("复制“{{name}}”", { name: f.name }),
       label: tr("名称"),
@@ -260,8 +261,8 @@ interface FolderActions {
 /** The actions on `folder`, and the panel that moving, tidying or sharing it opens: in the root, making a
  * folder in it, the two of AI and its attachments; in a folder of the user's own, the most used in a row
  * of icons and those used less under 更多…; in one someone shares with the user, not changing that folder
- * itself, which is its owner's to do; in one shared with the user only to view, the few left. None for a
- * folder deleted meanwhile, say on another device. */
+ * itself, which is its owner's to do; in an archived one, nothing that puts more in it; in one shared with the user only
+ * to view, the few left. None for a folder deleted meanwhile, say on another device. */
 function useFolderActions(folder: FolderId | null): FolderActions | null {
   const commit = useCommit();
   const undo = useUndo();
@@ -277,6 +278,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const plugins = usePluginMenu(folder === null ? null : { folder });
   const [styling, setStyling] = useState(false);
   const describe = useDescribe();
+  const { archive, restore } = useArchive();
   const { board } = useView();
   const { user } = useSession();
   const hidden = usePrefs().hidden_from_next ?? [];
@@ -324,7 +326,10 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   };
   const remove = async () => {
     const inside = [...board.snapshot.tasks].filter((t) => t.folder_id && board.inSubtree(t.folder_id, f.id)).length;
-    const body = inside ? tr("其中的子文件夹和 {{count}} 个事项将一并删除，可撤销。", { count: inside }) : tr("其中的子文件夹将一并删除，可撤销。");
+    const said = inside ? tr("其中的子文件夹和 {{count}} 个事项将一并删除，可撤销。", { count: inside }) : tr("其中的子文件夹将一并删除，可撤销。");
+    // Out of sight on its page, they would go unnoticed.
+    const away = board.archive().filter((a) => a.id !== f.id && board.inSubtree(a.id, f.id)).length;
+    const body = away ? `${said}${tr("其中 {{count}} 个子文件夹已归档。", { count: away })}` : said;
     if (!(await confirm({ title: tr("删除“{{name}}”？", { name: f.name }), body, ok: tr("删除"), danger: true }))) return;
     const r = commit([{ op: "folder.delete", id: f.id }]);
     if (!r) return;
@@ -339,15 +344,15 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   // Shown on the folder's page, which the menu bar panel and the desktop widgets have no room for.
   const describing = inPanel ? [] : [{ icon: FileText, label: f.description ? tr("编辑描述") : tr("添加描述"), onSelect: () => describe(f.id) }];
   // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).
-  const away = hidden.includes(f.id);
+  const unlisted = hidden.includes(f.id);
   const hiding = {
     icon: EyeOff,
     label: tr("不在“接下来”中显示"),
-    checked: away,
+    checked: unlisted,
     onSelect: () => {
       const rest = hidden.filter((id) => id !== f.id);
-      if (!setPrefs({ hidden_from_next: away ? (rest.length ? rest : null) : [...hidden, f.id] })) return;
-      snack(away ? tr("“{{name}}”已在“接下来”中显示", { name: f.name }) : tr("“{{name}}”已不在“接下来”中显示", { name: f.name }));
+      if (!setPrefs({ hidden_from_next: unlisted ? (rest.length ? rest : null) : [...hidden, f.id] })) return;
+      snack(unlisted ? tr("“{{name}}”已在“接下来”中显示", { name: f.name }) : tr("“{{name}}”已不在“接下来”中显示", { name: f.name }));
     },
   };
   const sharingItem = shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : [];
@@ -356,26 +361,34 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     setMoving(false);
     setStyling(false);
   }
+  const away = board.archived(f.id) !== undefined;
   const create = { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) };
+  const restoring = { icon: ArchiveRestore, label: tr("恢复", { context: "archive" }), row: true, onSelect: () => restore(f.id) };
   const more = (items: MenuItem[]): MenuItem => ({ icon: Ellipsis, label: tr("更多"), items });
+  /** What it holds, and what is around it: nothing to add to it, archived. */
+  const inside = (batch?: MenuItem) => [...(away ? (batch ? [batch] : []) : either(batch)), ...sharingItem, ...attaching];
+  const set = [...describing, ...(away ? [] : noting), copying, ...(away ? [] : [hiding])];
   const menu = (batch?: MenuItem): MenuItem[] =>
     viewing
       ? [...sharingItem, ...attaching, ...(theirs ? [copying] : []), ...plugins.items]
       : theirs
-        ? [create, ...either(batch), ...sharingItem, ...attaching, more([...describing, ...noting, copying, hiding, ...plugins.items])]
+        ? [...(away ? [] : [create]), ...inside(batch), more([...set, ...plugins.items])]
         : [
-            { ...create, label: tr("新建"), row: true },
+            ...(away ? (f.archived_at === undefined ? [] : [restoring]) : [{ ...create, label: tr("新建"), row: true }]),
             { icon: Pencil, label: tr("重命名"), row: true, onSelect: rename },
             { icon: FolderInput, label: tr("移动"), row: true, onSelect: () => setMoving(true) },
             { icon: Trash2, label: tr("删除"), danger: true, row: true, onSelect: remove },
-            ...either(batch),
-            ...sharingItem,
-            ...attaching,
-            more([{ icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) }, ...describing, ...noting, copying, hiding, ...plugins.items]),
+            ...inside(batch),
+            more([
+              { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
+              ...set,
+              ...(away ? [] : [{ icon: Archive, label: tr("归档"), onSelect: () => archive(f.id) }]),
+              ...plugins.items,
+            ]),
           ];
   return {
     menu,
-    tidy: viewing ? null : tidying,
+    tidy: viewing || away ? null : tidying,
     editable: !viewing,
     panel: (
       <>

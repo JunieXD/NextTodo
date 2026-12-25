@@ -57,10 +57,8 @@ pub fn reminders<'a>(b: &Board<'a>, zone: &impl Zone, now: i64) -> Vec<Reminder<
 /// The unfinished tasks reminded of due by the end of `date`, earliest due first: what a daily digest of that
 /// day lists (docs/design/dates.md#提醒), as the web app's `digests` has it.
 pub fn digest<'a>(b: &Board<'a>, date: &Date) -> Vec<&'a Task> {
-    let mut left: Vec<&Task> = b
-        .tasks()
-        .filter(|t| t.done_at.is_none() && !t.paused && reminded(b, t) && t.due.as_ref().is_some_and(|d| d.date <= *date))
-        .collect();
+    let mut left: Vec<&Task> =
+        b.tasks().filter(|t| b.active(t) && reminded(b, t) && t.due.as_ref().is_some_and(|d| d.date <= *date)).collect();
     b.by_due(&mut left);
     left
 }
@@ -420,7 +418,7 @@ pub fn to_come<'a>(b: &Board<'a>, t: &Task, zone: &impl Zone, now: i64) -> Optio
 
 /// The reminders of `t`, one at each moment, but for those before the first date there is.
 fn reminders_of<'a>(b: &Board<'a>, t: &'a Task, zone: &impl Zone, now: i64) -> Vec<Reminder<'a>> {
-    if t.done_at.is_some() || t.paused {
+    if !b.active(t) {
         return Vec::new();
     }
     let due = t.due.as_ref().map(|d| Until { date: &d.date, time: d.time(), by: By::Due });

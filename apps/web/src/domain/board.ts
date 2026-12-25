@@ -22,7 +22,7 @@ import { type Moment, isoDate, isoTime } from "./dates";
 import { nextDue, nextStart, plus, shifted } from "./repeat";
 import { tr } from "../i18n";
 
-export type Status = "ready" | "waiting" | "paused" | "done" | "dropped";
+export type Status = "ready" | "waiting" | "paused" | "archived" | "done" | "dropped";
 
 /** Folder rank in the tree, manual order, id. */
 type Key = [number, string, string];
@@ -98,15 +98,11 @@ export function turned(tasks: Task[], was: Now, now: Now): boolean {
  * time has come round again, which takes back no due date it gave them (docs/design/dates.md#前置完成后的截止). */
 export const comesRound = (t: Task) => again(t) !== null;
 
-/** Whether `t` is paused and repeats: for as long, nothing waits for it, nor makes its deadline. One paused that doesn't
- * repeat is still to be done before the tasks after it (docs/design.md#暂停). */
-export const standsAside = (t: Task) => !!t.paused && !!t.due?.repeat;
-
-/** Whether the tasks after `t` wait for it `now`: it is not done, and if it repeats, it is not paused, and has not been
- * done yet or its current occurrence has begun (docs/design/repeat.md#重复). */
-export function holdsUp(t: Task, now: Now): boolean {
+/** Whether the tasks after `t` wait for it `now`: it is not done, and if it repeats, it is not put `aside`
+ * (`Board.aside`), and has not been done yet or its current occurrence has begun (docs/design/repeat.md#重复). */
+export function holdsUp(t: Task, aside: boolean, now: Now): boolean {
   const a = again(t);
-  return t.done_at === null && !standsAside(t) && (!a || !before(now, a.date, a.time));
+  return t.done_at === null && !(aside && !!t.due?.repeat) && (!a || !before(now, a.date, a.time));
 }
 
 /** A snapshot indexed for lookups, as of a moment, the user's `now`, for the user `me`. `null` as a
@@ -165,6 +161,8 @@ export class Board {
   private readonly viewedBy = new Map<FolderId, PluginId>();
   /** As `Board::places`: where what is in each folder in a plugin's folder shows, as all those it is in let it. */
   private readonly places = new Map<FolderId, Show[]>();
+  /** The archived folder each folder in one is in, the nearest, that folder itself too. */
+  private readonly away = new Map<FolderId, FolderId>();
   /** The folders others share with the user, by who shares them and name. */
   private readonly foreign: Folder[] = [];
   private readonly prerequisites = new Map<TaskId, TaskId[]>();
@@ -201,11 +199,11 @@ export class Board {
     for (const list of this.children.values()) list.sort((a, b) => cmp(a.sort_key, b.sort_key) || cmp(a.id, b.id));
     const username = (f: Folder) => this.username(shares.get(f.id)!.owner);
     this.foreign.sort((a, b) => cmp(username(a), username(b)) || cmp(a.name, b.name) || cmp(a.id, b.id));
-    type Walk = [FolderId | null, Share | undefined, PluginFolder | undefined, Show[] | undefined];
-    const stack: Walk[] = [...this.foreign].reverse().map((f) => [f.id, undefined, undefined, undefined]);
-    stack.push([null, undefined, undefined, undefined]);
+    type Walk = [FolderId | null, Share | undefined, PluginFolder | undefined, Show[] | undefined, FolderId | undefined];
+    const stack: Walk[] = [...this.foreign].reverse().map((f) => [f.id, undefined, undefined, undefined, undefined]);
+    stack.push([null, undefined, undefined, undefined, undefined]);
     while (stack.length) {
-      const [f, outer, around, shownAround] = stack.pop()!;
+      const [f, outer, around, shownAround, awayAround] = stack.pop()!;
       this.rank.set(f, this.rank.size);
       const within = (f ? shares.get(f) : undefined) ?? outer;
       const own = f ? this.folders.get(f)!.plugin : undefined;
@@ -215,7 +213,9 @@ export class Board {
       if (f && within) this.shared.set(f, within);
       if (f && plugin?.access === "view") this.viewedBy.set(f, plugin.id);
       if (f && shown) this.places.set(f, shown);
-      stack.push(...(this.children.get(f) ?? []).map((c): Walk => [c.id, within, plugin, shown]).reverse());
+      const away = f && this.folders.get(f)!.archived_at !== undefined ? f : awayAround;
+      if (f && away) this.away.set(f, away);
+      stack.push(...(this.children.get(f) ?? []).map((c): Walk => [c.id, within, plugin, shown, away]).reverse());
     }
     for (const t of snapshot.tasks) {
       this.tasks.set(t.id, t);
@@ -247,11 +247,11 @@ export class Board {
     return this.attached.get(t) ?? [];
   }
 
-  /** The attachments of the tasks in folder `f` and the folders in it, done and given up too, every one
-   * seen for the root but those out of the folder tree; the latest added first (docs/ui/attachments.md#附件页). */
+  /** The attachments of the tasks listed in folder `f` and the folders in it (`listedIn`), done and given up too; the latest
+   * added first (docs/ui/attachments.md#附件页). */
   attachmentsIn(f: FolderId | null): { attachment: Attachment; task: Task }[] {
     return this.snapshot.tasks
-      .filter((task) => this.inSubtree(task.folder_id, f) && this.shows(task.folder_id, "tree"))
+      .filter((task) => this.listedIn(task.folder_id, f))
       .flatMap((task) => this.attachments(task.id).map((attachment) => ({ attachment, task })))
       .sort((x, y) => y.attachment.created_at - x.attachment.created_at || cmp(y.attachment.id, x.attachment.id));
   }
@@ -372,6 +372,44 @@ export class Board {
     return !p || p.includes(place);
   }
 
+  /** The archived folder `f` is, or is in, the nearest (docs/design.md#归档). */
+  archived(f: FolderId | null): FolderId | undefined {
+    return f ? this.away.get(f) : undefined;
+  }
+
+  /** The archived folders, the one archived last first; not a plugin's that is out of the folder tree. */
+  archive(): Folder[] {
+    const list = [...this.folders.values()].filter((f) => f.archived_at !== undefined && this.shows(f.id, "tree"));
+    return list.sort((a, b) => b.archived_at! - a.archived_at! || cmp(a.id, b.id));
+  }
+
+  /** The tasks to do that folder `f` put aside as it was archived: not those in one inside it archived itself. */
+  archivedIn(f: FolderId): Task[] {
+    return this.sort([...this.tasks.values()].filter((t) => t.done_at === null && this.archived(t.folder_id) === f));
+  }
+
+  /** The tasks elsewhere, to do now or later, that wait for one in folder `f`, archived or to be: told of as it is. */
+  heldBy(f: FolderId): Task[] {
+    const holds = (id: TaskId) => this.inSubtree(this.tasks.get(id)!.folder_id, f) && this.holdsUp(this.tasks.get(id)!);
+    return this.sort([...this.tasks.values()].filter((t) => this.active(t) && (this.prerequisites.get(t.id) ?? []).some(holds)));
+  }
+
+  /** Whether `t` is put aside: paused, or in an archived folder. */
+  aside(t: Task): boolean {
+    return !!t.paused || this.archived(t.folder_id) !== undefined;
+  }
+
+  /** Whether `t` is to be done, now or later: neither ended nor put aside. */
+  active(t: Task): boolean {
+    return t.done_at === null && !this.aside(t);
+  }
+
+  /** Whether `t` is put aside and repeats: for as long, nothing waits for it, nor makes its deadline. One that doesn't
+   * repeat is still to be done before the tasks after it (docs/design.md#暂停). */
+  standsAside(t: Task): boolean {
+    return this.aside(t) && !!t.due?.repeat;
+  }
+
   /** Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
    * nobody. */
   mine(t: Task): boolean {
@@ -395,9 +433,9 @@ export class Board {
     return this.sharedRoot(a.folder_id) === this.sharedRoot(b.folder_id);
   }
 
-  /** The folders others share with the user. */
+  /** The folders others share with the user, but the archived ones. */
   sharedWithMe(): Folder[] {
-    return this.foreign;
+    return this.foreign.filter((f) => f.archived_at === undefined);
   }
 
   folder(id: FolderId): Folder | undefined {
@@ -452,6 +490,7 @@ export class Board {
 
   status(t: Task): Status {
     if (t.done_at !== null) return t.dropped ? "dropped" : "done";
+    if (this.archived(t.folder_id)) return "archived";
     if (t.paused) return "paused";
     return this.waitingOn(t) === 0 && !this.notStarted(t) ? "ready" : "waiting";
   }
@@ -468,13 +507,13 @@ export class Board {
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at !== null || t.paused) continue;
+      if (!this.active(t)) continue;
       if ((this.mine(t) || this.onCalendar(t)) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
       if (this.mine(t) && this.doneToday(t, this.now.today)) moments.push({ date: plus(this.now.today, 1) });
     }
     for (const [id, after] of this.dependents) {
       const t = this.tasks.get(id)!;
-      const a = !t.paused && after.some((x) => this.tasks.get(x)!.done_at === null && !standsAside(this.tasks.get(x)!)) && again(t);
+      const a = !this.aside(t) && after.some((x) => this.tasks.get(x)!.done_at === null && !this.standsAside(this.tasks.get(x)!)) && again(t);
       if (a) moments.push(a);
     }
     let next: Moment | null = null;
@@ -492,7 +531,7 @@ export class Board {
   }
 
   holdsUp(t: Task, at = this.now): boolean {
-    return holdsUp(t, at);
+    return holdsUp(t, this.aside(t), at);
   }
 
   /** Whether a repeating task done now would still hold up the tasks after it: its next time has
@@ -505,13 +544,13 @@ export class Board {
   /** Tasks that become ready once this one is done. */
   unlocks(t: Task): Task[] {
     if (!this.holdsUp(t) || this.heldAgain(t)) return [];
-    return this.after(t).filter((a) => a.done_at === null && !a.paused && this.waitingOn(a) === 1 && !this.notStarted(a));
+    return this.after(t).filter((a) => this.active(a) && this.waitingOn(a) === 1 && !this.notStarted(a));
   }
 
   /** Each task holding up open tasks after it, directly or through others holding them up, and the one
    * of them it is to be done by first (`toMake`: as its span starts, if it has one), where that is before
    * the task itself is due, or the task has no deadline; of those at once, the first by ID
-   * (docs/design/dates.md#后续的截止). None of them paused, but those past one that doesn't repeat count. */
+   * (docs/design/dates.md#后续的截止). None of them put aside, but those past one that doesn't repeat count. */
   dueBy(): ReadonlyMap<TaskId, Dated> {
     this.firstAfter ??= this.firstAfterOf(false);
     return this.firstAfter;
@@ -534,8 +573,8 @@ export class Board {
       let soonest: Dated | undefined;
       for (const a of this.dependents.get(id) ?? []) {
         const after = this.tasks.get(a)!;
-        if (standsAside(after) || (!asIf && after.done_at !== null)) continue;
-        for (const c of [dated(after) && !after.paused ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
+        if (this.standsAside(after) || (!asIf && after.done_at !== null)) continue;
+        for (const c of [dated(after) && !this.aside(after) ? after : undefined, first.get(a)]) if (c && (!soonest || sooner(c, soonest))) soonest = c;
       }
       if (soonest) first.set(id, soonest);
     }
@@ -552,9 +591,9 @@ export class Board {
     const found: Dated[] = [];
     const todo = this.after(t);
     for (let a = todo.pop(); a; a = todo.pop()) {
-      if (a.done_at !== null || standsAside(a) || seen.has(a.id)) continue;
+      if (a.done_at !== null || this.standsAside(a) || seen.has(a.id)) continue;
       seen.add(a.id);
-      if (dated(a) && !a.paused) found.push(a);
+      if (dated(a) && !this.aside(a)) found.push(a);
       if (this.holdsUp(a)) todo.push(...this.after(a));
     }
     return found.sort((a, b) => (sooner(a, b) ? -1 : 1));
@@ -618,9 +657,20 @@ export class Board {
     return undefined;
   }
 
-  /** Those in the folder tree: not the plugins' folders kept out of it (docs/design/plugins/folders.md). */
+  /** Those in `f` as the folder tree shows them, or an archived one its own page: not the plugins' folders kept out of it
+   * (docs/design/plugins/folders.md), nor those archived themselves. */
   subfolders(f: FolderId | null): Folder[] {
-    return (this.children.get(f) ?? []).filter((c) => this.shows(c.id, "tree"));
+    return this.listed(f).filter((c) => c.archived_at === undefined);
+  }
+
+  /** Those in `f` that are the user's to find, the archived ones too. */
+  private listed(f: FolderId | null): Folder[] {
+    return (this.children.get(f) ?? []).filter((c) => this.known(c.id));
+  }
+
+  /** As `Board::taken`: whether a folder in `f` has `name`, an archived one too. */
+  taken(f: FolderId | null, name: string): boolean {
+    return this.listed(f).some((c) => c.name === name);
   }
 
   /** Whether there is a folder `f`: the root always, others until they are deleted. */
@@ -628,11 +678,16 @@ export class Board {
     return f === null || this.folders.has(f);
   }
 
-  /** As `Board::in_tree`: whether folder `f`, as kept in a setting, a filter or a page's address, is still one
-   * to pick and open: there, and in the folder tree, which a plugin's folder out of it, from an older device
-   * or an older backup, is not. */
-  inTree(f: FolderId | null): boolean {
+  /** As `Board::known`: whether folder `f`, as a page's address has it, is still one to open, archived or not: there, and
+   * not a plugin's out of the folder tree, from an older device or an older backup. */
+  known(f: FolderId | null): boolean {
     return this.hasFolder(f) && this.shows(f, "tree");
+  }
+
+  /** As `Board::in_tree`: whether folder `f`, as kept in a setting or a filter, is still one to pick: in the folder tree,
+   * which an archived one is not. */
+  inTree(f: FolderId | null): boolean {
+    return this.known(f) && this.archived(f) === undefined;
   }
 
   /** The folder `f` is in. */
@@ -648,7 +703,13 @@ export class Board {
 
   /** Every folder in the folder tree, as `everyFolder` orders them. */
   folderTree(): (FolderId | null)[] {
-    return this.everyFolder().filter((f) => this.shows(f, "tree"));
+    return this.knownFolders().filter((f) => this.archived(f) === undefined);
+  }
+
+  /** Every folder that is the user's to find: those of the folder tree, then the archived ones and those in them. */
+  knownFolders(): (FolderId | null)[] {
+    const away = (f: FolderId | null) => Number(this.archived(f) !== undefined);
+    return this.everyFolder().filter((f) => this.shows(f, "tree")).sort((a, b) => away(a) - away(b));
   }
 
   /** How deep a folder is: 0 for the root. */
@@ -677,6 +738,12 @@ export class Board {
       if (cur === root) return true;
       if (cur === null) return false;
     }
+  }
+
+  /** As `Board::listed_in`: whether what is in folder `f` is listed among all in `root`, every one seen for the root: not what
+   * is out of the folder tree, nor in a folder inside `root` archived itself. */
+  listedIn(f: FolderId | null, root: FolderId | null): boolean {
+    return this.inSubtree(f, root) && this.shows(f, "tree") && this.archived(f) === this.archived(root);
   }
 
   /** Whether `f` is a shared folder or has one inside. */
@@ -730,7 +797,7 @@ export class Board {
     return f ? this.folders.get(f)!.name : (this.snapshot.prefs?.root_name ?? tr("根目录"));
   }
 
-  /** The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`. */
+  /** The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`, an archived one too. */
   findFolder(path: string): FolderId | null | undefined {
     let cur: FolderId | null = null;
     const names = path.split("/").map((s) => s.trim()).filter(Boolean);
@@ -741,7 +808,7 @@ export class Board {
       cur = found.id;
     }
     for (const name of names) {
-      const found: Folder | undefined = this.subfolders(cur).find((f) => f.name === name);
+      const found: Folder | undefined = this.listed(cur).find((f) => f.name === name);
       if (!found) return undefined;
       cur = found.id;
     }

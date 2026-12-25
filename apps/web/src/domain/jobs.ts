@@ -58,8 +58,7 @@ export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
  * can't carry, which would be lost: links, records of its times done, people it is assigned to, a pause, days off of
  * a region other than the one a repeat made of the text goes by. */
 export const readdable = (board: Board, t: Task) =>
-  t.done_at === null &&
-  !t.paused &&
+  board.active(t) &&
   !t.due_after &&
   !t.due?.repeat?.moved_from &&
   !(t.due?.repeat?.legal && (t.due.repeat.region ?? "CN") !== regionOf(prefsOf(board))) &&

@@ -27,7 +27,7 @@ export const laterTime = (later: Later, now: Date) =>
  * already, which `null` calls off; and the `dialog` of any other time. None for one that reminds of nothing now. */
 export function useLater(board: Board, t: Task, now: Date, onPick: (until: number | null) => void): { items: MenuItem[]; dialog: ReactNode } {
   const [custom, setCustom] = useState(false);
-  if (t.done_at !== null || t.paused) return { items: [], dialog: null };
+  if (!board.active(t)) return { items: [], dialog: null };
   const later = toCome(board, t, now);
   const items: MenuItem[] = LATER.map((l) => ({
     icon: l === "tomorrow" ? Sunrise : Timer,

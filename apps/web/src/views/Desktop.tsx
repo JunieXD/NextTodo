@@ -32,6 +32,7 @@ import { said } from "./plugin-switches";
 import { type PagedFilter, pageLine, takesNew, useListedBy } from "../next-filter";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
 import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
+import { ArchivedNote } from "./archived";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { Sidebar } from "./Sidebar";
@@ -169,7 +170,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   } else if (listing !== undefined) {
     // Gone meanwhile, out of the folder tree, or the plugin turned off here.
     main =
-      listing && !board.inTree(listing) ? (
+      listing && !board.known(listing) ? (
         <Redirect to="/folders" replace />
       ) : !attaching ? (
         <Redirect to={folderUrl(listing)} replace />
@@ -246,7 +247,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
   } else if (at === "filter") {
     main = filterPage ? <FilteredPage of={filterPage} now={now} /> : <Redirect to={home} replace />;
-  } else if (at !== "root" && !board.inTree(at)) {
+  } else if (at !== "root" && !board.known(at)) {
     main = <Redirect to="/folders" replace />;
   } else {
     const f = at === "root" ? null : board.folder(at)!;
@@ -263,6 +264,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     );
     const by = f && sharer(board, f.id);
     const viewing = !board.editable(id) && tr(" · 只读");
+    const adds = !viewing && !board.archived(id);
     const crumbs = by ? (
       tr("{{v1}} 共享{{v2}}", { v1: board.name(by), v2: viewing || "" })
     ) : (
@@ -274,18 +276,23 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       )
     );
     const icon = !batch.on && styled(board, id) && <FolderGlyph board={board} id={id} size={24} className="title-ic" />;
-    const description = f && !batch.on && <FolderDescription key={`${f.id} description`} folder={f} />;
+    const description = f && !batch.on && (
+      <>
+        <ArchivedNote folder={f.id} />
+        <FolderDescription key={`${f.id} description`} folder={f} />
+      </>
+    );
     main =
       view === "graph" ? (
         <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} scroll={false}>
           <FolderGraph folder={id} across now={now} />
         </Page>
       ) : typeof view !== "string" ? (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />} scroll={false}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && adds && <QuickAdd key={at} folder={id} />} scroll={false}>
           <PluginViewBody of={view} folder={f!.id} />
         </Page>
       ) : (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} description={description} add={!batch.on && adds && <QuickAdd key={at} folder={id} />}>
           <FolderBody key={at} folder={id} now={now} />
         </Page>
       );

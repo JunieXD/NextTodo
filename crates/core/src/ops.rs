@@ -403,6 +403,10 @@ pub struct FolderUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub description: Option<Description>,
+    /// Archives it with all in it, or takes it back out (docs/design.md#归档).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub archived: Option<bool>,
     /// Of the plugin's own folder, by that plugin only; `null` shows it everywhere.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]
@@ -427,6 +431,7 @@ impl FolderUpdate {
             color: None,
             icon: None,
             description: None,
+            archived: None,
             show: None,
             plugins: None,
         }

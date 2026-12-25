@@ -334,7 +334,7 @@ function restore<T extends object>(s: Step<T>, fields: readonly (keyof T)[]): T 
 /** Folder `s.cur` with the step undone, but where it is. Where it shows, which its plugin set, not of one made again with
  * its ID since, nor one whose plugin is gone; a plugin's folder made the user's stays theirs. */
 const restoreFolder = (s: Step<Folder>): Folder => ({
-  ...restore(s, ["name", "sort_by", "color", "icon", "description"]),
+  ...restore(s, ["name", "sort_by", "archived_at", "color", "icon", "description"]),
   ...(s.before.plugin && s.after.plugin && { plugin: back(s, false, (f) => f.plugin) }),
 });
 

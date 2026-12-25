@@ -60,6 +60,10 @@
     {
       "type": "object",
       "properties": {
+        "archived": {
+          "description": "Archives it with all in it, or takes it back out (docs/design.md#归档).",
+          "type": "boolean"
+        },
         "color": {
           "description": "`null` goes back to the default.",
           "anyOf": [

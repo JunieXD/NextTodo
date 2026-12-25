@@ -32,6 +32,10 @@ pub struct Folder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub sort_by: Option<SortBy>,
+    /// When it was archived, if it is, with all in it (docs/design.md#归档); one inside it may be on its own too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub archived_at: Option<i64>,
     /// On the folder a plugin made its own; what is in it is that plugin's too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -195,12 +199,6 @@ impl Task {
     /// Whether it has a due date that repeats.
     pub fn repeats(&self) -> bool {
         self.due.as_ref().is_some_and(|d| d.repeat.is_some())
-    }
-
-    /// Whether it is paused and repeats: for as long, nothing waits for it, nor makes its deadline. One paused that doesn't
-    /// repeat is still to be done before the tasks after it (docs/design.md#暂停).
-    pub fn stands_aside(&self) -> bool {
-        self.paused && self.repeats()
     }
 
     /// The time it is due now, should it repeat.

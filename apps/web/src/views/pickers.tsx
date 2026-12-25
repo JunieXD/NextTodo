@@ -164,7 +164,11 @@ export function TaskPicker({
   const top = link ? (board.sharedRoot(link.task.folder_id) ?? null) : null;
   // Deleted meanwhile, on another device say, out of the task's shared folder, the task moved, or out of the
   // folder tree, as a plugin's the task is in may be: from the top.
-  const at = board.inTree(nav.folder) && (!link || (board.sharedRoot(nav.folder) ?? null) === top) ? nav.folder : top;
+  // Nor an archived one, but the one the task is in.
+  const near = (f: FolderId | null) => board.known(f) && [undefined, link && board.archived(link.task.folder_id)].includes(board.archived(f));
+  const at = near(nav.folder) && (!link || (board.sharedRoot(nav.folder) ?? null) === top) ? nav.folder : top;
+  // One not there yet is made in the folder shown: not in an archived one, which takes nothing more.
+  const makes = link && board.archived(at) === undefined;
   const go = (folder: FolderId | null, move: "forth" | "back") => setNav({ folder, move });
   const field = useRef<HTMLLabelElement>(null);
   const color = useTaskColor();
@@ -175,7 +179,7 @@ export function TaskPicker({
     field.current!.parentElement!.scrollTo(0, 0);
   }, [at, searching]);
   const linked = new Set(link ? [link.task.id, ...(link.dir === "pred" ? board.before(link.task) : board.after(link.task)).map((t) => t.id)] : []);
-  const choice = (t: Task) => board.shows(t.folder_id, "tree") && (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
+  const choice = (t: Task) => near(t.folder_id) && (!link || (!linked.has(t.id) && board.together(t, link.task))) && (!only || only(t));
   const choices = board.snapshot.tasks.filter(choice);
   const open = (tasks: Task[]) => tasks.filter((t) => t.done_at === null);
   const row = (t: Task, path: boolean) => {
@@ -202,9 +206,9 @@ export function TaskPicker({
     const title = link ? checkTitle(query) : null;
     list = (
       <>
-        {(title?.ok || found.length > 0) && (
+        {((makes && title?.ok) || found.length > 0) && (
           <div className="group picker">
-            {link && title?.ok && (
+            {makes && title?.ok && (
               <button className="row dep add-row" onClick={() => (link.onCreate(title.value, at), onClose())}>
                 <div className="row-inner">
                   <Icon of={Plus} />
@@ -271,7 +275,7 @@ export function TaskPicker({
         </div>
         {subs.length + here.length === 0 && (
           <p className="empty">
-            {link
+            {makes
               ? tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("此处暂无可选的事项。") })
               : at === top
                 ? tr("暂无可选的事项。")
@@ -291,7 +295,7 @@ export function TaskPicker({
       <label className="search" ref={field}>
         <Icon of={Search} size={18} />
         {/* Back from the results, the folder's page shows again without sliding in. */}
-        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={link ? tr("搜索或新建") : tr("搜索")} autoComplete="off" />
+        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={makes ? tr("搜索或新建") : tr("搜索")} autoComplete="off" />
       </label>
       {list}
     </Modal>

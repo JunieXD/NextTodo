@@ -111,7 +111,7 @@ const reminded = (board: Board, t: Task) => (board.mine(t) || !!board.viewed(t.f
 
 /** The reminders of an unfinished task, one at each moment, as handled by `now`, saying as much as `telling` says. */
 function remindersOf(board: Board, t: Task, telling: Telling, now: number): Reminder[] {
-  if (t.done_at !== null || t.paused) return [];
+  if (!board.active(t)) return [];
   const due = t.due;
   const from = fromOf(t);
   const start = startOf(t);
@@ -225,7 +225,7 @@ const DIGEST_DAYS = 7;
  * day with none. */
 export function digests(board: Board, time: string): DailyDigest[] {
   const open = board
-    .byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && reminded(board, t)))
+    .byDue(board.snapshot.tasks.filter((t) => board.active(t) && reminded(board, t)))
     .flatMap((t) => (t.due ? [{ task: t.id, occurrence: occurrence(t), title: t.title, date: t.due.date }] : []));
   const today = day(board.now.today);
   const [h, m] = time.split(":").map(Number);

@@ -514,7 +514,9 @@ fn op(rng: &mut ChaCha8Rng, made: &mut Made) -> Value {
         "folder.update" | "folder.delete" if made.folders.is_empty() => json!({ "op": "task.drop", "id": task(rng, made) }),
         "folder.update" => {
             let mut o = json!({ "op": kind, "id": made.folders.choose(rng).unwrap() });
-            if rng.random_bool(0.6) {
+            if rng.random_bool(0.4) {
+                o["archived"] = rng.random_bool(0.7).into();
+            } else if rng.random_bool(0.6) {
                 o["parent_id"] = folder(rng, made).into();
             } else {
                 o["name"] = format!("n{}", rng.random_range(0..5)).into();

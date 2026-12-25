@@ -14,11 +14,12 @@ use super::{Write, WriteCx, folder_id};
 use crate::error::ApiError;
 use crate::reminders::Local;
 use crate::tools::args::{
-    DeleteArgs, DepAddArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, PauseArgs, RescheduleArgs, SnoozeArgs, TaskRef, TasksArgs, UndoArgs,
+    DeleteArgs, DepAddArgs, DepArgs, DoneArgs, DropArgs, MoveArgs, PauseArgs, RescheduleArgs, ResumeArgs, SnoozeArgs, TaskRef, TasksArgs,
+    UndoArgs,
 };
 use crate::tools::dates::when;
 use crate::tools::typed::{DoneWhen, LaterText};
-use crate::tools::{find_folder, find_task};
+use crate::tools::{find_task, not_archived, open_folder};
 
 /// Marks `tasks` done or open again; a repeating task done is due next time, counted from `today`,
 /// unless `end_repeat`, which stops it repeating so that it is done.
@@ -110,6 +111,7 @@ pub fn snooze(w: &WriteCx, a: SnoozeArgs) -> Result<Write, ApiError> {
     if t.paused {
         return Err(ApiError::conflict(tr!("事项 {{r}} 已暂停，请先用 resume 恢复", r = r)));
     }
+    not_archived(b, t.folder_id)?;
     let op = match a.until {
         None => {
             let h = reminders::to_come(b, t, &zone, w.now)
@@ -161,10 +163,21 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-/// Pauses tasks, those paused already staying so, with what they are paused for (docs/design.md#暂停).
+/// Pauses tasks, with what they are paused for (docs/design.md#暂停), and archives folders (docs/design.md#归档); those
+/// so already stay so.
 pub fn pause(w: &WriteCx, a: PauseArgs) -> Result<Write, ApiError> {
+    if a.tasks.is_empty() && a.folders.is_empty() {
+        return Err(ApiError::invalid(tr!("未指定要暂停的事项或要归档的文件夹"), Some("tasks".into())));
+    }
+    if a.tasks.is_empty() && a.note.is_some() {
+        return Err(ApiError::invalid(tr!("note 只用于暂停的事项，不用于归档的文件夹"), Some("note".into())));
+    }
     let mut ops = Vec::new();
-    for (r, t) in each(w, &a.tasks)? {
+    for path in &a.folders {
+        let id = folder_id(w.board, path, || tr!("根目录不能归档"))?;
+        ops.push(Op::FolderUpdate(FolderUpdate { archived: Some(true), ..FolderUpdate::of(id) }));
+    }
+    for (r, t) in once(w, &a.tasks)? {
         if t.done_at.is_some() {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已结束，不能暂停", r = r)));
         }
@@ -175,27 +188,50 @@ pub fn pause(w: &WriteCx, a: PauseArgs) -> Result<Write, ApiError> {
     Ok(ops.into())
 }
 
-/// Takes paused tasks up again, a repeating one from today, a past due date moving on (docs/design.md#暂停).
-pub fn resume(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
+/// Takes paused tasks and archived folders up again, a repeating task from today, a past due date moving on
+/// (docs/design.md#暂停).
+pub fn resume(w: &WriteCx, a: ResumeArgs) -> Result<Write, ApiError> {
+    let b = w.board;
     let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())))?;
+    if a.tasks.is_empty() && a.folders.is_empty() {
+        return Err(ApiError::invalid(tr!("未指定要恢复的事项或文件夹"), Some("tasks".into())));
+    }
     let mut ops = Vec::new();
-    for (r, t) in each(w, &a.tasks)? {
+    for path in &a.folders {
+        let id = folder_id(b, path, || tr!("根目录不能归档"))?;
+        match b.archived(Some(id)) {
+            Some(away) if away == id => {}
+            Some(away) => {
+                let (path, away) = (b.path(Some(id)), b.path(Some(away)));
+                return Err(ApiError::conflict(tr!("文件夹 {{path}} 随 {{away}} 归档，请恢复 {{away}}", path = path, away = away)));
+            }
+            None => return Err(ApiError::conflict(tr!("文件夹 {{path}} 没有归档", path = b.path(Some(id))))),
+        }
+        ops.push(Op::FolderUpdate(FolderUpdate { archived: Some(false), ..FolderUpdate::of(id) }));
+        // In an archived one still, its tasks stay as they are.
+        let within = b.folder(id).expect("found by path").parent_id;
+        if b.archived(within).is_none() {
+            ops.extend(b.archived_in(id).into_iter().filter(|t| !t.paused).filter_map(|t| from_today(t, today)).map(Op::TaskUpdate));
+        }
+    }
+    for (r, t) in once(w, &a.tasks)? {
         if !t.paused {
             return Err(ApiError::conflict(tr!("事项 {{r}} 没有暂停", r = r)));
         }
-        let moved = t.due.as_ref().and_then(|due| Some((due, due.repeat.as_ref()?.resumed(&due.date, today)?)));
-        ops.push(Op::TaskUpdate(TaskUpdate {
-            start: moved.as_ref().and_then(|(due, next)| t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), next)))),
-            due: moved.map(|(due, next)| {
-                let mut due = due.clone();
-                due.moved_on(next);
-                Some(due)
-            }),
-            paused: Some(false),
-            ..TaskUpdate::of(t.id)
-        }));
+        let update = from_today(t, today).unwrap_or_else(|| TaskUpdate::of(t.id));
+        ops.push(Op::TaskUpdate(TaskUpdate { paused: Some(false), ..update }));
     }
     Ok(ops.into())
+}
+
+/// Repeating task `t` taken up again `today`, should its due date be past: that moved on, with the start.
+fn from_today(t: &Task, today: &Date) -> Option<TaskUpdate> {
+    let due = t.due.as_ref()?;
+    let next = due.repeat.as_ref()?.resumed(&due.date, today)?;
+    let start = t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), &next)));
+    let mut due = due.clone();
+    due.moved_on(next);
+    Some(TaskUpdate { start, due: Some(Some(due)), ..TaskUpdate::of(t.id) })
 }
 
 /// The tasks `refs`, at least one, each once.
@@ -203,6 +239,10 @@ pub(super) fn each<'a>(w: &'a WriteCx, refs: &'a [TaskRef]) -> Result<Vec<(&'a T
     if refs.is_empty() {
         return Err(ApiError::invalid(tr!("至少需要指定一个事项"), Some("tasks".into())));
     }
+    once(w, refs)
+}
+
+fn once<'a>(w: &'a WriteCx, refs: &'a [TaskRef]) -> Result<Vec<(&'a TaskRef, &'a Task)>, ApiError> {
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
     for r in refs {
@@ -219,7 +259,7 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
     if a.tasks.is_empty() && a.folders.is_empty() {
         return Err(ApiError::invalid(tr!("未指定要移动的事项或文件夹"), None));
     }
-    let to = find_folder(b, &a.to)?;
+    let to = open_folder(b, &a.to)?;
     let mut ops = Vec::new();
     for r in &a.tasks {
         let t = find_task(b, r)?;

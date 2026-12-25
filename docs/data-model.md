@@ -65,6 +65,7 @@
 | color | TEXT，可空 | [颜色](ui.md#文件夹的颜色和图标)：预设的 `red`、`orange`、`amber`、`yellow`、`lime`、`green`、`teal`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`brown`、`gray`，或自己调的 `#rrggbb`（写的时候大小写都行，存成小写）；空表示默认 |
 | icon | TEXT，可空 | [图标](ui.md#文件夹的颜色和图标)：`briefcase`、`graduation-cap`、`book`、`pen`、`file`、`laptop`、`code`、`flask`、`calculator`、`lightbulb`、`target`、`house`、`cart`、`utensils`、`coffee`、`shirt`、`baby`、`paw`、`heart`、`gift`、`dumbbell`、`bike`、`heart-pulse`、`pill`、`wallet`、`piggy-bank`、`plane`、`car`、`map-pin`、`music`、`camera`、`palette`、`gamepad`、`star`、`flag`、`rocket`、`trophy`、`wrench`、`leaf`、`users`，依次是界面上那 40 个图标；空表示默认 |
 | description | TEXT | [描述](design.md#文件夹)，Markdown，最长 20000 字；除换行和制表符外不含控制字符；空字符串表示没有 |
+| archived_at | INTEGER，可空 | [归档](design.md#归档)的时刻，空表示没有归档；只记在归档的那一层，里面的子文件夹和事项随它 |
 | plugin | TEXT，可空 | [插件的文件夹](design/plugins/folders.md)：建它的插件的 ID，只在插件建的那一层上，里面的子文件夹和事项随它 |
 | access | TEXT，可空 | 插件以外的人能做什么：`edit`、`view`、`hidden`；有 `plugin` 时才有 |
 | show | TEXT，可空 | `edit`、`view` 的里面的事项出现在哪里：JSON 数组，`tree`、`next`、`calendar`、`reminders` 里的几个；空是全部 |

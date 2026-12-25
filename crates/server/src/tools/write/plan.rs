@@ -14,7 +14,7 @@ use crate::error::ApiError;
 use crate::tools::args::{AddArgs, ApplyArgs, Plan, PlanRef, PlanTask, TaskRef};
 use crate::tools::dates::{RepeatGiven, defaults_for, new_due, others, when};
 use crate::tools::typed::DueText;
-use crate::tools::{find_folder, find_task};
+use crate::tools::{find_task, open_folder};
 
 /// Finds folders by path, adding operations to create the ones that are missing.
 pub(super) struct Folders<'a, 'b> {
@@ -30,7 +30,7 @@ impl Folders<'_, '_> {
         let mut names = path.split('/').map(str::trim).filter(|s| !s.is_empty());
         if path.trim_start().starts_with('@') {
             full = format!("{}/{}", names.next().unwrap_or_default(), names.next().unwrap_or_default());
-            cur = find_folder(self.board, &full)?;
+            cur = open_folder(self.board, &full)?;
         }
         for name in names {
             full = format!("{full}/{name}");
@@ -39,6 +39,10 @@ impl Folders<'_, '_> {
             cur = Some(match existing {
                 Some(id) => id,
                 None => {
+                    // There all the same, it is archived.
+                    if self.board.find_folder(&full).is_some() {
+                        open_folder(self.board, &full)?;
+                    }
                     let id = FolderId(Uuid::now_v7());
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
                     ops.push(Op::FolderCreate(FolderCreate {

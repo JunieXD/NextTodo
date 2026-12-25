@@ -20,6 +20,7 @@ import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-fo
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag, useTreeDrag } from "./drag";
 import { useSyncNow } from "./DriveSync";
+import { ArchivedTree } from "./archived";
 import { FolderGlyph, LookGlyph } from "./folder-look";
 import { FolderContextMenu, usePlaceFolder } from "./FolderMenu";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
@@ -233,6 +234,18 @@ function Tree({ scroll, at, go }: { scroll: RefObject<HTMLDivElement | null>; at
           {board.sharedWithMe().map((f) => tree(f.id, null, 0))}
         </div>
       )}
+      <ArchivedTree
+        item={(id) => (
+          <FolderContextMenu key={id} folder={id}>
+            <button className={`sb-item away${at === id ? " on" : ""}`} style={{ paddingLeft: 10 }} onClick={() => go(folderUrl(id))}>
+              <span className="tw" />
+              <FolderGlyph board={board} id={id} />
+              <span className="truncate">{board.place(id)}</span>
+              <span className="count">{board.within(id).filter((t) => t.done_at === null).length || ""}</span>
+            </button>
+          </FolderContextMenu>
+        )}
+      />
     </div>
   );
 }

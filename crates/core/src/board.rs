@@ -104,6 +104,8 @@ pub enum Status {
     },
     /// Left alone for a while (docs/design.md#暂停).
     Paused,
+    /// Not done, in an archived folder, paused itself too or not (docs/design.md#归档).
+    Archived,
     Done,
     /// Given up (docs/design.md#放弃): ended as done is.
     Dropped,
@@ -183,10 +185,10 @@ pub fn comes_round(t: &Task) -> bool {
     again(t).is_some()
 }
 
-/// Whether the tasks after `t` wait for it as of `now`: it is not done, and if it repeats, it is not paused, and
-/// has not been done yet or its current occurrence has begun (docs/design/repeat.md#重复).
-pub fn holds_up(t: &Task, now: &Now) -> bool {
-    t.done_at.is_none() && !t.stands_aside() && again(t).is_none_or(|(date, time)| !now.before(date, time))
+/// Whether the tasks after `t` wait for it as of `now`: it is not done, and if it repeats, it is not put `aside`
+/// (`Board::aside`), and has not been done yet or its current occurrence has begun (docs/design/repeat.md#重复).
+pub fn holds_up(t: &Task, aside: bool, now: &Now) -> bool {
+    t.done_at.is_none() && !(aside && t.repeats()) && again(t).is_none_or(|(date, time)| !now.before(date, time))
 }
 
 /// The folders a filter picks (docs/ui/next.md#接下来的筛选): those ticked, `None` the root, which is all of them,
@@ -215,6 +217,8 @@ pub struct Board<'a> {
     /// Where what is in each folder in a plugin's folder shows: where all the plugin folders it is in let
     /// it, as each one's `show` has it; nowhere in a hidden one.
     places: HashMap<FolderId, BTreeSet<Show>>,
+    /// The archived folder each folder in one is in, the nearest, that folder itself too.
+    archived: HashMap<FolderId, FolderId>,
     /// The folders others share with the user, by who shares them and name.
     foreign: Vec<&'a Folder>,
     before: HashMap<TaskId, Vec<TaskId>>,
@@ -257,11 +261,12 @@ impl<'a> Board<'a> {
         let mut shared = HashMap::new();
         let mut viewed = HashMap::new();
         let mut places = HashMap::new();
+        let mut archived = HashMap::new();
         let folder: HashMap<FolderId, &Folder> = s.folders.iter().map(|f| (f.id, f)).collect();
-        let mut stack: Vec<(Option<FolderId>, _, _, Option<BTreeSet<Show>>)> =
-            foreign.iter().rev().map(|f| (Some(f.id), None, None, None)).collect();
-        stack.push((None, None, None, None));
-        while let Some((f, within, plugin, shown)) = stack.pop() {
+        let mut stack: Vec<(Option<FolderId>, _, _, Option<BTreeSet<Show>>, _)> =
+            foreign.iter().rev().map(|f| (Some(f.id), None, None, None, None)).collect();
+        stack.push((None, None, None, None, None));
+        while let Some((f, within, plugin, shown, away)) = stack.pop() {
             rank.insert(f, rank.len());
             let within = f.and_then(|id| shares.get(&id).copied()).or(within);
             let own = f.and_then(|id| folder[&id].plugin.as_ref());
@@ -281,7 +286,9 @@ impl<'a> Board<'a> {
             if let (Some(id), Some(s)) = (f, &shown) {
                 places.insert(id, s.clone());
             }
-            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within, plugin, shown.clone())));
+            let away = f.filter(|id| folder[id].archived_at.is_some()).or(away);
+            archived.extend(f.zip(away));
+            stack.extend(children.get(&f).into_iter().flatten().rev().map(|c| (Some(c.id), within, plugin, shown.clone(), away)));
         }
         let mut contents: HashMap<Option<FolderId>, Vec<&Task>> = HashMap::new();
         for t in &s.tasks {
@@ -315,6 +322,7 @@ impl<'a> Board<'a> {
             shared,
             viewed,
             places,
+            archived,
             foreign,
             before,
             after,
@@ -462,6 +470,51 @@ impl<'a> Board<'a> {
         f.and_then(|f| self.places.get(&f)).is_none_or(|s| s.contains(&place))
     }
 
+    /// The archived folder `f` is, or is in, the nearest (docs/design.md#归档).
+    pub fn archived(&self, f: Option<FolderId>) -> Option<FolderId> {
+        self.archived.get(&f?).copied()
+    }
+
+    /// The archived folders, the one archived last first; not a plugin's that is out of the folder tree.
+    pub fn archive(&self) -> Vec<&'a Folder> {
+        let mut list: Vec<&Folder> =
+            self.folders.values().copied().filter(|f| f.archived_at.is_some() && self.shows(Some(f.id), Show::Tree)).collect();
+        list.sort_by_key(|f| (Reverse(f.archived_at), f.id));
+        list
+    }
+
+    /// The tasks to do that folder `f` put aside as it was archived: not those in one inside it archived itself.
+    pub fn archived_in(&self, f: FolderId) -> Vec<&'a Task> {
+        let mut list: Vec<&Task> = self.tasks().filter(|t| t.done_at.is_none() && self.archived(t.folder_id) == Some(f)).collect();
+        self.sort(&mut list);
+        list
+    }
+
+    /// The tasks elsewhere, to do now or later, that wait for one in archived folder `f`: told of as it is archived.
+    pub fn held_by(&self, f: FolderId) -> Vec<&'a Task> {
+        let holds = |id: &TaskId| self.in_subtree(self.tasks[id].folder_id, Some(f)) && self.holds_up(self.tasks[id]);
+        let mut list: Vec<&Task> =
+            self.tasks().filter(|t| self.active(t) && self.before.get(&t.id).into_iter().flatten().any(holds)).collect();
+        self.sort(&mut list);
+        list
+    }
+
+    /// Whether `t` is put aside: paused, or in an archived folder.
+    pub fn aside(&self, t: &Task) -> bool {
+        t.paused || self.archived(t.folder_id).is_some()
+    }
+
+    /// Whether `t` is to be done, now or later: neither ended nor put aside.
+    pub fn active(&self, t: &Task) -> bool {
+        t.done_at.is_none() && !self.aside(t)
+    }
+
+    /// Whether `t` is put aside and repeats: for as long, nothing waits for it, nor makes its deadline. One that doesn't
+    /// repeat is still to be done before the tasks after it (docs/design.md#暂停).
+    fn stands_aside(&self, t: &Task) -> bool {
+        self.aside(t) && t.repeats()
+    }
+
     /// The folders others share with the user.
     pub fn shared_with_me(&self) -> &[&'a Folder] {
         &self.foreign
@@ -471,10 +524,16 @@ impl<'a> Board<'a> {
         self.folders.get(&id).copied()
     }
 
-    /// Whether folder `f`, as kept in a setting or a filter, is still one to pick: there, and in the folder
-    /// tree, which a plugin's folder out of it, from an older device or an older backup, is not.
-    pub fn in_tree(&self, f: FolderId) -> bool {
+    /// Whether folder `f`, as kept in a setting or a filter, is still the user's to find, archived or not: there, and
+    /// not a plugin's out of the folder tree, from an older device or an older backup.
+    pub fn known(&self, f: FolderId) -> bool {
         self.folder(f).is_some() && self.shows(Some(f), Show::Tree)
+    }
+
+    /// Whether folder `f`, as kept in a setting or a filter, is still one to pick: in the folder tree, which an archived
+    /// one is not.
+    pub fn in_tree(&self, f: FolderId) -> bool {
+        self.known(f) && self.archived(Some(f)).is_none()
     }
 
     /// Prerequisites of a task.
@@ -497,6 +556,9 @@ impl<'a> Board<'a> {
         if t.done_at.is_some() {
             return if t.dropped { Status::Dropped } else { Status::Done };
         }
+        if self.archived(t.folder_id).is_some() {
+            return Status::Archived;
+        }
         if t.paused {
             return Status::Paused;
         }
@@ -506,12 +568,12 @@ impl<'a> Board<'a> {
     }
 
     pub fn holds_up(&self, t: &Task) -> bool {
-        holds_up(t, &self.now)
+        holds_up(t, self.aside(t), &self.now)
     }
 
     /// How many prerequisites `t` waits for as of `at`.
     pub fn waiting_on(&self, t: &Task, at: &Now) -> usize {
-        self.before.get(&t.id).into_iter().flatten().filter(|id| holds_up(self.tasks[*id], at)).count()
+        self.before.get(&t.id).into_iter().flatten().map(|id| self.tasks[id]).filter(|t| holds_up(t, self.aside(t), at)).count()
     }
 
     /// Whether a repeating task done now would still hold up the tasks after it: its next time has
@@ -549,10 +611,10 @@ impl<'a> Board<'a> {
         let mut seen = HashSet::from([t.id]);
         let mut todo = self.after(t);
         while let Some(a) = todo.pop() {
-            if a.done_at.is_some() || a.stands_aside() || !seen.insert(a.id) {
+            if a.done_at.is_some() || self.stands_aside(a) || !seen.insert(a.id) {
                 continue;
             }
-            if a.due.is_some() && !a.paused {
+            if a.due.is_some() && !self.aside(a) {
                 found.push(a);
             }
             if self.holds_up(a) {
@@ -606,16 +668,33 @@ impl<'a> Board<'a> {
         order
     }
 
-    /// The folders in `f` the folder tree shows.
+    /// The folders in `f` that are the user's to find, the archived ones too.
+    fn listed(&self, f: Option<FolderId>) -> impl Iterator<Item = &'a Folder> {
+        self.children.get(&f).into_iter().flatten().copied().filter(|c| self.known(c.id))
+    }
+
+    /// Whether a folder in `f` has `name`, an archived one too.
+    pub fn taken(&self, f: Option<FolderId>, name: &str) -> bool {
+        self.listed(f).any(|c| c.name.as_str() == name)
+    }
+
+    /// The folders in `f` as the folder tree shows them, or an archived one its own page: those archived themselves are
+    /// not among them.
     pub fn subfolders(&self, f: Option<FolderId>) -> Vec<&'a Folder> {
-        self.children.get(&f).into_iter().flatten().copied().filter(|c| self.shows(Some(c.id), Show::Tree)).collect()
+        self.listed(f).filter(|c| c.archived_at.is_none()).collect()
     }
 
     /// Every folder the folder tree shows, root first, each followed by its subfolders, then those shared
     /// with the user.
     pub fn folder_tree(&self) -> Vec<Option<FolderId>> {
+        self.known_folders().into_iter().filter(|&f| self.archived(f).is_none()).collect()
+    }
+
+    /// Every folder that is the user's to find: those of the folder tree as it shows them, then the archived ones and those
+    /// in them.
+    pub fn known_folders(&self) -> Vec<Option<FolderId>> {
         let mut list: Vec<_> = self.rank.keys().copied().filter(|&f| self.shows(f, Show::Tree)).collect();
-        list.sort_by_key(|f| self.rank[f]);
+        list.sort_by_key(|f| (self.archived(*f).is_some(), self.rank[f]));
         list
     }
 
@@ -630,6 +709,12 @@ impl<'a> Board<'a> {
                 None => return false,
             }
         }
+    }
+
+    /// Whether what is in folder `f` is listed among all in `root`, every one seen for the root: not what is out of the folder
+    /// tree, nor in a folder inside `root` archived itself.
+    pub fn listed_in(&self, f: Option<FolderId>, root: Option<FolderId>) -> bool {
+        self.in_subtree(f, root) && self.shows(f, Show::Tree) && self.archived(f) == self.archived(root)
     }
 
     /// Whether folder `f` is among those picked `by`: by the nearest of them on the way up from it, none when
@@ -686,7 +771,7 @@ impl<'a> Board<'a> {
         names
     }
 
-    /// The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`.
+    /// The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`, an archived one too.
     pub fn find_folder(&self, path: &str) -> Option<Option<FolderId>> {
         let mut names = path.split('/').map(str::trim).filter(|s| !s.is_empty());
         let mut cur = None;
@@ -698,7 +783,7 @@ impl<'a> Board<'a> {
             cur = Some(self.foreign.iter().find(|f| f.name.as_str() == name && self.shared[&f.id].owner == owner.id)?.id);
         }
         for name in names {
-            cur = Some(self.subfolders(cur).iter().find(|f| f.name.as_str() == name)?.id);
+            cur = Some(self.listed(cur).find(|f| f.name.as_str() == name)?.id);
         }
         Some(cur)
     }
@@ -767,15 +852,15 @@ impl<'a> Board<'a> {
     /// For each task holding up open tasks after it, directly or through others holding them up, the
     /// one of them it is to be done by first (`to_make`: as its span starts, if it has one), where that is
     /// before the task itself is due, or the task has no deadline; of those at once, the first by ID
-    /// (docs/design/dates.md#后续的截止). None of them paused, but those past one that doesn't repeat count.
+    /// (docs/design/dates.md#后续的截止). None of them put aside, but those past one that doesn't repeat count.
     pub fn due_by(&self) -> HashMap<TaskId, (&'a Task, &'a Due)> {
         let mut first: HashMap<TaskId, (&'a Task, &'a Due)> = HashMap::new();
         // Those after a task before it.
         for id in self.in_order().iter().rev().filter(|id| self.holds_up(self.tasks[*id])) {
             let after =
-                self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none() && !a.stands_aside());
+                self.after.get(id).into_iter().flatten().map(|a| self.tasks[a]).filter(|a| a.done_at.is_none() && !self.stands_aside(a));
             let soonest = after
-                .flat_map(|a| [a.due.as_ref().filter(|_| !a.paused).map(|d| (a, d)), first.get(&a.id).copied()])
+                .flat_map(|a| [a.due.as_ref().filter(|_| !self.aside(a)).map(|d| (a, d)), first.get(&a.id).copied()])
                 .flatten()
                 .min_by_key(|&(a, _)| (to_make(a), a.id));
             if let Some(s) = soonest {
@@ -795,17 +880,17 @@ impl<'a> Board<'a> {
             .tasks
             .values()
             .copied()
-            .filter(|t| t.done_at.is_none() && !t.paused && (self.mine(t) || self.on_calendar(t)))
+            .filter(|t| self.active(t) && (self.mine(t) || self.on_calendar(t)))
             .filter_map(|t| Some((t.start.as_ref()?, t.start_time.as_ref())));
         let again = self
             .after
             .iter()
             .filter(|(id, after)| {
-                !self.tasks[*id].paused && after.iter().any(|a| self.tasks[a].done_at.is_none() && !self.tasks[a].stands_aside())
+                !self.aside(self.tasks[*id]) && after.iter().map(|a| self.tasks[a]).any(|a| a.done_at.is_none() && !self.stands_aside(a))
             })
             .filter_map(|(id, _)| again(self.tasks[id]));
         let first = starts.chain(again).filter(|(date, time)| self.now.before(date, *time)).min();
-        let rests = self.tasks.values().any(|t| t.done_at.is_none() && !t.paused && self.mine(t) && self.done_today(t));
+        let rests = self.tasks.values().any(|t| self.active(t) && self.mine(t) && self.done_today(t));
         let back = rests.then(|| (self.now.today.plus(1), None));
         first.map(|(date, time)| (date.clone(), time.cloned())).into_iter().chain(back).min()
     }

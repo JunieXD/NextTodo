@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::board::{Board, Status};
-use nexttodo_core::model::{FolderId, Show, Task, TaskId};
+use nexttodo_core::model::{FolderId, Task, TaskId};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -19,8 +19,7 @@ pub fn graph(c: &Connection, cx: &Cx, a: GraphArgs) -> Result<Output, ApiError> 
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let scope = find_folder(&b, a.folder.as_deref().unwrap_or("/"))?;
     let shown = |t: &Task| a.all || t.done_at.is_none();
-    let mut nodes: Vec<&Task> =
-        snap.tasks.iter().filter(|t| shown(t) && b.in_subtree(t.folder_id, scope) && b.shows(t.folder_id, Show::Tree)).collect();
+    let mut nodes: Vec<&Task> = snap.tasks.iter().filter(|t| shown(t) && b.listed_in(t.folder_id, scope)).collect();
     let mut seen: HashSet<_> = nodes.iter().map(|t| t.id).collect();
     for i in 0..nodes.len() {
         let t = nodes[i];
@@ -65,7 +64,7 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
         let class = match b.status(t) {
             Status::Ready => "ready",
             // Grey as the app draws it.
-            Status::Waiting { .. } | Status::Paused => "waiting",
+            Status::Waiting { .. } | Status::Paused | Status::Archived => "waiting",
             Status::Done | Status::Dropped => "done",
         };
         let mut label = format!("{} {}", b.label(t), escape(t.title.as_str()));

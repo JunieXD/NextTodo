@@ -211,7 +211,7 @@ impl Cx<'_> {
         // gone (docs/api.md#改动).
         let behind = occurrence.as_ref().is_some_and(|o| t.paused || before.occurrence().is_some_and(|was| was != *o));
         // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
-        if *done == Some(true) && t.stands_aside() && occurrence.is_none() {
+        if *done == Some(true) && t.paused && t.repeats() && occurrence.is_none() {
             return Err(ApiError::invalid(tr!("“{{title}}”已暂停，请先恢复", title = t.title.as_str()), Some("done".into())));
         }
         // Done once given up, it was done after all, ending when it did; not a time of a

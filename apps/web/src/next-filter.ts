@@ -404,12 +404,12 @@ export function restsIn(board: Board, filter: NextFilter) {
   return (t: Task) => !ahead && board.doneToday(t, today) && board.making(t)!.date > today;
 }
 
-/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, paused too, as
- * it has it. */
+/** Whether “接下来” lists a task by `filter`; on a page, of what can be done, with what ended, or of what can't yet, put aside
+ * too, as it has it. */
 export function listedIn(board: Board, filter: NextFilter) {
   const [lets, rests] = [letsThrough(board, filter), restsIn(board, filter)];
   const { state } = filter;
-  const held = (t: Task) => ["waiting", "paused"].includes(board.status(t));
+  const held = (t: Task) => ["waiting", "paused", "archived"].includes(board.status(t));
   return (t: Task) => (state === undefined || held(t) === (state === "waiting")) && lets(t) && !rests(t);
 }
 

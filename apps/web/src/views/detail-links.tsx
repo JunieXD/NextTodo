@@ -11,7 +11,7 @@ import { tint } from "../ui/tint";
 import { tr } from "../i18n";
 import { AddFiles } from "./attachments";
 import { dueNote, followNote } from "./chain";
-import { pausedLabel } from "./rows";
+import { asideLabel } from "./rows";
 import { useTaskColor } from "./folder-look";
 
 /** How many still open are listed before 全部 N 项. */
@@ -45,8 +45,8 @@ export function Links({ dir, task, list, board, now, onOpen, onRemove }: {
   const note = (o: Task) => {
     if (o.done_at !== null) return null;
     if (!pred) return follows(o);
-    if (o.paused) return <span className="chain-note">{pausedLabel(o)}</span>;
-    if (o.due) return dueNote(o, now, countdown);
+    if (board.aside(o)) return <span className="chain-note">{asideLabel(board, o)}</span>;
+    if (o.due) return dueNote(board, o, now, countdown);
     const waits = board.waitingOn(o);
     return waits > 0 ? <span className="chain-note">{tr("等 {{count}} 项", { count: waits })}</span> : null;
   };

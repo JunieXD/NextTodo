@@ -31,6 +31,10 @@ icon?: FolderIcon | null,
  */
 description?: Description, 
 /**
+ * Archives it with all in it, or takes it back out (docs/design.md#归档).
+ */
+archived?: boolean, 
+/**
  * Of the plugin's own folder, by that plugin only; `null` shows it everywhere.
  */
 show?: Array<Show> | null, 

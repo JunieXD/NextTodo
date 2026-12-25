@@ -47,13 +47,14 @@ impl Cx<'_> {
             description: description.clone(),
             created_at: self.now,
             updated_at: self.now,
+            archived_at: None,
             plugin,
         };
         self.create_folder(f, &owner)
     }
 
     pub(super) fn folder_update(&mut self, op: &FolderUpdate) -> Result<(), ApiError> {
-        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, show, plugins } = op;
+        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, archived, show, plugins } = op;
         let (before, owner) = self.folder(*id)?;
         self.its_plugins(&before)?;
         let mut f = before.clone();
@@ -94,6 +95,9 @@ impl Cx<'_> {
         if let Some(description) = description {
             f.description = description.clone();
         }
+        if let Some(archived) = archived {
+            f.archived_at = archived.then(|| f.archived_at.unwrap_or(self.now));
+        }
         if let Some(parent_id) = parent_id {
             f.parent_id = *parent_id;
         }
@@ -116,10 +120,11 @@ impl Cx<'_> {
     }
 
     fn check_name(&self, owner: &str, f: &Folder) -> Result<(), ApiError> {
-        if store::folder_name_taken(self.c, owner, f)? {
-            return Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹", name = f.name.as_str())));
+        match store::folder_named(self.c, owner, f)? {
+            None => Ok(()),
+            Some(false) => Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹", name = f.name.as_str()))),
+            Some(true) => Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹，它已归档", name = f.name.as_str()))),
         }
-        Ok(())
     }
 
     /// Checks that folder `f`, a plugin's, is where it may be: a fenced one at the root, and none in one
@@ -172,7 +177,7 @@ impl Cx<'_> {
             && owner != self.user
             && (Folder { description: before.description.clone(), sort_by: before.sort_by, ..after.clone() }) != before
         {
-            return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
+            return Err(ApiError::forbidden(tr!("仅共享人可改名、移动、归档或删除共享的文件夹")));
         }
         let (new_owner, to) = if after.parent_id == before.parent_id {
             (owner.to_owned(), from.clone())
@@ -292,7 +297,7 @@ impl Cx<'_> {
         let space = self.space(owner, Some(id))?;
         if space.root == Some(id) {
             if owner != self.user {
-                return Err(ApiError::forbidden(tr!("仅共享人可改名、移动或删除共享的文件夹")));
+                return Err(ApiError::forbidden(tr!("仅共享人可改名、移动、归档或删除共享的文件夹")));
             }
             for t in store::subtree_tasks(self.c, id)?.into_iter().filter(|t| !t.assignees.is_empty()) {
                 let after = Task { assignees: Vec::new(), ..t.clone() };

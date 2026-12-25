@@ -442,6 +442,15 @@ impl<'a> Cx<'a> {
         self.done.seen.push(Seen { effect, before, after, kept });
     }
 
+    /// As `Board::holds_up`, `t` in its folder as that is now, archived or not.
+    fn holds_up(&self, t: &Task, local: &Now) -> Result<bool, ApiError> {
+        let aside = match t.folder_id {
+            Some(f) if t.repeats() && !t.paused => store::archived(self.c, f)?,
+            _ => t.paused,
+        };
+        Ok(holds_up(t, aside, local))
+    }
+
     /// Of the tasks due some days after their prerequisites are done that this change concerns, gives
     /// those with all of them done the day it was made, `local`'s, and takes that back from those a
     /// prerequisite came to hold up in it (docs/design/dates.md#前置完成后的截止). Only on such changes, not as the task
@@ -461,9 +470,19 @@ impl<'a> Cx<'a> {
                     if before.due_after != after.due_after {
                         concerned.insert(after.id);
                     }
-                    let holds = holds_up(after, local);
-                    if holds != holds_up(before, local) {
+                    let holds = self.holds_up(after, local)?;
+                    // Moved, by what it was in then, which the change may have restored or deleted since.
+                    if before.folder_id != after.folder_id || holds != self.holds_up(before, local)? {
                         turned.push((after.id, holds));
+                    }
+                }
+                // Archived or taken back out, itself or with where it is: the repeating tasks in it hold up nothing
+                // meanwhile (docs/design.md#归档).
+                Effect::Folder(Change::Updated { before, after })
+                    if before.archived_at.is_some() != after.archived_at.is_some() || before.parent_id != after.parent_id =>
+                {
+                    for t in store::subtree_tasks(self.c, after.id)?.into_iter().filter(Task::repeats) {
+                        turned.push((t.id, self.holds_up(&t, local)?));
                     }
                 }
                 Effect::Dependency(Link::Added(d)) => {
@@ -487,7 +506,7 @@ impl<'a> Cx<'a> {
             let mut holding = Vec::new();
             for d in store::task_dependencies(self.c, id)?.into_iter().filter(|d| d.after == id) {
                 let (p, _) = store::load_task(self.c, d.before)?.expect("a dependency's tasks are there");
-                if holds_up(&p, local) {
+                if self.holds_up(&p, local)? {
                     holding.push(p);
                 }
             }

@@ -35,6 +35,12 @@ export function sharedRoot(cx: Cx, f: FolderId | null): FolderId | null {
   return null;
 }
 
+/** Whether folder `f` is archived, or is in one that is (docs/design.md#归档); not one deleted since. */
+export function archived(cx: Cx, f: FolderId | null): boolean {
+  for (let cur = cx.d.folders.get(f!); cur; cur = cx.d.folders.get(cur.parent_id!)) if (cur.archived_at !== undefined) return true;
+  return false;
+}
+
 /** Whose folder `f` is: the owner of the shared folder it is in, else the user's. */
 export function ownerIn(cx: Cx, f: FolderId | null): string {
   const root = sharedRoot(cx, f);

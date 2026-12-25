@@ -118,7 +118,7 @@ export interface Span {
  * times repeating ones will be, their span moved with them; in folder order and manual order. */
 export function spansBetween(board: Board, from: string, to: string, now: Date, shows: Shows, month: boolean): Span[] {
   const spans: Span[] = [];
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.due?.from && shows.task(t) && (t.done_at === null ? !t.paused : shows.ended)))) {
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.due?.from && shows.task(t) && (t.done_at === null ? !board.aside(t) : shows.ended)))) {
     const add = (due: Due, later: boolean) => {
       const [start, end] = [due.from!.date, lastDay(due)];
       if ((month ? crossing(due) : lasting(due)) && end >= from && start <= to) spans.push({ block: blockOf(board, task, start, due.date, now, later)!, from: start, to: end });

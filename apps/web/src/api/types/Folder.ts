@@ -23,6 +23,10 @@ description: Description, created_at: number, updated_at: number,
  */
 sort_by?: SortBy, 
 /**
+ * When it was archived, if it is, with all in it (docs/design.md#归档); one inside it may be on its own too.
+ */
+archived_at?: number, 
+/**
  * On the folder a plugin made its own; what is in it is that plugin's too.
  */
 plugin?: PluginFolder, };

@@ -17,7 +17,7 @@ import { useTaskActions } from "./actions";
 import { useDays } from "./reschedule";
 
 /** Overdue itself, not only holding up what is, and the user's to change. */
-const handleable = (board: Board, t: Task, now: Date) => t.done_at === null && !t.paused && !!t.due && dueKind(t.due, now) === "overdue" && board.editable(t.folder_id);
+const handleable = (board: Board, t: Task, now: Date) => board.active(t) && !!t.due && dueKind(t.due, now) === "overdue" && board.editable(t.folder_id);
 
 /** 逐项处理, in the title of the group of overdue `tasks`, when there are several to go through; not in the small windows
  * on the desktop, which keep to their view. */

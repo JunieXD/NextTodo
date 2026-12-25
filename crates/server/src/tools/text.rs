@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 pub(super) const SHORT: usize = 30;
 
 /// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 起可做]`, both `[等 2 项，2026-11-14 起可做]`, `[已暂停]`,
-/// `[已暂停：等房东回复]`, `[已完成]` or `[已放弃]`.
+/// `[已暂停：等房东回复]`, `[已归档]`, `[已完成]` or `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
     let start = || start(t).expect("a time to wait for");
     let tag = match b.status(t) {
@@ -26,6 +26,7 @@ pub fn status_tag(b: &Board, t: &Task) -> String {
         Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 起可做", when = start()),
         Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 起可做", count = on, when = start()),
         Status::Paused => t.pause_note.as_ref().map_or_else(|| tr!("已暂停"), |note| tr!("已暂停：{{note}}", note = note.as_str())),
+        Status::Archived => tr!("已归档"),
         Status::Done => tr!("已完成"),
         Status::Dropped => tr!("已放弃"),
     };
@@ -192,20 +193,20 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
-    // A folder fixed and since deleted, no longer shared or out of the folder tree: there is no path to it.
+    // A folder fixed and since deleted, archived, no longer shared or out of the folder tree: nothing goes there.
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| !b.in_tree(id)));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
     let tidy = p.tidy_prompts();
     // Those still there and shared with the user, deleted ones being nothing until they come back.
-    let hidden: Vec<String> = p.hidden_from_next.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+    let hidden: Vec<String> = p.hidden_from_next.iter().flatten().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
     // Those still shared with the user; one they have left is no longer anything.
-    let only_mine: Vec<String> = p.calendar_only_mine.iter().flatten().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+    let only_mine: Vec<String> = p.calendar_only_mine.iter().flatten().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
     // As `set_prefs` takes them: folders by path, those gone left out (docs/design/tags.md#保存的筛选).
     let filters: Vec<(&Filter, Vec<String>)> = p
         .filters
         .iter()
         .flat_map(|f| f.get())
-        .map(|f| (f, f.folders.iter().filter(|f| f.is_none_or(|id| b.in_tree(id))).map(|&f| b.path(f)).collect()))
+        .map(|f| (f, f.folders.iter().filter(|f| f.is_none_or(|id| b.known(id))).map(|&f| b.path(f)).collect()))
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
@@ -221,7 +222,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
     let filter_text = |(f, _): &(&Filter, Vec<String>)| {
-        let path = |&id: &FolderId| b.in_tree(id).then(|| b.path(Some(id)));
+        let path = |&id: &FolderId| b.known(id).then(|| b.path(Some(id)));
         let tag = |t: &Tag| format!("#{}", t.as_str());
         let text = |t: &BadgeText| t.as_str().to_owned();
         let out = |what: String| tr!("不含 {{what}}", what = what);
@@ -262,7 +263,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         Some(Language::En) => "English".to_owned(),
     };
     let adding = match (gone, &add_to) {
-        (true, _) => tr!("固定的文件夹已不在，改用默认位置"),
+        (true, _) => tr!("固定的文件夹已不在或已归档，改用默认位置"),
         (false, Some(path)) => path.clone(),
         (false, None) => tr!("上次选的文件夹"),
     };
@@ -345,7 +346,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 if !f.badges.is_empty() {
                     v["badges"] = json!(f.badges);
                 }
-                let except: Vec<String> = f.except_folders.iter().filter(|&&id| b.in_tree(id)).map(|&id| b.path(Some(id))).collect();
+                let except: Vec<String> = f.except_folders.iter().filter(|&&id| b.known(id)).map(|&id| b.path(Some(id))).collect();
                 if !except.is_empty() {
                     v["except_folders"] = json!(except);
                 }
@@ -642,6 +643,7 @@ fn status_value(s: &Status) -> &'static str {
         Status::Ready => "ready",
         Status::Waiting { .. } => "waiting",
         Status::Paused => "paused",
+        Status::Archived => "archived",
         Status::Done => "done",
         Status::Dropped => "dropped",
     }

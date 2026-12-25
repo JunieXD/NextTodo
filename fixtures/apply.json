@@ -347,7 +347,7 @@
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "ops": [{ "op": "folder.update", "id": "装修", "name": "新家" }],
-    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动、归档或删除共享的文件夹" }
   },
   {
     "name": "能编辑的成员能改共享的文件夹的描述",
@@ -363,7 +363,7 @@
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "ops": [{ "op": "folder.update", "id": "装修", "name": "新家", "description": "老房翻新" }],
-    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动、归档或删除共享的文件夹" }
   },
   {
     "name": "只读成员不能改共享的文件夹的描述",
@@ -391,7 +391,147 @@
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "ops": [{ "op": "folder.delete", "id": "装修" }],
-    "error": { "code": "forbidden", "message": "仅共享人可改名、移动或删除共享的文件夹" }
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动、归档或删除共享的文件夹" }
+  },
+  {
+    "name": "成员不能归档共享的文件夹",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "ops": [{ "op": "folder.update", "id": "装修", "archived": true }],
+    "error": { "code": "forbidden", "message": "仅共享人可改名、移动、归档或删除共享的文件夹" }
+  },
+  {
+    "name": "共享的文件夹里的子文件夹，能编辑的成员能归档",
+    "me": "bob",
+    "folders": [["装修", null], ["旧方案", "装修"]],
+    "shares": [["装修", "alice", ["bob"]]],
+    "ops": [{ "op": "folder.update", "id": "旧方案", "archived": true }],
+    "expect": { "archived": ["旧方案"], "folders": { "装修": null, "旧方案": "装修" } }
+  },
+  {
+    "name": "归档的恢复了，撤销恢复又是归档的",
+    "folders": [["家人", null]],
+    "prior": [
+      { "id": "away", "ops": [{ "op": "folder.update", "id": "家人", "archived": true }] },
+      { "id": "back", "ops": [{ "op": "folder.update", "id": "家人", "archived": false }] }
+    ],
+    "ops": [{ "op": "undo", "mutation": "back" }],
+    "expect": { "archived": ["家人"] }
+  },
+  {
+    "name": "撤销归档，之后改的名字留着",
+    "folders": [["家人", null]],
+    "prior": [
+      { "id": "away", "ops": [{ "op": "folder.update", "id": "家人", "archived": true }] },
+      { "id": "named", "ops": [{ "op": "folder.update", "id": "家人", "name": "家里" }] }
+    ],
+    "ops": [{ "op": "undo", "mutation": "away" }],
+    "expect": { "archived": [], "folder_names": { "家人": "家里" } }
+  },
+  {
+    "name": "和同一层级归档了的文件夹重名，写明它已归档",
+    "folders": [["家人", null]],
+    "prior": [{ "id": "away", "ops": [{ "op": "folder.update", "id": "家人", "archived": true }] }],
+    "ops": [{ "op": "folder.create", "id": "又一个", "name": "家人" }],
+    "error": { "code": "conflict", "message": "同一层级已有名为“家人”的文件夹，它已归档" }
+  },
+  {
+    "name": "归档的文件夹里，重复的前置不再挡着别处的后续：前置完成后几天内的截止按归档那天定下",
+    "folders": [["英语", null], ["词汇", "英语"]],
+    "prior": [
+      {
+        "id": "made",
+        "ops": [
+          { "op": "task.create", "id": "背单词", "title": "背单词", "folder_id": "词汇", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+          { "op": "task.create", "id": "阅读", "title": "阅读", "due_after": { "days": 3 } },
+          { "op": "dep.add", "before": "背单词", "after": "阅读" }
+        ],
+        "today": "2026-11-20"
+      }
+    ],
+    "ops": [{ "op": "folder.update", "id": "英语", "archived": true }],
+    "today": "2026-11-21",
+    "expect": { "archived": ["英语"], "due": { "背单词": "2026-11-20", "阅读": "2026-11-24" } }
+  },
+  {
+    "name": "恢复归档的文件夹，里面没做过的重复的前置又挡着别处的后续，定下的截止收回",
+    "folders": [["英语", null]],
+    "prior": [
+      {
+        "id": "made",
+        "ops": [
+          { "op": "task.create", "id": "背单词", "title": "背单词", "folder_id": "英语", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+          { "op": "task.create", "id": "阅读", "title": "阅读", "due_after": { "days": 3 } },
+          { "op": "dep.add", "before": "背单词", "after": "阅读" },
+          { "op": "folder.update", "id": "英语", "archived": true }
+        ],
+        "today": "2026-11-20"
+      }
+    ],
+    "ops": [{ "op": "folder.update", "id": "英语", "archived": false }],
+    "today": "2026-11-21",
+    "expect": { "archived": [], "due": { "背单词": "2026-11-20" } }
+  },
+  {
+    "name": "把文件夹移出归档的文件夹，里面没做过的重复的前置又挡着别处的后续，定下的截止收回",
+    "folders": [["英语", null], ["词汇", "英语"]],
+    "prior": [
+      {
+        "id": "made",
+        "ops": [
+          { "op": "task.create", "id": "背单词", "title": "背单词", "folder_id": "词汇", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+          { "op": "task.create", "id": "阅读", "title": "阅读", "due_after": { "days": 3 } },
+          { "op": "dep.add", "before": "背单词", "after": "阅读" },
+          { "op": "folder.update", "id": "英语", "archived": true }
+        ],
+        "today": "2026-11-20"
+      }
+    ],
+    "ops": [{ "op": "folder.update", "id": "词汇", "parent_id": null }],
+    "today": "2026-11-21",
+    "expect": { "archived": ["英语"], "due": { "背单词": "2026-11-20" } }
+  },
+  {
+    "name": "同一批里把重复的前置移出归档的文件夹，又恢复那个文件夹：没做过的又挡着别处的后续，定下的截止收回",
+    "folders": [["英语", null]],
+    "prior": [
+      {
+        "id": "made",
+        "ops": [
+          { "op": "task.create", "id": "背单词", "title": "背单词", "folder_id": "英语", "due": { "date": "2026-11-20", "repeat": { "every": 1, "unit": "day", "from": "due" } } },
+          { "op": "task.create", "id": "阅读", "title": "阅读", "due_after": { "days": 3 } },
+          { "op": "dep.add", "before": "背单词", "after": "阅读" },
+          { "op": "folder.update", "id": "英语", "archived": true }
+        ],
+        "today": "2026-11-20"
+      }
+    ],
+    "ops": [
+      { "op": "task.update", "id": "背单词", "folder_id": null },
+      { "op": "folder.update", "id": "英语", "archived": false }
+    ],
+    "today": "2026-11-21",
+    "expect": { "archived": [], "due": { "背单词": "2026-11-20" } }
+  },
+  {
+    "name": "归档的文件夹里不重复的前置还没做完，照样挡着别处的后续；完成它就不挡了",
+    "folders": [["搬家", null]],
+    "prior": [
+      {
+        "id": "made",
+        "ops": [
+          { "op": "task.create", "id": "退租", "title": "退租", "folder_id": "搬家" },
+          { "op": "task.create", "id": "取押金", "title": "取押金", "due_after": { "days": 3 } },
+          { "op": "dep.add", "before": "退租", "after": "取押金" },
+          { "op": "folder.update", "id": "搬家", "archived": true }
+        ],
+        "today": "2026-11-20"
+      }
+    ],
+    "ops": [{ "op": "task.update", "id": "退租", "done": true, "today": "2026-11-22" }],
+    "today": "2026-11-22",
+    "expect": { "archived": ["搬家"], "ended": { "退租": "done" }, "due": { "取押金": "2026-11-25" } }
   },
   {
     "name": "同一层级不能有同名的文件夹",

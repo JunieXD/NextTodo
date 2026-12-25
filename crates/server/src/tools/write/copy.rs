@@ -14,7 +14,7 @@ use crate::attachments::copy_file;
 use crate::error::ApiError;
 use crate::store::{self, StoredFile};
 use crate::tools::args::{CopyArgs, TaskRef};
-use crate::tools::{find_folder, find_task};
+use crate::tools::{find_task, not_archived, open_folder};
 
 /// What a copy of a folder named `name` is called where `taken` says which names are in use: its
 /// own name, else "名字 副本", "名字 副本 2" and on, in the language spoken (docs/design.md#文件夹). As
@@ -45,8 +45,11 @@ pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
 /// given, and last in `to`, or each in its own folder, in the manual order they are in.
 fn copy_tasks(w: &WriteCx, tasks: &[TaskRef], to: Option<&str>) -> Result<Write, ApiError> {
     let b = w.board;
-    let to = to.map(|path| find_folder(b, path)).transpose()?;
+    let to = to.map(|path| open_folder(b, path)).transpose()?;
     let mut tasks = tasks.iter().map(|t| find_task(b, t)).collect::<Result<Vec<_>, _>>()?;
+    if to.is_none() {
+        tasks.iter().try_for_each(|t| not_archived(b, t.folder_id))?;
+    }
     let mut seen = HashSet::new();
     tasks.retain(|t| seen.insert(t.id));
     let copies: Vec<(&Task, TaskId)> = tasks.iter().map(|&t| (t, TaskId(Uuid::now_v7()))).collect();
@@ -78,14 +81,14 @@ fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>
     let from = folder_id(b, folder, || tr!("根目录不能复制"))?;
     let source = b.folder(from).expect("found by path");
     let to = match to {
-        Some(path) => find_folder(b, path)?,
+        Some(path) => open_folder(b, path)?,
         // Beside it, or, shared with the user, at their root.
         None if b.shared_with_me().iter().any(|f| f.id == from) => None,
         None => source.parent_id,
     };
     let name = match name {
         Some(name) => name,
-        None => copy_name(source.name.as_str(), |n| b.subfolders(to).iter().any(|f| f.name.as_str() == n)),
+        None => copy_name(source.name.as_str(), |n| b.taken(to, n)),
     };
     let name = Name::try_from(name).map_err(|m| ApiError::invalid(m, Some("name".into())))?;
 

@@ -404,7 +404,7 @@
 :root[data-check-shape="circle"] .check { border-radius: 50%; }
 :root[data-check-shape="rounded"] .check { border-radius: 30%; }
 :root[data-check-shape="square"] .check { border-radius: 12%; }
-:root[data-check-stroke] .check:is(.ready, .waiting, .paused, .done, .dropped) { border-width: var(--check-stroke); }
+:root[data-check-stroke] .check:is(.ready, .waiting, .paused, .archived, .done, .dropped) { border-width: var(--check-stroke); }
 :root[data-check-mark] .check:is(.done, .dropped) svg { transform: none; }
 :root[data-check-mark="fill"] .check.done { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 :root[data-check-mark="fill"] .check.dropped { background: var(--outline); border-color: var(--outline); color: var(--surface); }

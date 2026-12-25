@@ -4,6 +4,16 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### Folders and tags
+
+- Folders can be archived: they go under "Archived", their tasks no longer reminding you nor showing in Next and the calendar, with everything kept and restored at any time.
+
+#### AI and agents
+
+- Agents and the command line can archive and restore folders.
+
 ### Improvements
 
 #### Apps

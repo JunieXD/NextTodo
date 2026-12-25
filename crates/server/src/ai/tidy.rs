@@ -866,7 +866,7 @@ impl Reading<'_> {
         let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
-            Some((_, Some(f))) if self.board.in_subtree(f, self.shown.folder) => Some(f),
+            Some((_, Some(f))) if self.board.listed_in(f, self.shown.folder) => Some(f),
             Some((p, _)) => return Err(tr!("建议将 #{{n}} 移到 {{p}}，但它不是该文件夹，也不在该文件夹中", n = n, p = p)),
         };
         let after: Vec<TaskId> =
@@ -980,7 +980,7 @@ fn restyle(board: &Board, shown: &Shown, s: Suggested) -> Result<Option<Restyle>
     let path = s.folder.as_deref().ok_or_else(|| tr!("修改颜色和图标的建议缺少 folder"))?;
     let f = match board.find_folder(path) {
         Some(None) => return Ok(None),
-        Some(Some(id)) if board.in_subtree(Some(id), shown.folder) => board.folder(id).expect("found by path"),
+        Some(Some(id)) if board.listed_in(Some(id), shown.folder) => board.folder(id).expect("found by path"),
         _ => return Err(tr!("建议修改 {{path}} 的颜色和图标，但它不是该文件夹或其中的子文件夹", path = path)),
     };
     if !stylable(board, shown.folder, f) {
@@ -1479,6 +1479,20 @@ mod tests {
         s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] };
         let (_, shown) = prompt(&job(), s, "me", vec![]);
         assert_eq!(parse(r#"{"suggestions": [{"folder": "/官网", "icon": "book", "reason": ""}]}"#, &shown).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_folder_archived_inside_it_is_left_alone() {
+        let mut s = snap();
+        s.tasks.push(task(7, "写安装说明", json!({ "folder_id": id(101) })));
+        s.folders.iter_mut().find(|f| f.name.as_str() == "文档").unwrap().archived_at = Some(1);
+        let (chat, shown) = prompt(&job(), s, "me", vec![]);
+        assert!(!chat.user.contains("写安装说明"), "{}", chat.user);
+        for suggested in
+            [r#"{"number": 1, "folder": "/官网/文档", "reason": ""}"#, r#"{"folder": "/官网/文档", "icon": "book", "reason": ""}"#]
+        {
+            assert!(parse(&format!(r#"{{"suggestions": [{suggested}]}}"#), &shown).is_err(), "{suggested}");
+        }
     }
 
     #[test]

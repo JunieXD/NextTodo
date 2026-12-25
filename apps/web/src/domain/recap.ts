@@ -54,7 +54,7 @@ export function recap(board: Board, from: string, to: string, dayOf: (ms: number
   done.sort((a, b) => folders.get(a.task.folder_id)! - folders.get(b.task.folder_id)! || cmp(a.last, b.last) || rank.get(a.task)! - rank.get(b.task)!);
   const { today, time } = now;
   const past = (t: Task) => t.due!.date < today || (t.due!.date === today && t.due!.time !== undefined && time !== undefined && t.due!.time <= time);
-  const overdue = board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && t.due && within(t.due.date) && past(t) && kept(t)));
+  const overdue = board.byDue(board.snapshot.tasks.filter((t) => board.active(t) && t.due && within(t.due.date) && past(t) && kept(t)));
   return { done, overdue };
 }
 

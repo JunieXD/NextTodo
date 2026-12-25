@@ -52,6 +52,49 @@
     }
   },
   {
+    "name": "归档的文件夹里的事项同暂停的：不进接下来、日程、提醒和每日汇总，不算逾期，做过的照旧；不重复的照样挡着别处的后续，重复的不再挡，别处的前置不为它们赶截止。文件夹树里没有它和里面的子文件夹，根目录也不算它，它自己的照列；单独归档的子文件夹上级里不列，路径照样找得到；筛选时选着它等于没选",
+    "today": "2026-11-13",
+    "time": "12:00",
+    "folders": [
+      { "id": "home", "name": "家人", "key": "a0", "archived": 1 },
+      { "id": "trip", "name": "旅行", "parent": "home", "key": "a0" },
+      { "id": "work", "name": "工作", "key": "a1" },
+      { "id": "old", "name": "旧项目", "parent": "work", "key": "a0", "archived": 2 }
+    ],
+    "tasks": [
+      { "id": "gift", "folder": "home", "key": "a0", "due": { "date": "2026-11-14", "time": "09:00", "reminders": [{ "before": 0 }] } },
+      { "id": "words", "folder": "home", "key": "a1", "due": { "date": "2026-11-10", "repeat": { "every": 1, "unit": "day", "from": "due" } }, "completions": { "count": 3, "last": "2026-11-09" } },
+      { "id": "visit", "folder": "home", "key": "a2", "done_at": 1794556800000, "due": { "date": "2026-11-13" } },
+      { "id": "hotel", "folder": "trip", "key": "a0", "due": { "date": "2026-11-12" }, "paused": true },
+      { "id": "spec", "folder": "old", "key": "a0", "start": "2026-11-15" },
+      { "id": "draft", "folder": "work", "key": "a0" },
+      { "id": "plan", "key": "a0" },
+      { "id": "read", "key": "a1" },
+      { "id": "pack", "key": "a2" }
+    ],
+    "deps": [["plan", "hotel"], ["words", "read"], ["gift", "pack"]],
+    "expect": {
+      "status": { "gift": "archived", "words": "archived", "visit": "done", "hotel": "archived", "spec": "archived", "draft": "ready", "plan": "ready", "read": "ready", "pack": "waiting 1" },
+      "unlocks": { "gift": ["pack"], "words": [], "plan": [] },
+      "open_after": { "plan": ["hotel"] },
+      "due_by": {},
+      "order": { "home": ["gift", "words", "visit"], "trip": ["hotel"] },
+      "within": { "/": ["draft", "pack", "plan", "read"], "home": ["gift", "hotel", "visit", "words"], "work": ["draft"], "old": ["spec"] },
+      "paths": { "trip": "/家人/旅行", "old": "/工作/旧项目" },
+      "archive": ["旧项目", "家人"],
+      "held_by": { "home": ["pack"], "old": [] },
+      "tree": ["/", "/工作"],
+      "next": ["plan", "read", "draft"],
+      "filtered": [
+        { "filter": { "folders": ["home"] }, "next": ["plan", "read", "draft"], "waiting": ["pack"] },
+        { "filter": { "state": "waiting" }, "next": [], "waiting": ["pack"] }
+      ],
+      "agenda": { "days": 3, "overdue": [], "due": {}, "done": { "2026-11-13": ["visit"] } },
+      "recap": { "from": "2026-11-10", "to": "2026-11-13", "offset": 0, "done": [["visit", 1, "2026-11-13"]], "overdue": [] },
+      "digest": []
+    }
+  },
+  {
     "name": "依赖决定状态和顺序",
     "folders": [],
     "tasks": [

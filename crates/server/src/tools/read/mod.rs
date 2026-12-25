@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 
 use super::args::Asked;
 use super::text::{self, usernames};
-use super::{assignee, find_folder};
+use super::{assignee, find_folder, open_folder};
 use crate::error::ApiError;
 use crate::store;
 
@@ -91,7 +91,7 @@ fn asked(snap: &Snapshot, b: &Board, a: Asked) -> Result<(Picks, Option<FilterDu
         .collect::<Result<_, _>>()?;
     let picks = Picks {
         starred: a.starred,
-        folders: if all { Vec::new() } else { paths.iter().map(|f| find_folder(b, f)).collect::<Result<_, _>>()? },
+        folders: if all { Vec::new() } else { paths.iter().map(|f| open_folder(b, f)).collect::<Result<_, _>>()? },
         direct: a.direct,
         tags: a.tags.to_vec(),
         except_folders,
@@ -120,7 +120,7 @@ fn kept(snap: &Snapshot, b: &Board, name: &str) -> Result<(Picks, Option<FilterD
         }));
     };
     if !f.folders.is_empty() && !f.folders.iter().any(|f| f.is_none_or(|id| b.in_tree(id))) {
-        return Err(ApiError::not_found(tr!("筛选“{{name}}”所选的文件夹已不在", name = name)));
+        return Err(ApiError::not_found(tr!("筛选“{{name}}”所选的文件夹已不在或已归档", name = name)));
     }
     let mut picks = f.picks();
     // By the badges the devices filter by, of the plugins on on any.

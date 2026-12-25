@@ -92,7 +92,7 @@
 .d-note::after { content: ""; position: absolute; inset: -12px -6px; }
 .pill { min-height: 22px; border-radius: 11px; padding: 0 9px; display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; }
 .pill.ready { background: var(--primary-container); color: var(--on-primary-container); }
-.pill:is(.waiting, .paused, .done, .dropped) { background: var(--surface-highest); color: var(--on-surface-variant); }
+.pill:is(.waiting, .paused, .archived, .done, .dropped) { background: var(--surface-highest); color: var(--on-surface-variant); }
 .prop .row-inner { min-height: 50px; gap: 12px; }
 .prop svg { color: var(--on-surface-variant); }
 /* A row with a button of its own at the end: the rest of the row is a button too, and the two share

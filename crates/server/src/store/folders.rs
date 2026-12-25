@@ -19,6 +19,7 @@ columns!(Folder {
     icon,
     description,
     sort_by,
+    archived_at,
     plugin: (Option<PluginFolder>)
 });
 
@@ -33,16 +34,17 @@ pub fn load_folder(c: &Connection, id: FolderId) -> rusqlite::Result<Option<(Fol
 /// As `Folder::named_among`, and the index `folders_name` (migration 078).
 const NAMED_AMONG: &str = "CASE WHEN access = 'hidden' OR instr(show, '\"tree\"') = 0 THEN plugin ELSE '' END";
 
-/// Whether another folder next to `f` already has its name.
-pub fn folder_name_taken(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<bool> {
+/// Whether another folder next to `f` that already has its name, if there is one, is archived.
+pub fn folder_named(c: &Connection, owner: &str, f: &Folder) -> rusqlite::Result<Option<bool>> {
     c.query_row(
         &format!(
-            "SELECT EXISTS (SELECT 1 FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4
-             AND {NAMED_AMONG} = ?5)"
+            "SELECT archived_at IS NOT NULL FROM folders WHERE owner_id = ?1 AND parent_id IS ?2 AND name = ?3 AND id <> ?4
+             AND {NAMED_AMONG} = ?5"
         ),
         params![owner, f.parent_id, f.name, f.id, f.named_among()],
         |r| r.get(0),
     )
+    .optional()
 }
 
 /// The names of `owner`'s folders at the root.
@@ -69,6 +71,17 @@ pub fn plugin_area(c: &Connection, id: FolderId) -> rusqlite::Result<Option<Plug
         names::<PluginFolder>()
     );
     c.query_row(&sql, [id], row).optional()
+}
+
+/// Whether folder `id` is archived, or is in one that is (docs/design.md#归档).
+pub fn archived(c: &Connection, id: FolderId) -> rusqlite::Result<bool> {
+    c.query_row(
+        "WITH RECURSIVE up(id) AS (
+             SELECT ?1 UNION ALL SELECT f.parent_id FROM folders f JOIN up ON f.id = up.id WHERE f.parent_id IS NOT NULL)
+         SELECT EXISTS (SELECT 1 FROM folders WHERE id IN (SELECT id FROM up) AND archived_at IS NOT NULL)",
+        [id],
+        |r| r.get(0),
+    )
 }
 
 /// The folders plugin `plugin` made its own among `owner`'s.

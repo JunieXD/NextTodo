@@ -13,8 +13,7 @@ import { inTurn, session } from "./session";
 export function calendarEvents(board: Board, picks: FolderPicks) {
   const folders = picks.folders.filter((f) => board.inTree(f));
   return board.snapshot.tasks.flatMap((t) =>
-    t.done_at === null &&
-    !t.paused &&
+    board.active(t) &&
     t.due &&
     (board.mine(t) || board.viewed(t.folder_id)) &&
     board.shows(t.folder_id, "calendar") &&

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { flushSync } from "react-dom";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { type Board, standsAside } from "../domain/board";
+import type { Board } from "../domain/board";
 import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { useKept } from "../kept";
@@ -12,16 +12,16 @@ import { useCountdown } from "../session";
 import { useWideWindow } from "../ui/hooks";
 import { tint } from "../ui/tint";
 import { useTaskColor } from "./folder-look";
-import { MAX_LANES, type RowActions, dueClass, pausedLabel } from "./rows";
+import { MAX_LANES, type RowActions, asideLabel, dueClass } from "./rows";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
 
 /** How many are listed before “还有 N 项”. */
 const MOST = 8;
 
-/** Whether a chain in “接下来” goes on through `a`: not a repeating one paused, which waits for nothing, nor one in a plugin's
+/** Whether a chain in “接下来” goes on through `a`: not a repeating one put aside, which waits for nothing, nor one in a plugin's
  * folder that leaves it out of “接下来” (docs/design/plugins/folders.md). */
-export const goesOn = (board: Board) => (a: Task) => !standsAside(a) && board.shows(a.folder_id, "next");
+export const goesOn = (board: Board) => (a: Task) => !board.standsAside(a) && board.shows(a.folder_id, "next");
 const ITEM = 40;
 
 /** How many unfolded tasks are kept. Ended ones stay, so that undoing or reopening one brings it back
@@ -46,25 +46,25 @@ export function useChains(board: Board) {
 type Countdown = ReturnType<typeof useCountdown>;
 
 /** When `a` is due, after its title. */
-export const dueNote = (a: Task, now: Date, countdown: Countdown) => a.due && <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown(a)))}</span>;
+export const dueNote = (board: Board, a: Task, now: Date, countdown: Countdown) => a.due && <span className={`chain-note ${dueClass(board, a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown(a)))}</span>;
 
-/** What a task after `t` says after its title: that it is paused, that `t` is all it waits for, what else it does, but for those `listed`
+/** What a task after `t` says after its title: that it is put aside, that `t` is all it waits for, what else it does, but for those `listed`
  * with it, from when it can be done, or when it is due. */
 export function followNote(board: Board, t: Task, now: Date, countdown: Countdown, listed: ReadonlySet<TaskId> = new Set()) {
   const unlocks = new Set(board.unlocks(t).map((a) => a.id));
   return (a: Task) => {
-    if (a.paused) return <span className="chain-note">{pausedLabel(a)}</span>;
+    if (board.aside(a)) return <span className="chain-note">{asideLabel(board, a)}</span>;
     if (unlocks.has(a.id)) return <span className="chain-note m-unlock">{tr("完成后可做")}</span>;
     const others = board.before(a).filter((p) => p.id !== t.id && !listed.has(p.id) && board.holdsUp(p));
     if (others.length) return <span className="chain-note">{tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) })}</span>;
     if (board.notStarted(a)) return <span className="chain-note">{upperFirst(startLabel(a.start!, a.start_time, now))}</span>;
-    if (a.due) return dueNote(a, now, countdown);
+    if (a.due) return dueNote(board, a, now, countdown);
     if (a.due_after) return <span className="chain-note">{dueAfterLabel(a.due_after)}</span>;
     return null;
   };
 }
 
-/** The open tasks after `task`, not past a repeating one paused, the rail going on from its circle in the row above; `off` while tasks are
+/** The open tasks after `task`, not past a repeating one put aside, the rail going on from its circle in the row above; `off` while tasks are
  * being chosen, which these are not among. */
 export function Chain({ task: t, board, now, selected, actions, off }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions; off: boolean }) {
   const [all, setAll] = useState(false);

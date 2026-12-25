@@ -97,7 +97,7 @@ fn random_boards() {
         .flat_map(|s| s.as_str().unwrap().split(", "))
         .map(|s| s.split(' ').next().unwrap())
         .collect();
-    for s in ["ready", "waiting", "not", "paused", "done", "dropped"] {
+    for s in ["ready", "waiting", "not", "paused", "archived", "done", "dropped"] {
         assert!(statuses.contains(s), "no random case has a task {s}");
     }
     let some = |what: &str, has: &dyn Fn(&Value) -> bool| assert!(results.iter().any(has), "no random case has {what}");
@@ -143,6 +143,9 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         parents.push(parent);
         if rng.random_bool(0.3) {
             f["sort"] = sort(rng).into();
+        }
+        if rng.random_bool(0.15) {
+            f["archived"] = rng.random_range(1..=2).into();
         }
         // A plugin's folder, at the top, which says what the user may do in it and where what is in it shows
         // (docs/design/plugins/folders.md).
@@ -391,6 +394,9 @@ fn outputs(board: &Board, names: &Names, folders: &[(String, Option<FolderId>)])
         "steps": per_task(&|t| json!(steps.get(&t.id))),
         "completions": per_task(&|t| json!(board.completions_of(t))),
         "order": per_folder(&|f| list(board.tasks_in(f)).into()),
+        "archive": board.archive().into_iter().map(|f| board.path(Some(f.id))).collect::<Vec<_>>(),
+        "held_by": per_folder(&|f| f.map_or_else(Vec::new, |f| list(board.held_by(f))).into()),
+        "tree": board.folder_tree().into_iter().map(|f| board.path(f)).collect::<Vec<_>>(),
         "within": per_folder(&|f| {
             let mut all = list(board.within(f));
             all.sort();
@@ -435,6 +441,11 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         after.entry(d.before).or_default().push(d.after);
     }
     let name = |id: &TaskId| names.name(by_id[id]);
+    let folder: HashMap<FolderId, &Folder> = snap.folders.iter().map(|f| (f.id, f)).collect();
+    let around = |f: Option<FolderId>| std::iter::successors(f.map(|id| folder[&id]), |f| f.parent_id.map(|p| folder[&p]));
+    // docs/design.md#归档: with a folder it is in archived, however far up, as good as paused.
+    let archived = |t: &Task| around(t.folder_id).any(|f| f.archived_at.is_some());
+    let aside = |t: &Task| t.paused || archived(t);
 
     for t in board.tasks() {
         let n = names.name(t);
@@ -442,6 +453,8 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         let before = board.before(t);
         let want = if t.done_at.is_some() {
             Some(if t.dropped { Status::Dropped } else { Status::Done })
+        } else if archived(t) {
+            Some(Status::Archived)
         } else if t.paused {
             Some(Status::Paused)
         } else if before.iter().all(|p| !p.repeats()) {
@@ -458,9 +471,9 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
         {
             broken.push(format!("{c}: {n} is {}, the rules say {}", status_name(board.status(t)), status_name(want)));
         }
-        // docs/design.md#暂停: what has ended, or repeats and is paused, holds up nothing, and what is open and has not
+        // docs/design.md#暂停: what has ended, or repeats and is put aside, holds up nothing, and what is open and has not
         // repeated yet always does.
-        let open = t.done_at.is_none() && !(t.paused && t.repeats());
+        let open = t.done_at.is_none() && !(aside(t) && t.repeats());
         if board.holds_up(t) != open && (!open || t.completions.is_none()) {
             broken.push(format!("{c}: {n} holds up the tasks after it: {}", board.holds_up(t)));
         }
@@ -520,8 +533,6 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
     // those with a deadline to make first, the earliest first. The user's: not in a plugin's view-only folder,
     // nor in a shared one they may only view or where it is assigned to others only (docs/design/sharing.md);
     // shown, unless a plugin's folder it is in leaves “接下来” out (docs/design/plugins/folders.md).
-    let folder: HashMap<FolderId, &Folder> = snap.folders.iter().map(|f| (f.id, f)).collect();
-    let around = |f: Option<FolderId>| std::iter::successors(f.map(|id| folder[&id]), |f| f.parent_id.map(|p| folder[&p]));
     let to_do = |t: &Task| {
         let viewed = around(t.folder_id).any(|f| f.plugin.as_ref().is_some_and(|p| p.access == Access::View));
         let share = around(t.folder_id).find_map(|f| snap.shares.iter().find(|s| s.folder_id == f.id));
@@ -543,8 +554,8 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
     }
 
     // docs/design/dates.md#后续的截止: along those holding up the open tasks after them, the soonest
-    // deadline of those not ended nor paused, or the start of its span, when before its own; at once, the
-    // first by ID. Past one paused only if it doesn't repeat.
+    // deadline of those not ended nor put aside, or the start of its span, when before its own; at once, the
+    // first by ID. Past one put aside only if it doesn't repeat.
     for t in board.tasks() {
         let mut want = None;
         if board.holds_up(t) {
@@ -554,10 +565,10 @@ fn rules(c: &str, snap: &Snapshot, board: &Board, names: &Names, folders: &[(Str
             while let Some(id) = todo.pop() {
                 for a in after.get(&id).into_iter().flatten() {
                     let at = by_id[a];
-                    if at.done_at.is_some() || (at.paused && at.repeats()) || !seen.insert(*a) {
+                    if at.done_at.is_some() || (aside(at) && at.repeats()) || !seen.insert(*a) {
                         continue;
                     }
-                    if let Some(d) = to_make(at).filter(|_| !at.paused)
+                    if let Some(d) = to_make(at).filter(|_| !aside(at))
                         && soonest.as_ref().is_none_or(|s| (&d, *a) < (&s.0, s.1))
                     {
                         soonest = Some((d, *a));

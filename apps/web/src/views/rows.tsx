@@ -90,12 +90,14 @@ const FOUND_SHOWN = 3;
 /** How far a row is swiped, in px, for letting it go to do what that does. */
 const ACTS = 90;
 
-/** That it is paused, and what for. */
-export const pausedLabel = ({ pause_note: note }: Task) => (note ? tr("已暂停：{{note}}", { note }) : tr("已暂停"));
+/** Why there is nothing to do with `t` now, put aside as it is (`Board.aside`): its folder is archived, or it is paused, and
+ * what for. */
+export const asideLabel = (board: Board, t: Task) =>
+  board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停");
 
-/** `overdue` or `today` for a pending task due then, which is when the date is coloured. */
-export function dueClass(t: Task, now: Date): string {
-  if (t.done_at !== null || t.paused || !t.due) return "";
+/** `overdue` or `today` for a task to do due then, which is when the date is coloured. */
+export function dueClass(board: Board, t: Task, now: Date): string {
+  if (!board.active(t) || !t.due) return "";
   const kind = dueKind(t.due, now);
   return kind === "overdue" || kind === "today" ? kind : "";
 }
@@ -150,7 +152,7 @@ export function TaskRow({
   const marks = useMarks();
   const status = board.status(t);
   const counts = useCountdown();
-  const countdown = counts(t) && status !== "done" && status !== "dropped";
+  const countdown = counts(t) && status !== "archived" && status !== "done" && status !== "dropped";
   const [notes] = useRowNotes();
   const note = notes ? rowNote(t) : undefined;
   const paths = useFolderPaths();
@@ -158,7 +160,8 @@ export function TaskRow({
   const meta: ReactNode[] = [];
   if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
-  if (status === "paused") meta.push(<span key="paused" className="m-wait"><span>{pausedLabel(t)}</span></span>);
+  // In an archived folder's own page, its note says so.
+  if (status === "paused" || (status === "archived" && path)) meta.push(<span key="aside" className="m-wait"><span>{asideLabel(board, t)}</span></span>);
   // Its time, should it have been, is no time to do it in while it is paused.
   const dated = !dueTimeOnly && status !== "paused";
   if (path && !underFolder && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
@@ -174,7 +177,7 @@ export function TaskRow({
   }
   if (dated && t.due) {
     meta.push(
-      <span key="due" className={dueClass(t, now)}>
+      <span key="due" className={dueClass(board, t, now)}>
         <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
         {upperFirst(dueLabel(t.due, now, countdown))}
       </span>,
@@ -187,7 +190,7 @@ export function TaskRow({
       );
   } else if (dated && dueBy) {
     meta.push(
-      <span key="due" className={dueClass({ ...dueBy, due: makes(dueBy) }, now)}>
+      <span key="due" className={dueClass(board, { ...dueBy, due: makes(dueBy) }, now)}>
         <Icon of={Clock} size={14} />
         {tr("后续 {{v1}}", { v1: dueLabel(makes(dueBy), now, counts(dueBy)) })}
       </span>,
@@ -339,7 +342,7 @@ export function TaskRow({
           <EdgeBadges badges={badges.end} at="end" />
           {choosing ? <Box checked={chosen} /> : t.assignees.length > 0 && <Avatars board={board} ids={t.assignees} size={22} max={3} />}
           {/* After the avatars, for the times of a day to line up. */}
-          {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
+          {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(board, t, now)}`}>{t.due.time}</span>}
           {chain && !choosing && (
             <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
               <button
@@ -487,7 +490,8 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
     title,
-    { icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) },
+    // It goes beside it: not in an archived folder, which takes nothing more.
+    ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),
     ...plugins.items,
   ];
   const menu = details ? [...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
@@ -663,30 +667,33 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
 }
 
 /** Folder `folder`'s row in a list, `depth` levels in from the page's own folders, with the arrow that
- * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `found` by a search, with
- * where it is instead. */
+ * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `listed` among those a search found
+ * or the archived ones, with where it is instead. */
 export function FolderRow({
   folder,
   board,
   depth = 0,
   unfold = null,
-  found = false,
+  listed,
   onOpen,
 }: {
   folder: Folder;
   board: Board;
   depth?: number;
   unfold?: { open: boolean; toggle(): void } | null;
-  found?: boolean;
+  listed?: "found" | "archive";
   onOpen(): void;
 }) {
+  const away = board.archived(folder.id) !== undefined;
   const pending = board.within(folder.id).filter((t) => t.done_at === null);
   const ready = pending.filter((t) => board.status(t) === "ready").length;
-  const holds = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
+  const all = away ? tr("共 {{count}} 项待办", { count: pending.length }) : tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length });
+  const holds = pending.length ? all : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
   const parent = board.parent(folder.id);
+  const sub = [listed === "found" && away && tr("已归档"), listed && parent && board.place(parent), holds].filter(Boolean).join(" · ");
   return (
     <FolderContextMenu folder={folder.id}>
-      <button className={`row folder-row${found ? " found" : ""}`} data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
+      <button className={`row folder-row${listed ? " found" : ""}${away ? " away" : ""}`} data-into={folder.id} style={{ "--depth": depth }} onClick={onOpen}>
         <div className="row-inner">
           <span
             className={`unfold${unfold?.open ? " open" : ""}`}
@@ -696,14 +703,14 @@ export function FolderRow({
               unfold.toggle();
             }}
           >
-            {!found && <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>}
+            {!listed && <span className="tw">{unfold && <Icon of={ChevronRight} size={14} width={2.2} />}</span>}
             <FolderGlyph board={board} id={folder.id} size={22} />
           </span>
           <span className="folder-main">
             <span>
               <FolderName board={board} id={folder.id} />
             </span>
-            <span className="folder-sub">{found && parent ? `${board.place(parent)} · ${holds}` : holds}</span>
+            <span className="folder-sub">{sub}</span>
           </span>
           <span className="chev">
             <Icon of={ChevronRight} size={18} />

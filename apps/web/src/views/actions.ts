@@ -11,7 +11,6 @@ import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/keys";
 import { copyTasks } from "../domain/copy";
 import { readdOps, readdText, readdable } from "../domain/jobs";
-import { standsAside } from "../domain/board";
 import { checkJobText, checkPauseNote } from "../domain/text";
 import { aiReady } from "../ai";
 import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
@@ -79,7 +78,7 @@ export function useTaskActions(): RowActions & {
       if (!ok) return;
       // A repeating one paused elsewhere meanwhile can only end (docs/design.md#暂停).
       const now = board().task(t.id);
-      if (!endRepeat && now && standsAside(now)) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
+      if (!endRepeat && now?.paused && now.due?.repeat) return void snack(tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
     }
     const before = board().next();
     const readyBefore = new Set(before.map((x) => x.id));

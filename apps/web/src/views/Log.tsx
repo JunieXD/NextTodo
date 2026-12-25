@@ -3,7 +3,7 @@
 // that delete something, to restore it; or those a search finds. As the `log` tool gives them, fetched from the
 // top again as changes come in, and undone by the `undo` tool: the local log has only the latest.
 
-import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "wouter";
 import { api } from "../api/http";
@@ -306,6 +306,8 @@ function iconOf(kind: string): [LucideIcon, string] {
   if (kind === "task_resumed") return [Play, ""];
   if (kind === "task_starred") return [Star, ""];
   if (kind === "task_unstarred") return [StarOff, ""];
+  if (kind === "folder_archived") return [Archive, ""];
+  if (kind === "folder_restored") return [ArchiveRestore, ""];
   if (kind.startsWith("job_")) return [Sparkles, ""];
   if (/_(created|added)$/.test(kind)) return [Plus, ""];
   if (/_(deleted|removed)$/.test(kind)) return [Trash2, "deleted"];

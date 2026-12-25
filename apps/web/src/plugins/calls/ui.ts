@@ -145,6 +145,7 @@ export const uiCalls = {
     const folder = how?.folder === undefined || how.folder === null ? how?.folder : text(how.folder, 36);
     const b = store.getView().board;
     if (folder && !(b.hasFolder(folder) && b.shows(folder, "tree"))) throw new Refused("not_found", tr("文件夹不存在"));
+    if (folder && b.archived(folder)) throw new Refused("invalid", tr("文件夹已归档，不能添加事项"));
     if (folder !== undefined && !b.editable(folder)) throw new Refused("forbidden", tr("只读的文件夹中不能添加事项"));
     // With “接下来” off here, the root's, where its address goes.
     const into = folder === undefined && !onHere(b, "next") ? null : folder;

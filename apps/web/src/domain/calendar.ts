@@ -81,7 +81,7 @@ function byDay<T extends { task: Task }>(days: Map<string, T[]>, on: (item: T, d
 export function dueBetween(board: Board, from: string, to: string, shows = showsAll(board), just: Task[] = []): Map<string, DueOn[]> {
   const days = new Map<string, DueOn[]>();
   const done = new Set(just.map((t) => t.id));
-  const open = board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && shows.task(t) && (shows.later || !done.has(t.id)));
+  const open = board.snapshot.tasks.filter((t) => board.active(t) && shows.task(t) && (shows.later || !done.has(t.id)));
   for (const task of board.sortInNext([...open, ...just])) {
     if (!task.due) continue;
     // As it goes on when done each time, till a time begins after the days.
@@ -166,7 +166,7 @@ export function markedBetween(board: Board, from: string, to: string, marks: rea
 
 /** The open tasks `shown` on the calendar due before `day`, in the order of `Board.byDue`. */
 export const overdue = (board: Board, day: string, shown = (t: Task) => board.onCalendar(t)) =>
-  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && !t.paused && t.due !== null && t.due.date < day && shown(t)));
+  board.byDue(board.snapshot.tasks.filter((t) => board.active(t) && t.due !== null && t.due.date < day && shown(t)));
 
 /** What is due over `days` days from `from`, which may be before the board's today, by day in order;
  * and before them, what is `overdue`: the days before today have what is overdue from then on. With those `just`

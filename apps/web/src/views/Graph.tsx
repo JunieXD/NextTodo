@@ -223,9 +223,9 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       meta = <span className="n-meta">{tr("已暂停")}</span>;
     } else if (!outside && t.due) {
       meta = (
-        <span className={`n-meta ${dueClass(t, now)}`}>
+        <span className={`n-meta ${dueClass(board, t, now)}`}>
           <Icon of={Clock} size={12} />
-          {upperFirst(dueLabel(t.due, now, countdown(t) && status !== "done" && status !== "dropped"))}
+          {upperFirst(dueLabel(t.due, now, countdown(t) && status !== "archived" && status !== "done" && status !== "dropped"))}
         </span>
       );
     } else if (!outside && t.due_after) {

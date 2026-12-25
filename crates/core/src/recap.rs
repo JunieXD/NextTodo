@@ -63,10 +63,8 @@ pub fn recap<'a>(b: &Board<'a>, from: &Date, to: &Date, day_of: impl Fn(i64) -> 
         .map(|(task, list)| Recapped { task, count: list.len(), last: list.into_iter().max().expect("done once at least") })
         .collect();
     done.sort_by_cached_key(|d| (folders[&d.task.folder_id], d.last.clone(), rank[&d.task.id]));
-    let mut overdue: Vec<&'a Task> = b
-        .tasks()
-        .filter(|t| t.done_at.is_none() && !t.paused && t.due.as_ref().is_some_and(|d| within(&d.date)) && past_due(t, b.now()) && kept(t))
-        .collect();
+    let mut overdue: Vec<&'a Task> =
+        b.tasks().filter(|t| b.active(t) && t.due.as_ref().is_some_and(|d| within(&d.date)) && past_due(t, b.now()) && kept(t)).collect();
     b.by_due(&mut overdue);
     Recap { done, overdue }
 }

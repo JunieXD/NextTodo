@@ -454,11 +454,26 @@ pub struct RescheduleArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PauseArgs {
-    #[schemars(description = "事项编号", length(min = 1))]
+    #[serde(default)]
+    #[schemars(description = "要暂停的事项编号")]
     pub tasks: Vec<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "要归档的文件夹路径，其中的子文件夹和事项一并归档")]
+    pub folders: Vec<String>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "在等什么，一句话，如“等房东回复”，最多 100 个字；已暂停的事项也可再改，null 清除")]
     pub note: Option<Option<PauseNote>>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ResumeArgs {
+    #[serde(default)]
+    #[schemars(description = "暂停的事项编号")]
+    pub tasks: Vec<TaskRef>,
+    #[serde(default)]
+    #[schemars(description = "已归档的文件夹的路径，见 tree")]
+    pub folders: Vec<String>,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

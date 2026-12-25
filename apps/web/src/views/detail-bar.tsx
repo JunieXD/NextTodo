@@ -11,13 +11,13 @@ import { SheetFoot } from "../ui/Sheet";
 import { tr } from "../i18n";
 import { type RowActions, useTaskMenu } from "./rows";
 
-/** 改期, 移动 (`onMove`) and 更多, then what its check does, `onToggle`, named `toggle`; those that can be, for one only viewed
+/** 以后再做, 移动 (`onMove`) and 更多, then what its check does, `onToggle`, named `toggle`; those that can be, for one only viewed
  * nothing but 更多, with 稍后提醒, 复制标题 and its plugins' items. `away` while the keyboard is up. */
 export function DetailBar({ task: t, now, actions, away, toggle, onToggle, onMove }: { task: Task; now: Date; actions: RowActions; away: boolean; toggle: string; onToggle?: () => void; onMove?: () => void }) {
   const { board } = useView();
-  const { menu, days, picker } = useTaskMenu(t, now, actions, { details: true });
+  const { menu, later, picker } = useTaskMenu(t, now, actions, { details: true });
   const foot = useContext(SheetFoot);
-  if (!onToggle && !onMove && !days && !menu.length) return null;
+  if (!onToggle && !onMove && !later && !menu.length) return null;
   const body = (icon: LucideIcon, label: string) => (
     <>
       <Icon of={icon} size={22} />
@@ -31,7 +31,7 @@ export function DetailBar({ task: t, now, actions, away, toggle, onToggle, onMov
   );
   const bar = !away && (
     <div className="d-bar">
-      {days && open(days, CalendarArrowRight, tr("改期"))}
+      {later && open(later, CalendarArrowRight, tr("以后再做"))}
       {onMove && (
         <button type="button" className="d-act" onClick={onMove}>
           {body(FolderInput, tr("移动"))}

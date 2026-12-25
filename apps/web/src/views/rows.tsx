@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Pause, Play, RotateCcw, SkipForward, Sparkles, Star, StarOff } from "lucide-react";
+import { ArrowUpRight, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
@@ -11,6 +11,7 @@ import type { Op } from "../api/types/Op";
 import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
+import type { TaskFields } from "../domain/apply";
 import { type Board, type Dated, makes } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { lateness } from "../domain/calendar";
@@ -18,7 +19,6 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { readdable } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
-import { skippable } from "../domain/repeat";
 import { asShown, moves, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { useBuiltIn, useCommit, useCountdown, useSession, useUndo, useView } from "../session";
@@ -38,7 +38,7 @@ import { folderUrl, useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
 import { useLater } from "./later";
-import { useDays } from "./reschedule";
+import { canWait, useNotNow } from "./not-now";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
@@ -70,8 +70,13 @@ export interface RowActions {
   /** Puts the star on it, or takes it off (docs/design/tags.md#星标). */
   star(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
-  /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#事项菜单). */
+  /** Moves its due date to `date`, at `time`, with none for `null` or as it is for none given (docs/ui.md#改期). */
   reschedule(t: Task, date: string, time?: string | null): void;
+  /** Changes its dates as their dialog has them, saying from when it can be done. */
+  setDates(t: Task, fields: TaskFields): void;
+  /** Has `after` wait for `before`; or for a new task called `title` in `folder`, `dir` it. */
+  link(before: TaskId, after: TaskId): void;
+  linkNew(t: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   /** Puts off the tasks after it, which it is due later than (docs/design/dates.md#后续一并顺延). */
   putOffAfter(t: Task): void;
   /** Reminds of it once more at `until`, or for `null` no more (docs/design/dates.md#提醒). */
@@ -269,9 +274,9 @@ export function TaskRow({
   const fresh = t.done_at === null && marks.fresh.has(t.id);
   const act = (a: SwipeAction | null): Swiped | null => {
     // Not resuming a paused one, which the circle does.
-    if (a === "done") return t.paused || !toggles ? null : () => actions.toggle(t);
+    if (a === "done") return status === "paused" || !toggles ? null : () => actions.toggle(t);
     if (a === "delete") return () => actions.remove(acted);
-    if (a === "reschedule") return can.days ? (row) => open("reschedule", row) : null;
+    if (a === "reschedule") return can.later ? (row) => open("reschedule", row) : null;
     if (a === "move") return can.move ? (row) => open("move", row) : null;
     if (a === "star") return () => actions.star(acted);
     if (a === "copy") return () => actions.copyTitle(acted);
@@ -441,7 +446,7 @@ export function TimeDoneRow({ task, record, time, actions }: { task: Task; recor
 
 /** A task's menu (docs/ui.md#事项菜单), which a right click opens, and a swipe set to: “打开” unless it is
  * `selected`, “在文件夹中显示” in lists that show the `path`; only those where the user can only view it.
- * With its page of the `days` to move it to, those not done; `move` opening the folder picker; and the
+ * With its page of what to do with it `later`, where it can be; `move` opening the folder picker; and the
  * dialogs they open. In its `details`, what is not there otherwise (views/detail-bar.tsx). */
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path, details }: { selected?: boolean; path?: boolean; details?: boolean }) {
   const { board } = useView();
@@ -449,8 +454,8 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const ai = useBuiltIn("ai");
   const [moving, setMoving] = useState(false);
   const plugins = usePluginMenu({ task: t.id });
-  const dates = useDays(isoDate(now), (date) => actions.reschedule(t, date), t.due?.date);
-  const later = useLater(board, t, now, (until) => actions.remindLater(t, until));
+  const remind = useLater(board, t, now, (until) => actions.remindLater(t, until));
+  const later = useNotNow(t, now, actions, remind.items);
   // In a plugin's folder out of the folder tree, it stays there and has no folder page to show it on.
   const listed = board.shows(t.folder_id, "tree");
   const seeing: MenuItem[] = [
@@ -460,34 +465,30 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   ];
   const dialogs = (
     <>
-      {later.dialog}
+      {remind.dialog}
       {plugins.dialog}
     </>
   );
   const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
   // Reminders are each user's own, of what they can only view too.
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...later.items, title, ...plugins.items], days: null, move: null, picker: dialogs };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, title, ...plugins.items], later: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
   const heads: MenuItem[] = [
-    t.paused
+    board.status(t) === "paused"
       ? { row: true, icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => actions.resume(t) }
       : open
         ? { row: true, icon: CheckIcon, label: tr("完成"), onSelect: () => actions.toggle(t) }
         : { row: true, icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
-    ...(open ? [{ row: true, icon: CalendarArrowRight, label: tr("改期"), items: dates.items }] : []),
+    ...(later.items ? [{ row: true, icon: CalendarArrowRight, label: tr("以后再做"), items: later.items }] : []),
     ...(listed ? [{ row: true, icon: FolderInput, label: tr("移动"), onSelect: move }] : []),
     { row: true, icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
     ...seeing,
     t.starred ? { icon: StarOff, label: tr("取消标星"), onSelect: () => actions.star(t) } : { icon: Star, label: tr("标星"), onSelect: () => actions.star(t) },
   ];
   const rest: MenuItem[] = [
-    ...later.items,
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
-    ...(!t.paused && skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
-    ...(open && !t.paused ? [{ icon: Pause, label: tr("暂停"), onSelect: () => actions.pause(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(open ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
     ...(ai && readdable(board, t) ? [{ icon: Sparkles, label: tr("AI 重新添加"), onSelect: () => actions.readd(t) }] : []),
     title,
     // It goes beside it: not in an archived folder, which takes nothing more.
@@ -498,25 +499,24 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
-      {dates.dialog}
+      {later.dialogs}
       {dialogs}
     </>
   );
   const can = opens(board, t);
-  return { menu, days: can.days ? dates.items : null, move: can.move ? move : null, picker };
+  return { menu, later: later.items, move: can.move ? move : null, picker };
 }
 
-/** What a task's menu opens on besides its menu, as a swipe opens it: the days to move it to. */
+/** What a task's menu opens on besides its menu, as a swipe opens it: what to do with it later. */
 type Opening = "reschedule" | "move" | "more";
 
-/** What a task's menu has that a swipe can open by itself: the days to move it to, while it is open; the folder
- * picker, while it is in the folder tree. Neither in a folder only viewed. */
+/** What a task's menu has that a swipe can open by itself: what to do with it later; the folder picker, while it is in the
+ * folder tree. Neither in a folder only viewed. */
 function opens(board: Board, t: Task) {
-  const editable = board.editable(t.folder_id);
-  return { days: editable && t.done_at === null, move: editable && board.shows(t.folder_id, "tree") };
+  return { later: canWait(board, t), move: board.editable(t.folder_id) && board.shows(t.folder_id, "tree") };
 }
 
-/** Task `task`'s menu as `how` opens it, built only now: the days to move it to or all of it, hung `at` a point
+/** Task `task`'s menu as `how` opens it, built only now: what to do with it later or all of it, hung `at` a point
  * right-clicked or a box on the page, as of a row in a plugin's frame, or in a row; or the folder picker. With the
  * dialogs they open, which it stays for once the menu closes. */
 function TaskMenuAt({
@@ -536,13 +536,13 @@ function TaskMenuAt({
   how: Opening;
   at: Rect | Element;
 }) {
-  const { menu, days, move, picker } = useTaskMenu(task, now, actions, { selected, path });
+  const { menu, later, move, picker } = useTaskMenu(task, now, actions, { selected, path });
   const [held, setHeld] = useState(how !== "move");
   useEffect(() => {
     if (how === "move") move?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
   }, []);
-  const items = how === "reschedule" ? days : menu;
+  const items = how === "reschedule" ? later : menu;
   const shown = held && items && (at instanceof Element ? createPortal(<OpenMenu items={items} onClose={() => setHeld(false)} />, at) : <OpenMenu items={items} at={at} onClose={() => setHeld(false)} />);
   return (
     <>
@@ -569,7 +569,7 @@ function TitleStar({ task }: { task: Task }) {
 /** Each swipe's icon and name, as under the row swiped and in the settings. */
 export const SWIPES: Record<SwipeAction, [LucideIcon, string]> = {
   done: [CheckIcon, tr("完成")],
-  reschedule: [CalendarArrowRight, tr("改期")],
+  reschedule: [CalendarArrowRight, tr("以后再做")],
   move: [FolderInput, tr("移动到")],
   star: [Star, tr("标星")],
   copy: [Copy, tr("复制标题")],

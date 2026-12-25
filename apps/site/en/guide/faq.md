@@ -238,7 +238,7 @@ To look at a week or a month, use the [calendar](./basics#calendar): tasks sit o
 
 ### Waiting for someone's reply, or putting a task aside {#pause}
 
-Choose "Pause" in its menu or details: it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
+Choose "Pause" under "[Later](./basics#later)": it stays in its folder, greyed out, out of Next and the calendar, with no reminders, and you can say what it's waiting for. "Resume" picks it up again; see [Pausing](./basics#pause).
 
 ### Throwaway tasks: I don't want them in "Done" once done {#no-record}
 
@@ -254,7 +254,7 @@ Up to 100, more than you'll need. In the details, tap the reminders chip ("+" th
 
 Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).
 
-To have just one task remind you again later: tap "Snooze" on its notification or reminder card; if the notification is already gone, right-click the task in the app (on phones, it's under "More" when swiping or in its details) and choose "Snooze".
+To have just one task remind you again later: tap "Snooze" on its notification or reminder card; if the notification is already gone, choose "Snooze" under the task's "[Later](./basics#later)" in the app.
 
 ### When is the daily digest sent? {#digest}
 
@@ -578,7 +578,7 @@ Yes. Turn off "Notice" under "Undo" in "Settings → Lists and adding", and undo
 
 ### Swiping a task does nothing {#swipe}
 
-By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Reschedule, Move to, Star, Copy title, More or Delete.
+By default swiping does nothing, so that it can't be done by mistake. In "Settings → Lists and adding → Swiping tasks", choose what swiping left and right does: Done, Later, Move to, Star, Copy title, More or Delete.
 
 ### How do I use the "Plugin card" widget? It has no cards to pick {#plugin-cards}
 

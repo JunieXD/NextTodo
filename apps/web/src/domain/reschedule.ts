@@ -1,4 +1,4 @@
-// 改期: a task due on another day, as the menus, dragging and the reminder cards move it (docs/ui.md#事项菜单).
+// 改期: a task due on another day, as the menus, dragging and the reminder cards move it (docs/ui.md#改期).
 
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";

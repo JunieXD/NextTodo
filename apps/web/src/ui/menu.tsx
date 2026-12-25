@@ -31,26 +31,35 @@ export type MenuItem = {
 
 const { Item, Group, Separator } = DropdownMenu;
 
-/** `items` as a menu shows them, the row of icons first; or the page of one of them, the way back above it. */
+/** `items` as a menu shows them, the row of icons first; or the page of one of them, or of one on that, the way back above
+ * it. */
 function Items({ items }: { items: MenuItem[] }) {
-  // By its label, which is the menu's own: the page of one gone meanwhile, as 改期 of a task done elsewhere, is left.
-  const [at, setAt] = useState<string | null>(null);
-  const page = items.find((item) => item.label === at && item.items);
+  // The pages gone into, by their labels, which are the menu's own: one gone meanwhile, as 以后再做 of a task done elsewhere,
+  // is left.
+  const [path, setPath] = useState<string[]>([]);
+  const pages: (MenuItem & { items: MenuItem[] })[] = [];
+  for (const label of path) {
+    const page = (pages.at(-1)?.items ?? items).find((item): item is MenuItem & { items: MenuItem[] } => item.label === label && !!item.items);
+    if (!page) break;
+    pages.push(page);
+  }
+  const page = pages.at(-1);
   const shown = page?.items ?? items;
+  const at = pages.map((p) => p.label);
   const props = (item: MenuItem, className: string) => ({
     className: `${className}${item.danger ? " danger-text" : ""}`,
     disabled: item.disabled,
     // Left open for the page.
-    onSelect: (e: Event) => (item.items ? (e.preventDefault(), setAt(item.label)) : item.onSelect()),
+    onSelect: (e: Event) => (item.items ? (e.preventDefault(), setPath([...at, item.label])) : item.onSelect()),
     ...(item.checked !== undefined && { role: "menuitemradio", "aria-checked": item.checked }),
   });
   const row = shown.filter((item) => item.row);
   // Keyed by the page: those of the other one are let go, the focus on the menu again.
   return (
-    <Fragment key={page?.label}>
+    <Fragment key={at.join("\n")}>
       {page && (
         <>
-          <Item className="menu-item" onSelect={(e) => (e.preventDefault(), setAt(null))}>
+          <Item className="menu-item" onSelect={(e) => (e.preventDefault(), setPath(at.slice(0, -1)))}>
             <Icon of={Back} />
             {page.label}
           </Item>

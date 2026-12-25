@@ -1,4 +1,4 @@
-// 改期: tasks due on another day, picked from a few or on a month (docs/ui.md#事项菜单).
+// 改期: tasks due on another day, picked from a few or on a month (docs/ui.md#改期).
 
 import { CalendarRange, type LucideIcon, Sunrise } from "lucide-react";
 import { type ReactNode, useState } from "react";

@@ -27,6 +27,7 @@ import { useMarking } from "./marks";
 import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { pastUntil, rescheduled } from "../domain/reschedule";
+import { canWait } from "./not-now";
 import { dayLabel, sameDue, useDays } from "./reschedule";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
@@ -379,6 +380,11 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   };
 
   const none = chosen.length === 0;
+  // Of 以后再做 (docs/ui.md#以后再做), what goes for all of them alike.
+  const later = [
+    ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
+    ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), hint: tr("自己恢复"), onSelect: () => void setPaused(true) }] : []),
+  ].map((item, i) => (i ? item : { ...item, apart: true }));
   const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), disabled: none, run: reopen };
   const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, disabled: none, run: remove };
   const copying = { icon: CopyPlus, label: tr("复制一份") };
@@ -394,7 +400,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   return {
     actions: [
       allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: open.every((t) => t.paused), run: complete },
-      { icon: CalendarArrowRight, label: tr("改期"), disabled: open.length === 0, items: days.items },
+      { icon: CalendarArrowRight, label: tr("以后再做"), disabled: !open.some((t) => canWait(board(), t)), items: [...days.items, ...later] },
       // Not out of a plugin's folder out of the folder tree, which keeps what is in it.
       { icon: FolderInput, label: tr("移动到"), disabled: none || chosen.some((t) => !board().shows(t.folder_id, "tree")), run: () => setMoving(true) },
       deleting,
@@ -405,8 +411,6 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
           ...(copies ? [{ ...copying, onSelect: () => void copy() }] : []),
-          ...(chosen.every(skipping) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => void skip() }] : []),
-          ...(chosen.every(pausable) ? [{ icon: Pause, label: tr("暂停"), onSelect: () => void setPaused(true) }] : []),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
           ...(shared ? [{ icon: Users, label: tr("负责人…"), onSelect: () => setAssigning(true) }] : []),

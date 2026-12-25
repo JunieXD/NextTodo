@@ -839,7 +839,7 @@ nt.on("context", () => {
  * English, and its colour. */
 const SWIPES: Record<SwipeAction, [string, string, string, string]> = {
   done: ["check", "完成", "Done", "var(--nt-primary)"],
-  reschedule: ["calendar-arrow-right", "改期", "Reschedule", "var(--nt-warn)"],
+  reschedule: ["calendar-arrow-right", "以后再做", "Later", "var(--nt-warn)"],
   move: ["folder-input", "移动到", "Move to", "var(--nt-outline)"],
   star: ["star", "标星", "Star", "var(--nt-warn)"],
   copy: ["copy", "复制标题", "Copy title", "var(--nt-outline)"],

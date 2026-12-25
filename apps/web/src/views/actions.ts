@@ -182,7 +182,7 @@ export function useTaskActions(): RowActions & {
     },
 
     // Paused, it is taken up again rather than done (docs/design.md#暂停).
-    toggle: (t) => (t.paused ? resume(t) : setDone(t, false)),
+    toggle: (t) => (board().status(t) === "paused" ? resume(t) : setDone(t, false)),
     resume: (t) => resume(t),
 
     /** Pauses it: the tasks after a repeating one no longer wait for it; one that doesn't repeat often waits for something,
@@ -259,7 +259,7 @@ export function useTaskActions(): RowActions & {
     },
 
     /** Moves `t`'s due date to `date`, at `time`, with none for `null` or as it is for none given
-     * (docs/ui.md#事项菜单). */
+     * (docs/ui.md#改期). */
     reschedule(task: Task, date: string, time?: string | null) {
       const t = board().task(task.id);
       // Done or moved on elsewhere while a day was being picked, say.
@@ -275,10 +275,20 @@ export function useTaskActions(): RowActions & {
     },
     putOffAfter,
 
+    setDates(task, fields) {
+      const r = commit([{ op: "task.update", id: task.id, ...fields }]);
+      if (!r) return;
+      const t = board().task(task.id)!;
+      const text = board().notStarted(t)
+        ? tr("“{{title}}”{{when}}", { title: t.title, when: startLabel(t.start!, t.start_time, new Date()) })
+        : tr("已修改“{{title}}”的日期", { title: t.title });
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
     remindLater(task, until) {
       const t = board().task(task.id);
-      // Ended or paused elsewhere while a time was being picked, say.
-      if (!t || t.done_at !== null || t.paused) return;
+      // Ended or put aside elsewhere while a time was being picked, say.
+      if (!t || !board().active(t)) return;
       const now = new Date();
       const was = toCome(board(), t, now)?.handle;
       const off = (at: number): Op => ({ op: "reminder.handle", task: t.id, at });

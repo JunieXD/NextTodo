@@ -423,7 +423,7 @@ export interface Nt {
      * chose the done sound and the theme's sounds: none with the done sound off. Since 1.5. */
     sound(sound: "done" | "unlock" | "clear"): Promise<void>;
     /** Does what swiping task `task`'s row to `side` does on this device (`nt.context.swipe`), as in NextTodo's lists:
-     * done, deleted and starred at once, as those can be undone; the days to move it to or its menu under element
+     * done, deleted and starred at once, as those can be undone; “以后再做” (`reschedule`) or its menu under element
      * `at`; the folder picker to move it; its title copied. Nothing where that side does nothing, or the task can't have it
      * done, as one paused can't be done; one only to view tells the user it can't be changed. All but `copy` and `more`
      * within its scope only. Not in the background. Since 1.5. */

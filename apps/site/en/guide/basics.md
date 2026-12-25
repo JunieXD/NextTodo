@@ -72,9 +72,21 @@ Tap a task to open its details: on phones they slide up from the bottom, and can
 - Below the title is how the task stands, like "Ready" and "3 days left"; below that, a row of chips shows the due date (written as a span, like "Dec 21 14:00–15:00", when it has a start), Available from, reminders, tags and so on that are set: tap one to change it, or the "+" at the end to add one not set yet; see [Due dates and reminders](#due-dates-and-reminders), [Spans](#span) and [Available from](#available).
 - Above the title are its prerequisites and below it its follow-ups: tap one to see it. For adding and removing them, see the next section but one.
 - To note something much the same, tap "Duplicate" under "More" at the bottom (or choose it in the right-click menu on computers): the copy comes right after the original, with the same description, attachments, dates, reminders and repeat, open, without prerequisites or follow-ups; then change its title and dates.
-- "Reschedule", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it; if you no longer plan to do it, tap "Drop" there, see [Drop](#drop).
+- "[Later](#later)", "Move", "More" and "Done" are always at the bottom. "Delete" under "More" deletes it.
 
-To change only the due day, there's a quicker way: right-click the task and choose "Reschedule" (on phones, it's under "More" when swiping, and swiping set to "Reschedule" goes straight there), then "Today", "Tomorrow", "Next Monday" or "Pick a date…". The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once. "Reschedule" is at the bottom of the details too. When a task ends up due after one of its follow-ups, the message has "Put off follow-ups": the first of them moves just far enough to come after it and the rest by as many days, the time between them kept, undone in one step; those with no due date, paused, or repeating only until before the new day stay as they are; the same is in the details, after "Later than…". When several have piled up, "Go through" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) can reschedule several tasks at once.
+### Later {#later}
+
+For a task you're not doing now, tap "Later" and pick from one page when to come back to it. It's at the bottom of the details, and in the menu when you right-click a task; on phones it's under "More" when swiping, and swiping set to "Later" goes straight there.
+
+- **Today, Tomorrow, Next Monday, Pick a date…**: reschedules it, changing only the due day. The time of day stays, a span's start moves along with it and Available from usually does too, and a repeating task changes only this once.
+- **Skip this time**: a repeating task moves on to its next time without counting as done.
+- **Hide until a day…**: it stays out of Next before that day, see [Available from](#available). Tasks due today or overdue don't have it: rescheduling is what puts those off.
+- **Wait for another task…**: pick a prerequisite, to be done before this one can be, see [Set dependencies](#set-dependencies).
+- **Pause**: set it aside until you resume it, see [Pausing](#pause).
+- **Snooze**: remind you once more a little later, the due date unchanged, see [Due dates and reminders](#due-dates-and-reminders).
+- **Drop**: you won't do it at all, see [Drop](#drop).
+
+When a task ends up due after one of its follow-ups, the message has "Put off follow-ups": the first of them moves just far enough to come after it and the rest by as many days, the time between them kept, undone in one step; those with no due date, paused, or repeating only until before the new day stay as they are; the same is in the details, after "Later than…". When several have piled up, "Go through" beside "Overdue" in Next takes them one at a time: reschedule, complete, drop or leave for now; the reminder cards on computers and Android have "Reschedule to tomorrow" under "Snooze". [Batch actions](#batch-actions) have "Later" too, to reschedule, skip or pause several at once.
 
 ## Attachments
 
@@ -118,7 +130,7 @@ Tap the circle on the left of a task to complete it. Then:
 
 <img src="../../../../docs/images/en/guide-took.webp" width="560" alt="After ticking off Sort out the expense claims, the bar says it took 6 days 8 hours; the task's details say the same below its title">
 
-On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done", "Reschedule", "Move to", "Star", "Copy title", "More" or "Delete" for swiping left and right.
+On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done", "Later", "Move to", "Star", "Copy title", "More" or "Delete" for swiping left and right.
 
 To hear a sound when you complete a task, pick one in "Sound when done" in "Settings → Lists and adding"; it's "Off" by default. On a phone, completing, dragging and swiping tasks vibrates lightly; turn that off under "Haptic feedback" on the same page.
 
@@ -134,7 +146,7 @@ In a folder, while a chain of tasks linked by dependencies hasn't all ended, its
 
 ## Drop
 
-For things that didn't happen and won't, tap "Drop" under "More" at the bottom of the details (or choose "Drop" in the right-click menu on computers). Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
+For things that didn't happen and won't, tap "Drop" under "[Later](#later)". Unlike deleting, a dropped task stays, kept in "Done" and marked "Dropped", so you can see it was once there.
 
 - It's no longer in Next, widgets or reminders, nor overdue; tasks after it no longer wait for it.
 - When it has follow-ups not yet done, it asks whether to "Drop only this one" or drop the follow-ups with it.
@@ -149,7 +161,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
-"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. When all those picked repeat, "More" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. When all those picked repeat, "Later" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
@@ -221,7 +233,7 @@ On Android, reminders pop up at the top of the screen:
 - Tap "Done" right there, without opening the app.
 - Or tap "Snooze" to put it off 5 minutes to 24 hours, or to 09:00 tomorrow: only this time, without changing the due time, and on your other devices too.
 
-Swiped the notification away, or want to be reminded once more a little later? The app can do it too: right-click the task (on phones, it's under "More" when swiping, or "More" in its details), choose "Snooze", then how long from now, or any day and time. It works for tasks without reminders too and reminds you just that once; to call it off, choose "Cancel the snooze" in the same place.
+Swiped the notification away, or want to be reminded once more a little later? The app can do it too: choose "Snooze" under "[Later](#later)", then how long from now, or any day and time. It works for tasks without reminders too and reminds you just that once; to call it off, choose "Cancel the snooze" in the same place.
 
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
@@ -313,7 +325,7 @@ Tapping a repeating task's circle strikes this time through and moves the due ti
 - **Due date** (the default): keeps to the schedule. Tick off Monday's weekly meeting on Wednesday, and the next is still next Monday. Tick off a missed time later, and the next is today at the earliest: learning words every day, ticking off yesterday's today leaves today's to do.
 - **Done date**: counts from the day you tick it. Change a filter every 30 days, 5 days late, and the next is 30 days later. With days of the week or month chosen, ticked before it's due, the next is the first of them after the due date.
 
-For a time you missed and won't make up, tap "Skip this time" under "More" at the bottom of the details or in the right-click menu: it moves on to the next time without counting a completion.
+For a time you missed and won't make up, tap "Skip this time" under "[Later](#later)": it moves on to the next time without counting a completion.
 
 To move just this time (this week's meeting on Wednesday instead), change the due date. If later dates would change too, saving asks "This time only?": "This time only" keeps next week on Monday; "All future times" moves the rest to the new day.
 
@@ -341,7 +353,7 @@ For plans with an end, like a practice test every day until the day before the e
 
 ### Pausing {#pause}
 
-To put a task aside without deleting it, choose "Pause" in its menu or details: papers you've sent off and are waiting to hear about, something to leave for now, vocabulary practice over the holidays. It stays in its folder, greyed out, out of Next and the calendar, with no reminders, and is never overdue. "Resume", or its circle, picks it up again.
+To put a task aside without deleting it, choose "Pause" under "[Later](#later)": papers you've sent off and are waiting to hear about, something to leave for now, vocabulary practice over the holidays. It stays in its folder, greyed out, out of Next and the calendar, with no reminders, and is never overdue. "Resume", or its circle, picks it up again.
 
 - As you pause it you can say what it's waiting for, such as "the landlord's reply": it shows under the task, and you can change it in the details.
 - Tasks after it still wait for it. Repeating tasks are the exception: while vocabulary practice rests, the reading after it goes on.

@@ -16,6 +16,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- "Reschedule" becomes "Later": moving a task to another day, skipping this time, hiding it until a day, having it wait for another task, pausing, snoozing and dropping it are all on that page, in the task menu, the details, swipes and batch actions alike.
+
 #### Apps
 
 - Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.

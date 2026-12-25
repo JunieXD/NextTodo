@@ -278,7 +278,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
         now={now}
         actions={actions}
         away={keyboard}
-        toggle={ghost ? tr("撤销") : t.done_at !== null ? tr("重新打开") : t.paused ? tr("恢复", { context: "pause" }) : tr("完成")}
+        toggle={ghost ? tr("撤销") : t.done_at !== null ? tr("重新打开") : status === "paused" ? tr("恢复", { context: "pause" }) : tr("完成")}
         onToggle={toggle}
         onMove={viewing || !listed ? undefined : () => setPanel("folder")}
       />

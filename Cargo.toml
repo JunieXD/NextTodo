@@ -29,26 +29,20 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 
-# The server library in the Android app (docs/local.md#android): small, as it goes in the APK.
-[profile.android]
-inherits = "release"
+# Small: all of it is downloaded, the server in each of the apps too. The heaviest requests take a twentieth longer than
+# with opt-level 3, the others the same.
+[profile.release]
 lto = "fat"
 codegen-units = 1
 opt-level = "s"
 strip = true
 
-# The same in the iOS app (docs/ios.md#本机模式), but for `strip`: a static library is stripped as the
-# app is linked.
-[profile.ios]
+# As apps/android/app/build.gradle names it: a change there has every phone install the app anew (docs/android.md#更新).
+[profile.android]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
-opt-level = "s"
 
-# The server in the browser (docs/local/web.md#做法): small, as every first visit downloads it. Not
-# stripped: wasm-bindgen reads the features enabled from a section `strip` takes, and drops the rest.
+# The server in the browser (docs/local/web.md#做法). Not stripped: wasm-bindgen reads the features enabled from a section
+# `strip` takes, and drops the rest.
 [profile.web]
 inherits = "release"
-lto = "fat"
-codegen-units = 1
-opt-level = "s"
+strip = false

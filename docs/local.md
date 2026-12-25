@@ -205,7 +205,7 @@ local/
 ## Android
 
 - 服务端编译成 `arm64-v8a` 的动态库（`cargo-ndk`），打进 APK 的 `jniLibs`。真机和 Apple 芯片 Mac 上的模拟器都是 arm64，只出这一种。
-  - 用单独的 profile `android`：`lto = "fat"`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，动态库比不开这些小三分之一，17.3 MB（1.3.1261），安装包里压缩后 8.0 MB。按 16 KB 页对齐，Android 15 起的 16 KB 页设备也能加载。
+  - 编译配置见[构建发布](deploy.md#构建发布)，动态库 17.3 MB，安装包里压缩后 8.0 MB（1.3.1261）。按 16 KB 页对齐，Android 15 起的 16 KB 页设备也能加载。
   - Gradle 在构建前编译它（任务 `rust`），所以打 APK 还是一条命令。
   - APK 里压缩存放，安装时解压，见 [Android](android.md#构建和签名)。
 - JNI 的胶水代码放在单独的小 crate `crates/android` 里，对应 Kotlin 的 `LocalServer`，只有几个入口：启动、签发会话、备份、准备恢复、提交恢复。出错时抛出带着给用户看的原因的异常。

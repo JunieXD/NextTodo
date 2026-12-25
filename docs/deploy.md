@@ -241,6 +241,7 @@ git remote set-url --add --push origin https://atomgit.com/JunieXD/NextTodo.git
 | `deploy/release.sh` | 发布已推送的提交，先用 `build.sh` 构建：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），同样的安装包传到 AtomGit（提交和标签推过去，建版本，逐个上传，核对文件都在，只留最近 3 个版本的文件，见[下载源](design/updates.md#下载源)）和 GitHub Releases：GitHub 上先传成草稿，同时推镜像，镜像推完再传 AtomGit，都传完才公开 GitHub 的版本（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：把“未发布”换成版本号和日期的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）、登录 `gh`，并设置好上面的 AtomGit 令牌 |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
+- 服务端、命令行和各个 App 里的服务端用同一套编译配置，根目录 `Cargo.toml` 的 `[profile.release]`：按体积优化、做 LTO、去掉符号，比默认的小四成（服务端 amd64 从 34.5 MB 减到 20.9 MB）。取整份数据这样的重请求慢约 5%，其余的一样，内存不变（一个账号 6500 项，2026-12-25）。wasm 用的 `[profile.web]` 只差留着符号；桌面 App 是另一个工作区，见[桌面 App](desktop.md#构建)。
 - 三个脚本都要求工作区干净。
 - 一个提交只构建一次：`build.sh` 全部构建完，最后才在 `target/deploy/commit` 记下构建开始时的提交，构建期间有了新提交或改动就报错、不记；再运行它（`release.sh` 和 `deploy.sh` 都先运行它）时，记的就是当前提交、两个目录都在的直接用。所以发版前可以先构建好，发布时只剩上传，约 4 分钟；上传失败重跑也不用重新构建。要重新构建的，先删掉 `target/deploy`。
 - `release.sh` 推送镜像或传 AtomGit 失败时停下，不发 GitHub Release；已经推上去的标签和传上去的文件不撤回，修好后在同一个提交上重跑（AtomGit 上同名的文件会被覆盖）。

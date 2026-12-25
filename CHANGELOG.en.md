@@ -2,6 +2,18 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Improvements
+
+#### Apps
+
+- Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.
+
+#### Server
+
+- Smaller server program and Docker image.
+
 ## 1.5.1342 · 2026-12-25
 
 ### New features

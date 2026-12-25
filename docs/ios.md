@@ -76,7 +76,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 服务端和 Android 一样在 App 的进程里运行，只监听 `127.0.0.1`，页面经 HTTP 和 WebSocket 连它，见[本机模式](local.md)。iOS 上不同的地方：
 
-- 编译成静态库（`crates/ios`，`staticlib`），链接进 App：真机 `aarch64-apple-ios`，Apple 芯片 Mac 上的模拟器 `aarch64-apple-ios-sim`，只出 arm64。Xcode 构建前由脚本调用 `cargo` 编译（`apps/ios/rust.sh`），打包还是一条命令；正式版用 profile `ios`，和 `android` 一样优化体积。
+- 编译成静态库（`crates/ios`，`staticlib`），链接进 App：真机 `aarch64-apple-ios`，Apple 芯片 Mac 上的模拟器 `aarch64-apple-ios-sim`，只出 arm64。Xcode 构建前由脚本调用 `cargo` 编译（`apps/ios/rust.sh`），打包还是一条命令；编译配置同[别的端](deploy.md#构建发布)。
 - C 接口：`nexttodo_start`、`nexttodo_stop`、`nexttodo_session`、`nexttodo_pull`、`nexttodo_backup`、`nexttodo_prepare`、`nexttodo_commit`、`nexttodo_file_name`，对应 Android 的 `LocalServer`，Swift 一侧是 `LocalServer.swift`。会失败的返回一段 JSON（`{"value": …}`，或带着给用户看的原因的 `{"error": …}`），由 Swift 交还 `nexttodo_free` 释放；`nexttodo_stop` 和 `nexttodo_pull` 不返回。和 `crates/android` 一样，这个 crate 默认禁止 `unsafe`，只在每个入口和读 C 字符串的地方单独放行。
 - 服务端的日志写进系统日志（`os_log`，子系统 `cn.juniexd.nexttodo`），Xcode 和“控制台”里看得到，也写进 App 的[运行日志](#运行日志)。
 - 数据目录是 `Library/Application Support/local/`，结构同[启动](local.md#启动)。它随整机备份进 iCloud，恢复到新手机后数据还在。

@@ -8,8 +8,7 @@ case $PLATFORM_NAME in
   iphoneos) target=aarch64-apple-ios ;;
   *) echo "error: 不支持的平台 $PLATFORM_NAME" >&2; exit 1 ;;
 esac
-if [[ $CONFIGURATION == Release ]]; then profile=ios; else profile=dev; fi
-out=$([[ $profile == dev ]] && echo debug || echo "$profile")
+if [[ $CONFIGURATION == Release ]]; then profile=release out=release; else profile=dev out=debug; fi
 
 export PATH="$HOME/.cargo/bin:$PATH"
 cd "$SRCROOT/../../.."

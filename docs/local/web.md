@@ -23,7 +23,7 @@
   - 同步连接用同一套消息（`hello`、`mutate`、推送、`ack`、`reject`、`resync`）。服务端处理同步连接的代码不绑定 WebSocket，网页端和 WebSocket 共用；心跳照发，页面这一侧当场回应：在同一个标签页里，页面在，服务端就在。
 - 会话和 App 的一样：每次启动签发新的，令牌交给页面。页面其余部分（本地副本、待发队列、[数据代号](../local.md#数据代号)）也和 App 的本机模式一样，`src/local.ts` 多一种外壳，和 Worker 往来的在 `src/browser/`。
 - 同一份网页，构建应用页时只有本机模式、放在 `/NextTodo/app/` 下，Service Worker 只管这个路径。服务器提供的网页不变，没有本机模式。
-- wasm 9.0 MB，gzip 压缩后 3.1 MB，br 压缩后 2.2 MB（1.3.1261）：构建时按体积优化（`Cargo.toml` 的 `[profile.web]`），`apps/web/scripts/wasm.sh` 构建到 `src/browser/wasm/`。只在第一次打开应用页时下载，之后由 Service Worker 缓存。
+- wasm 9.0 MB，gzip 压缩后 3.1 MB，br 压缩后 2.2 MB（1.3.1261）：编译配置见[构建发布](../deploy.md#构建发布)，`apps/web/scripts/wasm.sh` 构建到 `src/browser/wasm/`。只在第一次打开应用页时下载，之后由 Service Worker 缓存。
 - SQLite 是 C 写的，要用 LLVM 的 clang 编译成 wasm（`brew install llvm`，Apple 的 clang 不行），还要 `rustup target add wasm32-unknown-unknown` 和同版本的 `wasm-bindgen-cli`。
 - 服务端的日志写到浏览器的控制台。
 

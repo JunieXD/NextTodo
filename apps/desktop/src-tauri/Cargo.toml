@@ -124,6 +124,8 @@ allow_attributes_without_reason = "warn"
 debug = "line-tables-only"
 split-debuginfo = "packed"
 
-# Without the symbols: a third smaller (docs/desktop.md#构建).
+# Small (docs/desktop.md#构建).
 [profile.release]
+lto = "fat"
+opt-level = "s"
 strip = true

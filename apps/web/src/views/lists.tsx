@@ -203,6 +203,10 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
   };
   const doneToday = useDoneToday(now, filter, choice.on, new Set(staying.map((t) => t.id)), of?.page);
   const kinds: [DueGroup | PageGroup, string, string][] = daily ? [...GROUPS.slice(0, 2), ...DAYS.map((n): [PageGroup, string, string] => [`in:${n}`, dayAfter(now, n), ""])] : GROUPS;
+  const byKind = (): RowGroup[] => {
+    const at = listed.map(kind);
+    return kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((_, i) => at[i] === g)]).filter(([, , , tasks]) => tasks.length > 0);
+  };
   const sorted = (of: Task[]): RowGroup[] => (byFolder ? inFolders(board, of) : byTags(of, grouped(tags, prefs.tag_styles ?? []).flatMap(([, list]) => list.map((u) => u.name))));
   const last: RowGroup[] = ([["waiting", tr("等待中"), "", waiting], ["paused", tr("已暂停"), "", paused]] satisfies RowGroup[]).filter(([, , , tasks]) => tasks.length > 0);
   // On a page of what can't be done yet alone, that is what is grouped.
@@ -213,7 +217,7 @@ export function NextBody({ now, of }: { now: Date; of?: PagedFilter }) {
         : [...sorted(listed), ...last]
       : grouping === "none"
         ? [...(listed.length > 0 ? [["all", waiting.length ? tr("可做") : "", "", listed] satisfies RowGroup] : []), ...last]
-        : [...kinds.map(([g, label, cls]): RowGroup => [g, label, cls, listed.filter((t) => kind(t) === g)]).filter(([, , , tasks]) => tasks.length > 0), ...last];
+        : [...byKind(), ...last];
   const empty = groups.length === 0;
   // Drawn so far: the groups, with their rows, up to `shown` of them in all.
   const [shown, setShown] = useDrawn(ROWS_AT_ONCE, "open");

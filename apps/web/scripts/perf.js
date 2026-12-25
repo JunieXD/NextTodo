@@ -201,7 +201,8 @@ try {
     if (p.mobile) await clickText(page, "文件夹");
     await settle(page);
     time(`打开有 ${BIG.open} 项待办的文件夹`, await timed(page, () => clickText(page, BIG.name)));
-    time(`展开那里的 ${BIG.done} 项已完成`, await timed(page, () => page.locator(".fold-row").last().click()));
+    // Not Playwright's click, which waits, for seconds at times, for what it is on to stop moving.
+    time(`展开那里的 ${BIG.done} 项已完成`, await timed(page, () => page.locator(".fold-row").last().evaluate((row) => row.click())));
     time("勾掉那里的一项", await timed(page, () => page.locator(".row.task button[aria-label=标为完成]").first().click()));
     time("回到接下来", await timed(page, () => clickText(page, "接下来")));
     if (p.mobile) time("拉出左栏", await timed(page, () => page.locator("button[aria-label=展开左栏]").click()));

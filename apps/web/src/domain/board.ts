@@ -331,6 +331,12 @@ export class Board {
     return this.share(f)?.folder_id;
   }
 
+  /** Those who can be assigned a task in shared folder `f`: who can change it (docs/design/sharing.md). */
+  assignable(f: FolderId): string[] {
+    const share = this.share(f)!;
+    return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
+  }
+
   /** Whose what is in folder `f` is: the owner of the shared folder it is in, or the user's. */
   ownerOf(f: FolderId | null): string {
     return this.share(f)?.owner ?? this.me;

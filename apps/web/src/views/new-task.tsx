@@ -10,7 +10,9 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
+import type { Chip } from "../domain/adding";
 import { day, dayText, startLabel, upperFirst } from "../domain/dates";
+import type { DatesTab } from "../domain/dates-draft";
 import { reminderLabels } from "../domain/reminders";
 import { appended, checkDescription, oneLine } from "../domain/text";
 import { useView } from "../session";
@@ -26,14 +28,10 @@ import { useLeave } from "../ui/leave";
 import { StagedFiles } from "./attachments";
 import { Adders, Links } from "./detail-links";
 import { dueText, FolderPath, PropChips, type Setter } from "./detail-head";
-import type { DatesTab } from "./due";
 import { TaskPicker } from "./pickers";
 import { AssigneePicker } from "./share";
 import { TagPicker } from "./tags";
 import { tr } from "../i18n";
-
-/** What a chip says is set: the due and its repeat, the reminders, and what the new task page sets. */
-export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "before" | "assignees";
 
 /** The chips of what `set` has, and `due`, the task's due as set or written in the text: a tap opens
  * where it is set, × clears it. With `onToday`, 明天 is written there after midnight: its date is said, and beside it a chip

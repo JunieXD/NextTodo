@@ -13,7 +13,8 @@ import type { Session } from "../signed-in";
 import { useBack } from "../ui/back";
 import { forUser, goneFromSight, useFeedback } from "../ui/feedback";
 import { choosingFiles, useKeepFiles } from "./attachments";
-import { QuickAdd, type Sent, takeSharedInto } from "./quick-add";
+import { takeSharedInto } from "./add-draft";
+import { QuickAdd, type Sent } from "./quick-add";
 import { quickAddPlace } from "../sync/drafts";
 import { tr } from "../i18n";
 

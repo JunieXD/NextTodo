@@ -62,12 +62,6 @@ export const sharers = (board: Board, f: FolderId) => {
   return [share.owner, ...share.members];
 };
 
-/** Those of them who can be assigned a task in it: who can change it (docs/design/sharing.md). */
-export const assignable = (board: Board, f: FolderId) => {
-  const share = board.share(f)!;
-  return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
-};
-
 const ROLES: Record<Role, string> = { edit: tr("可编辑"), view: tr("只读", { context: "role" }) };
 
 /** `Alice`, `Alice、Bob`, `Alice、Bob 等 3 人`. */
@@ -377,7 +371,7 @@ export function AssigneePicker({
       }
     >
       <div className="group share-people">
-        {assignable(board, folder).map((id) => (
+        {board.assignable(folder).map((id) => (
           <button key={id} className="row" role="checkbox" aria-checked={now.includes(id)} onClick={() => tap(id)}>
             <Person board={board} id={id}>
               <Box checked={now.includes(id)} />

@@ -2085,6 +2085,7 @@
   "正在锁定…": "Locking…",
   "正在预览“{{name}}”，修改文件后将自动重新加载。": "Previewing “{{name}}”; it reloads when you change its files.",
   "正文": "Text",
+  "此处内容未能加载，请联网后重新加载。": "Couldn't load this part. Connect to the network, then reload.",
   "此处显示当前可做的事项": "This page shows what you can do now",
   "此处暂无事项": "No tasks here",
   "此处暂无可选的事项。": "No tasks to pick here.",

@@ -12,16 +12,15 @@ import { plus } from "../domain/repeat";
 import type { Board } from "../domain/board";
 import { type Block, type Slot, weekBlocks } from "../domain/timegrid";
 import type { Task } from "../api/types/Task";
-import { inPanel, openMain, widgetLabel, widgetTitlesKey } from "../desktop";
-import { useKept, useKeptOn } from "../kept";
+import { openMain, widgetLabel } from "../desktop";
+import { useKeptOn } from "../kept";
 import { useCalendarShows } from "../next-filter";
 import { FilterButton } from "./filter";
 import { useMarked } from "./tags";
 import { useTimeGridOn } from "../prefs";
 import { useView, useWeekStart } from "../session";
-import { draft, quickAddPlace } from "../sync/drafts";
 import { Batches } from "../ui/batches";
-import { Seg, Select } from "../ui/controls";
+import { Select } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
 import { RootContext, Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -32,6 +31,7 @@ import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { BatchButton, GroupChoice, useBatch, useChoice, useListed } from "./batch";
 import { movable, useCalendarDrag, useStretchDrag } from "./calendar-drag";
+import { type CalendarPick, type CalendarView, VIEWS, useMonthTitles, useViews } from "./calendar-view";
 import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
@@ -39,73 +39,12 @@ import { useMarks } from "./marks";
 import { setGroupClosed, useClosedGroups } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./day-time";
-import { CALENDAR_VIEW, opensHere, useSelection } from "./nav";
+import { opensHere, useSelection } from "./nav";
 import { Occurrence, TaskRow, TimeDoneRow } from "./rows";
 import { PluginPanels } from "./PluginPanels";
 import { TimeGrid, choosable } from "./timegrid";
 import { HandleOverdue } from "./overdue";
 import { tr } from "../i18n";
-
-const VIEWS = ["month", "week", "year", "time"] as const;
-export type CalendarView = (typeof VIEWS)[number];
-
-const TITLES_KEY = widgetLabel ? widgetTitlesKey(widgetLabel) : inPanel ? "nexttodo.panelTitles" : "nexttodo.monthTitles";
-
-/** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device, in the panel
- * and in each desktop widget apart; until then on a computer. */
-export function useMonthTitles(): [boolean, (on: boolean) => void] {
-  const [on, keep] = useKept(TITLES_KEY);
-  const wide = useWide();
-  return [on === null ? wide || inPanel : on === "on", (v) => keep(v ? "on" : "off")];
-}
-
-/** Which of a month, a week, a year or the time grid the calendar shows, remembered on this device
- * under `key`, the panel's apart; the week once the time grid is turned off. */
-export function useCalendarView(key = CALENDAR_VIEW): [CalendarView, (v: CalendarView) => void] {
-  const [view, keep] = useKept(key);
-  const grid = useTimeGridOn();
-  return [view === "time" && !grid ? "week" : ((view as CalendarView | null) ?? "month"), keep];
-}
-
-function useViews(): [CalendarView, string][] {
-  const grid = useTimeGridOn();
-  return [["month", tr("月")], ["week", tr("周", { context: "view" })], ["year", tr("年")], ...(grid ? [["time", tr("时间轴")] satisfies [CalendarView, string]] : [])];
-}
-
-/** On a computer, the views side by side. */
-export function CalendarViewSeg() {
-  const [view, setView] = useCalendarView();
-  return <Seg<CalendarView> label={tr("日历的视图")} items={useViews()} value={view} onChange={setView} />;
-}
-
-/** The day picked in the calendar and, in the time grid, the half hour or stretch of it picked to add to: gone once
- * the calendar shows another `view`. Today until another day is picked, and again past midnight, a widget staying open
- * for days: but not while something is written to be added to that day. */
-export function useCalendarPick(now: Date, view: CalendarView) {
-  const { me } = useView().board;
-  const today = isoDate(now);
-  const [chosen, setChosen] = useState<{ date: string; on: string } | null>(null);
-  const [slot, setSlot] = useState<(Slot & { date: string }) | null>(null);
-  const [writing, setWriting] = useState(0);
-  if (view !== "time" && slot) setSlot(null);
-  const picked = chosen && (chosen.on === today || draft(me, quickAddPlace(undefined, chosen.date))) ? chosen.date : today;
-  return {
-    picked,
-    // Another day picked, it goes.
-    at: slot?.date === picked ? slot : null,
-    pick(date: string, at?: Slot) {
-      setChosen(date === today ? null : { date, on: today });
-      setSlot(at === undefined ? null : { ...at, date });
-    },
-    /** How many times what was picked was to be written to at once: by a tap on its frame, or with a mouse. Each time,
-     * the field to add takes the focus. A half hour picked by a finger doesn't, which would bring up the keyboard over
-     * the grid. */
-    writing,
-    write: () => setWriting((n) => n + 1),
-  };
-}
-
-export type CalendarPick = ReturnType<typeof useCalendarPick>;
 
 /** Day `date` moved `by` months, weeks (or `days` together) or years, as the view turns: the same day of the month, or
  * the last one where there is none. */

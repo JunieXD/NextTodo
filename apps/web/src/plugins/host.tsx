@@ -2,11 +2,10 @@
 // NextTodo in a sandbox, its calls answered as its permissions allow. Which plugin and place a message is
 // from is the frame it came from, never what it says.
 
-import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import type { Applied } from "../api/types/Applied";
-import type { FileId } from "../api/types/FileId";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Manifest } from "../api/types/Manifest";
 import type { Op } from "../api/types/Op";
@@ -33,7 +32,6 @@ import { useSwipeAction } from "../ui/swipe";
 import { useTaskActions } from "../views/actions";
 import { useSelection } from "../views/nav";
 import { said, useTurn } from "../views/plugin-switches";
-import type { swipedMenu } from "../views/rows";
 import { type FrameRan, serve } from "./actions";
 import type { Changed, Context, ErrorCode, Json, SwipeAction } from "./api";
 import { CALLS } from "./calls";
@@ -46,10 +44,11 @@ import { srcdoc } from "./frame";
 import { backdrop, look, paintedBehind } from "./look";
 import { onTaps, takeTaps } from "./notices";
 import { onDevice } from "./on-device";
-import { packageFiles, readPackage } from "./package";
+import { packageFiles } from "./package";
 import { PanelShown, usePanel } from "./panels";
 import type { Call, FromFrame, ToFrame } from "./protocol";
 import { running } from "./safety";
+import { type Levels, SwipedMenus, levelNames } from "./shown";
 import { onThemeFonts, themeFonts } from "./theme";
 import { type Said, onTold, telling } from "./told";
 
@@ -59,41 +58,6 @@ function fileAt(m: Manifest, { place, id }: At): string {
   if (place === "background") return m.background!;
   const places = { page: m.pages, view: m.views, panel: m.panels, menu: m.menus, dialog: m.dialogs }[place] ?? [];
   return places.find((p) => p.id === id)!.file;
-}
-
-/** `path`, a picture in package `file`, as its address: an icon is an SVG, whatever its name; a screenshot a PNG
- * or JPEG, which browsers tell by its bytes. None till it is read: the puzzle piece meanwhile, for an icon. */
-export function usePackageImage(file: FileId, path: string, kind: "icon" | "screenshot"): string | undefined {
-  const session = useSession();
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    let made: string | undefined;
-    const stop = readPackage(session, file, path, (picture) => {
-      if (!picture || made) return;
-      made = URL.createObjectURL(new Blob([picture], { type: kind === "icon" ? "image/svg+xml" : "" }));
-      setUrl(made);
-    });
-    return () => {
-      stop();
-      if (made) URL.revokeObjectURL(made);
-      setUrl(undefined);
-    };
-  }, [session, file, path, kind]);
-  return url;
-}
-
-/** `path`, a text file in package `file`; none till it is read, nor when the package has no such file. */
-export function usePackageText(file: FileId, path: string): string | undefined {
-  const session = useSession();
-  const [text, setText] = useState<string>();
-  useEffect(() => {
-    const stop = readPackage(session, file, path, (bytes) => bytes && setText(new TextDecoder().decode(bytes)));
-    return () => {
-      stop();
-      setText(undefined);
-    };
-  }, [session, file, path]);
-  return text;
 }
 
 /** How long the server's agent waits for an action's run (runs::WAIT). */
@@ -115,21 +79,6 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   const may = (a: SwipeAction | null) => (a === "copy" || a === "more" || writes ? a : null);
   const swipe = { left: may(left), right: may(right) };
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
-}
-
-/** A plugin's levels to go back from (docs/design/plugins/runtime.md): their titles, the latest last, and going back `n` of
- * them. */
-export interface Levels {
-  titles: (string | null)[];
-  back(n?: number): void;
-}
-
-/** What each of `levels` is called, `top` the page under them all, the latest last: one without a title goes by the
- * one under it. */
-export function levelNames(top: string, levels: Levels | null): string[] {
-  const names = [top];
-  for (const title of levels?.titles ?? []) names.push(title ?? names.at(-1)!);
-  return names;
 }
 
 /** The most levels to go back from a frame shows. */
@@ -540,10 +489,6 @@ function Frame({ plugin, at, on = {}, args: opened, onClose, fit, height, onLeve
     </>
   );
 }
-
-/** The lists' menus a swipe on a task row in a frame opens (views/rows.tsx), given above every frame by the app: they hold
- * the plugins' menu items, whose dialogs are frames. */
-export const SwipedMenus = createContext<typeof swipedMenu | null>(null);
 
 /** Dialog `id` of `plugin`'s, opened on `on` with `args`: its `title`, or that of the level it is at; `done` told what
  * it closes with, `null` when the user closes it. */

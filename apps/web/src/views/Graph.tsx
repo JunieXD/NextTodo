@@ -60,7 +60,7 @@ type DepEdge = FlowEdge<{ d: string; marker: string }, "dep">;
 const nodeTypes = { task: TaskNodeView };
 const edgeTypes = { dep: DepEdgeView };
 
-export default function Graph(props: { folder: FolderId | null; across: boolean; now: Date }) {
+export function Graph(props: { folder: FolderId | null; across: boolean; now: Date }) {
   return (
     <ReactFlowProvider>
       <Canvas {...props} />

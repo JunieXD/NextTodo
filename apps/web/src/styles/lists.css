@@ -601,7 +601,7 @@ label.row { cursor: pointer; }
 /* The room kept for one not loaded yet too. */
 .plugin-panel > :is(.plugin-frame, .plugin-room) { max-height: 50vh; }
 .plugin-icon { display: inline-block; flex: none; width: var(--size); height: var(--size); background: currentColor; mask: var(--icon) center / contain no-repeat; }
-.plugin-failed { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
+.plugin-failed, .not-here { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 24px 16px; color: var(--on-surface-variant); }
 .plugin-failed-actions { display: flex; gap: 8px; }
 
 /* The recap view of “已完成” (docs/ui/recap.md). */

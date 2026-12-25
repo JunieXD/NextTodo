@@ -2,7 +2,7 @@
 // the community list, GitHub or a package, each with a page of what it is, what it may do and where it is on.
 
 import { CalendarCheck, ChartColumn, ChevronLeft, ChevronRight, Download, ExternalLink, Gamepad2, LayoutGrid, LoaderCircle, type LucideIcon, Palette, Plug, Shapes, Star, Timer, Wrench } from "lucide-react";
-import { Fragment, type ReactNode, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, desktopOs, fetchScreenshot, fileRequest, serverUrl, webLocal } from "../api/http";
@@ -28,7 +28,7 @@ import { dateOf, formatEnded } from "../domain/dates";
 import { defaultOn } from "../domain/plugins";
 import { holds } from "../domain/search";
 import { useErrors } from "../plugins/errors";
-import { usePackageImage, usePackageText } from "../plugins/host";
+import { usePackageImage, usePackageText } from "../plugins/shown";
 import { USER_SECTIONS, introductionOf } from "../plugins/readme";
 import { useRunning } from "../plugins/here";
 import { supports } from "../plugins/on-device";
@@ -691,9 +691,7 @@ function Notes({ source, base, sections }: { source: string; base?: Base; sectio
   const { snack } = useFeedback();
   return (
     <div className="md">
-      <Suspense>
-        <Description source={source} base={base} sections={sections} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
-      </Suspense>
+      <Description source={source} base={base} sections={sections} onPath={() => snack(tr("这是电脑上的路径，请在桌面 App 中打开"))} />
     </div>
   );
 }

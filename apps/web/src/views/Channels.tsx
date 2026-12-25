@@ -24,9 +24,7 @@ import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./day-time";
 import { FilterPanel } from "./filter";
 import { channelUrl, settingsUrl } from "./nav";
-
-/** In the order they are listed. */
-const TITLES: Record<ChannelKind, string> = { email: tr("邮件"), qq: "QQ", feishu: tr("飞书"), dingtalk: tr("钉钉"), wecom: tr("企业微信"), webhook: "Webhook" };
+import { CHANNELS } from "./settings-pages";
 
 /** A way's page: its switch, and what goes where it sends to. */
 const PAGES: Record<ChannelKind, { on: string; sub: string; note: string }> = {
@@ -74,11 +72,6 @@ const FIELDS: [string, string][] = [
 /** A Webhook's own body to start from: the default one's. */
 const BODY = `{\n${FIELDS.map(([name]) => `  "${name}": "{{${name}}}"`).join(",\n")}\n}`;
 
-export const channelTitle = (kind: ChannelKind) => TITLES[kind];
-
-/** The way whose page is at `location`, if it is one's. */
-export const channelAt = (location: string) => (Object.keys(TITLES) as ChannelKind[]).find((k) => location === channelUrl(k)) ?? null;
-
 const url = (kind: ChannelKind) => `/me/channels/${kind}`;
 
 /** The ways the server offers, once it has said whether it sends reminders other ways, as it says now or,
@@ -108,11 +101,11 @@ export function ChannelRows() {
     <>
       <h2 className="group-title">{tr("邮件和推送")}</h2>
       <div className="group settings">
-        {(Object.keys(TITLES) as ChannelKind[]).map((kind) => {
+        {(Object.keys(CHANNELS) as ChannelKind[]).map((kind) => {
           const c = channels.find((c) => c.kind === kind);
-          if (c) return <Action key={kind} label={channelTitle(kind)} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(kind))} />;
+          if (c) return <Action key={kind} label={CHANNELS[kind]} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(kind))} />;
           const why = unset[kind];
-          return why && <Action key={kind} label={channelTitle(kind)} value={why} onClick={() => navigate(settingsUrl("server"))} />;
+          return why && <Action key={kind} label={CHANNELS[kind]} value={why} onClick={() => navigate(settingsUrl("server"))} />;
         })}
       </div>
       <p className="group-note">{tr("提醒时同时通过以下方式发送，供无法接收通知的设备使用。")}</p>
@@ -319,7 +312,7 @@ function TargetDialog({
   const field = useRef<HTMLInputElement>(null);
   return (
     <Modal
-      title={bot?.title ?? TITLES.webhook}
+      title={bot?.title ?? CHANNELS.webhook}
       onClose={onClose}
       focus={field}
       footer={

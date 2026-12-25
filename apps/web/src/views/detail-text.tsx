@@ -1,7 +1,7 @@
 // A task's title and description edited in its detail, a folder's description on its page, and what to
 // keep when changed elsewhere meanwhile.
 
-import { type ReactNode, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Attachment } from "../api/types/Attachment";
 import type { MutationId } from "../api/types/MutationId";
@@ -201,9 +201,7 @@ export function DescriptionView({
   return (
     <div className={className}>
       <div className="md">
-        <Suspense>
-          <Description source={text} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
-        </Suspense>
+        <Description source={text} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
       </div>
       {after}
     </div>
@@ -410,9 +408,7 @@ export function DescriptionEdit({
                 edit(inText ? sourceAt(text, e.currentTarget, ...at) : text.length);
               }}
             >
-              <Suspense>
-                <Description source={text} attachments={files?.attachments} onChange={onSave} onAttachment={files?.onAttachment} onPath={showPath} />
-              </Suspense>
+              <Description source={text} attachments={files?.attachments} onChange={onSave} onAttachment={files?.onAttachment} onPath={showPath} />
             </div>
             {after}
           </>

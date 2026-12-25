@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { windowless } from "../capacitor";
 import { logError } from "../plugins/errors";
 import { useRunning } from "../plugins/here";
-import { PluginFrame } from "../plugins/host";
+import { PluginFrame } from "../plugins/shown";
 import { useTold } from "../plugins/told";
 import { useSession, useView } from "../session";
 import { webLocks } from "../sync/locks";

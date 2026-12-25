@@ -7,7 +7,7 @@ import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
 import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
 import { useBuiltIn, usePrefs, useSession, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
-import { type CSSProperties, Suspense, lazy, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
@@ -47,11 +47,12 @@ import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { later } from "../ui/later";
 import { deviceZone } from "../time-zone";
 import { zoneName } from "./zone-name";
 import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
 
-const TimeZonePicker = lazy(() => import("./TimeZonePicker"));
+const TimeZonePicker = later(() => import("./TimeZonePicker").then((m) => m.TimeZonePicker), { ahead: false });
 
 const LANGUAGE_SETTINGS: [LanguageSetting, string][] = [["system", tr("跟随系统")], ...LANGUAGES];
 
@@ -237,9 +238,7 @@ export function Appearance() {
         {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setLook({ time_grid: on })} />}
       </div>
       {zoning && (
-        <Suspense>
-          <TimeZonePicker value={zone ?? null} onPick={(z) => setPrefs({ fixed_time_zone: z })} onClose={() => setZoning(false)} />
-        </Suspense>
+        <TimeZonePicker value={zone ?? null} onPick={(z) => setPrefs({ fixed_time_zone: z })} onClose={() => setZoning(false)} />
       )}
     </>
   );

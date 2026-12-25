@@ -1,6 +1,6 @@
 // The session as the views use it: the signed-in account's data, kept up to date, and making changes in it.
 // Apart from signed-in.ts, which starts and ends it and imports much of the app: what the views import
-// mustn't import them back (scripts/cycles.js).
+// mustn't import them back (scripts/imports.js).
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Attachment } from "./api/types/Attachment";

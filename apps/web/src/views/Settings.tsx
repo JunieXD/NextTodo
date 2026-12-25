@@ -1,26 +1,22 @@
-// The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
+// What is on the settings' pages: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { ArrowLeftRight, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, LayoutPanelLeft, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles } from "lucide-react";
+import { ArrowLeftRight, ChevronRight } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
-import type { ChannelKind } from "../api/types/ChannelKind";
-import { app, desktopOs, phoneApp, serverUrl, webLocal } from "../api/http";
+import { app, phoneApp, serverUrl, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
-import { lockable, thisDevice } from "../devices";
-import { usePrivacyLock } from "../lock";
-import { useBuiltIn, useSession, useView } from "../session";
-import { Bell, Icon, Paperclip, Puzzle, Tag } from "../ui/icons";
+import { useSession, useView } from "../session";
+import { Icon } from "../ui/icons";
 import { newer, usePending } from "../updates";
 import { About } from "./About";
 import { AiPage, useAiSummary } from "./AiSettings";
 import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
-import { ChannelPage, channelAt, channelTitle } from "./Channels";
+import { ChannelPage } from "./Channels";
 import { IcalSettings } from "./ical";
-import { widgetsHere } from "../mobile";
 import { LanIcalSettings } from "./lan";
 import { RemindSettings } from "./RemindSettings";
 import { useDriveSync, useSyncLine } from "./DriveSync";
@@ -28,7 +24,7 @@ import { LockPage } from "./Lock";
 import { LogPage } from "./Log";
 import { ServerPage } from "./ServerSettings";
 import { WidgetSettings } from "./WidgetSettings";
-import { type SettingsSection, pluginUrl, settingsUrl } from "./nav";
+import { type SettingsSection, settingsUrl } from "./nav";
 import { Account } from "./AccountSettings";
 import { AccountsSheet, accountLines, addAccount } from "./accounts";
 import { LocalMode } from "./LocalSettings";
@@ -38,106 +34,9 @@ import { Lists } from "./ListSettings";
 import { PageSettings } from "./PageSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
-import { type PluginAt, PluginPage, PluginsPage, usePluginAt } from "./PluginSettings";
+import { PluginPage, PluginsPage } from "./PluginSettings";
+import { type SettingsAt, sectionIcon, settingsTitle, useSections } from "./settings-pages";
 import { tr } from "../i18n";
-
-const TITLES: Record<SettingsSection, string> = {
-  account: tr("账号"),
-  local: tr("本机模式"),
-  log: tr("改动记录"),
-  lock: tr("隐私锁"),
-  appearance: tr("外观"),
-  pages: tr("页面", { context: "group" }),
-  lists: tr("列表和添加"),
-  tags: tr("标签"),
-  reminders: tr("提醒"),
-  widget: tr("小组件"),
-  system: tr("系统"),
-  plugins: tr("插件"),
-  ai: tr("AI 整理"),
-  agent: tr("agent 接入"),
-  server: tr("服务器"),
-  about: tr("关于"),
-};
-
-const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
-  local: HardDrive,
-  log: History,
-  lock: Lock,
-  appearance: Palette,
-  pages: LayoutPanelLeft,
-  lists: ListPlus,
-  tags: Tag,
-  reminders: Bell,
-  widget: LayoutGrid,
-  system: MonitorSmartphone,
-  plugins: Puzzle,
-  ai: Sparkles,
-  agent: KeyRound,
-  server: Server,
-  about: Info,
-};
-
-/** In local mode the server is the app's, and has nothing of its own to set but the attachments. */
-export const settingsTitle = (section: SettingsSection) => (section === "server" && local.inLocalMode() ? tr("附件") : TITLES[section]);
-
-const icon = (section: Exclude<SettingsSection, "account">) => (section === "server" && local.inLocalMode() ? Paperclip : ICONS[section]);
-
-/** The sections here, in the home page's groups. Agents reach no phone in local mode: its server
- * listens on the phone alone, which has no command line. */
-function useSections(): SettingsSection[][] {
-  const { user } = useSession();
-  const { board } = useView();
-  const { devices } = board.snapshot;
-  const me = thisDevice(user.id);
-  const inLocal = local.inLocalMode();
-  const apps = app === "android" || app === "harmony" || app === "desktop";
-  // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
-  const widgets = widgetsHere || (app === "desktop" && desktopOs !== "Linux");
-  // The privacy lock's settings while it is on here, and the user's web and desktop apps to lock
-  // (docs/ui/lock.md).
-  const locks = usePrivacyLock() !== null || devices?.some((d) => d.id !== me && lockable(d, user.local));
-  const groups: SettingsSection[][] = [
-    [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
-    // Widgets and the system's settings only in the apps, the web has the browser's; the calendar to look at
-    // elsewhere everywhere (docs/design/ical.md).
-    ["appearance", "pages", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
-  ];
-  groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
-  // The server's own: its admin's, or in local mode the user's, who has it alone.
-  if (user.is_admin || inLocal) groups.push(["server"]);
-  groups.push(["about"]);
-  return groups;
-}
-
-/** A page of the settings: the home page, with no section; a section; a way's page in “提醒”; or a plugin's
- * page in “插件”. */
-export interface SettingsAt {
-  section: SettingsSection | null;
-  channel: ChannelKind | null;
-  plugin: PluginAt | null;
-}
-
-/** The page at `location`; undefined for one not here, such as the invites for someone not an admin. A
- * way's page where the server sends nothing, an app's own, finds so itself. */
-export function useSettingsAt(location: string): SettingsAt | undefined {
-  const sections = useSections().flat();
-  const plugin = usePluginAt(location);
-  const channel = channelAt(location);
-  const pushed = useBuiltIn("push");
-  if (channel) return pushed ? { section: "reminders", channel, plugin: null } : undefined;
-  if (plugin) return { section: "plugins", channel: null, plugin };
-  if (location === settingsUrl()) return { section: null, channel: null, plugin: null };
-  const section = sections.find((s) => location === settingsUrl(s));
-  return section && { section, channel: null, plugin: null };
-}
-
-/** The title of page `at`, and the address and title of the page above it, for going back to. */
-export function settingsHead({ section, channel, plugin }: SettingsAt): { title: string; up: [string, string] | null } {
-  if (channel) return { title: channelTitle(channel), up: [settingsUrl("reminders"), settingsTitle("reminders")] };
-  if (plugin) return { title: plugin.title, up: "settingsOf" in plugin ? [pluginUrl(plugin.id), plugin.settingsOf] : [settingsUrl("plugins"), settingsTitle("plugins")] };
-  return section ? { title: settingsTitle(section), up: [settingsUrl(), tr("设置")] } : { title: tr("设置"), up: null };
-}
 
 function SettingsHome() {
   const [, navigate] = useLocation();
@@ -181,7 +80,7 @@ function SettingsHome() {
                 ) : (
                   <>
                     <span className="token-ic">
-                      <Icon of={icon(s)} size={18} />
+                      <Icon of={sectionIcon(s)} size={18} />
                     </span>
                     {s === "local" && !webLocal ? (
                       <LocalCard />

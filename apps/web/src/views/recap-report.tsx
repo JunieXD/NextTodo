@@ -2,7 +2,7 @@
 // background like a tidying, and shown in a card above the recap until deleted.
 
 import { CircleAlert, Copy, ImageDown, LoaderCircle, RotateCw, Sparkles } from "lucide-react";
-import { type ReactNode, Suspense, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import type { AiJob } from "../api/types/AiJob";
@@ -193,9 +193,7 @@ export function RecapReport({
       {report !== null && (
         <Cut source={report} unfolded={unfolded}>
           <div ref={words} className="md">
-            <Suspense>
-              <Description source={report} onPath={showPath} />
-            </Suspense>
+            <Description source={report} onPath={showPath} />
           </div>
         </Cut>
       )}

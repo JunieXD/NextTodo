@@ -1,7 +1,7 @@
 // The recap view of “已完成” (docs/ui/recap.md): what was done over some days, and what of them is overdue.
 
-import { ChevronLeft, ChevronRight, Copy, ScrollText, Sparkles } from "lucide-react";
-import { Fragment, Suspense, useEffect, useEffectEvent, useState } from "react";
+import { ChevronLeft, ChevronRight, Copy, Sparkles } from "lucide-react";
+import { Fragment, useEffect, useEffectEvent, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { Task } from "../api/types/Task";
@@ -16,31 +16,16 @@ import { copyText } from "../ui/clipboard";
 import { Seg } from "../ui/controls";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Cut } from "../ui/fold";
-import { Icon, List } from "../ui/icons";
+import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
+import { useDoneView } from "./done-view";
 import { useShowPath } from "./detail-text";
 import { FilterButton } from "./filter";
 import { DatePicker } from "./pickers";
 import { RecapReport, reportOn, useAskReport } from "./recap-report";
 import { Occurrence } from "./rows";
-
-type DoneView = "list" | "recap";
-
-/** Whether “已完成” lists what was done or recaps it, as picked on this device, or the link to a report on it opened:
- * a list with the plugin off. */
-export function useDoneView(): [DoneView, (v: DoneView) => void] {
-  const [kept, keep] = useKept("nexttodo.doneView");
-  const linked = useSearchParams()[0].has("report");
-  return [useBuiltIn("recap") && (linked || kept === "recap") ? "recap" : "list", keep];
-}
-
-export function DoneViewSeg() {
-  const [view, setView] = useDoneView();
-  if (!useBuiltIn("recap")) return null;
-  return <Seg label={tr("视图")} items={[["list", tr("列表"), List], ["recap", tr("回顾"), ScrollText]]} value={view} onChange={setView} />;
-}
 
 type Kind = Period | "custom";
 
@@ -170,9 +155,7 @@ export function RecapBody({ now }: { now: Date }) {
         <div className="recap-note">
           <Cut source={t.description}>
             <div className="md">
-              <Suspense fallback={<p>{t.description}</p>}>
-                <Description source={t.description} attachments={board.attachments(t.id)} onAttachment={(a) => void attachment.open(a, t.id)} onPath={showPath} />
-              </Suspense>
+              <Description source={t.description} attachments={board.attachments(t.id)} onAttachment={(a) => void attachment.open(a, t.id)} onPath={showPath} />
             </div>
           </Cut>
         </div>

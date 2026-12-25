@@ -32,7 +32,7 @@ import { useDev } from "../plugins/dev";
 import { useKept } from "../kept";
 import { supports } from "../plugins/on-device";
 import { KeptPluginTheme } from "../plugins/theme";
-import { SwipedMenus } from "../plugins/host";
+import { SwipedMenus } from "../plugins/shown";
 import { told, untold } from "../plugins/waiting";
 import { olderThanApp, useServerVersions } from "../server-update";
 import { AUTO_UPDATE, EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";

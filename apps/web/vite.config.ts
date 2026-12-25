@@ -132,6 +132,20 @@ export default defineConfig(({ mode }) => {
     build: {
       target: BROWSERS,
       outDir: appPage ? "dist-app" : "dist",
+      rolldownOptions: {
+        // The colour library doesn't say it has no side effects: taken whole otherwise, for the fifth of it in use.
+        treeshake: { moduleSideEffects: [{ test: /@material\/material-color-utilities/, sideEffects: false }] },
+        // What the page starts with in two files, not a dozen shared with the parts fetched later (src/ui/later.tsx): the
+        // libraries change seldom, and stay as they are through most updates.
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "libs", tags: ["$initial"], test: /node_modules/, priority: 1 },
+              { name: "app", tags: ["$initial"] },
+            ],
+          },
+        },
+      },
     },
     worker: { format: "es" },
     server: {

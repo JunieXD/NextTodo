@@ -31,7 +31,7 @@ function zones() {
 }
 
 /** Picks the time zone everything goes by (docs/design/dates.md#时区): the device's, `null`, or one of all there are. */
-export default function TimeZonePicker({ value, onPick, onClose }: { value: string | null; onPick(zone: string | null): void; onClose(): void }) {
+export function TimeZonePicker({ value, onPick, onClose }: { value: string | null; onPick(zone: string | null): void; onClose(): void }) {
   const [query, setQuery] = useState("");
   const all = useMemo(() => zones(), []);
   const words = query.trim().split(/\s+/).filter(Boolean);

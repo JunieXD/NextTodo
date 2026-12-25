@@ -6,7 +6,7 @@ import type { Package } from "../api/types/Package";
 import type { FolderId } from "../api/types/FolderId";
 import type { PluginId } from "../api/types/PluginId";
 import { type PluginPageOf, usePluginPages, useRunning } from "../plugins/here";
-import { type Levels, PluginBlock, usePackageImage } from "../plugins/host";
+import { type Levels, PluginBlock, usePackageImage } from "../plugins/shown";
 import { Modal, Tip } from "../ui/feedback";
 import { tr } from "../i18n";
 import { Icon, Puzzle, Settings } from "../ui/icons";

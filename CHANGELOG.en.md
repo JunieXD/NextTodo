@@ -9,10 +9,17 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Apps
 
 - Smaller installers: the desktop apps by about a fifth, the HarmonyOS app by about a third.
+- The web app downloads about a quarter less the first time it opens.
 
 #### Server
 
 - Smaller server program and Docker image.
+
+### Fixes
+
+#### Folders and tags
+
+- Fixed the whole page failing when a web page opened over HTTP goes offline and then opens the graph for the first time.
 
 ## 1.5.1342 · 2026-12-25
 

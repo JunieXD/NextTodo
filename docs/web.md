@@ -18,11 +18,25 @@
 | `src/views/` | 页面：登录、手机和电脑两种布局、接下来、文件夹、关系图（`Graph.tsx`，布局在 `graph-layout.ts`）、搜索、详情、设置、各种选择面板 |
 | `src/index.css`、`src/styles/` | 样式：`index.css` 引入 Tailwind 和 `styles/`，并用 `@theme inline` 定义颜色工具类；`styles/` 里按界面的部分各一个文件，都放在 `components` 层，按引入的先后层叠 |
 
-模块之间的引用不成环：环上总有一个模块先于它引用的模块运行，它在顶层读到的还没定义，页面就打不开（`Cannot access … before initialization`），类型检查和测试都看不出来。`pnpm check` 用 `scripts/cycles.js` 查，`import type` 不算。所以页面用的 hook 放在 `session.ts`，不和引用了大半个应用的 `signed-in.ts` 放在一起。
+模块之间的引用不成环：环上总有一个模块先于它引用的模块运行，它在顶层读到的还没定义，页面就打不开（`Cannot access … before initialization`），类型检查和测试都看不出来。`pnpm check` 用 `scripts/imports.js` 查，`import type` 不算。所以页面用的 hook 放在 `session.ts`，不和引用了大半个应用的 `signed-in.ts` 放在一起。
 
 技术选型见[总体设计](design.md#技术栈)；路由用 wouter，IndexedDB 用 idb，顺序键用 fractional-indexing，ID 用 uuid（v7）。
 
 选中的事项写在地址的 `?t=<id>` 里：打开详情会加一条历史记录，浏览器的返回关掉详情。Android 的返回键不走历史记录：打开的对话框、弹窗、菜单、详情和文件夹页各自登记一步（`ui/back.ts` 的 `useBack`），分三层：对话框和菜单在最上，详情和关系图的连线状态居中，页面在最下；返回键退最上层里最后登记的一步，没有了就退到后台，见[界面](ui.md#返回)。
+
+## 分块
+
+启动时只加载画出第一页要用的脚本，其余各自成块，用 `ui/later.tsx` 的 `later` 声明：
+
+| 加载 | 有哪些 |
+|---|---|
+| 启动 2 秒后依次取好，先打开的当场取 | 设置、日历、回顾、渲染 Markdown 的 react-markdown 和 remark-gfm |
+| 第一次用到时 | 关系图的 React Flow 和 ELK、插件的运行环境（没启用插件的用不到）、时区列表 |
+
+- 取好了的打开就显示，不闪空。菜单栏小窗、桌面小组件和 Android 的小窗用到的少，不预先取。
+- 取不到时（断网，或服务器升级后旧的文件没了；有 Service Worker 的都在本机，不会这样）只在它的位置写“此处内容未能加载，请联网后重新加载。”和一个“重新加载”按钮，别处照常用。不自己再试：Chromium 记着失败过的，不重新加载页面就不再取。
+- 外壳要知道的和内容分开放，外壳只引用前者：`settings-pages.ts`（有哪些设置页、标题）和 `Settings.tsx`，`calendar-view.tsx`（哪种视图、选了哪天）和 `calendar.tsx`，`done-view.tsx` 和 `recap.tsx`，`plugins/shown.tsx` 和 `plugins/host.tsx`。直接引用了后者，它又回到启动时加载，`scripts/imports.js` 会报错。
+- 启动要的脚本只有两个文件：第三方库的很少变，更新时多半不用重新下载；另一个是应用自己的（`vite.config.ts`）。
 
 ## 数据
 
@@ -93,7 +107,7 @@
 
 ## 关系图
 
-文件夹页面可以在列表和关系图之间切换，选择记在本机。关系图第一次打开时才加载 React Flow 和 ELK，不拖慢首屏。渲染 Markdown 的 react-markdown 和 remark-gfm 也一样，只有事项描述用到：启动 2 秒后或第一次显示时才加载，启动要解析的脚本因此少了约五分之一。
+文件夹页面可以在列表和关系图之间切换，选择记在本机。React Flow 和 ELK [第一次打开时才加载](#分块)。
 
 - **布局**：只在事项或依赖增减、窗口宽度变化时重新计算，改标题、完成状态和手动顺序不会让图跳动：事项的先后按图打开时的列表，后来加上的接在后面。新布局算好之前，画面保持上一份布局的位置、尺寸和连线。
 - **分块**：每条链（`domain/graph.ts` 的 `chainsOf`）单独交给 ELK，块怎么放在 `graph-layout.ts` 里自己算：先后要照列表，没有连线的要在最后，ELK 自己排几个连通分量时只按长宽比凑成一块。大图也快：1280 个事项、80 条互不相连的链，一起排 2.2 秒，分开排 0.5 秒（Node 里测的）。

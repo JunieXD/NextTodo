@@ -22,7 +22,7 @@ import { Sheet } from "../ui/Sheet";
 import { AddedBody } from "./added";
 import { BatchBar, BatchHead, useBatch } from "./batch";
 import { Detail } from "./Detail";
-import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick } from "./calendar";
+import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick } from "./calendar-view";
 import { useTimeGridOn } from "../prefs";
 import { useSyncNow } from "./DriveSync";
 import { FolderGlyph } from "./folder-look";

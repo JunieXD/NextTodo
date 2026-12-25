@@ -16,7 +16,7 @@ import { keep, read, useKept } from "../kept";
 import { reach } from "../domain/plugins";
 import { usePanelPlugins } from "../plugins/here";
 import { useView } from "../session";
-import { PluginBlock } from "../plugins/host";
+import { PluginBlock } from "../plugins/shown";
 import { Switch } from "../ui/controls";
 import { said } from "./plugin-switches";
 

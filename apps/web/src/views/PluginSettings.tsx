@@ -4,11 +4,8 @@
 import type { ReactNode } from "react";
 import { useLocation } from "wouter";
 import type { BuiltIn } from "../api/types/BuiltIn";
-import type { PluginId } from "../api/types/PluginId";
-import { app, phoneApp } from "../api/http";
-import * as local from "../local";
+import { phoneApp } from "../api/http";
 import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugins/dev";
-import { useRunning } from "../plugins/here";
 import { useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Help } from "../ui/help";
@@ -20,9 +17,10 @@ import { useSystemCalendar } from "./Background";
 import { AddPluginPage, InstalledGroup, InstalledPage } from "./InstalledPlugins";
 import { useLockSwitch } from "./Lock";
 import { InstalledSettings, PanelSettings } from "./PluginPages";
-import { type SettingsSection, addPluginUrl, pluginSettingsUrl, pluginUrl, settingsUrl } from "./nav";
+import { type SettingsSection, addPluginUrl, settingsUrl } from "./nav";
 import { onHere } from "../plugins/on-device";
 import { ABOUT, type BuiltInPlugin, EnableGroup, type Own, PluginRow, Row, installedName, said } from "./plugin-switches";
+import { type PluginAt, useBuiltIns } from "./settings-pages";
 
 /** Where the settings of those with some are. */
 const SETTINGS: Partial<Record<BuiltInPlugin, SettingsSection>> = {
@@ -37,37 +35,7 @@ const SETTINGS: Partial<Record<BuiltInPlugin, SettingsSection>> = {
   push: "reminders",
 };
 
-/** A plugin's page, by the plugin's id, or the page to add one; or an installed one's settings, under the
- * page of `settingsOf`, its name. With its title. */
-export type PluginAt = { id: BuiltInPlugin | PluginId | "add"; title: string } | { id: PluginId; title: string; settingsOf: string };
-
 const isBuiltIn = (id: string): id is BuiltInPlugin => Object.hasOwn(ABOUT, id);
-
-/** Those this device has a use for: the daily summary in the apps, which notify; the system calendar in the
- * Android and HarmonyOS apps; the privacy lock in the browser and the desktop app; reminders by email and
- * the like where there is a server. */
-export function useBuiltIns(): BuiltInPlugin[] {
-  const inLocal = local.inLocalMode();
-  const has: Partial<Record<BuiltInPlugin, boolean>> = {
-    daily_summary: app !== null,
-    system_calendar: app === "android" || app === "harmony",
-    privacy_lock: app === null || app === "desktop",
-    push: !inLocal,
-  };
-  return (Object.keys(ABOUT) as BuiltInPlugin[]).filter((p) => has[p] ?? true);
-}
-
-/** The page at `location`, if it is a plugin's here or the page to add one. */
-export function usePluginAt(location: string): PluginAt | null {
-  const { board } = useView();
-  const built = useBuiltIns().find((p) => location === pluginUrl(p));
-  const set = useRunning().find((p) => p.package!.manifest.settings && location === pluginSettingsUrl(p.id));
-  if (set) return { id: set.id, title: tr("设置"), settingsOf: installedName(set.package!.manifest) };
-  if (built) return { id: built, title: ABOUT[built][0] };
-  if (location === addPluginUrl) return { id: "add", title: tr("添加插件") };
-  const p = board.snapshot.plugins.find((p) => p.package && location === pluginUrl(p.id));
-  return p?.package ? { id: p.id, title: installedName(p.package.manifest) } : null;
-}
 
 /** How one of a device's own stands here: on, unknown until read; turning it, by `dialog` where one does
  * that; `note`, why it can't be turned on here. */

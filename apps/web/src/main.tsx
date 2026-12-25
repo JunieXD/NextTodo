@@ -25,7 +25,7 @@ import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
 import { startAppLog } from "./app-log";
-import { preloadMarkdown } from "./ui/lazy-markdown";
+import { fetchAhead } from "./ui/later";
 import { limitBrowserMenu } from "./ui/menu";
 import { ringsByKeys } from "./ui/focus";
 import { isWide } from "./ui/hooks";
@@ -139,7 +139,8 @@ if (desktop.inReminderCard) {
           </ErrorBoundary>
         </StrictMode>,
       );
-      preloadMarkdown();
+      // Not the panel, the widgets and the pages beside the app, which show little of it.
+      if (!desktop.inPanel && !beside) fetchAhead();
     },
     // Not started, it shows the page a crash does, rather than nothing.
     (e: unknown) => {

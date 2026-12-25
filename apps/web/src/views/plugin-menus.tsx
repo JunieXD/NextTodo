@@ -9,7 +9,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { reach } from "../domain/plugins";
 import { useRunning } from "../plugins/here";
 import { useView } from "../session";
-import { type Levels, PluginBlock, levelNames } from "../plugins/host";
+import { type Levels, PluginBlock, levelNames } from "../plugins/shown";
 import { Modal } from "../ui/feedback";
 import type { MenuItem } from "../ui/menu";
 import { PluginIcon } from "./PluginPages";

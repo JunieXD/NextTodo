@@ -2,7 +2,7 @@
 // search results.
 
 import { ChevronsDownUp, FolderPlus, Folders, type LucideIcon } from "lucide-react";
-import { Fragment, type ReactNode, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
@@ -34,6 +34,7 @@ import { Tip, useFeedback } from "../ui/feedback";
 import { Clock, Folder as FolderIcon, Icon, List, Tag as TagIcon, Workflow } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { useWide } from "../ui/hooks";
+import { later } from "../ui/later";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
@@ -629,16 +630,10 @@ export function FolderViewSeg({ folder }: { folder: FolderId | null }) {
   return <Seg label={tr("视图")} items={[["list", tr("列表"), List], ["graph", tr("关系图"), Workflow], ...plugins]} value={value} onChange={setView} />;
 }
 
-// The graph pulls in React Flow and ELK, so it loads when first shown.
-const Graph = lazy(() => import("./Graph"));
+// It pulls in React Flow and ELK.
+const Graph = later(() => import("./Graph").then((m) => m.Graph), { ahead: false, meanwhile: () => <div className="graph-area" /> });
 
-export function FolderGraph(props: { folder: FolderId | null; across: boolean; now: Date }) {
-  return (
-    <Suspense fallback={<div className="graph-area" />}>
-      <Graph key={props.folder ?? "root"} {...props} />
-    </Suspense>
-  );
-}
+export const FolderGraph = (props: { folder: FolderId | null; across: boolean; now: Date }) => <Graph key={props.folder ?? "root"} {...props} />;
 
 /** Whether `t` may be dragged into `folder` in the sidebar: not out of a plugin's folder out of the folder tree,
  * which keeps what is in it. */

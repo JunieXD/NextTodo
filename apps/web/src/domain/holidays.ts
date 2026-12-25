@@ -64,27 +64,34 @@ export function solarTerm(date: string): string | undefined {
   return i === undefined ? undefined : TERM_NAMES[i];
 }
 
-/** Each region's holidays but mainland China's, by day: their names in the interface's language, English
- * for one the data has none in; and whether each is a day off in place of one on a weekend, whose Chinese
- * name regions.py ends with 补假 (docs/design/repeat.md#其他地区). */
-const REGION_DAYS = new Map(
-  Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, { name: language === "zh" ? zh : en, observed: zh.endsWith("补假") }]))]),
-);
+/** The regions but mainland China: their holidays by name, the Chinese and the English one, each with the days it is on. */
+const TABLE: Record<Region, { name: string; english: string; days: string[][] } | undefined> = regions;
 
 /** The regions there are, in the order the settings list them. */
 export const REGIONS: Region[] = ["CN", ...Object.keys(regions)];
 
-const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, language === "zh" ? r.name : r.english]));
+/** Of a name the table has in Chinese and English, the one in the interface's language; English for any other. */
+const inLanguage = (zh: string, en: string) => (language === "zh" ? zh : en);
 
 /** A region's name, as the settings write it: 中国大陆, 香港. */
-export const regionName = (region: Region): string => REGION_NAMES.get(region) ?? tr("中国大陆");
+export function regionName(region: Region): string {
+  const r = TABLE[region];
+  return r ? inLanguage(r.name, r.english) : tr("中国大陆");
+}
+
+/** The holiday `region`, but mainland China, has on `date`: its name, and whether it is a day off in place of one on a
+ * weekend, whose Chinese name regions.py ends with 补假 (docs/design/repeat.md#其他地区). */
+function regionHoliday(date: string, region: Region): { name: string; observed: boolean } | undefined {
+  const [zh, en] = TABLE[region]?.days.find(([, , on]) => on.includes(date)) ?? [];
+  return zh === undefined ? undefined : { name: inLanguage(zh, en), observed: zh.endsWith("补假") };
+}
 
 /** Whether `date` is a day off in `region`, or, in mainland China, a made-up working day. */
 export const holidayIn = (date: string, region: Region): Holiday | undefined =>
-  region === "CN" ? holiday(date) : REGION_DAYS.get(region)?.has(date) ? "off" : undefined;
+  region === "CN" ? holiday(date) : regionHoliday(date, region) && "off";
 
 /** The name of the holiday `region` has on `date`; mainland China's are festivals. */
-export const holidayName = (date: string, region: Region): string | undefined => REGION_DAYS.get(region)?.get(date)?.name;
+export const holidayName = (date: string, region: Region): string | undefined => regionHoliday(date, region)?.name;
 
 /** Whether `date` is a day off or a made-up working day, as the State Council has set it. */
 export function holiday(date: string): Holiday | undefined {
@@ -105,7 +112,7 @@ export function shownTerm(date: string, lunar: boolean): string | undefined {
  * place of a holiday on a weekend, its festival or solar term, as a `note`, or else its lunar day (on the 1st,
  * its month); with `lunar` off, only a holiday or festival; nothing outside the tables. */
 export function dayLabel(date: string, lunar: boolean, region: Region | undefined): { text: string; note: boolean } {
-  const day = region && REGION_DAYS.get(region)?.get(date);
+  const day = region && regionHoliday(date, region);
   const note = (day && (day.observed ? tr("补假") : day.name)) ?? festival(date) ?? shownTerm(date, lunar);
   return note ? { text: note, note: true } : { text: lunar ? lunarLabel(date) : "", note: false };
 }

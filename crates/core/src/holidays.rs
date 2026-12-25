@@ -51,7 +51,7 @@ impl Region {
 
     /// Its name in the language spoken, as the settings write it: 中国大陆, 香港, Hong Kong.
     pub fn name(self) -> String {
-        REGIONS.get(self.code()).map_or_else(|| tr!("中国大陆"), |r| in_language(&r.name, &r.english).to_owned())
+        REGIONS.get(self.code()).map_or_else(|| tr!("中国大陆"), |r| in_language(r.name, r.english).to_owned())
     }
 }
 
@@ -60,7 +60,7 @@ impl TryFrom<String> for Region {
 
     fn try_from(code: String) -> Result<Self, Self::Error> {
         match code.as_bytes().try_into() {
-            Ok(bytes) if code == Region::CHINA.code() || REGIONS.contains_key(&code) => Ok(Region(bytes)),
+            Ok(bytes) if code == Region::CHINA.code() || REGIONS.contains_key(code.as_str()) => Ok(Region(bytes)),
             _ => Err(tr!("暂无该地区的节假日")),
         }
     }
@@ -86,12 +86,12 @@ impl rusqlite::types::FromSql for Region {
     }
 }
 
-/// A region's public holidays: each day off, in order, with its Chinese and English names.
+/// A region's public holidays: each by its Chinese and English names, with the days it is on, apart by spaces.
 #[derive(Deserialize)]
 struct RegionDays {
-    name: String,
-    english: String,
-    days: Vec<(Date, String, String)>,
+    name: &'static str,
+    english: &'static str,
+    days: Vec<(&'static str, &'static str, &'static str)>,
 }
 
 /// Of a name the table has in Chinese and English, the one in the language spoken; English for any
@@ -100,7 +100,7 @@ fn in_language<'a>(chinese: &'a str, english: &'a str) -> &'a str {
     if speaking() == Language::Zh { chinese } else { english }
 }
 
-static REGIONS: LazyLock<BTreeMap<String, RegionDays>> =
+static REGIONS: LazyLock<BTreeMap<&str, RegionDays>> =
     LazyLock::new(|| serde_json::from_str(include_str!("regions.json")).expect("the table is valid"));
 
 /// For each year from 1900 to 2100, the day of the month of its solar terms, two digits each.
@@ -180,12 +180,11 @@ impl Date {
     /// The name of the holiday `region` has on this day, in the language spoken; mainland China's are
     /// festivals.
     pub fn holiday_name(&self, region: Region) -> Option<&'static str> {
-        self.region_holiday(region).map(|(_, chinese, english)| in_language(chinese, english))
+        self.region_holiday(region).map(|&(chinese, english, _)| in_language(chinese, english))
     }
 
-    fn region_holiday(&self, region: Region) -> Option<&'static (Date, String, String)> {
-        let days = &REGIONS.get(region.code())?.days;
-        days.binary_search_by(|(d, ..)| d.cmp(self)).ok().map(|i| &days[i])
+    fn region_holiday(&self, region: Region) -> Option<&'static (&'static str, &'static str, &'static str)> {
+        REGIONS.get(region.code())?.days.iter().find(|(.., days)| days.contains(self.as_str()))
     }
 
     /// Whether this is a day off or a made-up working day, as the State Council has set it.

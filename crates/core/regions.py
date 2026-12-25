@@ -287,8 +287,9 @@ def names(name):
 
 
 def days(region):
+    """Its holidays by name, the Chinese and the English one, each with the days it is on, apart by spaces."""
     english = holidays.country_holidays(region, years=YEARS, language="en_US")
-    out = []
+    out = {}
     for day in sorted(english):
         en, observed = names(english[day])
         kept = [e for e in en if e not in SKIPPED]
@@ -299,8 +300,8 @@ def days(region):
         if observed:
             zh_text += "补假"
             en_text += " (observed)"
-        out.append([day.isoformat(), zh_text, en_text])
-    return out
+        out.setdefault((zh_text, en_text), []).append(day.isoformat())
+    return [[zh, en, " ".join(on)] for (zh, en), on in out.items()]
 
 
 missing = set()

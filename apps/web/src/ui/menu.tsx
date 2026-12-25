@@ -59,7 +59,7 @@ function Items({ items }: { items: MenuItem[] }) {
     <Fragment key={at.join("\n")}>
       {page && (
         <>
-          <Item className="menu-item" onSelect={(e) => (e.preventDefault(), setPath(at.slice(0, -1)))}>
+          <Item className="menu-item menu-back" onSelect={(e) => (e.preventDefault(), setPath(at.slice(0, -1)))}>
             <Icon of={Back} />
             {page.label}
           </Item>
@@ -107,6 +107,9 @@ function Items({ items }: { items: MenuItem[] }) {
 
 /** A place on the page a menu hangs from: a box, or a point right-clicked, of no size. */
 export type Rect = { x: number; y: number; width: number; height: number };
+
+/** Kept between a menu and the ends of the screen. */
+const EDGE = { top: 8, bottom: 8 };
 
 /** Props for an element right-clicking which calls `open` with the point. Only with a mouse, also on a computer with a
  * touch screen: a long press of a finger or pen picks a row up to drag it, and the browser's menu that comes of one
@@ -201,6 +204,7 @@ export function MenuButton({
         <DropdownMenu.Content
           className="menu"
           collisionBoundary={safe}
+          collisionPadding={EDGE}
           align={align}
           sideOffset={4}
           {...tap.content}
@@ -231,8 +235,9 @@ export function OpenMenu({ items, at, onClose }: { items: MenuItem[]; at?: Rect;
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content
-          className="menu"
+          className={point ? "menu" : "menu over"}
           collisionBoundary={safe}
+          collisionPadding={EDGE}
           align={point ? "start" : "end"}
           sideOffset={point ? 2 : 4}
           // Not to the anchor, which is not to be focused.

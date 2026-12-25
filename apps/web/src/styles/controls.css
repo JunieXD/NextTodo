@@ -131,6 +131,12 @@
 /* No higher than the room the safe area leaves it (`.safe-area`), scrolling within. */
 .menu { min-width: 200px; max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-popover-content-transform-origin)))); }
+/* With the room on neither side of what it hangs from, a page turned to goes over that and shows whole, as does a menu that a
+   swipe opened (`over`): its far end stays where the room ends. Not the first page of a button's or a right click's: the
+   mouse still down, letting go would choose what had come under it. */
+[data-radix-popper-content-wrapper]:has(> .menu.over, > .menu > .menu-back) { display: flex; flex-direction: column; justify-content: flex-end; max-height: var(--radix-popper-available-height); }
+[data-radix-popper-content-wrapper]:has(> .menu[data-side="top"]) { justify-content: flex-start; }
+.menu.over, .menu:has(> .menu-back) { flex: none; max-height: calc(100 * var(--dvh) - var(--safe-top) - var(--safe-bottom) - 16px); }
 .menu[data-state="open"] { animation: menu-in var(--in-menu) var(--ease); }
 .menu[data-state="closed"] { animation: menu-out var(--out-menu) var(--ease-exit) forwards; }
 @keyframes menu-in { from { transform: scale(.94); opacity: 0; } }

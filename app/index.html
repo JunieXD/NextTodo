@@ -66,9 +66,9 @@
       addEventListener("vite:preloadError", () => "running" in document.documentElement.dataset || unloaded());
     </script>
     <script type="module" crossorigin src="/NextTodo/app/assets/rolldown-runtime-COiEfhsA.js"></script>
-    <script type="module" crossorigin src="/NextTodo/app/assets/libs-CFfC4eIf.js"></script>
-    <script type="module" crossorigin src="/NextTodo/app/assets/app-Bz7TVc74.js"></script>
-    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/app-DwkZHCSs.css">
+    <script type="module" crossorigin src="/NextTodo/app/assets/libs--h5rVvEL.js"></script>
+    <script type="module" crossorigin src="/NextTodo/app/assets/app-DzNH6-U6.js"></script>
+    <link rel="stylesheet" crossorigin href="/NextTodo/app/assets/app-CzH0fV_T.css">
   <link rel="manifest" href="/NextTodo/app/manifest.webmanifest"></head>
   <body>
     <div id="launch" aria-hidden="true"><div class="l-back"></div><div class="l-logo"><div class="l-glow" style="transform-origin: 21.88% 50.31%"><svg xmlns="http://www.w3.org/2000/svg" viewBox="192 192 640 640"><path d="M266,514A66,66 0 1 0 398,514A66,66 0 1 0 266,514Z" fill="currentColor" fill-rule="evenodd"/></svg></div>
@@ -92,7 +92,7 @@
       })();
       // The quick add card's sheet at once, as tall as its bar last was, until the app has its own drawn
       // (views/Card.tsx `CardWaiting`).
-      if (document.documentElement.classList.contains("in-card")) {
+      if (document.documentElement.classList.contains("in-card") && !new URLSearchParams(location.search).has("shortcut")) {
         const bar = Number(localStorage.getItem("nexttodo.cardBar")) || 91;
         document.getElementById("app").innerHTML = `<div class="app phone card"><div class="card-page"><div class="card-sheet"><div style="height: ${bar}px"></div></div></div></div>`;
       }

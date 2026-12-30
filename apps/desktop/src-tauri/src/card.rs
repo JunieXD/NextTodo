@@ -80,6 +80,12 @@ fn build(app: &AppHandle) -> tauri::Result<()> {
         .shadow(false)
         .transparent(true);
     let card = crate::common(builder).build()?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        // A new window: nothing has been put anywhere yet on it.
+        *SIZED.lock().expect("never poisoned") = None;
+        *AT.lock().expect("never poisoned") = None;
+    }
     #[cfg(target_os = "macos")]
     {
         over_full_screen(&card)?;
@@ -209,6 +215,16 @@ impl Way {
 /// Where the card is, from when it is placed until it is gone.
 static PLACE: Mutex<Option<Place>> = Mutex::new(None);
 
+/// The size in pixels the card was last sized to: its page gives its height whenever it draws, and sizing a
+/// window to the size it has already costs a redraw and, on Windows, more WebView2 memory each time, which a
+/// card left in sight overnight gathers into hundreds of MB.
+#[cfg(not(target_os = "macos"))]
+static SIZED: Mutex<Option<(u32, u32)>> = Mutex::new(None);
+
+/// Where in pixels the card was last moved to: moving it where it is already costs the same, so left alone.
+#[cfg(not(target_os = "macos"))]
+static AT: Mutex<Option<(i32, i32)>> = Mutex::new(None);
+
 /// Puts the card `height` high in its corner of the main screen's work area, where notifications show:
 /// the bottom right on Windows, the top right under the menu bar on macOS; there once it has come in. No
 /// higher than the work area: its page scrolls what is beyond.
@@ -229,7 +245,14 @@ pub fn place(card: &WebviewWindow, height: f64) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let at = {
         let y = f64::from(area.position.y) + f64::from(area.size.height) - height;
-        card.set_size(tauri::PhysicalSize::new(width, height))?;
+        let (w, h) = (width.round() as u32, height.round() as u32);
+        // Left as it is when it is that size already: sizing it again is a redraw and more memory for nothing.
+        let mut sized = SIZED.lock().expect("never poisoned");
+        if *sized != Some((w, h)) {
+            card.set_size(tauri::PhysicalSize::new(w, h))?;
+            *sized = Some((w, h));
+        }
+        drop(sized);
         // That is where its page goes: on Windows a window's position counts the invisible border around it
         // too, as the panel's does.
         let (page, window) = (card.inner_position()?, card.outer_position()?);
@@ -266,7 +289,14 @@ fn move_to(card: &WebviewWindow, x: f64, y: f64) -> tauri::Result<()> {
 
 #[cfg(not(target_os = "macos"))]
 fn move_to(card: &WebviewWindow, x: f64, y: f64) -> tauri::Result<()> {
-    card.set_position(tauri::PhysicalPosition::new(x, y))
+    let to = (x.round() as i32, y.round() as i32);
+    let mut at = AT.lock().expect("never poisoned");
+    if *at == Some(to) {
+        return Ok(());
+    }
+    card.set_position(tauri::PhysicalPosition::new(to.0, to.1))?;
+    *at = Some(to);
+    Ok(())
 }
 
 /// Shows it, placed, the focus left with the app in use: sliding in from beyond the screen's edge, also as

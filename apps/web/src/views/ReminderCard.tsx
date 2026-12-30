@@ -56,8 +56,10 @@ export function ReminderCard() {
       const n = ++asked;
       void reminderCard.list().then((l) => {
         if (n !== asked) return;
+        // The same list again: nothing to draw, so not drawn over again for nothing.
+        const same = latest.current !== null && JSON.stringify(latest.current) === JSON.stringify(l);
         latest.current = l;
-        setList(l);
+        if (!same) setList(l);
         // Once the app has taken one off, it is gone: should it come again, put off, it comes anew.
         const kept = (o: Leaving) => !o.told || l.some((r) => keyOf(r) === keyOf(o.r));
         setLeaving((ls) => (ls.every(kept) ? ls : ls.filter(kept)));
@@ -90,11 +92,22 @@ export function ReminderCard() {
   const shown = [...staying.filter((l) => !listed(l.r)).map((l) => l.r), ...(list ?? [])].slice(0, atOnce);
   const stack = useRef<HTMLDivElement>(null);
   const drawn = shown.length > 0;
+  // The height last told the app: told the same again, the window is only sized and moved for nothing.
+  const placed = useRef(0);
   // Placed once drawn, and again as it changes or `list` does, which may bring one to ring for.
   useLayoutEffect(() => {
     const cards = stack.current;
-    if (!cards) return;
-    const place = () => void reminderCard.place(Math.ceil(cards.getBoundingClientRect().height));
+    if (!cards) {
+      // Nothing drawn: placed anew when there is something to show.
+      placed.current = 0;
+      return;
+    }
+    const place = () => {
+      const height = Math.ceil(cards.getBoundingClientRect().height);
+      if (height === placed.current) return;
+      placed.current = height;
+      void reminderCard.place(height);
+    };
     // At once: the window is hidden until placed, and a hidden page may not be told of sizes.
     place();
     const sized = new ResizeObserver(place);

@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Fixed
+
+#### Apps
+
+- Fixed on Windows the reminder card's buttons, × and the tray's "View reminders" going dead after the card stayed up for long (a daily digest left overnight): each repeated refresh sized and moved the window and redrew the card, and WebView2's processes grew by 4–5 MB every ten minutes, hundreds of MB overnight. Nothing is sized, moved, sent or redrawn now when nothing changed. (Community fix, see [COMMUNITY-FIX.md](COMMUNITY-FIX.md))
+
 ## 1.8.1491 · 2026-12-29
 
 ### New features

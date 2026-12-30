@@ -171,6 +171,9 @@ struct Queue {
     ring: bool,
     /// Whether it waits for the screen, which something full screen has.
     held: bool,
+    /// What the card was last told: what is on it, as JSON, and whether it is to show. Told the same again it
+    /// only wakes its page to draw the same for nothing, which on Windows takes more memory each time.
+    carded: Option<(String, bool)>,
 }
 
 /// The reminder card's: those shown and not handled yet, in the order they came, a task's latest, the latest
@@ -374,9 +377,18 @@ impl Queue {
         }
     }
 
-    /// Has the card and the tray icon follow what is on it.
-    fn update(&self, app: &AppHandle) {
-        card::update(app, self.cards.shown.len(), self.showing());
+    /// Has the card and the tray icon follow what is on it, when that is anything new to tell. The same
+    /// again wakes the card's page to draw the same for nothing; a card that isn't there is made again and
+    /// reads what is on it itself.
+    fn update(&mut self, app: &AppHandle) {
+        let showing = self.showing();
+        let on = serde_json::to_string(&self.cards.shown).unwrap_or_default();
+        let same = self.carded.as_ref().is_some_and(|(was, shown)| *shown == showing && *was == on);
+        if same && app.get_webview_window(card::LABEL).is_some() {
+            return;
+        }
+        self.carded = Some((on, showing));
+        card::update(app, self.cards.shown.len(), showing);
     }
 }
 

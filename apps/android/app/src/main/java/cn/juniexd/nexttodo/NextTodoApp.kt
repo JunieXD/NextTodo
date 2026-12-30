@@ -19,6 +19,7 @@ class NextTodoApp : Application() {
         Zone.apply(this)
         Server.migrate(this)
         RunLog.open(this)
+        QuickAddShortcuts.publish(this)
         folds = packageManager.hasSystemFeature("android.hardware.sensor.hinge_angle")
         Channels.create(this)
         // The system tells only receivers registered at run time of the phone being unlocked.

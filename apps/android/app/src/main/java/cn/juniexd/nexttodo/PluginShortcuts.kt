@@ -2,6 +2,8 @@ package cn.juniexd.nexttodo
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -42,22 +44,48 @@ object PluginShortcuts {
     fun set(context: Context, shortcuts: JSONArray) {
         val all = (0 until shortcuts.length()).map { made(context, shortcuts.getJSONObject(it), it) }
         // “快速添加” is one of them.
-        ShortcutManagerCompat.setDynamicShortcuts(context, all.take(ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) - 1))
+        val plugins = all.take(ShortcutManagerCompat.getMaxShortcutCountPerActivity(context) - 1)
+        if (QuickAddShortcuts.dynamic) {
+            val shortcuts = listOf(QuickAddShortcuts.info(context)) + plugins.map { it.platform(context) }
+            context.getSystemService(ShortcutManager::class.java).setDynamicShortcuts(shortcuts)
+        } else {
+            ShortcutManagerCompat.setDynamicShortcuts(context, plugins.map { it.compat(context) })
+        }
         val pinned = ShortcutManagerCompat.getShortcuts(context, ShortcutManagerCompat.FLAG_MATCH_PINNED).filter { it.intent.data?.host == HOST }
         val (there, gone) = pinned.partition { p -> all.any { it.id == p.id } }
         if (there.isNotEmpty()) ShortcutManagerCompat.enableShortcuts(context, there)
         if (gone.isNotEmpty()) ShortcutManagerCompat.disableShortcuts(context, gone.map { it.id }, Language.speaking(context).getString(R.string.shortcut_gone))
     }
 
-    private fun made(context: Context, s: JSONObject, rank: Int): ShortcutInfoCompat {
+    private fun made(context: Context, s: JSONObject, rank: Int): Entry {
         val (plugin, id, title) = listOf("plugin", "id", "title").map(s::getString)
-        return ShortcutInfoCompat.Builder(context, "$plugin/$id")
-            .setShortLabel(title)
-            .setLongLabel(if (s.has("of")) "$title · ${s.getString("of")}" else title)
-            .setIcon(if (s.has("icon")) tile(context, Base64.decode(s.getString("icon"), Base64.DEFAULT)) else IconCompat.createWithResource(context, R.mipmap.ic_launcher))
-            .setIntent(intent(context, plugin, id))
+        val icon = if (s.has("icon")) tile(context, Base64.decode(s.getString("icon"), Base64.DEFAULT)) else IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+        return Entry("$plugin/$id", title, if (s.has("of")) "$title · ${s.getString("of")}" else title, icon, intent(context, plugin, id), rank + 1)
+    }
+
+    private class Entry(
+        val id: String, private val shortLabel: String, private val longLabel: String,
+        private val icon: IconCompat, private val intent: Intent, private val rank: Int,
+    ) {
+        fun compat(context: Context): ShortcutInfoCompat = ShortcutInfoCompat.Builder(context, id)
+            .setShortLabel(shortLabel)
+            .setLongLabel(longLabel)
+            .setIcon(icon)
+            .setIntent(intent)
             .setRank(rank)
             .build()
+
+        /** AndroidX cannot set a launch theme, and ColorOS otherwise picks the app's light one. */
+        fun platform(context: Context): ShortcutInfo {
+            val builder = ShortcutInfo.Builder(context, id)
+                .setShortLabel(shortLabel)
+                .setLongLabel(longLabel)
+                .setIcon(icon.toIcon(context))
+                .setIntent(intent)
+                .setRank(rank)
+            if (QuickAddActivity.startsOpaque()) builder.setStartingTheme(R.style.QuickAdd_ColorOs)
+            return builder.build()
+        }
     }
 
     /** `png`, a shape, in white on the app icon's tile, as large as the plus of “快速添加” on its. */

@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Fixes
+
+#### Widgets and quick windows
+
+- Fixed a white or flickering background behind Quick Add and plugin shortcuts on some Android phones.
+
 ## 1.8.1491 · 2026-12-29
 
 ### New features

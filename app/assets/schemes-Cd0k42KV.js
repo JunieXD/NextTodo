@@ -1,0 +1,1 @@
+var e=[`http:`,`https:`,`mailto:`],t=[`javascript:`,`vbscript:`,`data:`,`ms-msdt:`,`search-ms:`,`search:`,`ms-officecmd:`,`ms-appinstaller:`];function n(e){try{let{protocol:t}=new URL(e);return t.length>2?t:null}catch{return null}}export{t as n,n as r,e as t};

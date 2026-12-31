@@ -1,12 +1,14 @@
 //! Moving data between local mode and a server account: an account's export, and a backup imported
 //! into one (docs/local/backup.md#搬到服务器和搬回本机).
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use crate::common::{Reply, TestApp, id};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use nexttodo_server::attachments;
 use rusqlite::Connection;
 use serde_json::{Map, Value, json};
@@ -738,6 +740,27 @@ async fn an_import_that_wont_do_adds_nothing() {
     assert_eq!((snap["tasks"].as_array().unwrap().len(), snap["folders"].as_array().unwrap().len()), (0, 0));
     // What failed took none of the files: the backup imports with them still.
     assert_eq!(import(&t, &me, &id(), &uploaded).await.status, StatusCode::OK);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn an_import_takes_the_database_gzipped() {
+    let s = source().await;
+    let tar = export(&s.t, &s.alice).await;
+    let t = TestApp::new();
+    let me = t.admin().await;
+    let mut uploaded = upload(&t, &me, &tar).await;
+    let path = database(&tar);
+    let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+    gz.write_all(&std::fs::read(&path).unwrap()).unwrap();
+    let gz = gz.finish().unwrap();
+    for (bytes, status) in [(&gz[..gz.len() / 2], StatusCode::BAD_REQUEST), (&gz[..], StatusCode::OK)] {
+        uploaded["database"] = id().into();
+        t.upload(&me, uploaded["database"].as_str().unwrap(), "application/gzip", bytes).await;
+        let r = import(&t, &me, &id(), &uploaded).await;
+        assert_eq!(r.status, status, "{}", r.body);
+    }
+    assert_eq!(roots(&t.snapshot(&me).await), ["共享", "工作"]);
     let _ = std::fs::remove_file(path);
 }
 

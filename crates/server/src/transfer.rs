@@ -3,20 +3,23 @@
 //! and restore instead.
 
 use std::collections::HashMap;
+use std::fs::File;
 use std::hash::Hash;
+use std::io::{self, ErrorKind, Read};
 use std::path::Path;
 
 use axum::body::Body;
 use axum::extract::{Query, Request, State};
 use axum::http::{HeaderValue, header};
 use axum::response::Response;
+use flate2::read::GzDecoder;
 use http_body_util::BodyExt;
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::dag::acyclic;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, CallState, CardTasks, Change, Completion, Date, Dependency, Description, Effect, Enabled,
-    FileId, Folder, FolderId, ForPlugins, Holder, JobKind, JobState, MutationId, NextOrder, NoteText, Plugin, PluginBadge, PluginCall,
-    PluginCard, PluginId, Prefs, RunId, Task, TaskId,
+    FileId, Folder, FolderId, ForPlugins, Holder, JobKind, JobState, MAX_BACKUP_DATABASE, MutationId, NextOrder, NoteText, Plugin,
+    PluginBadge, PluginCall, PluginCard, PluginId, Prefs, RunId, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::{i18n, tr};
@@ -31,6 +34,7 @@ use crate::attachments::encode;
 use crate::auth::Auth;
 use crate::backup;
 use crate::error::{ApiError, Json, Said};
+use crate::files::{Files, Part};
 use crate::mutate::{self, Actor, Applied, Import, with_ids};
 use crate::{AppState, db, store};
 
@@ -123,7 +127,7 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
 #[ts(export)]
 pub struct ImportBackup {
     id: MutationId,
-    /// The backup's database.
+    /// The backup's database, or that gzipped.
     database: FileId,
     /// Each of the backup's files, by its id there.
     files: HashMap<FileId, FileId>,
@@ -167,7 +171,7 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
     let (stored, me) = (st.files.clone(), auth.user_id.clone());
     let import = crate::spawn_blocking(move || {
         // Read on a copy: a file stays as it was uploaded.
-        let copy = stored.copy(database, size)?;
+        let copy = unpacked(&stored, stored.copy(database, size)?)?;
         remap(read(copy.path())?, &me, &files)
     })
     .await
@@ -205,6 +209,21 @@ fn imported(applied: &Applied, backed: &[Plugin]) -> Imported {
         plugins: plugins.iter().map(|p| name(p)).collect(),
         skipped_plugins: backed.iter().filter(|b| !plugins.iter().any(|p| p.id == b.id)).map(name).collect(),
         batch: applied.seq,
+    }
+}
+
+/// The backup's database in `copy`, unpacked if it came gzipped, as one larger than a file may be does.
+fn unpacked(files: &Files, copy: Part) -> Result<Part, ApiError> {
+    let gz = GzDecoder::new(File::open(copy.path())?);
+    if gz.header().is_none() {
+        return Ok(copy);
+    }
+    let database = files.scratch()?;
+    match io::copy(&mut gz.take(MAX_BACKUP_DATABASE + 1), &mut File::create(database.path())?) {
+        Ok(size) if size > MAX_BACKUP_DATABASE => Err(ApiError::invalid(tr!("备份中的数据库过大，无法导入"), Some("database".into()))),
+        Ok(_) => Ok(database),
+        Err(e) if matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::InvalidData | ErrorKind::UnexpectedEof) => Err(not_ours()),
+        Err(e) => Err(e.into()),
     }
 }
 

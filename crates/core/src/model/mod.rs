@@ -262,6 +262,10 @@ pub fn days_in_month(y: u32, m: u32) -> u32 {
 /// How this version of NextTodo writes backups, and the newest it reads (docs/local.md#格式版本).
 pub const BACKUP_FORMAT: i64 = 1;
 
+/// The largest database of a backup an account takes, 200 MB: larger than a file may be, it goes up gzipped
+/// (docs/local/backup.md#导入).
+pub const MAX_BACKUP_DATABASE: u64 = 200 * 1024 * 1024;
+
 #[cfg(test)]
 mod tests {
     use super::*;

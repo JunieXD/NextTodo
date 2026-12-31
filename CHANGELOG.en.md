@@ -91,6 +91,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Accounts and sync
 
 - Fixed one damaged change on the drive keeping the other devices from syncing for good.
+- Fixed backups whose database is over 20 MB failing to import.
 
 #### Apps
 

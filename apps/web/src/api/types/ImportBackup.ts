@@ -7,7 +7,7 @@ import type { MutationId } from "./MutationId.js";
  */
 export type ImportBackup = { id: MutationId, 
 /**
- * The backup's database.
+ * The backup's database, or that gzipped.
  */
 database: FileId, 
 /**

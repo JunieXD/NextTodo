@@ -248,6 +248,20 @@ impl Server {
         Ok(res)
     }
 
+    /// Whether it takes a backup's database gzipped, one larger than a file may be: since the release after 1.9.1528. A server built
+    /// without a release's version says one from before.
+    pub fn takes_gzipped_backups(&self) -> anyhow::Result<bool> {
+        let req = self.agent.get(format!("{}/api/v1/version", self.url)).config().timeout_global(Some(self.timeout)).build();
+        let mut res = req.call().map_err(|e| self.unreachable(e))?;
+        // One from before they told their version.
+        if res.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        let told = reply(res.status(), &res.body_mut().read_to_string().map_err(|e| self.unreachable(e))?)?;
+        let version = told["version"].as_str().unwrap_or_default().split('.').map_while(|n| n.parse::<u32>().ok());
+        Ok(version.gt([1, 9, 1528]))
+    }
+
     /// What came of a request: the body of its reply, or the server's error. `lost` has what to say when the answer
     /// never came, or a gateway's own came in its place: what was asked may have gone in.
     pub fn outcome(

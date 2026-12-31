@@ -6,7 +6,9 @@ use crate::{Out, here};
 use anyhow::{Context, anyhow, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileName, MAX_FILE_SIZE};
+use flate2::Compression;
+use flate2::write::GzEncoder;
+use nexttodo_core::model::{BACKUP_FORMAT, FileId, FileName, MAX_BACKUP_DATABASE, MAX_FILE_SIZE};
 use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
@@ -201,19 +203,25 @@ fn not_a_backup() -> String {
 }
 
 fn database_too_large() -> String {
-    tr!("备份中的数据库超过 20 MB，暂时无法导入")
+    tr!("备份中的数据库过大，无法导入")
+}
+
+/// A backup as `check_backup` found it: whether it is a database alone, as backups were before there were
+/// attachments, and how large its database is.
+struct Backup {
+    bare: bool,
+    database: u64,
 }
 
 /// Checks the backup in `file` whole, as a restore checks it, before anything of it is sent
-/// (docs/local/backup.md#导入): a tar of its manifest, then its attachments' files and database; or, `true`,
-/// a database alone, as backups were before there were attachments.
-fn check_backup(file: &mut File) -> anyhow::Result<bool> {
+/// (docs/local/backup.md#导入): a tar of its manifest, then its attachments' files and database.
+fn check_backup(file: &mut File) -> anyhow::Result<Backup> {
+    let sized = |bare: bool, database: u64| {
+        if database > MAX_BACKUP_DATABASE { Err(anyhow!(database_too_large())) } else { Ok(Backup { bare, database }) }
+    };
     let mut head = [0; 16];
     if file.read_exact(&mut head).is_ok() && &head == b"SQLite format 3\0" {
-        if file.metadata()?.len() > u64::from(MAX_FILE_SIZE) {
-            bail!(database_too_large());
-        }
-        return Ok(true);
+        return sized(true, file.metadata()?.len());
     }
     file.rewind()?;
     let mut archive = tar::Archive::new(file);
@@ -230,7 +238,7 @@ fn check_backup(file: &mut File) -> anyhow::Result<bool> {
     if format > BACKUP_FORMAT {
         bail!(tr!("备份来自更新版本的 NextTodo，请先更新命令行"));
     }
-    let (mut files, mut database) = (HashSet::new(), false);
+    let (mut files, mut database) = (HashSet::new(), None);
     for entry in entries {
         let entry = entry.with_context(not_a_backup)?;
         let name = entry.path().with_context(not_a_backup)?.to_str().with_context(not_a_backup)?.to_owned();
@@ -238,15 +246,11 @@ fn check_backup(file: &mut File) -> anyhow::Result<bool> {
         match name.strip_prefix("files/") {
             _ if !entry.header().entry_type().is_file() => bail!(not_a_backup()),
             Some(id) if file_id(id).is_some_and(|id| files.insert(id)) && size <= u64::from(MAX_FILE_SIZE) => {}
-            None if name == "nexttodo.db" && !database && size > u64::from(MAX_FILE_SIZE) => bail!(database_too_large()),
-            None if name == "nexttodo.db" && !database => database = true,
+            None if name == "nexttodo.db" && database.is_none() => database = Some(size),
             _ => bail!(not_a_backup()),
         }
     }
-    if !database {
-        bail!(not_a_backup());
-    }
-    Ok(false)
+    sized(false, database.with_context(not_a_backup)?)
 }
 
 /// The file a backup's `files/<id>` is, one id however it is written.
@@ -264,9 +268,37 @@ fn read_up_to_limit(from: impl Read) -> anyhow::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// A backup's database as it goes up, read from the backup in `file`: gzipped where it is larger than a file may be.
+fn packed(file: &mut File, backup: &Backup) -> anyhow::Result<(&'static str, Vec<u8>)> {
+    file.rewind()?;
+    if backup.bare {
+        return pack(file, backup.database);
+    }
+    for entry in tar::Archive::new(file).entries().with_context(not_a_backup)?.raw(true) {
+        let entry = entry.with_context(not_a_backup)?;
+        if entry.path().with_context(not_a_backup)?.to_str() == Some("nexttodo.db") {
+            return pack(entry, backup.database);
+        }
+    }
+    bail!(not_a_backup())
+}
+
+fn pack(from: impl Read, size: u64) -> anyhow::Result<(&'static str, Vec<u8>)> {
+    if size <= u64::from(MAX_FILE_SIZE) {
+        return Ok(("application/vnd.sqlite3", read_up_to_limit(from)?));
+    }
+    let mut gz = GzEncoder::new(Vec::new(), Compression::default());
+    std::io::copy(&mut from.take(MAX_BACKUP_DATABASE), &mut gz).with_context(not_a_backup)?;
+    let bytes = gz.finish()?;
+    if bytes.len() > MAX_FILE_SIZE as usize {
+        bail!(database_too_large());
+    }
+    Ok(("application/gzip", bytes))
+}
+
 /// Adds the backup at `file` to the account (docs/local/backup.md#导入): checked whole, each of its files
 /// uploaded under a new id, made in their order, then the import asked for. What is checked is what
-/// is sent: read twice through the one opening of it.
+/// is sent: read again through the one opening of it.
 pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
     if server.local {
@@ -274,32 +306,32 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     }
     server.timeout = TRANSFER_TIMEOUT;
     let mut opened = File::open(file).context(tr!("无法读取备份文件"))?;
-    let bare = check_backup(&mut opened)?;
-    opened.rewind()?;
-    let (mut database, mut files) = (None, Map::new());
-    // The attachments' types come from the backup's database.
-    let mut upload = |old: Option<FileId>, bytes: &[u8]| {
+    let backup = check_backup(&mut opened)?;
+    if backup.database > u64::from(MAX_FILE_SIZE) && !server.takes_gzipped_backups()? {
+        bail!(tr!("备份中的数据库超过 20 MB，请先更新服务端"));
+    }
+    // First, as it may turn out too large: nothing is up by then.
+    let (media_type, database) = packed(&mut opened, &backup)?;
+    let upload = |media_type: &str, bytes: &[u8]| {
         let id = uuid::Uuid::now_v7().to_string();
-        server.put_file(&token, &id, if old.is_some() { "application/octet-stream" } else { "application/vnd.sqlite3" }, bytes)?;
-        match old {
-            Some(old) => _ = files.insert(old.to_string(), id.into()),
-            None => database = Some(id),
-        }
-        anyhow::Ok(())
+        server.put_file(&token, &id, media_type, bytes)?;
+        anyhow::Ok(id)
     };
-    if bare {
-        upload(None, &read_up_to_limit(&mut opened)?)?;
-    } else {
-        let mut archive = tar::Archive::new(&mut opened);
-        for entry in archive.entries().with_context(not_a_backup)?.raw(true).skip(1) {
+    let mut files = Map::new();
+    if !backup.bare {
+        opened.rewind()?;
+        for entry in tar::Archive::new(&mut opened).entries().with_context(not_a_backup)?.raw(true) {
             let entry = entry.with_context(not_a_backup)?;
             let name = entry.path().with_context(not_a_backup)?.to_string_lossy().into_owned();
-            let old = name.strip_prefix("files/").map(|id| file_id(id).with_context(not_a_backup)).transpose()?;
-            upload(old, &read_up_to_limit(entry)?)?;
+            let Some(old) = name.strip_prefix("files/") else { continue };
+            let old = file_id(old).with_context(not_a_backup)?;
+            // Their types come from the backup's database.
+            files.insert(old.to_string(), upload("application/octet-stream", &read_up_to_limit(entry)?)?.into());
         }
     }
+    let database = upload(media_type, &database)?;
     let change = out.change();
-    let body = json!({ "id": change, "database": database.with_context(not_a_backup)?, "files": files });
+    let body = json!({ "id": change, "database": database, "files": files });
     let made = server.outcome(server.send("/api/v1/import", Some(&token), None, &body), |e| {
         anyhow!(tr!("{{error}}；导入可能已完成，重发时添加 --request-id {{id}}，不会重复导入", error = format!("{e:#}"), id = change))
     })?;

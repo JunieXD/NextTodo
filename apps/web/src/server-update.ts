@@ -126,13 +126,20 @@ export function devicesKept(): "all" | "computers" | "locked" | null {
   return newer(v, "0.1.738") ? "all" : newer(v, "0.1.661") ? "computers" : "locked";
 }
 
-/** Whether the server signs the user's other devices out at once, and those not used for 90 days by itself:
- * since the release after 1.0.822 (docs/design.md#账号). False for an app's server not heard yet. */
-export function signsOutDevices(): boolean {
+/** Whether the server is of a release after `version`: the web app's is the one it comes from. False for an app's server not
+ * heard yet. */
+function releasedAfter(version: string): boolean {
   if (!app) return true;
   const v = versions?.of === serverUrl() ? versions.server : null;
-  return v !== null && newer(v, "1.0.822");
+  return v !== null && newer(v, version);
 }
+
+/** Whether the server signs the user's other devices out at once, and those not used for 90 days by itself
+ * (docs/design.md#账号). */
+export const signsOutDevices = () => releasedAfter("1.0.822");
+
+/** Whether the server takes a backup's database gzipped, one larger than a file may be (docs/local/backup.md#导入). */
+export const takesGzippedBackups = () => releasedAfter("1.9.1528");
 
 /** Whether the server gives the cards of plugins with their HTML, for the widgets fetching them (docs/android/widgets.md#插件卡片):
  * since the release after 1.2.1154. False for one not heard yet. */

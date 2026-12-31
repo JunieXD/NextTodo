@@ -2042,6 +2042,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
+ "flate2",
  "nexttodo-core",
  "nexttodo-server",
  "rpassword",

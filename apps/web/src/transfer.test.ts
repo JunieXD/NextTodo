@@ -1,5 +1,6 @@
+import { gunzipSync } from "node:zlib";
 import { expect, test } from "vitest";
-import { readBackup } from "./transfer";
+import { packed, readBackup } from "./transfer";
 
 const NOT_OURS = "这不是 NextTodo 的备份，或文件已损坏";
 const ID = "019a4b2c-0000-7000-8000-000000000001";
@@ -42,6 +43,18 @@ test("a database alone is a backup from before there were attachments", async ()
   const b = await readBackup(new Blob([DB]));
   expect(b.files).toEqual([]);
   expect(b.database.size).toBe(DB.length);
+});
+
+test("a database larger than a file may be goes up gzipped, unless it stays too large", async () => {
+  const mb = 1024 * 1024;
+  const small = new Blob([DB]);
+  expect(await packed(small)).toBe(small);
+  const large = new Uint8Array(21 * mb).map((_, i) => i >> 12);
+  const gz = await packed(new Blob([large]));
+  expect(gz.size).toBeLessThan(mb);
+  expect(gunzipSync(await gz.arrayBuffer()).equals(large)).toBe(true);
+  const noise = new Blob(Array.from({ length: 21 * 16 }, () => crypto.getRandomValues(new Uint8Array(65536))));
+  await expect(packed(noise)).rejects.toThrow("备份中的数据库过大，无法导入");
 });
 
 test("a backup a newer version wrote asks for an update", async () => {

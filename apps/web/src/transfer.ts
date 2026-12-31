@@ -7,11 +7,15 @@ import type { ImportBackup } from "./api/types/ImportBackup";
 import type { Imported } from "./api/types/Imported";
 import { MAX_FILE_SIZE } from "./attach";
 import { UserError, tr } from "./i18n";
+import { takesGzippedBackups } from "./server-update";
 
 const NOT_OURS = tr("这不是 NextTodo 的备份，或文件已损坏");
 
 /** How backups are written that this version reads: `BACKUP_FORMAT` in crates/core/src/model/mod.rs. */
 const BACKUP_FORMAT = 1;
+
+/** The largest database of a backup an account takes: `MAX_BACKUP_DATABASE` there. */
+const MAX_BACKUP_DATABASE = 200 * 1024 * 1024;
 
 /** Why an import stops when the device is no longer signed in as it was: its files would go to
  * another account. */
@@ -71,9 +75,20 @@ export async function readBackup(file: Blob): Promise<Backup> {
   return sized({ database, files: [...files] });
 }
 
+const tooLarge = () => new UserError(tr("备份中的数据库过大，无法导入"));
+
 function sized(b: Backup): Backup {
-  if (b.database.size > MAX_FILE_SIZE) throw new UserError(tr("备份中的数据库超过 20 MB，暂时无法导入"));
+  if (b.database.size > MAX_BACKUP_DATABASE) throw tooLarge();
+  if (b.database.size > MAX_FILE_SIZE && !takesGzippedBackups()) throw new UserError(tr("备份中的数据库超过 20 MB，请先更新服务端"));
   return b;
+}
+
+/** A backup's database as it goes up: gzipped where it is larger than a file may be. */
+export async function packed(database: Blob): Promise<Blob> {
+  if (database.size <= MAX_FILE_SIZE) return database;
+  const gz = await new Response(database.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+  if (gz.size > MAX_FILE_SIZE) throw tooLarge();
+  return gz;
 }
 
 /** Uploads the backup's files, each under a new id made in their order, telling `progress` how many
@@ -81,6 +96,8 @@ function sized(b: Backup): Backup {
  * failing, once it no longer goes as it did when it began, as `current` says. */
 export async function uploadBackup(b: Backup, progress: (done: number, all: number) => void, current: () => boolean): Promise<ImportBackup> {
   const stop = new AbortController().signal;
+  // First, as it may turn out too large: nothing is up by then.
+  const db = await packed(b.database);
   const all = b.files.length + 1;
   let done = 0;
   const upload = async (blob: Blob, type: string) => {
@@ -93,7 +110,7 @@ export async function uploadBackup(b: Backup, progress: (done: number, all: numb
   const files: Record<string, string> = {};
   // Their type is the backup database's to say.
   for (const [old, blob] of b.files) files[old] = await upload(blob, "application/octet-stream");
-  const database = await upload(b.database, "application/vnd.sqlite3");
+  const database = await upload(db, db === b.database ? "application/vnd.sqlite3" : "application/gzip");
   return { id: uuidv7(), database, files };
 }
 

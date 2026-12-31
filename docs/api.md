@@ -70,7 +70,7 @@
 | POST | `/plugins/fetch` | 替插件请求别的网站，见[插件](#插件)；只收登录的设备 |
 | GET | `/plugins/check-failure?plugin=所有者/仓库名` | 自己装的这个插件最近一次每天检查更新没查成的时间和原因 `{at, reason}`，查成了是 `null`，见[插件](#插件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
-| POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
+| POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}`（`database` 是数据库的文件 ID，可以用 gzip 压缩过）→ `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
 | GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理、Webhook 和插件能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images?, private_network?}`，只改给出的 → 设置；只能用会话 |
 | GET | `/settings/mail` | 管理员：[发信邮箱](design/push.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |

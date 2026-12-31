@@ -149,15 +149,16 @@ export function misplaced(page: Page, text: number) {
         const by = e.getBoundingClientRect();
         // The graph is moved about, as good as scrolled; and what is a dot is for screen readers alone.
         const told = e.matches(".react-flow") || (maskImage ?? webkitMaskImage) !== "none" || by.width < 2;
+        // Left out by whole lines, as a row's tags are too (styles/lists.css).
+        const left = (webkitLineClamp !== "none" || e.matches(".m-tags, .blocks")) && box.top > by.bottom - 1;
         if (overflowX !== "visible") {
-          const shown = told || textOverflow === "ellipsis" || (/auto|scroll/.test(overflowX) && e.scrollWidth > e.clientWidth + 1);
+          const shown = told || left || textOverflow === "ellipsis" || (/auto|scroll/.test(overflowX) && e.scrollWidth > e.clientWidth + 1);
           box.cut ||= !shown && (by.left > box.left + 2 || by.right < box.right - 2);
           [box.left, box.right] = [Math.max(box.left, by.left), Math.min(box.right, by.right)];
         }
         if (overflowY !== "visible") {
           // For good: what scrolls may itself reach under the window's edge, as a panel half open does.
           scrolls ||= told || (/auto|scroll/.test(overflowY) && e.scrollHeight > e.clientHeight + 1);
-          const left = webkitLineClamp !== "none" && box.top > by.bottom - 1;
           box.cut ||= !scrolls && !left && (by.top > box.top + half / 5 || by.bottom < box.bottom - half / 5);
           [box.top, box.bottom] = [Math.max(box.top, by.top), Math.min(box.bottom, by.bottom)];
         }
@@ -203,9 +204,11 @@ export function misplaced(page: Page, text: number) {
         return s.backgroundImage !== "none" || (!!s.backdropFilter && s.backdropFilter !== "none") || !alpha || Number(alpha[1] ?? alpha[2]) > 0.4;
       });
     };
-    const all = [...texts(document.body)].flatMap(({ parent, lines }) => lines.map((line) => ({ parent, box: seen(line, parent, document.body) })));
-    // But for what a day of the calendar and the end of a task's second line have no room for (docs/ui.md#事项行).
-    for (const { parent, box } of all) if (box.cut && !parent.closest(".tg-label, .tg-block, .cal-titled, .task-meta")) found.push(`text cut off: ${short(parent)} in ${short(parent.parentElement!)}`);
+    const said = [...texts(document.body)];
+    const all = said.flatMap(({ parent, lines }) => lines.map((line) => ({ parent, box: seen(line, parent, document.body) })));
+    // But for what a day of the calendar has no room for, and what a task's second line has left the icon alone of (docs/ui.md#事项行).
+    const icon = (e: Element, box: Box) => e.closest(".task-meta") && e.previousElementSibling && box.right <= box.left;
+    for (const { parent, box } of all) if (box.cut && !parent.closest(".tg-label, .tg-block, .cal-titled") && !icon(parent, box)) found.push(`text cut off: ${short(parent)} in ${short(parent.parentElement!)}`);
     const lines = all.filter(({ box }) => box.right - box.left > 1 && box.bottom - box.top > 1);
     lines.forEach((a, i) => {
       for (const b of lines.slice(i + 1)) {

@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
+
 #### Folders and tags
 
 - A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
@@ -37,6 +41,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Folders and tags
 
 - Fixed due dates and folder names that don't fit in the graph being cut mid-word; they now end in an ellipsis.
+- Fixed tags with no room under a task being cut in half, or left as an empty block of colour; those that don't fit are now left out whole.
 
 #### Plugins
 

@@ -6,7 +6,8 @@ let scale = 1;
 /** The factor, as measured when the page started: on Android a font size change restarts it. */
 export const textScale = () => scale;
 
-/** Measures it, and hands it to the styles as `--text-scale` for the heights that stay fixed. */
+/** Measures it, and hands it to the styles: as `--text-scale` for the heights that stay fixed, and as `data-large-text` where a line has room
+ * for half of what it has otherwise. */
 export function measureTextScale() {
   const probe = document.createElement("span");
   probe.textContent = "字";
@@ -15,4 +16,5 @@ export function measureTextScale() {
   scale = probe.getBoundingClientRect().height / 100;
   probe.remove();
   document.documentElement.style.setProperty("--text-scale", String(scale));
+  document.documentElement.toggleAttribute("data-large-text", scale >= 1.5);
 }

@@ -48,7 +48,7 @@ export const RowBadge = ({ badge }: { badge: PluginBadge }) => (badge.html ? <Ba
 export function TitleBadges({ badges }: { badges: PluginBadge[] }) {
   if (!badges.length) return null;
   return (
-    <span className="title-badges">
+    <span className="title-badges blocks">
       {badges.map((b) => (
         <RowBadge key={b.plugin} badge={b} />
       ))}
@@ -60,7 +60,7 @@ export function TitleBadges({ badges }: { badges: PluginBadge[] }) {
 export function EdgeBadges({ badges, at }: { badges: PluginBadge[]; at: "end" | "below" }) {
   if (!badges.length) return null;
   return (
-    <span className={`${at}-badges`}>
+    <span className={at === "end" ? "end-badges blocks" : "below-badges"}>
       {badges.map((b) => (
         <RowBadge key={b.plugin} badge={b} />
       ))}

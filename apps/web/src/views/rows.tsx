@@ -100,12 +100,21 @@ const FOUND_SHOWN = 3;
 /** How far a row is swiped, in px, for letting it go to do what that does. */
 const ACTS = 90;
 
+/** A few words in the line under a task's title, after their icon: cut short where the line has no room for all it says, those with a
+ * name in them, `named`, before the others (styles/lists.css). */
+export const Fact = ({ icon, className, named, label, children }: { icon?: LucideIcon; className?: string; named?: boolean; label?: string; children: ReactNode }) => (
+  <span className={[named && "named", className].filter(Boolean).join(" ") || undefined} aria-label={label}>
+    {icon && <Icon of={icon} size={14} />}
+    <span>{children}</span>
+  </span>
+);
+
 /** Why there is nothing to do with `t` now, put aside as it is (`Board.aside`), in the line under its title: its folder is
  * archived, or it is paused, and what for. */
 export const asideMeta = (board: Board, t: Task) => (
-  <span key="aside" className="m-wait">
-    <span>{board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停")}</span>
-  </span>
+  <Fact key="aside" named>
+    {board.archived(t.folder_id) ? tr("已归档") : t.pause_note ? tr("已暂停：{{note}}", { note: t.pause_note }) : tr("已暂停")}
+  </Fact>
 );
 
 /** `overdue` or `today` for a task to do due then, which is when the date is coloured. */
@@ -119,35 +128,31 @@ export function dueClass(board: Board, t: Task, now: Date): string {
 export function dueMeta(board: Board, t: Task, now: Date, countdown: boolean) {
   if (t.due)
     return (
-      <span key="due" className={dueClass(board, t, now)}>
-        <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
+      <Fact key="due" icon={t.due.repeat ? Repeat : Clock} className={`m-due ${dueClass(board, t, now)}`}>
         {upperFirst(dueLabel(t.due, now, countdown))}
-      </span>
+      </Fact>
     );
   return (
     t.due_after && (
-      <span key="due" className="m-after">
-        <Icon of={Clock} size={14} />
-        <span>{dueAfterLabel(t.due_after)}</span>
-      </span>
+      <Fact key="due" icon={Clock} className="m-due">
+        {dueAfterLabel(t.due_after)}
+      </Fact>
     )
   );
 }
 
 /** What a task waits for, there too. */
 export const waitMeta = (text: string) => (
-  <span key="wait" className="m-wait">
-    <Icon of={Inbound} size={14} />
-    <span>{text}</span>
-  </span>
+  <Fact key="wait" icon={Inbound} named>
+    {text}
+  </Fact>
 );
 
 /** From when a task can be done, there too. */
 export const startMeta = (t: Task, now: Date) => (
-  <span key="start">
-    <Icon of={Hourglass} size={14} />
+  <Fact key="start" icon={Hourglass}>
     {upperFirst(startLabel(t.start!, t.start_time, now))}
-  </span>
+  </Fact>
 );
 
 /** The tasks of the rows right over and under row `i` of a list with no rail, none for a row of something else (docs/ui.md#轨道). */
@@ -214,8 +219,8 @@ export function TaskRow({
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
-  if (found?.number) meta.push(<span key="number">{board.label(t)}</span>);
-  if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
+  if (found?.number) meta.push(<Fact key="number">{board.label(t)}</Fact>);
+  if (status === "dropped") meta.push(<Fact key="dropped">{tr("已放弃")}</Fact>);
   // In an archived folder's own page, its note says so.
   if (status === "paused" || (status === "archived" && path)) meta.push(asideMeta(board, t));
   // Its time, should it have been, is no time to do it in while it is paused.
@@ -225,26 +230,24 @@ export function TaskRow({
   const doneToday = t.done_at === null && board.doneToday(t, isoDate(now));
   if (doneToday) {
     meta.push(
-      <span key="today" className="m-done-today">
-        <Icon of={CheckIcon} size={14} />
+      <Fact key="today" icon={CheckIcon} className="m-done-today">
         {tr("今天已完成")}
-      </span>,
+      </Fact>,
     );
   }
   if (dated && t.due) {
     meta.push(dueMeta(board, t, now, countdown));
     if (dueBy)
       meta.push(
-        <span key="by" className="m-warn">
+        <Fact key="by" className="m-warn">
           {tr("晚于后续")}
-        </span>,
+        </Fact>,
       );
   } else if (dated && dueBy) {
     meta.push(
-      <span key="due" className={dueClass(board, { ...dueBy, due: makes(dueBy) }, now)}>
-        <Icon of={Clock} size={14} />
+      <Fact key="due" icon={Clock} className={`m-due ${dueClass(board, { ...dueBy, due: makes(dueBy) }, now)}`}>
         {tr("后续 {{v1}}", { v1: dueLabel(makes(dueBy), now, counts(dueBy)) })}
-      </span>,
+      </Fact>,
     );
   } else if (dated && t.due_after) {
     meta.push(dueMeta(board, t, now, countdown));
@@ -257,19 +260,17 @@ export function TaskRow({
   const at = step ? board.step(t) : undefined;
   if (unlocks) {
     meta.push(
-      <span key="unlock" className="m-unlock">
-        <Icon of={Outbound} size={14} />
+      <Fact key="unlock" icon={Outbound} className="m-unlock">
         {tr("解锁 {{count}} 项", { count: unlocks })}
-      </span>,
+      </Fact>,
     );
   }
   const files = board.attachments(t.id).length;
   if (files) {
     meta.push(
-      <span key="files" aria-label={tr("{{count}} 个附件", { count: files })}>
-        <Icon of={Paperclip} size={14} />
+      <Fact key="files" icon={Paperclip} label={tr("{{count}} 个附件", { count: files })}>
         {files}
-      </span>,
+      </Fact>,
     );
   }
   const badges = useRowBadges(t.id);
@@ -447,7 +448,7 @@ export function Occurrence({
           </span>
           <span className="task-meta">
             {path && paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
-            <span>{meta}</span>
+            <Fact>{meta}</Fact>
             {!!(task.tags?.length || badges.tags.length) && <TagsMeta tags={task.tags ?? []} badges={badges.tags} />}
           </span>
           <EdgeBadges badges={badges.below} at="below" />
@@ -951,14 +952,9 @@ function railRow(row: HTMLElement): RailRow {
 }
 
 /** Where a task is, in its row: the folder's path, after its glyph when the folder has a look. */
-export function PathMeta({ board, folder }: { board: Board; folder: FolderId | null }) {
-  const place = board.place(folder);
-  return styled(board, folder) ? (
-    <span className="m-folder">
-      <FolderGlyph board={board} id={folder} size={14} />
-      <span className="m-path">{place}</span>
-    </span>
-  ) : (
-    <span className="m-path">{place}</span>
-  );
-}
+export const PathMeta = ({ board, folder }: { board: Board; folder: FolderId | null }) => (
+  <span className="named">
+    {styled(board, folder) && <FolderGlyph board={board} id={folder} size={14} />}
+    <span>{board.place(folder)}</span>
+  </span>
+);

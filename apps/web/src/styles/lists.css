@@ -75,12 +75,20 @@
 .task-head { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 /* Two lines at most: a phone's holds some 18 Chinese characters, fewer than many titles have. */
 .task-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-width: 0; overflow: hidden; overflow-wrap: anywhere; transition: color calc(.3s * var(--pace)); }
-/* Whole, however long the title before them, while they fit in half the row; the rest cut off. */
-.title-badges { flex: none; max-width: 50%; overflow: hidden; white-space: nowrap; }
+/* Small blocks on a line, each whole or not there at all: what doesn't fit goes on to lines under it, out of sight, the first too, after
+   a character of no width as high as the line, by whose baseline they stand beside a title. */
+.blocks { --line: calc(1.5em * var(--text-scale)); display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; line-height: 1.5; white-space: nowrap; }
+.blocks::before { content: "\200b"; align-self: baseline; width: 0; margin-right: -4px; }
+/* A long name ends in a “…”, for some of it to have room. */
+.blocks > .m-tag { display: block; min-height: 0; max-width: 8.5em; padding: calc((18px - 1.2em) / 2) 6px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+/* However long the title before them, in half the row. */
+.title-badges, .end-badges { flex: none; height: var(--line); margin-block: -3px; overflow: hidden; }
+.title-badges { max-width: 50%; }
+.end-badges { max-width: 40%; justify-content: flex-end; }
+:is(.title-badges, .end-badges) > .m-tag { max-width: min(8.5em, 100%); }
 /* A plugin's badge drawn as the HTML it gives (docs/design/plugins/runtime.md#事项上的内容): what is in it stays inside it,
    a line tall at most on the row and three under it. */
 .badge-html { display: inline-block; max-width: 100%; max-height: 1.5em; vertical-align: middle; contain: layout paint; }
-.end-badges { flex: none; max-width: 40%; overflow: hidden; white-space: nowrap; }
 .below-badges { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 4px; }
 .below-badges > .badge-html { align-self: stretch; max-height: 4.5em; }
 .title-star { flex: none; align-self: center; display: inline-flex; color: var(--preset-amber); }
@@ -93,16 +101,24 @@
 .task:is(.done, .dropped):is(.selected, .chosen) .task-title { color: var(--on-surface-variant); }
 .task-note { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
-.task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
-/* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
-.task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
-/* The task it waits for, a long title cut short; and a date counted from its prerequisites, long in English. */
-.task-meta > :is(.m-wait, .m-after) { min-width: 0; }
-:is(.m-wait, .m-after) svg { flex: none; }
-:is(.m-wait, .m-after) > span { overflow: hidden; text-overflow: ellipsis; }
+/* Twice as large, on lines under each other. */
+:root[data-large-text] .task-main > .task-meta { flex-wrap: wrap; }
+/* With no room for it all, each gives way down to its icon or a “…”, and only once those before it in this have: the tags, down to
+   nothing, the names of its folder and of the task it waits for, what follows the date, and the date. 20,000 times as readily as the next,
+   for that to lose less than it takes to be cut short; more would be past what browsers reckon with. */
+.task-meta > span { --rest: calc(1.1em * var(--text-scale)); display: inline-flex; align-items: center; gap: 3px; min-width: var(--rest); overflow: hidden; }
+.task-meta > .m-due ~ span { flex-shrink: 2e4; }
+.task-meta > span.named { flex-shrink: 4e8; }
+/* The gap before them goes too. */
+.task-meta > span.m-tags { flex-wrap: wrap; align-content: flex-start; align-self: center; gap: 0; height: calc(1.5em * var(--text-scale)); min-width: 0; margin: -1px 0 -1px -10px; padding-left: 10px; flex-shrink: 8e12; }
+.task-meta > span > svg { flex: none; }
+.task-meta > span > span:last-child:not(.blocks) { overflow: hidden; text-overflow: ellipsis; }
+/* On to a line under it, out of sight, once there is no room for the “…” either. */
+.m-tags::before { content: ""; height: 100%; }
+.m-tags > .blocks { position: relative; flex: 1 0 var(--rest); min-width: 0; padding-right: var(--rest); }
+/* Up on the line only while the blocks take more than that. */
+.blocks-rest { position: absolute; right: 0; top: clamp(0px, (1.5 * var(--line) - 100%) * 999, var(--line)); }
 .m-tag { display: inline-flex; align-items: center; gap: 3px; min-height: 18px; padding: 0 6px; border-radius: 5px; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 1; background: var(--surface-highest); color: var(--on-surface-variant); }
-:is(.m-tag, .badge-html) + :is(.m-tag, .badge-html) { margin-left: 4px; }
-.below-badges > :is(.m-tag, .badge-html) { margin-left: 0; }
 .m-tag.fc { color: var(--fc-accent); }
 .badge-primary { --badge: var(--primary); }
 .badge-error { --badge: var(--error); }
@@ -141,7 +157,6 @@
 .menu.suggest.tag-suggest { width: min(240px, var(--radix-popover-trigger-width)); }
 .menu.suggest.tag-suggest .menu-item { display: flex; align-items: center; gap: 8px; }
 .tag-suggest .menu-item > span:last-child { overflow: hidden; text-overflow: ellipsis; }
-.m-path { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; display: inline-block !important; }
 .overdue { color: var(--error); }
 .today { color: var(--warn); }
 .m-unlock, .m-done-today { color: var(--primary); font-weight: 500; }
@@ -264,7 +279,6 @@
    and Noto Sans CJK alike); the icon stands on its bottom edge, half its height below its middle. */
 .title-ic { vertical-align: calc(.36em - 14px); margin-right: 8px; }
 .main-title .title-ic { vertical-align: calc(.36em - 12px); }
-.m-folder { min-width: 0; flex-shrink: 1; overflow: hidden; }
 .look-preview { display: flex; align-items: center; gap: 12px; margin: 4px 16px 0; font-size: 16px; font-weight: 500; min-width: 0; }
 .look-title { margin: 18px 16px 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .look-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; margin: 0 12px; }
@@ -483,7 +497,6 @@ label.row { cursor: pointer; }
 .suggestion-text b { display: block; font-size: 12px; font-weight: 600; color: var(--on-surface-variant); }
 .suggestion-args { display: block; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); }
 .suggestion-now { display: block; margin-top: 4px; font-size: 13px; color: var(--warn); }
-.job-status { overflow: hidden; text-overflow: ellipsis; min-width: 0; display: inline-block !important; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .job-detail-status { margin: 0 16px 12px; font-size: 14px; color: var(--on-surface-variant); }
 .job-detail-status.failed { color: var(--error); }

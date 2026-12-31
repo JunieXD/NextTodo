@@ -12,7 +12,7 @@ import { useCountdown } from "../session";
 import { useWideWindow } from "../ui/hooks";
 import { tint } from "../ui/tint";
 import { useTaskColor } from "./folder-look";
-import { MAX_LANES, type RowActions, asideMeta, dueMeta, startMeta, waitMeta } from "./rows";
+import { Fact, MAX_LANES, type RowActions, asideMeta, dueMeta, startMeta, waitMeta } from "./rows";
 import { tr } from "../i18n";
 import { textScale } from "../text-scale";
 
@@ -67,7 +67,7 @@ type Countdown = ReturnType<typeof useCountdown>;
 export function followMeta(board: Board, t: Task, now: Date, countdown: Countdown, listed: ReadonlySet<TaskId> = new Set()) {
   const unlocks = new Set(board.unlocks(t).map((a) => a.id));
   const waits = (a: Task) => {
-    if (unlocks.has(a.id)) return <span key="unlock" className="m-unlock">{tr("完成后可做")}</span>;
+    if (unlocks.has(a.id)) return <Fact key="unlock" className="m-unlock">{tr("完成后可做")}</Fact>;
     const others = board.before(a).filter((p) => p.id !== t.id && !listed.has(p.id) && board.holdsUp(p));
     if (others.length) return waitMeta(tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) }));
     return board.notStarted(a) && startMeta(a, now);

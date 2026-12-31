@@ -18,6 +18,7 @@ import { Modal, useFeedback } from "../ui/feedback";
 import { Icon, Puzzle, Trash2 } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
 import { Calls, pluginNamed, useCallActions, useRunCalls } from "./calls";
+import { Fact, PathMeta } from "./rows";
 import { Suggestions } from "./suggestions";
 import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
@@ -141,8 +142,8 @@ function JobRow({ job: j, board, path, within, onOpen }: { job: AiJob; board: Bo
           <button type="button" className="task-main">
             <span className="task-title">{within ? tr("AI 修改") : heading(j, board)}</span>
             <span className="task-meta">
-              {path && paths && j.folder_id && <span className="m-path">{board.place(j.folder_id)}</span>}
-              <span className="job-status">{status(j, board)}</span>
+              {path && paths && j.folder_id && <PathMeta board={board} folder={j.folder_id} />}
+              <Fact className="job-status">{status(j, board)}</Fact>
             </span>
           </button>
           {failed && (

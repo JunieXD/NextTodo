@@ -56,19 +56,25 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   return new Map<string, Mark>([...plugins, ...[...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }] as const)]);
 }
 
-/** A task's tags, last in its row's details: each a small block in its colour; then plugins' `badges`. */
+/** A task's tags, last in its row's details: each a small block in its colour; then plugins' `badges`. Those with no room are left out,
+ * a “…” saying so (styles/lists.css). */
 export function TagsMeta({ tags, badges }: { tags: Tag[]; badges: PluginBadge[] }) {
   const color = useTagColor();
   return (
     <span className="m-tags">
-      {tags.map((name) => (
-        <span key={name} {...tint("m-tag", color(name))}>
-          {name}
+      <span className="blocks">
+        {tags.map((name) => (
+          <span key={name} {...tint("m-tag", color(name))}>
+            {name}
+          </span>
+        ))}
+        {badges.map((b) => (
+          <RowBadge key={b.plugin} badge={b} />
+        ))}
+        <span className="blocks-rest" aria-hidden>
+          …
         </span>
-      ))}
-      {badges.map((b) => (
-        <RowBadge key={b.plugin} badge={b} />
-      ))}
+      </span>
     </span>
   );
 }

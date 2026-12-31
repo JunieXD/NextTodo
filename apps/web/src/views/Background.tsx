@@ -11,7 +11,7 @@ import { duration } from "../domain/dates";
 import { useKept } from "../kept";
 import { folderParts } from "../next-filter";
 import { useSession, useView } from "../session";
-import { Select, Switch } from "../ui/controls";
+import { Select } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { openHelp } from "../ui/help";
 import { Onward } from "../ui/icons";
@@ -72,52 +72,73 @@ function useAllowed<T>(read: () => Promise<T>): [T | null, () => Promise<void>] 
   return [state, check];
 }
 
-/** In the reminders' section: notifications, and on Android their sound, exact alarms and the reminder
- * card; on HarmonyOS, the system calendar. */
-export function NotificationSettings() {
+/** What a button does about something not allowed: its words, and that. */
+type Allow = [string, () => unknown];
+
+/** The reminders' settings that a phone app's native side keeps, and what the system allows them, none till read; only in such an app. */
+export function usePhoneReminders() {
   const [state, check] = useAllowed(reminderSettings);
   const askCalendar = useAskCalendar();
   if (!state) return null;
-  const card = async (on: boolean) => {
-    if (on && !state.overlay) {
-      wantCard = true;
-      return NextTodo.openOverlaySettings();
-    }
-    await NextTodo.setCard({ on });
+  const android = app === "android";
+  const settings = (open: () => unknown): Allow => [tr("前往设置"), open];
+  /** A switch the native side keeps, read again once it has. */
+  const keeps = (set: (to: { on: boolean }) => Promise<unknown>) => async (on: boolean) => {
+    await set({ on });
     await check();
   };
-  const calendar = async (on: boolean) => {
-    if (on && !(await askCalendar())) return;
-    await NextTodo.setReminderCalendar({ on });
-    await check();
+  return {
+    /** What isn't allowed, and what goes without. */
+    missing: [
+      // The system calendar shows them on HarmonyOS: docs/harmonyos.md#提醒.
+      !state.notify && { title: app === "harmony" ? tr("系统日历") : tr("通知"), without: tr("未允许时不会弹出提醒"), allow: [tr("允许"), () => allowNotifications().then(check)] satisfies Allow },
+      android && !state.exact && { title: tr("准时提醒"), without: tr("未允许时提醒可能延迟几分钟"), allow: settings(() => NextTodo.openExactAlarmSettings()) },
+      android && state.calendars === false && { title: tr("读写日历"), without: tr("未允许时不会补发提醒"), allow: settings(() => NextTodo.openAppSettings()) },
+      android && state.card && !state.overlay && { title: tr("显示在其他应用上层"), without: tr("未允许时弹窗提醒改用顶部横幅"), allow: settings(() => NextTodo.openOverlaySettings()) },
+    ].filter((m) => m !== false),
+    /** Turned down in the system's settings, they may come without a sound or a banner. */
+    quiet: state.notify && !!state.quiet,
+    /** Whether the launcher takes a number on the icon, as Huawei's and Honor's do. */
+    badge: state.badge === true,
+    card: state.card,
+    setCard: async (on: boolean) => {
+      if (on && !state.overlay) {
+        wantCard = true;
+        return NextTodo.openOverlaySettings();
+      }
+      await keeps(NextTodo.setCard)(on);
+    },
+    /** Android's other ways to have them noticed. */
+    ways: [
+      state.exact && { label: tr("闹钟模式"), sub: tr("提醒按闹钟排定，更准时，响法不变；状态栏可能显示闹钟图标"), on: state.alarmClock === true, turn: keeps(NextTodo.setAlarmClock) },
+      state.calendar !== undefined && {
+        label: tr("日历补发"),
+        sub: tr("App 被系统清理、没有按时提醒时，由系统日历晚 1 分钟补发"),
+        on: state.calendar,
+        turn: async (on: boolean) => {
+          if (!on || (await askCalendar())) await keeps(NextTodo.setReminderCalendar)(on);
+        },
+      },
+      { label: tr("持续响铃"), sub: tr("提醒一直响铃和振动，直到查看或处理"), on: state.insistent === true, turn: keeps(NextTodo.setInsistent) },
+      { label: tr("常驻通知"), sub: tr("一键清除通知时保留提醒，完成、稍后提醒或点开后收起"), on: state.ongoing === true, turn: keeps(NextTodo.setOngoing) },
+    ].filter((w) => w !== false),
   };
-  const notify = <Row title={tr("通知")} sub={state.notify ? tr("已允许") : tr("未允许时不会弹出提醒")} action={state.notify ? undefined : [tr("允许"), () => allowNotifications().then(check)]} />;
-  if (app === "ios") return <div className="group">{notify}</div>;
-  // The system calendar shows them: docs/harmonyos.md#提醒.
-  if (app === "harmony")
-    return (
-      <div className="group">
-        <Row title={tr("系统日历")} sub={state.notify ? tr("提醒写入系统日历，由日历弹出") : tr("未允许时不会弹出提醒")} action={state.notify ? undefined : [tr("允许"), () => allowNotifications().then(check)]} />
-      </div>
-    );
-  return (
-    <>
-      <h2 className="group-title">{tr("通知")}</h2>
-      <div className="group">
-        {notify}
-        <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
-        <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
-        {state.exact && <Switch label={tr("闹钟模式")} sub={tr("提醒按闹钟排定，更准时，响法不变；状态栏可能显示闹钟图标")} on={state.alarmClock === true} onChange={(on) => NextTodo.setAlarmClock({ on }).then(check)} />}
-        {state.calendar !== undefined && <Switch label={tr("日历补发")} sub={tr("App 被系统清理、没有按时提醒时，由系统日历晚 1 分钟补发")} on={state.calendar} onChange={calendar} />}
-        {state.calendars === false && <Row title={tr("读写日历")} sub={tr("未允许时不会补发提醒")} action={[tr("前往设置"), () => NextTodo.openAppSettings()]} />}
-        <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
-        {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}
-        <Switch label={tr("持续响铃")} sub={tr("提醒一直响铃和振动，直到查看或处理")} on={state.insistent === true} onChange={(on) => NextTodo.setInsistent({ on }).then(check)} />
-        <Switch label={tr("常驻通知")} sub={tr("一键清除通知时保留提醒，完成、稍后提醒或点开后收起")} on={state.ongoing === true} onChange={(on) => NextTodo.setOngoing({ on }).then(check)} />
-      </div>
-    </>
-  );
 }
+
+/** What the system doesn't allow, a row each with where to. */
+export const Missing = ({ of }: { of: NonNullable<ReturnType<typeof usePhoneReminders>>["missing"] }) =>
+  of.length > 0 && (
+    <div className="group">
+      {of.map((m) => (
+        <Row key={m.title} title={m.title} sub={m.without} action={m.allow} />
+      ))}
+    </div>
+  );
+
+/** Where to pick how reminders sound, in the system's settings. */
+export const SoundRow = ({ quiet }: { quiet: boolean }) => (
+  <Row title={tr("铃声和振动")} sub={quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
+);
 
 /** The system's section on Android and HarmonyOS: running in the background on Android, and the system
  * calendar. */
@@ -135,7 +156,7 @@ export function SystemSettings() {
   );
 }
 
-function Row({ title, sub, action }: { title: string; sub: string; action?: [string, () => unknown] }) {
+function Row({ title, sub, action }: { title: string; sub: string; action?: Allow }) {
   return (
     <div className="row">
       <div className="row-inner">
@@ -228,7 +249,7 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
       {allowed && calendars && (
         <p className="group-note">
           {tr("{{where}}日程不带提醒，提醒仍由 NextTodo 发出。", { where })}
-          {app === "android" && tr("常被系统清理、收不到提醒的，可在“设置 → 提醒”中打开“日历补发”。")}
+          {app === "android" && tr("常被系统清理、收不到提醒的，可在“设置 → 提醒 → 更多通知方式”中打开“日历补发”。")}
         </p>
       )}
     </>

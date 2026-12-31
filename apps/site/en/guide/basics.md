@@ -253,7 +253,7 @@ How Next groups and orders tasks by due time: see [Order](#order).
 
 If you use only the web version, have no app on your phone, or the system keeps holding back notifications, reminders can also go to your email when connected to a server:
 
-1. Open "Settings → Reminders", tap "Email" under "Email and push", and turn on "Email reminders".
+1. Open "Settings → Reminders", open "Email and push", tap "Email", and turn on "Email reminders".
 2. Fill in your email, tap "Send code", enter the 6 digits from the email, and tap "Verify".
 
 <img src="../../../../docs/images/en/guide-email.webp" width="560" alt="Settings → Reminders → Email: Email reminders on, with the email, the daily digest, quiet hours and other settings below; the Verify email dialog has the email and a 6-digit code filled in">
@@ -271,7 +271,7 @@ To change the email, tap the "Email" row on that page. Emails pass through the s
 
 If the server's admin set up a QQ bot, it can message your reminders to your QQ:
 
-1. Open "Settings → Reminders", tap "QQ" under "Email and push", and turn on "QQ reminders".
+1. Open "Settings → Reminders", open "Email and push", tap "QQ", and turn on "QQ reminders".
 2. "Link QQ" shows a 6-digit link code. Tap "Open QQ" to add the bot (without that button, your administrator gives you the bot to add by its QR code) and send it the code; once the bot answers that it's linked, the dialog closes by itself.
 
 The daily digest, folders and tags, hide content and quiet hours work as for email. To use another QQ, tap the "QQ account" row and link again. No "QQ" row means the server has no QQ bot yet: ask the admin to set one up as in [Send QQ reminders](./server#qq).
@@ -281,7 +281,7 @@ The daily digest, folders and tags, hide content and quiet hours work as for ema
 Reminders can also go to a Feishu, DingTalk or WeCom group by its bot, or to a Webhook URL, such as a push service like Bark. They're there whenever you're connected to a server, with nothing for the admin to set up:
 
 1. Add a custom bot to the group and copy its Webhook URL: in Feishu under the group's "Settings → Bots"; in DingTalk under the group's "Settings → Robots", choosing "Additional signature" for security and copying the secret too; in WeCom under the group's "Group robots".
-2. Open "Settings → Reminders", tap "Feishu" (or "DingTalk", "WeCom", "Webhook") under "Email and push", turn it on, fill in the URL (and the secret), and tap "Save".
+2. Open "Settings → Reminders", open "Email and push", tap "Feishu" (or "DingTalk", "WeCom", "Webhook"), turn it on, fill in the URL (and the secret), and tap "Save".
 3. Tap "Send test message" and see that it reached the group.
 
 The daily digest, folders and tags, hide content and quiet hours work as for email. The messages have the task's title, when, its folder, and a link opening the task.

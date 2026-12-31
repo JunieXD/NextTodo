@@ -14,13 +14,15 @@ import type { QqOrigin } from "../api/types/QqOrigin";
 import type { Quiet } from "../api/types/Quiet";
 import type { SetChannel } from "../api/types/SetChannel";
 import type { User } from "../api/types/User";
-import { ApiError, api, serverUrl } from "../api/http";
+import { ApiError, api, app, serverUrl } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import { tr } from "../i18n";
 import { editedFilter, filterParts, foldersGone, pageFilter } from "../next-filter";
 import { useSession, useView } from "../session";
 import { Action, Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
+import { Fold, FoldTitle } from "../ui/fold";
+import { useGroupOpen } from "./closed-groups";
 import { TimeRow } from "./day-time";
 import { FilterPanel } from "./filter";
 import { channelUrl, settingsUrl } from "./nav";
@@ -81,10 +83,14 @@ async function offered(): Promise<Channel[] | null> {
   return serverSettings().channels ? api<Channel[]>("GET", "/me/channels") : null;
 }
 
-/** On “提醒”: a row for each way the server offers, leading to its page; to the administrator of a server
- * that sends no email, where to set it up. None where the server sends none, an app's own. */
+/** Which ways of a folded group are on, by their `names`. */
+export const onesOn = (names: string[]) => names.join(tr("、")) || tr("均未开启");
+
+/** On “提醒”, folded away in an app, which reminds by itself: a row for each way the server offers, leading to its page; to the
+ * administrator of a server that sends no email, where to set it up. None where the server sends none, an app's own. */
 export function ChannelRows() {
   const { user } = useSession();
+  const [open, turn] = useGroupOpen(user.id, "remind-channels", !app);
   const [, navigate] = useLocation();
   const [channels, setChannels] = useState<Channel[] | null>();
   const [error, failed] = useFailure();
@@ -99,16 +105,18 @@ export function ChannelRows() {
   const unset: Partial<Record<ChannelKind, string>> = user.is_admin ? { email: tr("未配置发信邮箱"), qq: tr("未配置机器人") } : {};
   return (
     <>
-      <h2 className="group-title">{tr("邮件和推送")}</h2>
-      <div className="group settings">
-        {(Object.keys(CHANNELS) as ChannelKind[]).map((kind) => {
-          const c = channels.find((c) => c.kind === kind);
-          if (c) return <Action key={kind} label={CHANNELS[kind]} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(kind))} />;
-          const why = unset[kind];
-          return why && <Action key={kind} label={CHANNELS[kind]} value={why} onClick={() => navigate(settingsUrl("server"))} />;
-        })}
-      </div>
-      <p className="group-note">{tr("提醒时同时通过以下方式发送，供无法接收通知的设备使用。")}</p>
+      <FoldTitle label={tr("邮件和推送")} open={open} folded={onesOn(channels.filter((c) => c.enabled).map((c) => CHANNELS[c.kind]))} onToggle={turn} />
+      <Fold open={open}>
+        <div className="group settings">
+          {(Object.keys(CHANNELS) as ChannelKind[]).map((kind) => {
+            const c = channels.find((c) => c.kind === kind);
+            if (c) return <Action key={kind} label={CHANNELS[kind]} value={c.enabled ? tr("已开启") : tr("未开启")} onClick={() => navigate(channelUrl(kind))} />;
+            const why = unset[kind];
+            return why && <Action key={kind} label={CHANNELS[kind]} value={why} onClick={() => navigate(settingsUrl("server"))} />;
+          })}
+        </div>
+        <p className="group-note">{tr("提醒时同时通过以下方式发送，供无法接收通知的设备使用。")}</p>
+      </Fold>
     </>
   );
 }

@@ -4,7 +4,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
-import { app, phoneApp, serverUrl, webLocal } from "../api/http";
+import { app, serverUrl, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
@@ -13,7 +13,7 @@ import { Icon, Onward } from "../ui/icons";
 import { newer, usePending } from "../updates";
 import { About } from "./About";
 import { AiPage, useAiSummary } from "./AiSettings";
-import { NotificationSettings, SystemSettings } from "./Background";
+import { SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
 import { ChannelPage } from "./Channels";
 import { IcalSettings } from "./ical";
@@ -151,12 +151,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     lists: () => <Lists />,
     sounds: () => <SoundSettings />,
     tags: () => <TagSettings />,
-    reminders: () => (
-      <>
-        <RemindSettings />
-        {phoneApp && <NotificationSettings />}
-      </>
-    ),
+    reminders: () => <RemindSettings />,
     widget: () => <WidgetSettings />,
     system: () => (
       <>

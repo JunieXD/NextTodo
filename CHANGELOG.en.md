@@ -24,6 +24,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Reminders
 
 - A shorter menu for picking reminders: those by the start and by the available-from time are a line each, to open and pick from.
+- A shorter "Settings → Reminders": what the system hasn't allowed yet comes first and goes once allowed; Android's alarm mode, backup reminders, ringing on and persistent notifications are under "More ways to notice", and in the apps email and push are folded too, each title saying what is on.
 
 #### Widgets and quick windows
 

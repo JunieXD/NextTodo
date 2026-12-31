@@ -14,7 +14,7 @@ Requires Android 8.0 or later.
 
 For reminders on time:
 
-1. Open the app's "Settings → Reminders" and allow "Notifications" as it asks; on Android 12, also "Exact reminders".
+1. Open the app's "Settings → Reminders": what isn't allowed yet is listed first, to allow one by one: "Notifications", and on Android 12 "Exact reminders" too. Once all are allowed, the list is gone.
 2. On Xiaomi, Redmi and other phones running HyperOS, also tap "Open settings" on the "Autostart and battery" row in "Settings → System", allow autostart, and set the battery saver to "No restrictions".
 
 You can also adjust:
@@ -22,6 +22,9 @@ You can also adjust:
 - **Sound and vibration**: tap "Open settings" on the "Sound and vibration" row in "Settings → Reminders".
 - **Popping up at the top of the screen**: on HyperOS, go into the notification settings and turn on floating notifications for "Reminders".
 - **Pop-up reminders**: with it on in "Settings → Reminders", a card pops up at the bottom of the screen on time; it needs "Display over other apps" (on HyperOS, floating windows).
+
+These are under "More ways to notice" on the same page:
+
 - **Keep ringing**: with it on, a reminder keeps ringing and vibrating until you look at it or deal with it, for when the phone is in a pocket and one ring is easy to miss; the sound and vibration still follow the system settings, and it stays silent when the phone is muted.
 - **Persistent notifications**: with it on, clearing all notifications keeps reminders; they go away when completed, snoozed or opened; from Android 14, one can still be swiped away while unlocked.
 - **Alarm mode**: turn it on when reminders come late or not at all (on Android 12, after allowing "Exact reminders"); reminders are then set as system alarms, see the [FAQ](./faq#background).

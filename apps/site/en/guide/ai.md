@@ -20,7 +20,7 @@ The steps are much the same:
 2. Create a key on the console's "API Keys" page.
 3. Copy it right away and keep it safe: most providers show the full key only when it's created.
 
-Other providers with an OpenAI-compatible API work too: choose "Custom" and fill in its API URL and model name. For those that offer only `/responses`, not `/chat/completions`, switch "API format" to "Responses".
+Other providers with an OpenAI-compatible API work too: choose "Custom" and fill in its API URL and model name. For those that offer only `/responses`, not `/chat/completions`, open "More options" and switch "API format" to "Responses".
 
 ### Models on your own computer {#ollama}
 
@@ -40,7 +40,7 @@ Small models don't always answer in the format asked: click "Test" before using 
 ## 2. Set it up in NextTodo
 
 1. Open "Settings → AI" and click "Add setup".
-2. Choose the provider, and the API URL and model are filled in. "Name" can stay empty, showing the provider's name.
+2. Choose the provider, and the API URL and model are filled in; for "Custom", fill in both yourself. The thinking effort, reading images, the setup's name and an API URL filled in for you are under "More options", and can usually stay as they are.
 3. Paste the API key into "API key".
 4. Click "Test": success means the setup is right; on failure it shows the provider's reason, like a wrong key or no balance left. The test also tries whether the model can read images, turning "Read images" on or off to match; see [Attachments and images](#images).
 5. Click "Save".
@@ -61,7 +61,7 @@ Used on the device without cloud drive sync, only "This device only" is possible
 
 "Sync to the server" needs the server to have an encryption key set, see [Deploy a server](./server#ai). Going back from syncing to "This device only", the API keys on the server or the drive can't come back: fill them in again for each setup on this device.
 
-The higher the "Thinking effort", the more careful AI is, and the slower and more costly.
+The higher the "Thinking effort", under "More options", the more careful AI is, and the slower and more costly.
 
 To see how many tokens you've used: the "Usage" group on the same page has the calls and tokens of the last 30 days; click "Calls" to filter by time, kind and model, and see each call's input and output tokens, time taken and output speed, kept 90 days. NextTodo doesn't estimate costs: the provider's bill is what counts. In local mode with cloud drive sync, each device lists only its own calls.
 
@@ -92,7 +92,7 @@ What's sent to the provider:
 
 Paste or drag images and files into the add box to send them with the text; with an image the model can see, no text is needed. When done, the attachments go on the tasks made. Whether the images the model read are kept is up to "Images AI read" in "Settings → AI": "Keep", "Drop", or "AI decides" (the default: photos, receipts and such go on the tasks, and screenshots of mere text are deleted once their text is in the tasks). Undoing the organizing brings the request back, images and all.
 
-- When the model can read images (provider docs usually say "vision" or "multimodal"), turn on "Read images" in "Settings → AI": images go to the model with the text, and what's in them goes into the tasks too, like a meeting time in a screenshot or a list in a photo. "Test" sets this switch for you.
+- When the model can read images (provider docs usually say "vision" or "multimodal"), open the config in "Settings → AI", then "More options", and turn on "Read images": images go to the model with the text, and what's in them goes into the tasks too, like a meeting time in a screenshot or a list in a photo. "Test" sets this switch for you.
 - Up to 10 images each time, up to 5 MB each, in PNG, JPEG, WebP or GIF. Images the model can't see (with "Read images" off, or beyond these limits) are marked "AI can't see it" in the add box, and only their names and types are sent.
 - Files that aren't images send only their names and types, not their contents.
 

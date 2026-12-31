@@ -285,11 +285,14 @@
 /* Its × stands where the cards under it end, as the title does where they start. */
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 4px 10px 16px; }
 .modal-head h3 { margin: 0; font-size: 18px; font-weight: 600; }
+/* In line with the fields'. */
+.group-title.more-fields { margin: 18px 16px 14px; }
 .modal-head > .seg { flex: 1; margin-right: 4px; }
 .modal-body { overflow-y: auto; padding-bottom: 8px; }
 .actions.modal-foot { flex-wrap: wrap; margin: 0; padding: 12px 16px 0; border-top: .5px solid var(--outline-variant); }
-/* What went wrong as a button below was pressed: in the footer, as the content may have scrolled it out of sight. */
-.modal-foot .form-error { flex-basis: 100%; margin: 0; }
+/* What came of pressing a button below: in the footer, as the content may have scrolled it out of sight. An API's own words can be
+   long: scrolled, for the fields to keep some room with large text. */
+.modal-foot :is(.form-ok, .form-error) { flex-basis: 100%; margin: 0; max-height: calc(24 * var(--dvh)); overflow-y: auto; }
 /* 处理逾期 (views/overdue.tsx): the task, the days beside each other, and under them what was done to the one before. */
 .group.late-card { min-height: 100px; margin: 0 16px; padding: 14px 16px; }
 .late-card > * { margin: 0; overflow-wrap: anywhere; }

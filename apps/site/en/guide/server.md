@@ -390,7 +390,7 @@ With a sending mailbox set up, everyone can turn on [email reminders](./basics#e
 Mailboxes like QQ Mail and 163 Mail can send: turn on the SMTP service in the webmail's settings and note the authorization code it gives.
 
 1. Open "Settings → Server" with an administrator's account and tap "Sending mailbox" in the "Email and push" group.
-2. Fill in the mail server (`smtp.qq.com` for QQ Mail, `smtp.163.com` for 163 Mail), the account (the email address) and the password (the authorization code). The default encryption, "SSL (465)", usually does; when the sender address differs from the account, fill it in.
+2. Fill in the mail server (`smtp.qq.com` for QQ Mail, `smtp.163.com` for 163 Mail), the account (the email address) and the password (the authorization code). Under "More options", the default encryption, "SSL (465)", usually does; when the sender address differs from the account, fill it in there.
 3. Tap "Send test email", and once it arrives, "Save". It takes effect at once.
 
 - The test email goes to the address you verified, or to the sending mailbox itself if you haven't verified one. If it can't be sent, the dialog shows what the mail server answered.

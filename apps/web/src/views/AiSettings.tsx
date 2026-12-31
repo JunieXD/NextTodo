@@ -25,10 +25,12 @@ import { useBack } from "../ui/back";
 import { Password, Seg, Select } from "../ui/controls";
 import { ends } from "../ui/ends";
 import { Modal, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
+import { MoreFields } from "../ui/fold";
 import { Help } from "../ui/help";
 import { Icon, Onward, Plus } from "../ui/icons";
 import { AiNotes } from "./AiNotes";
 import { AiUsageGroup } from "./AiUsage";
+import type { FieldError } from "./DriveFields";
 import { BETWEEN, tr } from "../i18n";
 
 /** Kept on this device, or synced through the server or a drive. */
@@ -368,16 +370,19 @@ function ConfigEditor({
   });
   const [models, setModels] = useState<string[]>([]);
   const [result, setResult] = useState<AiTestResult | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FieldError | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   /** Counts the edits, so that a test's result is not taken for settings changed since. */
   const edits = useRef(0);
   const provider = providers.providers.find((p) => p.id === form.provider) ?? providers.providers[0];
+  /** One not listed, whose address and format the user gives. */
+  const own = provider.format === null;
+  const thinks = provider.thinking !== "none";
   const set = (change: Partial<Entry>) => {
     edits.current++;
     setForm({ ...form, ...change });
     setResult(null);
-    setError("");
+    setError(null);
   };
   const pick = (id: string) => {
     const p = providers.providers.find((p) => p.id === id)!;
@@ -387,11 +392,13 @@ function ConfigEditor({
   const typed = { ...form, api_key: form.api_key.trim() };
   const run = async (what: Busy, f: () => Promise<void>) => {
     setBusy(what);
+    setResult(null);
+    setError(null);
     try {
       await f();
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
-      setError(e.message);
+      setError({ message: e.message, field: e.field });
     } finally {
       setBusy(null);
     }
@@ -413,18 +420,18 @@ function ConfigEditor({
       const asked: AiModelsInput = { base_url: form.base_url, api_key: typed.api_key || undefined, id: form.id };
       const { models } = await api<AiModels>("POST", "/ai/models", asked, 30_000);
       setModels(models);
-      if (!models.length) setError(tr("接口未列出模型，请手动填写"));
+      if (!models.length) setError({ message: tr("接口未列出模型，请手动填写"), field: "model" });
     });
   const save = () =>
     run("save", async () => {
       const name = typed.name?.trim() ?? "";
       const checked = name ? checkConfigName(name) : null;
-      if (checked && !checked.ok) return setError(checked.error);
+      if (checked && !checked.ok) return setError({ message: checked.error, field: "name" });
       if (place === "local") {
         // The server checks these when they are handed over, which may be much later.
-        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError(tr("接口地址须以 http:// 或 https:// 开头，不含空格"));
-        if (!form.model) return setError(tr("请填写模型"));
-        if (!typed.api_key) return setError(tr("请填写 API 密钥"));
+        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError({ message: tr("接口地址须以 http:// 或 https:// 开头，不含空格"), field: "base_url" });
+        if (!form.model) return setError({ message: tr("请填写模型"), field: "model" });
+        if (!typed.api_key) return setError({ message: tr("请填写 API 密钥"), field: "api_key" });
       }
       await onSave({ ...typed, name: checked?.ok ? checked.value : nameFor(nameOf({ name: null, provider: form.provider }), others.map(nameOf)) });
       onClose();
@@ -433,14 +440,35 @@ function ConfigEditor({
     run("delete", async () => {
       if (await onDelete(form)) onClose();
     });
+  // Failed for no field's fault, it may be the format of one of the user's own, or an address other than the provider's.
+  const mayBeInside = error?.field ? error.field === "name" || (!own && error.field === "base_url") : own || form.base_url !== provider.base_url;
   const keyHint =
     place === "synced" && entry ? (entry.key_end ? tr("已保存，末 4 位 {{key_end}}；不修改请留空", { key_end: entry.key_end }) : tr("无法解密已保存的密钥，请重新填写")) : tr("仅发送给所选的服务商");
+  const address = (
+    <label className="field">
+      <span>
+        {tr("接口地址")} <span className="hint">{tr("OpenAI 兼容")}</span>
+      </span>
+      <input value={form.base_url} onChange={(e) => set({ base_url: e.target.value.trim() })} placeholder="https://api.example.com/v1" inputMode="url" />
+    </label>
+  );
   return (
     <Modal
       title={entry ? tr("编辑配置") : tr("添加配置")}
       onClose={onClose}
       footer={
         <>
+          {result && (
+            <p className={result.ok ? "form-ok" : "form-error"}>
+              {result.message}
+              {result.vision !== null && (result.vision ? tr("，模型可识别图片，已打开识别图片") : tr("，模型无法识别图片，已关闭识别图片"))}
+            </p>
+          )}
+          {error && (
+            <p className="form-error" role="alert">
+              {error.message}
+            </p>
+          )}
           {entry && (
             <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
               {tr("删除")}
@@ -455,20 +483,11 @@ function ConfigEditor({
         </>
       }
     >
-      <label className="field">
-        {tr("名字")}
-        <input value={form.name ?? ""} placeholder={nameOf({ name: null, provider: form.provider })} onChange={(e) => set({ name: e.target.value || null })} />
-      </label>
       <div className="field">
         {tr("服务商")}
         <Select label={tr("服务商")} items={providers.providers.map((p): [string, string] => [p.id, p.name])} value={provider.id} onChange={pick} />
       </div>
-      <label className="field">
-        <span>
-          {tr("接口地址")} <span className="hint">{tr("OpenAI 兼容")}</span>
-        </span>
-        <input value={form.base_url} onChange={(e) => set({ base_url: e.target.value.trim() })} placeholder="https://api.example.com/v1" inputMode="url" />
-      </label>
+      {own && address}
       <label className="field">
         <span>
           {tr("API 密钥")} <span className="hint">{keyHint}</span>
@@ -485,53 +504,58 @@ function ConfigEditor({
         </span>
         <Suggest label={tr("模型")} value={form.model} options={models} onChange={(model) => set({ model: model.trim() })} />
       </div>
-      {provider.format === null && (
-        <div className="field">
-          {tr("接口格式")}
-          <Seg<AiFormat>
-            label={tr("接口格式")}
-            items={[
-              ["chat", "Chat Completions"],
-              ["responses", "Responses"],
-            ]}
-            value={form.format}
-            onChange={(format) => set({ format })}
-          />
-        </div>
-      )}
-      {provider.thinking !== "none" && (
-        <div className="field">
+      <MoreFields
+        what={[own ? tr("接口格式") : tr("接口地址"), ...(thinks ? [tr("思考程度")] : []), tr("识别图片"), tr("名字")]}
+        set={!!entry && ((own ? entry.format !== "chat" : entry.base_url !== provider.base_url) || entry.thinking !== "off" || entry.vision || entry.name !== null)}
+        wrong={mayBeInside ? (error ?? (result?.ok === false ? result : null)) : null}
+      >
+        {own ? (
+          <div className="field">
+            {tr("接口格式")}
+            <Seg<AiFormat>
+              label={tr("接口格式")}
+              items={[
+                ["chat", "Chat Completions"],
+                ["responses", "Responses"],
+              ]}
+              value={form.format}
+              onChange={(format) => set({ format })}
+            />
+          </div>
+        ) : (
+          address
+        )}
+        {thinks && (
+          <div className="field">
+            <span>
+              {tr("思考程度")} <span className="hint">{tr("多数情况下关闭即可，要求复杂或效果不佳时再调高")}</span>
+            </span>
+            <Seg<AiThinking>
+              label={tr("思考程度")}
+              items={[
+                ["off", tr("关闭", { context: "off" })],
+                ["low", tr("低")],
+                ["high", tr("高")],
+              ]}
+              value={form.thinking}
+              onChange={(thinking) => set({ thinking })}
+            />
+          </div>
+        )}
+        <label className="field field-switch">
           <span>
-            {tr("思考程度")} <span className="hint">{tr("多数情况下关闭即可，要求复杂或效果不佳时再调高")}</span>
+            {tr("识别图片")}
+            <span className="hint">{tr("模型支持图片时打开，整理时一并发送附件中的图片")}</span>
           </span>
-          <Seg<AiThinking>
-            label={tr("思考程度")}
-            items={[
-              ["off", tr("关闭", { context: "off" })],
-              ["low", tr("低")],
-              ["high", tr("高")],
-            ]}
-            value={form.thinking}
-            onChange={(thinking) => set({ thinking })}
-          />
-        </div>
-      )}
-      <label className="field field-switch">
-        <span>
-          {tr("识别图片")}
-          <span className="hint">{tr("模型支持图片时打开，整理时一并发送附件中的图片")}</span>
-        </span>
-        <Toggle.Root className="switch" checked={form.vision} onCheckedChange={(vision) => set({ vision })}>
-          <Toggle.Thumb />
-        </Toggle.Root>
-      </label>
-      {result && (
-        <p className={result.ok ? "form-ok" : "form-error"}>
-          {result.message}
-          {result.vision !== null && (result.vision ? tr("，模型可识别图片，已打开识别图片") : tr("，模型无法识别图片，已关闭识别图片"))}
-        </p>
-      )}
-      {error && <p className="form-error">{error}</p>}
+          <Toggle.Root className="switch" checked={form.vision} onCheckedChange={(vision) => set({ vision })}>
+            <Toggle.Thumb />
+          </Toggle.Root>
+        </label>
+        <label className="field">
+          {tr("名字")}
+          <input value={form.name ?? ""} placeholder={nameOf({ name: null, provider: form.provider })} onChange={(e) => set({ name: e.target.value || null })} />
+        </label>
+      </MoreFields>
     </Modal>
   );
 }

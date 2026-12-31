@@ -25,6 +25,7 @@ import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
 import { Action, Info, Password, Seg, Select, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
+import { MoreFields } from "../ui/fold";
 import { Help } from "../ui/help";
 import { Icon, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
@@ -560,6 +561,8 @@ function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; o
   const typed: QqBotSettings = { app_id: form.app_id.trim(), secret: form.secret.trim(), share: form.share?.trim() || null };
   const run = async (what: Busy, f: () => Promise<void>) => {
     setBusy(what);
+    setOk("");
+    setError("");
     try {
       await f();
     } catch (e) {
@@ -595,6 +598,12 @@ function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; o
       onClose={onClose}
       footer={
         <>
+          {ok && <p className="form-ok">{ok}</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
           {kept && (
             <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
               {tr("删除")}
@@ -626,8 +635,6 @@ function QqBotEditor({ kept, onSaved, onClose }: { kept: QqBotSettings | null; o
         </span>
         <input value={form.share ?? ""} placeholder="https://" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ share: e.target.value })} />
       </label>
-      {ok && <p className="form-ok">{ok}</p>}
-      {error && <p className="form-error">{error}</p>}
     </Modal>
   );
 }
@@ -641,10 +648,12 @@ const ports = (port: number): [string, string][] => [
   ...(port === 465 || port === 587 ? [] : [[String(port), tr("STARTTLS（{{port}}）", { port })] as [string, string]]),
 ];
 
+const SENDER = "NextTodo";
+
 function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; onSaved(smtp: SmtpSettings | null): void; onClose(): void }) {
-  const [form, setForm] = useState<SmtpSettings>(() => kept ?? { host: "", port: 465, username: "", password: "", name: "NextTodo" });
+  const [form, setForm] = useState<SmtpSettings>(() => kept ?? { host: "", port: 465, username: "", password: "", name: SENDER });
   const [sent, setSent] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FieldError | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const { confirm, snack } = useFeedback();
   /** Counts the edits, so that a test's result is not taken for settings changed since. */
@@ -653,16 +662,18 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
     edits.current++;
     setForm({ ...form, ...change });
     setSent("");
-    setError("");
+    setError(null);
   };
   const typed: SmtpSettings = { ...form, host: form.host.trim(), username: form.username.trim(), from: form.from?.trim() || undefined, name: form.name.trim() };
   const run = async (what: Busy, f: () => Promise<void>) => {
     setBusy(what);
+    setSent("");
+    setError(null);
     try {
       await f();
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
-      setError(e.message);
+      setError({ message: e.message, field: e.field });
     } finally {
       setBusy(null);
     }
@@ -694,6 +705,12 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
       onClose={onClose}
       footer={
         <>
+          {sent && <p className="form-ok">{sent}</p>}
+          {error && (
+            <p className="form-error" role="alert">
+              {error.message}
+            </p>
+          )}
           {kept && (
             <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
               {tr("删除")}
@@ -712,10 +729,6 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
         {tr("发信服务器")}
         <input value={form.host} placeholder="smtp.qq.com" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ host: e.target.value })} />
       </label>
-      <div className="field">
-        {tr("加密方式")}
-        <Seg label={tr("加密方式")} items={ports(kept?.port ?? 465)} value={String(form.port)} onChange={(port) => set({ port: Number(port) })} />
-      </div>
       <label className="field">
         {tr("账号")}
         <input value={form.username} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ username: e.target.value })} />
@@ -726,16 +739,25 @@ function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; 
         </span>
         <Password autoComplete="off" value={form.password} onChange={(e) => set({ password: e.target.value })} />
       </label>
-      <label className="field">
-        {tr("发件地址")}
-        <input value={form.from ?? ""} placeholder={tr("同账号")} autoCapitalize="off" spellCheck={false} onChange={(e) => set({ from: e.target.value })} />
-      </label>
-      <label className="field">
-        {tr("发件人名称")}
-        <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
-      </label>
-      {sent && <p className="form-ok">{sent}</p>}
-      {error && <p className="form-error">{error}</p>}
+      <MoreFields
+        what={[tr("加密方式"), tr("发件地址"), tr("发件人名称")]}
+        set={!!kept && (kept.port !== 465 || !!kept.from || kept.name !== SENDER)}
+        // Not sent for no field's fault: the encryption may be another.
+        wrong={!error?.field || error.field === "from" || error.field === "name" ? error : null}
+      >
+        <div className="field">
+          {tr("加密方式")}
+          <Seg label={tr("加密方式")} items={ports(kept?.port ?? 465)} value={String(form.port)} onChange={(port) => set({ port: Number(port) })} />
+        </div>
+        <label className="field">
+          {tr("发件地址")}
+          <input value={form.from ?? ""} placeholder={tr("同账号")} autoCapitalize="off" spellCheck={false} onChange={(e) => set({ from: e.target.value })} />
+        </label>
+        <label className="field">
+          {tr("发件人名称")}
+          <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
+        </label>
+      </MoreFields>
     </Modal>
   );
 }

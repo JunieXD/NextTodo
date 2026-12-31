@@ -8,6 +8,7 @@
 /* A long folder's path, as “接下来” by folder has, breaks anywhere, leaving the count and the arrow. */
 .fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; overflow-wrap: anywhere; }
 .fold-count { flex-shrink: 0; white-space: nowrap; font-weight: var(--text-weight); }
+.fold-held { flex-shrink: 99999; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--text-weight); }
 /* The arrow, last, and before it what is done with the group; the title is pressed all along the line, but for that. */
 .group-title.folds { position: relative; align-items: center; }
 .group-title.folds > .fold-title { flex: 1; min-width: 0; width: auto; }

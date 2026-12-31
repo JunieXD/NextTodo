@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react";
 import type { DriveConfig } from "../api/types/DriveConfig";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
 import { Password, Seg } from "../ui/controls";
+import { MoreFields } from "../ui/fold";
 import { tr } from "../i18n";
 
 type Kind = DriveConfig["kind"];
@@ -62,7 +63,7 @@ export function useDriveFields(
           ["s3", "S3"],
         ]}
         value={kind}
-        onChange={setKind}
+        onChange={(kind) => (setKind(kind), clear())}
       />
     </div>
   );
@@ -81,6 +82,15 @@ export function useDriveFields(
           {field("bucket", tr("存储桶"), s3.bucket, (bucket) => setS3({ ...s3, bucket }))}
           {field("access_key", "Access Key ID", s3.access_key, (access_key) => setS3({ ...s3, access_key }))}
           {field("secret_key", "Secret Access Key", s3.secret_key, (secret_key) => setS3({ ...s3, secret_key }), undefined, true)}
+        </>
+      )}
+      <MoreFields
+        what={[...(kind === "s3" ? [tr("地址风格")] : []), tr("文件夹", { context: "single" })]}
+        set={!!shown && (shown.folder !== folder || (shown.kind === "s3" && shown.path_style))}
+        // A bucket not reached for no field's fault may want its address the other way.
+        wrong={error?.field === "folder" || (kind === "s3" && !error?.field) ? error : null}
+      >
+        {kind === "s3" && (
           <div className="field">
             <span>
               {tr("地址风格")} <span className="hint">{tr("MinIO 这类自建的选路径")}</span>
@@ -92,12 +102,12 @@ export function useDriveFields(
                 ["path", tr("路径")],
               ]}
               value={s3.path_style ? "path" : "host"}
-              onChange={(style) => setS3({ ...s3, path_style: style === "path" })}
+              onChange={(style) => (setS3({ ...s3, path_style: style === "path" }), clear())}
             />
           </div>
-        </>
-      )}
-      {field("folder", tr("文件夹", { context: "single" }), at, setAt, shown ? undefined : tr("不存在时新建"))}
+        )}
+        {field("folder", tr("文件夹", { context: "single" }), at, setAt, shown ? undefined : tr("不存在时新建"))}
+      </MoreFields>
     </>
   );
   const config: DriveConfig = kind === "webdav" ? { kind, ...dav, folder: at } : { kind, ...s3, folder: at };

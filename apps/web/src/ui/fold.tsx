@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../i18n";
 import { Downward, Icon, Onward } from "./icons";
+import { useReveal } from "./reveal";
 
 type State = "open" | "opening" | "closing" | "closed";
 
@@ -52,7 +53,7 @@ export function GroupTitle({ as: Heading = "h2", label, count, className = "", c
 }
 
 /** A group's title that folds it away and back, as “接下来”'s groups: after it `count`, how many it holds,
- * folded or not, or `folded`, what it holds, only when folded (what is ticked in a filter's group, seen
+ * folded or not, or `folded`, what it holds, cut short where there is no room, only when folded (what is ticked in a filter's group, seen
  * when open); before the arrow, which stays at the end, in line with the others', a `menu` or a button. An `h2`, or `as` a
  * heading a level down. */
 export function FoldTitle({
@@ -66,12 +67,12 @@ export function FoldTitle({
   onToggle,
   ...rest
 }: { as?: "h2" | "h3"; label: string; open: boolean; count?: string; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
-  const after = count ?? (open ? undefined : folded);
   return (
     <Heading className={`group-title folds ${className}`} {...rest}>
-      <button className="fold-title" aria-expanded={open} onClick={onToggle}>
+      <button type="button" className="fold-title" aria-expanded={open} onClick={onToggle}>
         {label}
-        {after && <span className="fold-count">{after}</span>}
+        {count && <span className="fold-count">{count}</span>}
+        {!open && folded && <span className="fold-held">{folded}</span>}
       </button>
       {/* The title is pressed here too, but for the button. */}
       <span className="fold-end">
@@ -79,6 +80,36 @@ export function FoldTitle({
         <Downward />
       </span>
     </Heading>
+  );
+}
+
+/** The fields of a dialog that most leave as they are, folded away under a title saying `what` they are (docs/ui.md#先列常用的): open to
+ * begin with where one of them was `set`, and opened by each error, `wrong`, that one of them may be the cause of. */
+export function MoreFields({ what, set, wrong, children }: { what: string[]; set: boolean; wrong: object | null; children: ReactNode }) {
+  const [open, setOpen] = useState(set);
+  const [told, setTold] = useState<object | null>(null);
+  const [section, reveal] = useReveal<HTMLElement>();
+  if (wrong !== told) {
+    setTold(wrong);
+    if (wrong) {
+      setOpen(true);
+      reveal();
+    }
+  }
+  return (
+    <section ref={section}>
+      <FoldTitle
+        className="more-fields"
+        label={tr("更多选项")}
+        open={open}
+        folded={what.join(tr("、"))}
+        onToggle={() => {
+          setOpen(!open);
+          if (!open) reveal();
+        }}
+      />
+      <Fold open={open}>{children}</Fold>
+    </section>
   );
 }
 

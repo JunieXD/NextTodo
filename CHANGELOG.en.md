@@ -34,6 +34,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - An agent reading your data has changes from other devices brought in first, when the app hasn't checked the drive for a while.
+- Adding a model setup lists only what has to be filled in, like the provider, API key and model; the rest is under "More options".
 
 #### Accounts and sync
 
@@ -41,10 +42,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Syncing through a drive uses less data: it is checked less often while no window is showing, and an attachment it doesn't take is tried again at growing intervals.
 - Other changes no longer wait for an attachment to finish uploading before they sync.
 - When you change the drive's account and the folder holds other data, the message now says how to switch to it.
+- In the S3 and WebDAV settings for syncing through a drive, the address style and folder are under "More options".
 
 #### Server
 
 - With many tasks in an account, the server uses less memory, and agents get Next and the agenda faster.
+- The outgoing mailbox's encryption, sender address and sender name are under "More options".
 
 ### Fixes
 

@@ -100,7 +100,7 @@
 .widget-head { display: flex; align-items: center; height: 46px; padding: 10px 14px 4px; }
 .widget-head.low { height: 36px; padding: 4px 14px 0; }
 .widget-head b { flex: 1; display: flex; align-items: center; gap: 4px; font-size: calc(17px * var(--scale)); }
-.widget-buttons { display: flex; align-items: center; gap: 14px; }
+.widget-buttons { display: flex; align-items: center; gap: 18px; margin-right: -3px; }
 .widget-row { position: relative; display: flex; align-items: center; gap: 8px; padding: calc(7px * var(--scale)) 14px calc(7px * var(--scale)) 50px; }
 .widget-row + .widget-row::before { content: ""; position: absolute; top: 0; left: 50px; right: 14px; height: 1px; background: var(--w-divider); }
 .widget-circle { position: absolute; left: 16px; width: 18px; height: 18px; border: 2px solid var(--w-primary); border-radius: 50%; }

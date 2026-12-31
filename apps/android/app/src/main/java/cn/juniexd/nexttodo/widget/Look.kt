@@ -366,23 +366,26 @@ internal fun headerHeight(look: Look, adding: Boolean): Dp = when {
 @Composable
 internal fun Buttons(context: Context, look: Look, refresh: Action, add: Action?, top: Dp, bottom: Dp) {
     val adding = add != null && look.add
-    if (look.refresh) Icon(R.drawable.ic_widget_refresh, context.getString(R.string.refresh), refresh, top, bottom, if (adding) BETWEEN else EDGE)
-    if (adding) Icon(R.drawable.ic_add, context.getString(R.string.add_task), add!!, top, bottom, EDGE)
+    if (look.refresh) Icon(R.drawable.ic_widget_refresh, context.getString(R.string.refresh), refresh, top, bottom, if (adding) AROUND else REFRESH_END)
+    if (adding) Icon(R.drawable.ic_add, context.getString(R.string.add_task), add!!, top, bottom, ADD_END)
 }
 
 /** How wide `Buttons` is. */
-private fun buttonsWide(look: Look, adds: Boolean): Dp = when (listOf(look.refresh, adds && look.add).count { it }) {
-    0 -> 0.dp
-    1 -> ICON + EDGE
-    else -> ICON + BETWEEN + ICON + EDGE
+private fun buttonsWide(look: Look, adds: Boolean): Dp {
+    val adding = adds && look.add
+    return (if (look.refresh) AROUND + ICON + (if (adding) AROUND else REFRESH_END) else 0.dp) + (if (adding) AROUND + ICON + ADD_END else 0.dp)
 }
 
-/** A button of the header, across, and the space between two. */
-private val ICON = 32.dp
-private val BETWEEN = 4.dp
+/** The icon of a button of the header, across, and the space on either side that is the button's too. */
+private val ICON = 22.dp
+private val AROUND = 9.dp
 
-/** A button of the header, 22dp across, tapped anywhere in the header's height, `top` and `bottom`
- * the header's own, and `end` beyond it. */
+/** What is right of the last button's icon: what is drawn of it ends at `EDGE`, as the rows do, and the pictures leave some blank there. */
+private val REFRESH_END = EDGE - 2.dp
+private val ADD_END = EDGE - 4.dp
+
+/** A button of the header, tapped anywhere in the header's height, `top` and `bottom` the header's own, and as far as `end` right of its
+ * icon. */
 @Composable
 private fun Icon(drawable: Int, label: String, onClick: Action, top: Dp, bottom: Dp, end: Dp) {
     val colors = LocalColors.current
@@ -390,7 +393,7 @@ private fun Icon(drawable: Int, label: String, onClick: Action, top: Dp, bottom:
         ImageProvider(drawable),
         label,
         alpha = colors.iconAlpha,
-        modifier = GlanceModifier.width(ICON + end).fillMaxHeight().padding(start = 5.dp, top = top + 5.dp, end = 5.dp + end, bottom = bottom + 5.dp).clickable(onClick),
+        modifier = GlanceModifier.width(AROUND + ICON + end).fillMaxHeight().padding(start = AROUND, top = top + 5.dp, end = end, bottom = bottom + 5.dp).clickable(onClick),
         colorFilter = ColorFilter.tint(colors.icon),
     )
 }

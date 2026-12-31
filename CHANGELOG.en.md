@@ -29,6 +29,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - In "Settings → Widgets", the title bar, folders, due dates and the like are under "More options"; on computers, "Lock in place" and "Click-through" are switches that say what they do, in what opens from a widget's row.
+- The refresh and + buttons of Android's widgets line up with the right edge of the list below.
 
 #### Plugins
 

@@ -3,8 +3,8 @@
 # types made from it, the web app, the package plugins are made with, the desktop app's shell, a Cargo
 # workspace of its own, the Android app's native part, the links into the docs and between the site's
 # pages, a few rules a script can tell, and the release script against stand-ins. They don't depend on one another and run at once; the output of those that fail is shown.
-# Then what the Rust and web tests worked out of the same random cases is compared, and the sync's random tests run
-# against the server the Rust check built (docs/random-tests.md).
+# Then what the Rust and web tests worked out of the same random cases is compared, the sync's random tests run
+# against the server the Rust check built (docs/random-tests.md), and the web app's pages looked over for what has no room.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 # run: installing rewrites node_modules under what other sessions are running.
 checks=(rust web plugin desktop android links rules release)
 # After them, one at a time: what they made is compared, and the server they built tried.
-steps=(random_same random_sync)
+steps=(random_same random_sync layout)
 commit=
 case "$*" in
   "") ;;
@@ -270,6 +270,16 @@ random_same() {
 }
 random_sync() {
   cd apps/web && SYNC_SERVER=$tmp/nexttodo-server pnpm exec vitest run src/sync/random.test.ts
+}
+# Twenty seconds, where the web app, or what it is built with, changed since it last passed: a file gone shows as its folder changing.
+layout() {
+  local app=(apps/web/{index.html,package.json,vite.config.ts,src} pnpm-lock.yaml) newer
+  # With one of these gone, `find` fails.
+  if [[ -e target/layout.passed ]] && newer=$(find "${app[@]}" -newer target/layout.passed -print -quit) && [[ -z $newer ]]; then return; fi
+  # As of now: what changes while it looks counts as changed after it.
+  touch "$tmp/layout"
+  ./layout.sh pages "$tmp/nexttodo-server"
+  cp -p "$tmp/layout" target/layout.passed
 }
 # Before a release, the app page too, as deploy/site.sh --app builds it once the release is out, where a failure
 # (the server's WASM grown past what is precached) would show too late. After the others: it rewrites that WASM,

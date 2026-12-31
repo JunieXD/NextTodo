@@ -46,8 +46,9 @@ cp target/explore/target/debug/nexttodo target/explore/target/debug/nexttodo-ser
 port=$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 base=http://127.0.0.1:$port
 printf '%s\n%s\n' "$pass" "$pass" | "$dir/nexttodo-server" --data "$dir/data" create-admin admin > /dev/null
-# Nothing outside, whatever it is asked to reach: an AI model, a webhook, GitHub.
-profile='(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))'
+# Nothing outside, whatever it is asked to reach: an AI model, a webhook, GitHub. Nor on this computer, where the proxy its
+# environment names may be, which would.
+profile='(version 1)(allow default)(deny network-outbound)'
 RUST_LOG=info sandbox-exec -p "$profile" "$dir/nexttodo-server" --data "$dir/data" serve --listen "127.0.0.1:$port" --web "$dir/web" > "$dir/server.log" 2>&1 &
 server=$!
 until grep -q listening "$dir/server.log"; do

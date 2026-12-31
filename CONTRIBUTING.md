@@ -9,7 +9,8 @@ NextTodo 的服务端、命令行和本机模式用 Rust 写，界面用 React �
 | 做什么 | 命令 |
 |---|---|
 | 跑全部检查（Rust、浏览器里的服务端、生成的类型、网页端、桌面 App 的外壳、Android 原生部分的 Lint、文档链接），先清掉很久没重新编译过的缓存 | `pnpm install --frozen-lockfile && ./check.sh` |
-| 装一次检查用的浏览器（网页端有在 Chromium 和 WebKit 里跑的测试） | `cd apps/web && pnpm exec playwright install chromium-headless-shell webkit` |
+| 装一次检查用的浏览器（网页端有在 Chromium 和 WebKit 里跑的测试；支持的最旧的 Chromium 99 由检查自己下载，110 MB） | `cd apps/web && pnpm exec playwright install chromium-headless-shell webkit` |
+| 改了界面以后，看各种手机和电脑上每个页面、弹窗摆不摆得下（[版面检查](docs/web.md#版面检查)） | `./layout.sh` |
 | 启用提交检查（提交信息、更新日志有没有写、Android 原生部分的改动、有没有带上密钥） | `git config core.hooksPath .githooks` |
 | 启动开发版服务端（`127.0.0.1:8080`） | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | 创建管理员 | `cargo run -p nexttodo-server -- --data .dev-data create-admin <用户名>` |

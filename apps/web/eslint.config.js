@@ -57,7 +57,7 @@ export default defineConfig([
   {
     // What runs in the browser; the tests run in Node.
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/**/*.test.ts", "src/test-setup.ts"],
+    ignores: ["src/**/*.test.ts", "src/test-*.ts"],
     rules: { "no-restricted-properties": ["error", ...missing.map((m) => ({ ...m, message: "Chromium 99 lacks it (docs/web.md#浏览器)." })), ...secureOnly] },
   },
   {

@@ -1,21 +1,16 @@
 // Random UI tests (docs/random-tests.md#界面): the built web app from a real server in a real browser, clicked
 // about by a seed, with what must never happen checked after every step.
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { type AddressInfo, createServer } from "node:net";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, type Page, chromium, errors, webkit } from "playwright";
+import { type Browser, type BrowserContext, type Page, chromium, webkit } from "playwright";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Due } from "../api/types/Due";
 import type { Op } from "../api/types/Op";
-import type { Session } from "../api/types/Session";
+import { SERVER, WEB, ZONE, base, call, day, misplaced, phoneText, register, settle, signIn, startServer, stopServer } from "../test-browser";
 
-/** The server and the web app built for it, which random.sh gives: without them this is skipped. */
-const SERVER = process.env.UI_SERVER;
-const WEB = process.env.UI_WEB;
 const BATCH = Number(process.env.RANDOM_SEED ?? 1);
 const RUNS = Number(process.env.UI_RUNS ?? 2);
 /** Where a failing run leaves its screenshots and steps. */
@@ -23,10 +18,6 @@ const OUT = process.env.RANDOM_OUTPUT_DIR ?? tmpdir();
 const STEPS = 100;
 /** How often the two devices are compared, in steps. */
 const COMPARE_EVERY = 20;
-const PASSWORD = "random-ui-1";
-/** The devices' time zone; their clocks are the computer's, which the data's dates are from. A fixed one
- * (Playwright's `clock.install`) keeps screenshots from ever being taken. */
-const ZONE = "Asia/Shanghai";
 
 /** sfc32, from the batch's seed and the run's number. */
 function random(a: number, b: number) {
@@ -47,29 +38,9 @@ function random(a: number, b: number) {
 }
 type Random = ReturnType<typeof random>;
 
-let server: ChildProcess | undefined;
-let dir = "";
-let base = "";
-let admin = "";
-
-async function call<T>(method: string, path: string, secret?: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${base}/api/v1${path}`, {
-    method,
-    headers: { "content-type": "application/json", ...(secret && { authorization: `Bearer ${secret}` }) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${text}`);
-  return (text ? JSON.parse(text) : null) as T;
-}
-
-/** The day `off` days from today, where the devices are. */
-const day = (off: number) => new Date(Date.now() + off * 86_400_000).toLocaleDateString("sv", { timeZone: ZONE });
-
 /** A user of their own, with some folders, tasks and dependencies the seed makes. */
 async function user(r: Random, name: string) {
-  const { code } = await call<{ code: string }>("POST", "/invites", admin);
-  const s = await call<Session>("POST", "/auth/register", undefined, { invite: code, username: name, password: PASSWORD, display_name: name, device: "seed" });
+  const s = await register(name);
   const folders: string[] = [];
   const ops: Op[] = [];
   for (const title of ["装修", "Thesis", "厨房", "旅行"].slice(0, 1 + r.int(4))) {
@@ -117,18 +88,6 @@ function setting(r: Random) {
   return { engine, width, phone, lang: r.pick(["zh-CN", "en"]), scheme: r.pick(["light", "dark"] as const), text: android ? r.pick([1, 1.15, 1.3, 2]) : 1, chineseFont: android && r.chance(0.5) };
 }
 type Setting = ReturnType<typeof setting>;
-
-/** In the page: text enlarged as Android does it, fonts and line heights alone; and fields as wide as in a Chinese font, whose
- * average character is twice as wide as a Latin one's, by `size` and `cols`, as only Android's browser reads it from the font. */
-function phoneText({ text, chineseFont }: { text: number; chineseFont: boolean }) {
-  const styles = new CSSStyleSheet();
-  styles.replaceSync(`:root { -webkit-text-size-adjust: ${text * 100}%; }`);
-  document.adoptedStyleSheets.push(styles);
-  if (!chineseFont) return;
-  new MutationObserver(() => {
-    for (const e of document.querySelectorAll("input:not([size]), textarea:not([cols])")) e.setAttribute(e.localName === "input" ? "size" : "cols", "43");
-  }).observe(document, { childList: true, subtree: true });
-}
 
 /** A device: its own browser storage, signed in as `name`. */
 async function device(browser: Browser, s: Setting, name: string, problems: Problem[], at: () => number) {
@@ -203,23 +162,6 @@ async function network(context: BrowserContext, said: (kind: string, text: strin
   };
 }
 
-async function signIn(page: Page, name: string) {
-  await page.locator("input[autocomplete=username]").fill(name);
-  await page.locator("input[type=password]").fill(PASSWORD);
-  await page.keyboard.press("Enter");
-  await page.locator("input[type=password]").waitFor({ state: "detached" });
-}
-
-/** Animations and transitions over, those that end; a second at most, for one that takes longer is no
- * fault of its own. */
-async function settle(page: Page) {
-  await page
-    .waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity), null, { timeout: 1000 })
-    .catch((e: unknown) => {
-      if (!(e instanceof errors.TimeoutError)) throw e;
-    });
-}
-
 /** What can be clicked: seen in the window, not under something else, not leaving the app or the account. */
 function targets(page: Page) {
   return page.evaluate(() => {
@@ -241,42 +183,6 @@ function targets(page: Page) {
     }
     return found;
   });
-}
-
-/** What may never be on the screen, its text `text` times as large. */
-function misplaced(page: Page, text: number) {
-  return page.evaluate((large) => {
-    const found: string[] = [];
-    if (document.querySelector(".login-card h1")?.textContent?.match(/页面出错|Something went wrong/)) found.push("the error page");
-    if (document.documentElement.scrollWidth > innerWidth + 1) found.push(`the page is wider than the window: ${document.documentElement.scrollWidth} > ${innerWidth}`);
-    for (const el of document.querySelectorAll<HTMLElement>(".scroll, .main-scroll, .sb-scroll, .pane-inner, .sheet-scroll, .modal-body, .detail")) {
-      if (el.clientWidth && getComputedStyle(el).overflowX === "auto" && el.scrollWidth > el.clientWidth + 1) found.push(`${el.className} scrolls sideways: ${el.scrollWidth} > ${el.clientWidth}`);
-    }
-    for (const el of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="menu"], dialog[open]')) {
-      const r = el.getBoundingClientRect();
-      // Not below: a sheet reaches under the bottom edge, to be dragged up.
-      if (r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1)) found.push(`${el.getAttribute("role") ?? "dialog"} out of the window: ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}`);
-    }
-    for (const el of document.querySelectorAll<HTMLElement>('button, [role="button"], a[href], [role="menuitem"], [role="tab"], input, textarea, select')) {
-      if (!el.getBoundingClientRect().width || !el.checkVisibility({ visibilityProperty: true }) || el.closest("[aria-hidden=true]") || (el instanceof HTMLInputElement && el.type === "hidden")) continue;
-      const labelled = el.getAttribute("aria-labelledby")?.split(" ").some((id) => document.getElementById(id)?.textContent?.trim());
-      const named = labelled || [el.getAttribute("aria-label"), el.textContent, el.title, el.getAttribute("placeholder")].some((s) => s?.trim()) || (el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) || el.closest("label");
-      if (!named) found.push(`no name: ${el.outerHTML.slice(0, 160)}`);
-      // A short label broken over two lines: a word in Chinese, or one word. Twice as large, buttons grow higher for it; and a
-      // task in the graph has two lines for its title.
-      if (large || el.matches(".node")) continue;
-      const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      while (texts.nextNode()) {
-        const text = texts.currentNode.textContent!.trim();
-        if (!text || text.length > (/[\u4e00-\u9fff]/.test(text) ? 6 : 12) || /\s/.test(text)) continue;
-        const range = document.createRange();
-        range.selectNodeContents(texts.currentNode);
-        const [first, ...others] = [...range.getClientRects()].filter((r) => r.width);
-        if (others.some((r) => r.top >= first.bottom - 2)) found.push(`“${text}” on two lines: ${el.outerHTML.slice(0, 160)}`);
-      }
-    }
-    return found;
-  }, text >= 2);
 }
 
 /** Each task's row on the page, by its id: its title and whether it is done. Nothing else on the row, which
@@ -421,33 +327,8 @@ async function run(n: number) {
 }
 
 describe.skipIf(!SERVER || !WEB)("the web app, clicked about", () => {
-  beforeAll(async () => {
-    dir = mkdtempSync(join(tmpdir(), "nt-ui-"));
-    execFileSync(SERVER!, ["--data", dir, "create-admin", "admin"], { input: `${PASSWORD}\n${PASSWORD}\n`, stdio: ["pipe", "ignore", "inherit"] });
-    const port = await new Promise<number>((resolve) => {
-      const s = createServer().listen(0, "127.0.0.1", () => {
-        const { port } = s.address() as AddressInfo;
-        s.close(() => resolve(port));
-      });
-    });
-    base = `http://127.0.0.1:${port}`;
-    // At the level that says it is listening, whatever the caller's.
-    const env = { ...process.env, RUST_LOG: "info" };
-    // Nothing outside for the server either, whatever it is asked to reach: an AI model, a webhook, GitHub.
-    const local = '(version 1)(allow default)(deny network-outbound)(allow network-outbound (remote ip "localhost:*"))';
-    server = spawn("sandbox-exec", ["-p", local, SERVER!, "--data", dir, "serve", "--listen", `127.0.0.1:${port}`, "--web", WEB!], { env, stdio: ["ignore", "pipe", "inherit"] });
-    await new Promise<void>((resolve, reject) => {
-      // Read on to the end, so that its log never holds it up.
-      server!.stdout!.on("data", (b: Buffer) => b.includes("listening") && resolve());
-      server!.on("exit", (code) => reject(new Error(`the server stopped: ${code}`)));
-    });
-    admin = (await call<Session>("POST", "/auth/login", undefined, { username: "admin", password: PASSWORD, device: "admin" })).secret;
-  });
-  afterAll(() => {
-    server?.removeAllListeners("exit");
-    server?.kill();
-    rmSync(dir, { recursive: true, force: true });
-  });
+  beforeAll(() => startServer());
+  afterAll(stopServer);
 
   test("nothing breaks, whatever is clicked", { timeout: 900_000 }, async () => {
     const told = await Promise.all(Array.from({ length: RUNS }, (_, n) => run(n)));

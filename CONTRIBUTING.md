@@ -42,4 +42,5 @@ Android、iOS 和桌面 App 的构建见 [Android](docs/android.md#构建和签�
 | [鸿蒙](docs/harmonyos.md) | 鸿蒙 App、卡片和安装 |
 | [桌面 App](docs/desktop.md) | macOS、Windows 和 Linux App |
 | [部署](docs/deploy.md) | 自己部署、升级、备份、构建发布和官网 |
+| [动手前的清单](docs/checklist.md) | 设计新功能时逐条想清楚的情况，都是最近真出过的错 |
 | [随机测试](docs/random-tests.md) | 随机生成的用例、同步和界面，以及让 AI 试用 |

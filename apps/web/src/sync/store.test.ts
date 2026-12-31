@@ -574,6 +574,67 @@ test("a change adding attachments goes once its files are uploaded, and those af
   expect(sent.at(-1)!.ops[0].op).toBe("attachment.update");
 });
 
+test("others go past a change whose files are on their way, up to the first that may rest on it", async () => {
+  const { store, sent, uploaded, awaited } = setup();
+  store.connected();
+  const titles = () => sent.map((m) => m.ops.map((op) => (op.op === "attachment.add" ? op.name : op.op === "task.update" ? (op.title ?? "勾掉") : op.op)).join());
+  const attach = (file: number, name: string, task: number) => store.commit([{ op: "attachment.add", id: id(file), name, type: "image/png", size: 3, task_id: id(task) }]);
+  store.commit([{ op: "task.create", id: id(1), title: "报销", sort_key: "a1" }, { op: "task.create", id: id(2), title: "买菜", sort_key: "a2" }]);
+  const first = attach(11, "发票 1.png", 1);
+  await settle();
+  sent.length = 0;
+  // The app says which device it is on each time it opens.
+  store.commit([{ op: "device.set", id: id(90), name: "手机", app: "android", kind: "phone", locked: false }]);
+  // Of another task, and of the same one, as long as it is there after.
+  store.commit([{ op: "task.update", id: id(2), title: "买菜和水果" }]);
+  store.commit([{ op: "task.update", id: id(1), done: true }]);
+  // Another task's file goes as soon as it is uploaded; the same task's second waits for its first, and what is after for it.
+  uploaded.add(id(12)).add(id(13));
+  attach(12, "小票.png", 2);
+  attach(13, "发票 2.png", 1);
+  store.commit([{ op: "task.update", id: id(2), title: "买水果" }]);
+  await settle();
+  expect(titles()).toEqual(["device.set", "买菜和水果", "勾掉", "小票.png"]);
+  expect(awaited.at(-1)).toEqual([first.id, false]);
+
+  uploaded.add(id(11));
+  store.flush();
+  expect(titles().at(-1)).toBe("发票 1.png");
+  expect(sent).toHaveLength(5);
+  store.receive([echo(sent[4], 1, [])], 1);
+  expect(titles().slice(5)).toEqual(["发票 2.png", "买水果"]);
+});
+
+test("a change that may rest on one with files waits for it, and all after it", async () => {
+  const ops: Op[][] = [
+    // Its text shows the picture.
+    [{ op: "task.update", id: id(2), description: `![](${id(11)})` }],
+    [{ op: "task.delete", id: id(1) }],
+    // It may be the folder of the task.
+    [{ op: "folder.delete", id: id(9) }],
+    [{ op: "attachment.update", id: id(11), name: "发票.png" }],
+  ];
+  const receipts: Folder = { id: id(9), parent_id: null, name: "报销", sort_key: "a9", color: null, icon: null, description: "", created_at: 0, updated_at: 0 };
+  const base = { ...Store.empty().base, folders: [receipts], tasks: [task(1, "报销", { folder_id: id(9) }), task(2, "买菜")] };
+  for (const resting of ops) {
+    const { store, sent } = setup({ ...Store.empty(), base });
+    store.connected();
+    store.commit([{ op: "attachment.add", id: id(11), name: "发票 1.png", type: "image/png", size: 3, task_id: id(1) }]);
+    store.commit(resting);
+    store.commit([{ op: "task.create", id: id(3), title: "别的", sort_key: "a3" }]);
+    await settle();
+    expect(sent, resting[0].op).toEqual([]);
+  }
+  // Undoing says nothing of what it takes back.
+  const { store, sent } = setup({ ...Store.empty(), base });
+  store.connected();
+  const { id: renamed } = store.commit([{ op: "task.update", id: id(2), title: "买水果" }]);
+  store.commit([{ op: "attachment.add", id: id(11), name: "发票 1.png", type: "image/png", size: 3, task_id: id(1) }]);
+  store.commit([{ op: "undo", mutation: renamed }]);
+  await settle();
+  expect(sent.map((m) => m.id)).toEqual([renamed]);
+});
+
 test("the last time of a repeat is what made the task done until it is reopened and done again", () => {
   vi.useFakeTimers({ now: new Date(2026, 10, 10, 9) });
   onTestFinished(() => void vi.useRealTimers());

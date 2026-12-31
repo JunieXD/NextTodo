@@ -15,11 +15,12 @@ pub mod setup;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod uploads;
 #[cfg(not(target_family = "wasm"))]
 mod webdav;
 mod worker;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,6 +35,7 @@ use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use crate::auth::Auth;
@@ -43,19 +45,35 @@ use crate::mutate::{Actor, Applied, Done};
 use crate::tools::{Output, WriteFn};
 use crate::{AppState, ai};
 use remote::{Failed, Remote};
+use uploads::Uploads;
 use worker::Worker;
 
 /// How long HTTP and tool requests wait for their change to go in (docs/local/drive.md#排定先后).
 pub(crate) const WAIT: Duration = Duration::from_secs(15);
-/// How often the drive is looked at for other devices' commits; sooner for a while after some were read
-/// in or this device's written (docs/local/drive.md#运行).
+/// How often the drive is looked at for other devices' commits with a page in sight; sooner while the app is used
+/// (`Remote::often`), and for a while after some were read in or this device's written (docs/local/drive.md#运行).
 const POLL: Duration = Duration::from_secs(30);
 const SOON: [Duration; 2] = [Duration::from_secs(10), Duration::from_secs(20)];
+/// How often with no page in sight. What needs the latest then, a reminder about to ring or an agent reading, has it looked
+/// at first; but this device may be locked or unlocked from another, which gives up after two minutes
+/// (docs/design.md#远程锁定和解锁).
+const UNSEEN: Duration = Duration::from_secs(60);
+/// How long the app counts as used once it came to the front, or something was changed here.
+const USED: Duration = Duration::from_secs(2 * 60);
 /// At most this many commits are read at once, as when far behind.
 const AHEAD: usize = 8;
-/// Longer than this without the drive answering, as with the app in the background, other devices'
-/// commits have likely piled up: once one is there, as many are read at once as can be.
-const AWAY_MS: i64 = 2 * POLL.as_millis() as i64;
+/// How many are read at once, by how many reads in a row found all they asked for.
+const READS: [usize; 5] = [1, 1, 2, 4, AHEAD];
+/// How many by a device back from a while away, other devices' commits having likely piled up, or with someone waiting.
+const OPENING: usize = 4;
+/// Longer than this without the drive answering, over what was meant, the device was away: it slept, or had no network.
+const AWAY_MS: i64 = 60 * 1000;
+/// How often the snapshots are listed on the way, for a device asking for one (docs/local/drive.md#坏了的提交).
+const LIST_MS: i64 = 3600 * 1000;
+/// How long ago the drive may have been looked at for an agent to read what is here as it is, and how long it waits for it to be
+/// looked at else.
+const FRESH: Duration = POLL;
+const FRESH_WAIT: Duration = Duration::from_secs(2);
 /// How often a device that writes nothing finds out whether the drive still points to its generation
 /// (docs/local/drive.md#运行).
 const CHECK_MS: i64 = 10 * 60 * 1000;
@@ -64,6 +82,8 @@ const BATCH: usize = 50;
 /// The wait after a request to the drive failed, doubling up to the longest.
 const BACKOFF: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
+/// The longest after a file or a snapshot did not go: a full drive would have it sent whole every minute.
+const BIG_BACKOFF_MAX: Duration = Duration::from_secs(3600);
 /// A snapshot is kept at every commit numbered a multiple of this; a device this many commits behind
 /// reads the latest instead of them (docs/local/drive.md#网盘里的文件).
 const SNAPSHOT_EVERY: i64 = 200;
@@ -90,6 +110,8 @@ pub struct Syncing {
     /// How many times it was turned on since the server started: a round of AI organizing begun
     /// without a drive is over once it is (docs/local/drive.md#开启).
     turned_on: AtomicU64,
+    /// How many of the pages connected are in sight.
+    sight: watch::Sender<usize>,
 }
 
 /// How a change to the shared data is made now.
@@ -100,7 +122,34 @@ pub enum Route<'a> {
     Direct(tokio::sync::RwLockReadGuard<'a, Option<Arc<Drive>>>),
 }
 
+/// A page's connection, for how often the drive is looked at: in sight until it says otherwise, as one that can't say.
+pub(crate) struct InSight {
+    pages: watch::Sender<usize>,
+    now: bool,
+}
+
+impl InSight {
+    pub(crate) fn set(&mut self, now: bool) {
+        if std::mem::replace(&mut self.now, now) != now {
+            self.pages.send_modify(|n| if now { *n += 1 } else { *n -= 1 });
+        }
+    }
+}
+
+impl Drop for InSight {
+    fn drop(&mut self) {
+        self.set(false);
+    }
+}
+
 impl Syncing {
+    /// A page connected, until what it gives is dropped.
+    pub(crate) fn page(&self) -> InSight {
+        let mut page = InSight { pages: self.sight.clone(), now: false };
+        page.set(true);
+        page
+    }
+
     /// Syncs through `drive` from now on, once the changes being made directly are in.
     async fn turn_on(&self, drive: Arc<Drive>) {
         let mut on = self.drive.write().await;
@@ -179,6 +228,10 @@ pub struct Status {
     pub synced_at: Option<i64>,
     /// Why syncing is held up, while it is.
     pub problem: Option<String>,
+    /// When it last looked at the drive, whatever came of it.
+    #[serde(skip)]
+    #[ts(skip)]
+    looked: Option<Instant>,
 }
 
 /// Who makes a change: `Actor`, owned.
@@ -322,6 +375,17 @@ impl Request {
         }
     }
 
+    /// The files of what it adds, where they are known before it is tried: a tool makes them each time it is.
+    fn files(&self) -> Vec<FileId> {
+        let Work::Mutation { mutation, .. } = &self.work else { return Vec::new() };
+        let file = |op: &Op| match op {
+            Op::AttachmentAdd { id, .. } => Some(id.first_file()),
+            Op::AttachmentSave { file, .. } | Op::PluginInstall { file, .. } => Some(*file),
+            _ => None,
+        };
+        mutation.ops.iter().filter_map(file).collect()
+    }
+
     fn fail(&mut self, e: ApiError) {
         match &mut self.work {
             Work::Mutation { answer, .. } => send(answer, Err(e)),
@@ -398,20 +462,29 @@ impl Drive {
             dir,
             remote: reached,
             user: user.clone(),
+            uploads: Uploads::new(st.files.clone(), generation.clone()),
             generation,
             applied,
             checked: None,
+            near: false,
+            listed: None,
             free: None,
             contested: false,
-            ahead: 1,
+            broken: None,
+            full: 0,
+            awaited: false,
             answered: None,
+            rested: Duration::ZERO,
+            held_up: false,
+            sight: st.drive.sight.subscribe(),
+            used: Instant::now(),
             status: status.clone(),
             asked: asked.clone(),
             looked: told,
             stop: stopping,
             queue: VecDeque::new(),
             sent: None,
-            uploaded: HashSet::new(),
+            helping: JoinSet::new(),
         };
         let woken = wake.clone();
         st.drive.turn_on(Arc::new(Drive { requests, wake, asked, looked, stop, status, user, remote })).await;
@@ -516,6 +589,15 @@ impl Drive {
         self.wake.notify_one();
     }
 
+    /// Has the drive looked at for an agent about to read, when it was not for a while, as with no page in sight. Not
+    /// waited for long: what is here is read then.
+    pub(crate) async fn fresh(&self) {
+        let status = self.status();
+        if !status.enabling && status.looked.is_none_or(|at| at.elapsed() >= FRESH) {
+            self.sync(FRESH_WAIT).await;
+        }
+    }
+
     /// Looks at the drive now, and waits up to `wait` until what is new there is read in and what waits
     /// here is written, or syncing is held up (docs/local/drive.md#立即同步): how far it got.
     pub async fn sync(&self, wait: Duration) -> Synced {
@@ -540,6 +622,8 @@ enum Trouble {
     NewerVersion,
     /// Something in the drive that does not parse.
     Unreadable(String),
+    /// A commit that does not: until another device puts a snapshot from after it into the drive.
+    Broken,
     /// `nexttodo.json` no longer points to this generation: the folder was deleted, or made anew by
     /// another device. Syncing stops.
     Replaced,
@@ -558,6 +642,7 @@ impl Trouble {
             Trouble::Here(e) => tr!("本机的数据出错：{{error}}", error = e),
             Trouble::NewerVersion => tr!("网盘中有更新版本的 NextTodo 写入的数据，请先更新 App"),
             Trouble::Unreadable(why) => tr!("网盘中的数据无法读取：{{why}}", why = why),
+            Trouble::Broken => tr!("网盘中有一处改动损坏，请在其他设备上打开 NextTodo，由它们补上后自动恢复"),
             Trouble::Replaced => tr!("网盘中的文件夹已更换，请重新开启同步"),
             Trouble::Taken => tr!("其他设备刚刚开启了同步，请重新开启：将用网盘中的数据替换这台设备上的全部数据"),
         }

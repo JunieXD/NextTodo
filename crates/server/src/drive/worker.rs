@@ -1,7 +1,7 @@
 //! The sync task: it reads in other devices' commits, makes the changes asked for here on the latest
 //! data and writes them as the next commit, and keeps the drive cleared (docs/local/drive.md#运行).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -13,13 +13,15 @@ use nexttodo_core::model::{FileId, Language, MutationId};
 use nexttodo_core::tr;
 use rusqlite::{Connection, Transaction};
 use tokio::sync::{Notify, mpsc, watch};
+use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::commit::{self, Cleared, Commit, Head, Item, Made, Note};
 use super::remote::{Created, Failed, Remote, remove};
+use super::uploads::{self, Uploads};
 use super::{
-    AHEAD, AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, CHECK_MS, DAY_MS, Looked, POLL, Request, SNAPSHOT_EVERY, SOON, Status, Syncing, Trouble,
-    Work, replay, send, setup, snapshot,
+    AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, BIG_BACKOFF_MAX, CHECK_MS, DAY_MS, LIST_MS, Looked, OPENING, POLL, READS, Request,
+    SNAPSHOT_EVERY, SOON, Status, Syncing, Trouble, UNSEEN, USED, Work, replay, send, setup, snapshot,
 };
 use crate::error::ApiError;
 use crate::files::Files;
@@ -45,15 +47,32 @@ pub(super) struct Worker {
     pub(super) applied: i64,
     /// When `nexttodo.json` was last found to point to this generation, unless asked to sync since.
     pub(super) checked: Option<i64>,
+    /// Whether this device is known not to be far behind: the snapshots were listed since the drive last went a while
+    /// without answering. Nothing is written before.
+    pub(super) near: bool,
+    /// When they were last listed.
+    pub(super) listed: Option<i64>,
     /// When the next number was last found not there, or the one before it written by this device; none once the
     /// drive is to be looked at now.
     pub(super) free: Option<Instant>,
     /// Another device wrote the number this one tried: the next read is to find its commit.
     pub(super) contested: bool,
-    /// How many commits the next read asks for at once.
-    pub(super) ahead: usize,
+    /// A commit in the drive that can't be read, the next one here.
+    pub(super) broken: Option<i64>,
+    /// How many reads in a row found all the commits they asked for.
+    pub(super) full: usize,
+    /// Someone waits for what is new to be here: asked to sync.
+    pub(super) awaited: bool,
     /// When the drive last answered.
     pub(super) answered: Option<i64>,
+    /// How long it meant to leave the drive alone after.
+    pub(super) rested: Duration,
+    /// The last request to the drive came to nothing: the next goes alone.
+    pub(super) held_up: bool,
+    /// How many pages are in sight.
+    pub(super) sight: watch::Receiver<usize>,
+    /// When the app last came to the front here, or something was changed.
+    pub(super) used: Instant,
     pub(super) status: Arc<Mutex<Status>>,
     pub(super) asked: Arc<AtomicU64>,
     /// Told the last time it was asked to sync before it last read in all there was, or was held up.
@@ -65,15 +84,17 @@ pub(super) struct Worker {
     pub(super) queue: VecDeque<Request>,
     /// A commit sent for the next number and not yet written here: in the drive there, or not.
     pub(super) sent: Option<Sent>,
-    /// The attachments' files found in the drive as they are here, or put there: not sent again as a commit is
-    /// tried again.
-    pub(super) uploaded: HashSet<FileId>,
+    pub(super) uploads: Uploads,
+    /// A snapshot on its way for a device that can't read a commit.
+    pub(super) helping: JoinSet<()>,
 }
 
 pub(super) struct Sent {
     id: Uuid,
     body: Vec<u8>,
     requests: Vec<Request>,
+    /// The drive said it is in: only whether the folder is still the one is open. Else it may be in, or not.
+    written: bool,
 }
 
 /// A commit read in: its id, and the files it cleared.
@@ -81,6 +102,9 @@ struct ReadIn {
     id: Uuid,
     cleared: Vec<FileId>,
 }
+
+/// A commit as read from the drive, none where there is none.
+type Read = Result<Option<Vec<u8>>, Failed>;
 
 impl Worker {
     pub(super) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>, wake: Arc<Notify>, enabling: bool) {
@@ -95,8 +119,8 @@ impl Worker {
             }
         }
         let mut backoff = BACKOFF;
-        // The next wait's place in `SOON`; past it, `POLL`.
-        let mut soon = SOON.len();
+        // How many looks at the drive ago something was read in or written.
+        let mut quiet = SOON.len();
         // Something was read in or written since it last waited.
         let mut busy = false;
         loop {
@@ -106,16 +130,19 @@ impl Worker {
             // Reached another way, it may be another copy of the folder.
             if self.remote.has_changed().unwrap_or(false) {
                 self.remote.mark_unchanged();
-                self.uploaded.clear();
-                self.free = None;
+                self.uploads.forget();
+                self.helping = JoinSet::new();
+                (self.free, self.near) = (None, false);
             }
             // Those asked by now are answered by what follows, which has the changes they wait for.
             let asked = self.asked.load(Ordering::SeqCst);
-            if asked != self.looked.borrow().0 {
+            self.awaited = asked != self.looked.borrow().0;
+            if self.awaited {
                 self.checked = None;
                 self.free = None;
             }
             while let Ok(r) = requests.try_recv() {
+                self.used = Instant::now();
                 self.queue.push_back(r);
             }
             // Told they were not made.
@@ -124,18 +151,26 @@ impl Worker {
             let now = self.clock.now();
             // The drive turned it away for asking too often.
             let limited = matches!(stepped, Err(Trouble::Drive(Failed::Limited(_))));
+            self.held_up = matches!(stepped, Err(Trouble::Drive(_)));
             let (wait, problem) = match stepped {
                 Ok(more) => {
                     self.answered = Some(now);
-                    self.report(|s| s.problem = None);
+                    let remote = self.remote.borrow().clone();
+                    self.uploads.start(&remote);
+                    let (done, problem) = (self.uploads.done(), self.uploads.problem());
+                    self.report(|s| s.problem.clone_from(&problem));
                     backoff = BACKOFF;
                     if more {
                         busy = true;
                         continue;
                     }
-                    self.report(|s| s.synced_at = Some(now));
-                    soon = if std::mem::take(&mut busy) { 0 } else { (soon + 1).min(SOON.len()) };
-                    (SOON.get(soon).copied().unwrap_or(POLL), None)
+                    if done {
+                        self.report(|s| s.synced_at = Some(now));
+                    }
+                    quiet = if std::mem::take(&mut busy) { 0 } else { quiet + 1 };
+                    let rest = self.rest(quiet);
+                    // Files held up are tried again before that.
+                    (self.uploads.wait().map_or(rest, |wait| wait.min(rest)), problem)
                 }
                 Err(Trouble::Stopped) => return self.end(requests),
                 Err(trouble @ (Trouble::Replaced | Trouble::Taken)) => return self.give_up(trouble, requests).await,
@@ -143,23 +178,53 @@ impl Worker {
                     tracing::warn!(?trouble, "sync with the drive held up");
                     let problem = trouble.message();
                     self.report(|s| s.problem = Some(problem.clone()));
-                    let wait = if matches!(trouble, Trouble::NewerVersion | Trouble::Unreadable(_)) { POLL } else { backoff };
+                    let wait =
+                        if matches!(trouble, Trouble::NewerVersion | Trouble::Unreadable(_) | Trouble::Broken) { POLL } else { backoff };
                     backoff = (backoff * 2).min(BACKOFF_MAX);
                     (wait, Some(problem))
                 }
             };
-            self.looked.send_replace((asked, problem));
+            self.report(|s| s.looked = Some(Instant::now()));
+            // Not yet for the changes whose files are on their way.
+            if problem.is_some() || self.uploads.done() {
+                self.looked.send_replace((asked, problem));
+            }
+            self.rested = wait;
+            let stopping = self.stopping();
             tokio::select! {
                 // Taken in at once, but where the drive asked for a wait: a change is no reason to cut it short.
                 r = requests.recv(), if !limited => match r {
-                    Some(r) => self.queue.push_back(r),
+                    Some(r) => {
+                        self.used = Instant::now();
+                        self.queue.push_back(r);
+                    }
                     None => return self.end(requests),
                 },
-                () = wake.notified() => self.free = None,
-                () = self.stopping() => return self.end(requests),
-                () = crate::rt::sleep(wait) => {}
+                ready = self.uploads.next(), if self.uploads.going() => {
+                    for r in ready.into_iter().rev() {
+                        self.queue.push_front(r);
+                    }
+                }
+                () = wake.notified() => {
+                    (self.free, self.used) = (None, Instant::now());
+                    self.uploads.hurry();
+                }
+                // A page came in sight, or went: looked at now, and then as often as that has it.
+                seen = self.sight.changed() => seen.expect("held by the server's state"),
+                () = stopping => return self.end(requests),
+                () = crate::rt::sleep(wait) => self.free = None,
             }
         }
+    }
+
+    /// How long the drive is left alone, `quiet` looks at it after something was read in or written
+    /// (docs/local/drive.md#运行).
+    fn rest(&self, quiet: usize) -> Duration {
+        if *self.sight.borrow() == 0 {
+            return UNSEEN;
+        }
+        let steady = if self.used.elapsed() < USED { self.remote.borrow().often() } else { POLL };
+        SOON.get(quiet).map_or(steady, |soon| steady.min(*soon))
     }
 
     fn report(&self, change: impl FnOnce(&mut Status)) {
@@ -190,7 +255,7 @@ impl Worker {
         while let Ok(r) = requests.try_recv() {
             self.queue.push_back(r);
         }
-        for mut r in self.queue.drain(..).chain(self.sent.take().into_iter().flat_map(|s| s.requests)) {
+        for mut r in self.queue.drain(..).chain(self.sent.take().into_iter().flat_map(|s| s.requests)).chain(self.uploads.drain()) {
             r.fail(i18n::answering_blocking(r.language, ApiError::internal));
         }
     }
@@ -214,97 +279,244 @@ impl Worker {
         self.end(requests);
     }
 
-    /// Does the next thing: settles a commit sent without an answer, reads the next commit of
-    /// another device, or writes what is waiting. Whether there is more to do at once.
+    /// Does the next thing: settles a commit sent without an answer, reads the next commits of other
+    /// devices, or writes what is waiting. Whether there is more to do at once.
     async fn step(&mut self) -> Result<bool, Trouble> {
+        let now = self.clock.now();
         // Set back meanwhile, the clock doesn't tell how long.
-        let since = self.answered.map(|at| self.clock.now() - at).filter(|since| *since >= 0);
-        let away = since.is_none_or(|since| since > AWAY_MS);
+        let since = self.answered.map(|at| now - at).filter(|since| *since >= 0);
+        let longer = |than: i64| since.is_none_or(|since| since > than);
+        if longer(AWAY_MS) {
+            (self.free, self.near) = (None, false);
+        }
+        let away = longer(AWAY_MS + i64::try_from(self.rested.as_millis()).expect("minutes"));
         if away {
-            self.free = None;
-            // Far behind, the latest snapshot is quicker to read than the commits since, and is there when they were
-            // deleted, by a device whose clock says it is time: a number read as not there, or written, is one no
-            // commit had.
-            let dir = format!("{}/snapshots", self.generation);
-            let newest = self.call(move |r| Ok(snapshots(&r.list(&dir)?).last().copied())).await?;
-            if let Some(number) = newest.filter(|n| *n >= self.applied + SNAPSHOT_EVERY) {
-                self.swap(number).await?;
+            self.remote.borrow().renew();
+        }
+        if let Some(number) = self.broken {
+            return self.get_over(number).await;
+        }
+        if self.held_up {
+            // One request to find out whether it is over, rather than several turned away.
+            self.check().await?;
+            self.held_up = false;
+        }
+        // All it needs to know of the drive is asked at once.
+        let idle = self.queue.is_empty() && self.sent.is_none();
+        // Not there moments ago, the next number is not read again for each change: should another device have written
+        // it since, this one's write is turned away.
+        let known = self.free.is_some_and(|at| at.elapsed() < POLL);
+        let commits = if known || self.sent.is_some() { 0 } else { self.ahead(away) };
+        // Far behind, the latest snapshot is quicker to read than the commits since, and is there when they were
+        // deleted, by a device whose clock says it is time: a number read as not there, or written, is one no
+        // commit had. A look with nothing to write can wait to know.
+        let snapshots = !self.near && (away || !idle || self.full > 0) || self.listed.is_none_or(|at| now - at >= LIST_MS);
+        // Nothing is written into a generation that is no longer the one: on an object store, writing
+        // into a folder deleted goes through. A device that only reads looks now and then: nothing new
+        // comes there any more, as if nothing was changed. One that writes asks as it does.
+        let pointer = idle && self.checked.is_none_or(|at| now - at >= CHECK_MS);
+        let (listed, read) = self.ask(snapshots, commits, pointer).await?;
+        if let Some(names) = listed {
+            if let Some(number) = snapshot::numbers(&names).last().copied().filter(|n| *n >= self.applied + SNAPSHOT_EVERY) {
+                self.swap(number, &format!("{number}.db.gz")).await?;
                 // The snapshot has it, or it was never written: made again then.
                 if let Some(sent) = self.sent.take() {
                     self.requeue(sent.requests);
                 }
                 return Ok(true);
             }
+            // Not able to help now, its disk being full say, it is to look again in a minute, not in an hour.
+            let listed = if self.help(&names).await { now } else { now - LIST_MS + AWAY_MS };
+            (self.near, self.listed) = (true, Some(listed));
         }
         if let Some(sent) = self.sent.take() {
             return self.settle(sent).await;
         }
-        // Not there moments ago, the next number is not read again for each change: should another device have written
-        // it since, this one's write is turned away.
-        let enough = if self.queue.is_empty() { SOON[0] } else { POLL };
-        let known = self.free.is_some_and(|at| at.elapsed() < enough);
-        if !known && self.read(away).await? {
+        if !read.is_empty() && self.take_in(read).await? {
             return Ok(true);
         }
-        // Nothing is written into a generation that is no longer the one: on an object store, writing
-        // into a folder deleted goes through. A device that only reads looks now and then: nothing new
-        // comes there any more, as if nothing was changed.
         if self.queue.is_empty() {
-            if self.checked.is_none_or(|at| self.clock.now() - at >= CHECK_MS) {
-                self.check().await?;
-            }
             return Ok(false);
         }
-        self.check().await?;
         self.write(!known).await
     }
 
-    /// Reads the next commits, `away` for a while or not, and writes them here: whether there were any, or may be.
-    async fn read(&mut self, away: bool) -> Result<bool, Trouble> {
-        let (generation, from, n) = (self.generation.clone(), self.applied + 1, self.ahead);
-        let read = self.call(move |r| Ok(read_ahead(r, &generation, from, n))).await?;
-        // Twice as many next while they are all there and read in; as many as can be, back from a while
-        // away.
-        let all = read.iter().all(|r| matches!(r, Ok(Some(_))));
-        self.ahead = 1;
+    /// How many commits the next read asks for at once: more each time they are all there; and a few where someone waits,
+    /// or by a device that was `away` for a while.
+    fn ahead(&self, away: bool) -> usize {
+        let next = READS[self.full.min(READS.len() - 1)];
+        if away || self.awaited { next.max(OPENING) } else { next }
+    }
+
+    /// Asks the drive at once for the names of the `snapshots`, the next `commits`, and whether the `pointer` still
+    /// points to this generation, as far as asked for.
+    async fn ask(&mut self, snapshots: bool, commits: usize, pointer: bool) -> Result<(Option<Vec<String>>, Vec<Read>), Trouble> {
+        if !snapshots && commits == 0 && !pointer {
+            return Ok((None, Vec::new()));
+        }
+        let (generation, from) = (self.generation.clone(), self.applied + 1);
+        let (names, read, pointed) = self
+            .call(move |r| {
+                let dir = format!("{generation}/snapshots");
+                std::thread::scope(|s| {
+                    let names = snapshots.then(|| s.spawn(|| r.list(&dir)));
+                    let pointed = pointer.then(|| s.spawn(|| r.get(setup::POINTER)));
+                    let read = read_ahead(r, &generation, from, commits);
+                    let names = names.map(|n| n.join().expect("drive request panicked")).transpose()?;
+                    Ok((names, read, pointed.map(|p| p.join().expect("drive request panicked")).transpose()?))
+                })
+            })
+            .await?;
+        if let Some(found) = pointed {
+            self.pointed(found)?;
+        }
+        Ok((names, read))
+    }
+
+    /// Writes the commits `read`, the next ones, here, up to the first not there or not read. Whether there may be
+    /// more at once.
+    async fn take_in(&mut self, read: Vec<Read>) -> Result<bool, Trouble> {
+        let several = read.len() >= OPENING;
         let mut read = read.into_iter();
-        if let Some(body) = read.next().expect("one at least")? {
-            self.contested = false;
-            // Up to the first not there or not read, which is read again next. The pages are told
-            // once, of all read in.
-            let mut written = Ok(());
-            for body in std::iter::once(body).chain(read.map_while(|r| r.ok().flatten())) {
-                written = self.write_in(&body, &[]).await.map(drop);
-                if written.is_err() {
-                    break;
-                }
+        let Some(body) = read.next().expect("one at least")? else {
+            self.full = 0;
+            if read.any(|r| matches!(r, Ok(Some(_)))) {
+                // Asked for before another device wrote it, and one after it once that was: read alone next.
+                return Ok(true);
             }
-            self.hub.changed(&self.user);
-            written?;
-            if all {
-                self.ahead = if away { AHEAD } else { (n * 2).min(AHEAD) };
+            if std::mem::take(&mut self.contested) {
+                // Written by another device, and not there: a folder deleted, say. Held off for a while,
+                // rather than asked again at once.
+                return Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into());
             }
-            return Ok(true);
+            self.free = Some(Instant::now());
+            return Ok(false);
+        };
+        self.contested = false;
+        // The pages are told once, of all read in.
+        let (mut next, mut written) = (Some(body), Ok(()));
+        let mut stopped = None;
+        while let Some(body) = next.take() {
+            written = self.write_in(&body, &[]).await.map(drop);
+            if written.is_err() {
+                break;
+            }
+            match read.next() {
+                Some(Ok(Some(body))) => next = Some(body),
+                end => stopped = end,
+            }
         }
-        if read.any(|r| matches!(r, Ok(Some(_)))) {
-            // Asked for before another device wrote it, and one after it once that was: read alone next.
-            return Ok(true);
+        self.hub.changed(&self.user);
+        match written {
+            Err(Trouble::Unreadable(why)) => {
+                self.unreadable(&why);
+                return Ok(true);
+            }
+            written => written?,
         }
-        if std::mem::take(&mut self.contested) {
-            // Written by another device, and not there: a folder deleted, say. Held off for a while,
-            // rather than asked again at once.
-            return Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into());
+        match stopped {
+            // All there: likely more.
+            None => {
+                self.full = if several { READS.len() } else { self.full + 1 };
+                Ok(true)
+            }
+            // The end, unless one after it is there, as above.
+            Some(Ok(None)) if !read.any(|r| matches!(r, Ok(Some(_)))) => {
+                (self.full, self.free) = (0, Some(Instant::now()));
+                Ok(false)
+            }
+            Some(_) => {
+                self.full = 0;
+                Ok(true)
+            }
         }
-        self.free = Some(Instant::now());
-        Ok(false)
+    }
+
+    /// The next commit in the drive can't be read, for `why`: it stays the next one till something is in its place.
+    fn unreadable(&mut self, why: &str) {
+        tracing::error!(number = self.applied + 1, "a commit in the drive can't be read: {why}");
+        self.broken = Some(self.applied + 1);
+    }
+
+    /// Gets over commit `number`, the next one here, which can't be read: a snapshot from after it has what it did, and a
+    /// device that has it is asked for one (docs/local/drive.md#坏了的提交).
+    async fn get_over(&mut self, number: i64) -> Result<bool, Trouble> {
+        let (listed, read) = self.ask(true, 1, true).await?;
+        let names = listed.expect("asked for");
+        if let Some((newer, file)) = snapshot::past(&names, number) {
+            self.swap(newer, &file).await?;
+            if let Some(sent) = self.sent.take() {
+                self.requeue(sent.requests);
+            }
+        } else if !read.into_iter().any(|r| matches!(r, Ok(Some(body)) if parse(&body).is_ok())) {
+            let wanted = snapshot::wanted(number);
+            if !names.contains(&wanted) {
+                let path = format!("{}/snapshots/{wanted}", self.generation);
+                self.call(move |r| r.create(&path, b"{}")).await?;
+            }
+            return Err(Trouble::Broken);
+        }
+        // Read whole this time, or in the snapshot.
+        self.broken = None;
+        Ok(true)
+    }
+
+    /// Puts a snapshot of the data at this number into the drive when a device asks for one, among `names`, for a commit
+    /// it can't read and this one has: beside this device's own syncing, tried again ever later until it is there. False
+    /// where it could not be taken.
+    async fn help(&mut self, names: &[String]) -> bool {
+        let asked: Vec<i64> = snapshot::asked_for(names).into_iter().filter(|n| *n <= self.applied).collect();
+        let Some(&last) = asked.iter().max() else { return true };
+        while self.helping.try_join_next().is_some() {}
+        if !self.helping.is_empty() {
+            return true;
+        }
+        let dir = format!("{}/snapshots", self.generation);
+        // There already, should the device that kept it have been cut short before it took back what asked for it.
+        let there = snapshot::past(names, last).is_some();
+        tracing::info!(?asked, there, "a device can't read a commit: a snapshot for it");
+        let kept = if there {
+            None
+        } else {
+            let Some(bytes) = self.take_snapshot().await else { return false };
+            Some((format!("{dir}/{}", snapshot::mended(self.applied)), bytes))
+        };
+        let put = Arc::new(move |r: &dyn Remote| {
+            if let Some((path, bytes)) = &kept {
+                r.create(path, bytes)?;
+            }
+            asked.iter().try_for_each(|n| r.delete(&format!("{dir}/{}", snapshot::wanted(*n))))
+        });
+        let remote = self.remote.borrow().clone();
+        self.helping.spawn(async move {
+            let mut backoff = BACKOFF;
+            loop {
+                let (remote, put) = (remote.clone(), put.clone());
+                let went = crate::spawn_blocking(move || put(remote.as_ref())).await.expect("putting a snapshot panicked");
+                let Err(f) = went else { return };
+                tracing::warn!(error = f.message(), "a snapshot for a device that can't read a commit");
+                crate::rt::sleep(backoff).await;
+                backoff = (backoff * 2).min(BIG_BACKOFF_MAX);
+            }
+        });
+        true
     }
 
     /// Makes the first changes waiting on the latest data, and writes what they did as the next
     /// commit. On data not `just_read`, the drive turns away what they did, should there be newer; what
     /// did nothing, failed or only looked is tried again once the newer is read.
     async fn write(&mut self, just_read: bool) -> Result<bool, Trouble> {
-        let n = self.queue.len().min(BATCH);
-        let requests: Vec<Request> = self.queue.drain(..n).collect();
+        let mut requests = Vec::new();
+        while requests.len() < BATCH
+            && let Some(r) = self.queue.pop_front()
+        {
+            // One whose files are not in the drive yet waits for them, out of the way of the others; but not one made
+            // before, sent again for its answer.
+            if self.uploads.ready(&r) || self.made(&r).await? { requests.push(r) } else { self.uploads.hold(r) }
+        }
+        if requests.is_empty() {
+            return Ok(false);
+        }
         let (now, files) = (self.clock.now(), self.files.clone());
         let (requests, tried) = self
             .db
@@ -347,7 +559,7 @@ impl Worker {
             Ok(None) => {}
             Ok(Some(item)) => {
                 let mut r = kept.remove(makers[item]);
-                r.fail(i18n::answering_blocking(r.language, || ApiError::conflict(tr!("网盘中已有另一个文件使用了该附件 ID"))));
+                r.fail(i18n::answering_blocking(r.language, uploads::taken));
                 // Made again without it: what they did may have rested on it.
                 self.requeue(kept);
                 return Ok(true);
@@ -364,21 +576,50 @@ impl Worker {
             return Ok(true);
         }
         let id = Uuid::now_v7();
-        let sent = Sent { id, body: commit::pack(id, &items), requests: kept };
+        let sent = Sent { id, body: commit::pack(id, &items), requests: kept, written: false };
         self.create(sent, false).await
+    }
+
+    /// Whether the change of `r` is here already.
+    async fn made(&self, r: &Request) -> Result<bool, Trouble> {
+        let (maker, id) = (r.maker.clone(), r.id());
+        Ok(self.db.call(move |c| Ok(id.map(|id| mutate::earlier(c, &maker.actor(), id)).transpose()?.flatten().is_some())).await?)
     }
 
     /// Writes `sent` at the next number, unless another commit is there. Sent `again`, after one
     /// without an answer, it may be in already: nothing this write meets says otherwise, and it stays
     /// to settle.
-    async fn create(&mut self, sent: Sent, again: bool) -> Result<bool, Trouble> {
+    async fn create(&mut self, mut sent: Sent, again: bool) -> Result<bool, Trouble> {
         let path = commit::path(&self.generation, self.applied + 1);
         let body = sent.body.clone();
-        match self.call(move |r| r.create(&path, &body)).await {
+        // Whether the folder is still the one is asked as the commit goes up, for no change to wait for two answers: made
+        // anew, the commit is in the old generation, which no one reads and which is cleared, and syncing stops.
+        let went = self.call(move |r| {
+            Ok(std::thread::scope(|s| {
+                let pointed = s.spawn(|| r.get(setup::POINTER));
+                (r.create(&path, &body), pointed.join().expect("drive request panicked"))
+            }))
+        });
+        let (created, pointed) = match went.await {
+            Ok((created, pointed)) => (created.map_err(Trouble::from), Some(pointed)),
+            Err(trouble) => (Err(trouble), None),
+        };
+        sent.written = matches!(created, Ok(Created::Written));
+        // In the drive it is not made yet: only once the folder is known to be the one, asked again if it has to be.
+        let pointed = match pointed {
+            Some(Ok(found)) => self.pointed(found),
+            Some(Err(f)) if created.is_ok() => Err(f.into()),
+            Some(Err(_)) | None => Ok(()),
+        };
+        if let Err(trouble) = pointed {
+            self.sent = Some(sent);
+            return Err(trouble);
+        }
+        match created {
             Ok(Created::Written) => {
                 let read = match self.apply(&sent.body, &sent.requests).await {
                     Ok(read) => read,
-                    // It is in the drive: read from there again.
+                    // It is in the drive: made here with the next step.
                     Err(trouble) => {
                         self.sent = Some(sent);
                         return Err(trouble);
@@ -411,29 +652,30 @@ impl Worker {
         }
     }
 
-    /// Finds out whether `sent` was written: whatever is at its number is read; when nothing is,
-    /// the very same commit is sent again, so that the first one, should it still arrive, makes no
-    /// difference. That too only into the generation that is the one.
+    /// Finishes `sent`, once the folder is known to be the one: known to be in the drive, it is made here; else whatever is at
+    /// its number says. When nothing is, the very same commit is sent again, so that the first one, should it still
+    /// arrive, makes no difference.
     async fn settle(&mut self, sent: Sent) -> Result<bool, Trouble> {
-        let path = commit::path(&self.generation, self.applied + 1);
-        let found = match self.get(path).await {
-            Ok(None) => self.check().await.map(|()| None),
-            found => found,
+        let read = match self.ask(false, usize::from(!sent.written), true).await {
+            Ok((_, read)) => read.into_iter().next().transpose().map_err(Trouble::from),
+            Err(trouble) => Err(trouble),
         };
-        let found = match found {
-            Ok(found) => found,
+        let body = match read {
+            Ok(None) => sent.body.clone(),
+            Ok(Some(Some(body))) => body,
+            Ok(Some(None)) => return self.create(sent, true).await,
             Err(trouble) => {
                 self.sent = Some(sent);
                 return Err(trouble);
             }
         };
-        let Some(body) = found else { return self.create(sent, true).await };
         match self.apply(&body, &sent.requests).await {
             Ok(read) if read.id == sent.id => self.wrote(sent.requests, read.cleared).await?,
             Ok(_) => self.requeue(sent.requests),
             Err(trouble) => {
                 self.sent = Some(sent);
-                return Err(trouble);
+                let Trouble::Unreadable(why) = trouble else { return Err(trouble) };
+                self.unreadable(&why);
             }
         }
         Ok(true)
@@ -454,15 +696,7 @@ impl Worker {
     /// is no longer needed there cleared after (docs/local/drive.md#网盘里的文件). When that fails, joining
     /// devices and those far behind read an earlier one.
     async fn keep_snapshot(&self) {
-        let (db, dir) = (self.db.clone(), self.dir.join("sync"));
-        let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
-        let bytes = match taken {
-            Ok(bytes) => bytes,
-            Err(e) => {
-                tracing::error!("taking a snapshot: {e:#}");
-                return;
-            }
-        };
+        let Some(bytes) = self.take_snapshot().await else { return };
         let (remote, generation, number, now) = (self.remote.borrow().clone(), self.generation.clone(), self.applied, self.clock.now());
         crate::spawn_blocking(move || {
             let kept = remote
@@ -472,6 +706,13 @@ impl Worker {
                 tracing::warn!(error = f.message(), number, "keeping a snapshot in the drive");
             }
         });
+    }
+
+    /// The data at this number, as a snapshot has it; none when it could not be taken, which is logged.
+    async fn take_snapshot(&self) -> Option<Vec<u8>> {
+        let (db, dir) = (self.db.clone(), self.dir.join("sync"));
+        let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
+        taken.inspect_err(|e| tracing::error!("taking a snapshot: {e:#}")).ok()
     }
 
     /// Puts back requests that were not written, first in line; those given up on, told they may
@@ -488,35 +729,22 @@ impl Worker {
     async fn upload(&mut self, items: &[Item]) -> Result<Option<usize>, Trouble> {
         for (i, item) in items.iter().enumerate() {
             for id in item.attached() {
-                if self.uploaded.contains(&id) {
+                if self.uploads.has(id) {
                     continue;
                 }
-                if !self.upload_file(id).await? {
+                let (files, generation) = (self.files.clone(), self.generation.clone());
+                if !self.call(move |r| Ok(uploads::put(r, &files, &generation, id))).await?? {
                     return Ok(Some(i));
                 }
-                self.uploaded.insert(id);
+                self.uploads.found(id);
             }
         }
         Ok(None)
     }
 
-    /// Puts attachment `id`'s file into the drive, when it is here: whether what is there is it.
-    async fn upload_file(&self, id: FileId) -> Result<bool, Trouble> {
-        let files = self.files.clone();
-        let here = crate::spawn_blocking(move || files.here(id)).await.expect("reading a file panicked").map_err(ApiError::from)?;
-        let Some(bytes) = here else { return Ok(true) };
-        let path = commit::file_path(&self.generation, id);
-        self.call(move |r| match r.create(&path, &bytes)? {
-            Created::Written => Ok(true),
-            // There from an earlier try, or another device's file under the same id.
-            Created::Exists => Ok(r.get(&path)?.is_some_and(|there| there == bytes)),
-        })
-        .await
-    }
-
     /// Reads snapshot `number` in place of the commits up to it (docs/local/drive.md#运行).
-    async fn swap(&mut self, number: i64) -> Result<(), Trouble> {
-        let path = format!("{}/snapshots/{number}.db.gz", self.generation);
+    async fn swap(&mut self, number: i64, file: &str) -> Result<(), Trouble> {
+        let path = format!("{}/snapshots/{file}", self.generation);
         // Deleted since it was listed: two newer ones were kept meanwhile.
         let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown(tr!("网盘中的快照刚刚被清理"))))?;
         let dir = self.dir.join("sync");
@@ -553,7 +781,13 @@ impl Worker {
 
     /// Whether `nexttodo.json` points to this generation.
     async fn check(&mut self) -> Result<(), Trouble> {
-        match self.get(setup::POINTER.into()).await?.map(|b| setup::Pointer::read(&b)).transpose()? {
+        let found = self.get(setup::POINTER.into()).await?;
+        self.pointed(found)
+    }
+
+    /// The same, `nexttodo.json` having been read as `found`.
+    fn pointed(&mut self, found: Option<Vec<u8>>) -> Result<(), Trouble> {
+        match found.map(|b| setup::Pointer::read(&b)).transpose()? {
             Some(p) if p.id == self.generation => {
                 self.checked = Some(self.clock.now());
                 Ok(())
@@ -588,9 +822,17 @@ impl Worker {
                     .collect::<Result<_, _>>()?)
             })
             .await?;
-        for id in ids {
+        for some in ids.chunks(uploads::AT_ONCE) {
+            let (some, files, g) = (some.to_vec(), self.files.clone(), g.clone());
             // A generation's first: whatever is there was put there by this device.
-            self.upload_file(id).await?;
+            let put = move |r: &dyn Remote| {
+                std::thread::scope(|s| {
+                    let (files, g) = (&files, &g);
+                    let going: Vec<_> = some.iter().map(|&id| s.spawn(move || uploads::put(r, files, g, id))).collect();
+                    going.into_iter().try_for_each(|went| went.join().expect("uploading a file panicked").map(drop))
+                })
+            };
+            self.call(move |r| Ok(put(r))).await??;
         }
         let path = format!("{g}/snapshots/0.db.gz");
         self.call(move |r| r.create(&path, &snapshot)).await?;
@@ -727,18 +969,11 @@ impl Worker {
 }
 
 /// `n` commits of `generation` from number `from` on, read at once.
-fn read_ahead(r: &dyn Remote, generation: &str, from: i64, n: usize) -> Vec<Result<Option<Vec<u8>>, Failed>> {
+pub(super) fn read_ahead(r: &dyn Remote, generation: &str, from: i64, n: usize) -> Vec<Read> {
     std::thread::scope(|s| {
         let reads: Vec<_> = (from..).take(n).map(|number| s.spawn(move || r.get(&commit::path(generation, number)))).collect();
         reads.into_iter().map(|read| read.join().expect("drive request panicked")).collect()
     })
-}
-
-/// The numbers of the snapshots among `names`, a generation's `snapshots/`, in order.
-pub(super) fn snapshots(names: &[String]) -> Vec<i64> {
-    let mut numbers: Vec<i64> = names.iter().filter_map(|n| n.strip_suffix(".db.gz")?.parse().ok()).collect();
-    numbers.sort_unstable();
-    numbers
 }
 
 /// Whether `name` is that of a generation's folder, or of anything NextTodo names by a UUIDv7.
@@ -763,7 +998,8 @@ fn made_at(id: Uuid) -> Option<i64> {
 
 /// Clears what generation `generation` of the drive no longer needs, at `now` (docs/local/drive.md#网盘里的文件).
 pub(super) fn clear(r: &dyn Remote, generation: &str, now: i64) -> Result<(), Failed> {
-    let numbers = snapshots(&r.list(&format!("{generation}/snapshots"))?);
+    let names = r.list(&format!("{generation}/snapshots"))?;
+    let (numbers, mends) = (snapshot::numbers(&names), snapshot::mends(&names));
     // The latest two stay; one before them goes with the commits before it, once old enough.
     for &number in &numbers[..numbers.len().saturating_sub(2)] {
         let head = r.get(&commit::path(generation, number))?;
@@ -787,6 +1023,10 @@ pub(super) fn clear(r: &dyn Remote, generation: &str, now: i64) -> Result<(), Fa
             there = last > 0 && r.get(&commit::path(generation, last))?.is_some();
         }
         r.delete(&format!("{generation}/snapshots/{number}.db.gz"))?;
+    }
+    // Kept for a commit that can't be read: a later one of the usual has it too.
+    for number in mends.into_iter().filter(|n| numbers.last().is_some_and(|last| last >= n)) {
+        r.delete(&format!("{generation}/snapshots/{}", snapshot::mended(number)))?;
     }
     // Left by writes and by enabling cut short, or lost to another device.
     let stale = |name: &str| named_at(name).is_some_and(|at| now - at > DAY_MS);

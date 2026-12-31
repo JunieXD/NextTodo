@@ -10,7 +10,7 @@ use quick_xml::events::Event;
 use ureq::http::{Request, Response};
 use uuid::Uuid;
 
-use super::http::{self, Refusal, encode, transport};
+use super::http::{self, Client, Refusal, encode};
 use super::remote::{Created, Failed, Remote};
 
 fn refused(res: Response<ureq::Body>) -> Failed {
@@ -18,7 +18,7 @@ fn refused(res: Response<ureq::Body>) -> Failed {
 }
 
 pub(crate) struct WebDav {
-    agent: ureq::Agent,
+    client: Client,
     /// The folder's address, ending in `/`.
     root: String,
     /// None for a drive anyone may use, with no user nor password given.
@@ -36,14 +36,14 @@ impl WebDav {
         root.push('/');
         let authorization =
             (!user.is_empty() || !password.is_empty()).then(|| format!("Basic {}", BASE64.encode(format!("{user}:{password}"))));
-        WebDav { agent: http::agent(), root, authorization }
+        WebDav { client: Client::new(), root, authorization }
     }
 
     fn url(&self, path: &str) -> String {
         format!("{}{path}", self.root)
     }
 
-    fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Response<ureq::Body>, Failed> {
+    fn request<'a>(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &'a [u8]) -> Result<Request<&'a [u8]>, Failed> {
         let mut req = Request::builder().method(method).uri(self.url(path));
         if let Some(a) = &self.authorization {
             req = req.header("Authorization", a);
@@ -51,14 +51,18 @@ impl WebDav {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let req = req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
-        self.agent.run(req).map_err(transport)
+        req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))
+    }
+
+    /// Sends a request that comes to the same done twice.
+    fn ask(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Response<ureq::Body>, Failed> {
+        self.client.ask(|| self.request(method, path, headers, body))
     }
 }
 
 impl Remote for WebDav {
     fn get(&self, path: &str) -> Result<Option<Vec<u8>>, Failed> {
-        let res = self.send("GET", path, &[], &[])?;
+        let res = self.ask("GET", path, &[], &[])?;
         match res.status().as_u16() {
             200 => http::body(res).map(Some),
             404 => Ok(None),
@@ -69,12 +73,17 @@ impl Remote for WebDav {
     fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
         let tmp = format!("tmp/{}", Uuid::now_v7());
         // Nothing is in place until the move: a failure here leaves at most a file in `tmp/`.
-        let put = self.send("PUT", &tmp, &[], body).map_err(Failed::not_done)?;
+        let put = if body.len() <= http::SMALL {
+            self.ask("PUT", &tmp, &[], body)
+        } else {
+            self.client.send(self.request("PUT", &tmp, &[], body)?)
+        };
+        let put = put.map_err(Failed::not_done)?;
         match put.status().as_u16() {
             200 | 201 | 204 => {}
             _ => return Err(refused(put).not_done()),
         }
-        let res = self.send("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?;
+        let res = self.client.send(self.request("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?)?;
         match res.status().as_u16() {
             201 | 204 => Ok(Created::Written),
             // 412 as WebDAV has it, 409 from Jianguoyun. The folders it goes in are made beforehand, so
@@ -95,7 +104,7 @@ impl Remote for WebDav {
     }
 
     fn delete(&self, path: &str) -> Result<(), Failed> {
-        let res = self.send("DELETE", path, &[], &[])?;
+        let res = self.ask("DELETE", path, &[], &[])?;
         match res.status().as_u16() {
             200 | 204 | 404 => Ok(()),
             _ => Err(refused(res)),
@@ -104,7 +113,7 @@ impl Remote for WebDav {
 
     fn list(&self, dir: &str) -> Result<Vec<String>, Failed> {
         const ASK: &[u8] = br#"<?xml version="1.0" encoding="utf-8"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>"#;
-        let res = self.send("PROPFIND", &http::folder(dir), &[("Depth", "1"), ("Content-Type", "application/xml")], ASK)?;
+        let res = self.ask("PROPFIND", &http::folder(dir), &[("Depth", "1"), ("Content-Type", "application/xml")], ASK)?;
         match res.status().as_u16() {
             207 => listed(&http::body(res)?),
             404 => Ok(Vec::new()),
@@ -113,12 +122,16 @@ impl Remote for WebDav {
     }
 
     fn mkdir(&self, dir: &str) -> Result<(), Failed> {
-        let res = self.send("MKCOL", &http::folder(dir), &[], &[])?;
+        let res = self.ask("MKCOL", &http::folder(dir), &[], &[])?;
         match res.status().as_u16() {
             // 405: it is there already.
             200 | 201 | 405 => Ok(()),
             _ => Err(refused(res)),
         }
+    }
+
+    fn renew(&self) {
+        self.client.renew();
     }
 }
 
@@ -196,11 +209,7 @@ mod tests {
                 write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
             }
         });
-        // Straight to it, whatever proxy the environment names.
-        let at = |user, password| WebDav {
-            agent: ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().into(),
-            ..WebDav::new(&url, user, password, "NextTodo")
-        };
+        let at = |user, password| WebDav { client: Client::of(http::direct), ..WebDav::new(&url, user, password, "NextTodo") };
         assert!(matches!(at("", "").get("nexttodo.json"), Ok(None)));
         assert!(at("u", "p").get("nexttodo.json").is_err());
     }

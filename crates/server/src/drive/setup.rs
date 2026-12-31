@@ -13,14 +13,13 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use super::commit;
 use super::remote::{Created, Failed, Remote};
 #[cfg(not(target_family = "wasm"))]
 use super::s3::S3;
 #[cfg(not(target_family = "wasm"))]
 use super::webdav::WebDav;
-use super::worker::{self, read_in, snapshots};
-use super::{Drive, Status, Trouble, WAIT, snapshot};
+use super::worker::{self, read_ahead, read_in};
+use super::{AHEAD, Drive, Status, Trouble, WAIT, snapshot};
 use crate::auth::Auth;
 use crate::error::{ApiError, Json, Said};
 use crate::{AppState, Db, backup, store};
@@ -288,7 +287,10 @@ pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Ar
     .await
     .expect("probing panicked")?;
     if !same {
-        return Err(ApiError::invalid(tr!("该文件夹中不是正在同步的数据，请检查地址和文件夹"), Some("folder".into())));
+        return Err(ApiError::invalid(
+            tr!("该文件夹中不是正在同步的数据。请检查地址和文件夹；要换用其中的数据，请先停止同步，再重新开启。"),
+            Some("folder".into()),
+        ));
     }
     // Stopped by itself meanwhile, its folder taken by another device's data say.
     if !st.drive.current().await.is_some_and(|d| Arc::ptr_eq(&d, &drive)) {
@@ -433,11 +435,30 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
     let (number, snapshot, commits) = crate::spawn_blocking(move || -> Result<_, ApiError> {
         let incomplete = || ApiError::invalid(tr!("网盘中的数据不完整：缺少快照"), None);
         let listed = remote.list(&format!("{g}/snapshots")).map_err(failed)?;
-        let number = *snapshots(&listed).last().ok_or_else(incomplete)?;
-        let snapshot = remote.get(&format!("{g}/snapshots/{number}.db.gz")).map_err(failed)?.ok_or_else(incomplete)?;
+        let mut number = *snapshot::numbers(&listed).last().ok_or_else(incomplete)?;
+        let mut file = format!("{number}.db.gz");
+        // One kept for a commit that can't be read is of use here just the same (docs/local/drive.md#坏了的提交).
+        if let Some(later) = snapshot::past(&listed, number + 1) {
+            (number, file) = later;
+        }
+        let snapshot = remote.get(&format!("{g}/snapshots/{file}")).map_err(failed)?.ok_or_else(incomplete)?;
         let mut commits = Vec::new();
-        while let Some(body) = remote.get(&commit::path(&g, number + 1 + i64::try_from(commits.len()).expect("few"))).map_err(failed)? {
-            commits.push(body);
+        loop {
+            let next = number + 1 + i64::try_from(commits.len()).expect("few");
+            let read = read_ahead(remote.as_ref(), &g, next, AHEAD);
+            let read = read.into_iter().map_while(Result::transpose).collect::<Result<Vec<_>, _>>().map_err(failed)?;
+            let all = read.len() == AHEAD;
+            commits.extend(read);
+            if !all {
+                break;
+            }
+        }
+        // Another device has what the one that can't be read did (docs/local/drive.md#坏了的提交).
+        let unreadable = |body: &Vec<u8>| matches!(worker::parse(body), Err(Trouble::Unreadable(_)));
+        if let Some((n, _)) = (number + 1..).zip(&commits).find(|(_, body)| unreadable(body)) {
+            tracing::error!(number = n, "a commit in the drive can't be read, joining");
+            remote.create(&format!("{g}/snapshots/{}", snapshot::wanted(n)), b"{}").map_err(failed)?;
+            return Err(ApiError::unavailable(Trouble::Broken.message()));
         }
         Ok((number, snapshot, commits))
     })

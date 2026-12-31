@@ -4,6 +4,19 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### Improvements
+
+#### AI and agents
+
+- An agent reading your data has changes from other devices brought in first, when the app hasn't checked the drive for a while.
+
+#### Accounts and sync
+
+- Syncing through a drive is faster: writing changes to it, and bringing in those from other devices as the app opens, take much less time, and changes from other devices show sooner while you use the app.
+- Syncing through a drive uses less data: it is checked less often while no window is showing, and an attachment it doesn't take is tried again at growing intervals.
+- Other changes no longer wait for an attachment to finish uploading before they sync.
+- When you change the drive's account and the folder holds other data, the message now says how to switch to it.
+
 ### Fixes
 
 #### Tasks
@@ -23,6 +36,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - Fixed words on the buttons of notices running out of them with the largest text, or in English on narrow phones.
+
+#### Accounts and sync
+
+- Fixed one damaged change on the drive keeping the other devices from syncing for good.
 
 ## 1.9.1528 · 2026-12-31
 

@@ -347,6 +347,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 |---|---|---|
 | 客户端 → 服务端 | `{type: "hello", token?, since, user}` | 连接后 10 秒内必须发的第一条。网页靠 Cookie 认证可以不带 `token`；App 的 WebView 不能给 WebSocket 加请求头，所以带在这里。`user` 是本地副本所属的用户 ID：登录的已经是别人（比如在另一个标签页换了账号）时，连接以 `unauthenticated` 失败，这份副本不会收到别人的数据，也不会把改动提交到别人名下 |
 | 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?, plugins?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs`、`devices` 和 `plugins`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)、设备的列表和内置插件的启用：服务端还不能存它们时下载的副本里没有，升级时迁移出来的也不在改动里，连上就有了 |
+| 客户端 → 服务端 | `{type: "shown"}`、`{type: "hidden"}` | 页面变得看得见、看不见了，只发给 App 自己的服务端：都看不见时它少查网盘，见[借网盘同步](local/drive.md#运行)。没说过的当作看得见 |
 | 服务端 → 客户端 | `{type: "resync"}` | `since` 超出保留期或服务端恢复过快照，客户端重新下载 `/snapshot` |
 | 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式和大小同 `POST /mutations`；更长的消息会让服务端直接断开连接，没有回应 |
 | 服务端 → 客户端 | `{type: "ack", id, seq}` | 改动已生效，`seq` 是它的序号（重复提交时是第一次生效时的序号） |

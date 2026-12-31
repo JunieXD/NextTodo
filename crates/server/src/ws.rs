@@ -33,7 +33,7 @@ use ts_rs::TS;
 
 use crate::AppState;
 use crate::auth::{self, Auth};
-use crate::drive::{Maker, Route};
+use crate::drive::{InSight, Maker, Route};
 use crate::error::{ApiError, ErrorBody, from_value};
 use crate::rt::{self, Instant};
 use crate::runs::{self, RanError, Seat};
@@ -68,9 +68,15 @@ pub enum ClientMessage {
         #[ts(as = "Mutation")]
         mutation: Value,
     },
+    /// Whether the page is in sight, as it comes and goes: until it says so, it counts as in sight. Said to the app's own
+    /// server alone, which looks at the drive less often with none in sight (docs/local/drive.md#运行).
+    Shown,
+    Hidden,
     /// The plugins whose actions for agents this device runs now: enabled here, and it unlocked
     /// (docs/design/plugins/agent.md). Each says all of them, replacing the one before.
-    Runs { plugins: Vec<PluginId> },
+    Runs {
+        plugins: Vec<PluginId>,
+    },
     /// What run `id` came to: its result, or why there is none.
     Ran {
         id: RunId,
@@ -328,6 +334,7 @@ async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<Strin
     let (answers, mut answered) = mpsc::unbounded_channel();
     // A device of the user's, signed in, may run plugins' actions; an agent's token can't.
     let seat = auth.via().is_none().then(|| st.runners.seat(&auth.user_id, answers.clone()));
+    let mut page = st.drive.page();
     let mut ping = rt::interval(PING_EVERY);
     ping.tick().await;
     // A client that stopped answering is gone, even if the connection looks open.
@@ -337,7 +344,7 @@ async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<Strin
             msg = link.recv() => match msg {
                 Some(Ok(Heard::Text(text))) => {
                     heard = Instant::now();
-                    if let Err(e) = handle(&st, link, (&secret, asked), &text, &answers, seat.as_ref()).await? {
+                    if let Err(e) = handle(&st, link, (&secret, asked), &text, &answers, seat.as_ref(), &mut page).await? {
                         return fail(link, e).await;
                     }
                 }
@@ -429,9 +436,14 @@ async fn handle<L: Link>(
     text: &str,
     answers: &mpsc::UnboundedSender<Result<ServerMessage, ApiError>>,
     seat: Option<&Seat>,
+    page: &mut InSight,
 ) -> Result<Result<(), ApiError>, L::Error> {
     let mutation = match serde_json::from_str::<ClientMessage>(text) {
         Ok(ClientMessage::Mutate { mutation }) => mutation,
+        Ok(said @ (ClientMessage::Shown | ClientMessage::Hidden)) => {
+            page.set(matches!(said, ClientMessage::Shown));
+            return Ok(Ok(()));
+        }
         Ok(ClientMessage::Runs { plugins }) => {
             let Some(seat) = seat else { return Ok(Err(ApiError::forbidden(tr!("API 令牌不能运行插件的动作")))) };
             return Ok(runs::offered(st, seat, plugins.into_iter().collect()).await);

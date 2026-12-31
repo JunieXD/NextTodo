@@ -85,6 +85,89 @@ export interface Hooks {
 /** How many recent changes are kept for undo. */
 const LOG_SIZE = 200;
 
+/** Which operations come to the same made before a file is attached or after, as long as they name neither it nor the AI
+ * job it is of; the others may reach its task, its folder or the change itself without a word of them. */
+const APART: Record<Op["op"], boolean> = {
+  "folder.create": true,
+  "folder.update": false,
+  "folder.delete": false,
+  "task.create": true,
+  "task.update": true,
+  "task.drop": true,
+  "task.delete": true,
+  "tag.rename": true,
+  "tag.delete": true,
+  "completion.update": true,
+  "completion.delete": true,
+  "completion.restore": true,
+  "completion.undo": false,
+  "dep.add": true,
+  "dep.remove": true,
+  "attachment.add": true,
+  "attachment.update": false,
+  "attachment.save": false,
+  "attachment.delete": false,
+  "ai_job.create": true,
+  "ai_job.retry": true,
+  "ai_job.delete": true,
+  "share.add": false,
+  "share.remove": false,
+  "share.role": false,
+  "prefs.set": true,
+  "device.set": true,
+  "device.request": true,
+  "device.alias": true,
+  "device.note": true,
+  "device.remove": true,
+  "plugin.enable": true,
+  "plugin.scope": true,
+  "plugin.auto_update": true,
+  "plugin.ai": true,
+  "plugin.install": false,
+  "plugin.rollback": false,
+  "plugin.remove": false,
+  "plugin.set": true,
+  "plugin.badge": true,
+  "plugin.mark": true,
+  "plugin.card": true,
+  "reminder.handle": true,
+  "next.order": true,
+  undo: false,
+};
+
+const hasFiles = (m: Mutation) => m.ops.some((op) => op.op === "attachment.add" || op.op === "attachment.save");
+
+/** A change with files, for others to go before it: whether it does nothing but add them (`alone`), to a task or an AI job
+ * made with it; the ids it makes things by; and the tasks and jobs the files are of, which are to be there still. */
+interface WithFiles {
+  alone: boolean;
+  names: string[];
+  owners: string[];
+}
+
+function withFiles(m: Mutation): WithFiles {
+  const names: string[] = [m.id];
+  const owners: string[] = [];
+  let alone = true;
+  for (const op of m.ops) {
+    if (op.op === "attachment.add") {
+      names.push(op.id);
+      owners.push((op.task_id ?? op.job_id)!);
+    } else if (op.op === "ai_job.create") names.push(op.id);
+    else alone = false;
+  }
+  return { alone, names, owners };
+}
+
+/** Whether `m` may go before a change with files made before it: neither rests on the other. */
+function passes(m: Mutation, { alone, names, owners }: WithFiles) {
+  if (!alone || !m.ops.every((op) => APART[op.op])) return false;
+  // Files go to a task still there, and stay in the order they were added to it.
+  const after = m.ops.some((op) => (op.op === "task.delete" && owners.includes(op.id)) || (op.op === "attachment.add" && owners.includes((op.task_id ?? op.job_id)!)));
+  const text = JSON.stringify(m.ops);
+  return !after && !names.some((id) => text.includes(id));
+}
+
 export class Store {
   private readonly base: Data;
   private seq: number;
@@ -168,8 +251,9 @@ export class Store {
   }
 
   /** Changes saved and still waiting for the server that can go now, in the order they were made.
-   * One with files, adding attachments or saving into one, goes once they are uploaded, and those after
-   * it once the server has it: should its files be missing there, it goes again, still before them. */
+   * One with files, adding attachments or saving into one, goes once they are uploaded; those after it go meanwhile
+   * up to the first that may rest on it, which goes once the server has it: should its files be missing there, it goes
+   * again, still before that one (docs/web.md#附件). */
   get unconfirmed(): Mutation[] {
     return this.sendable().ready;
   }
@@ -177,17 +261,20 @@ export class Store {
   /** What can go now, and the change waiting for its files, if any. */
   private sendable(): { ready: Mutation[]; waiting?: Mutation } {
     const ready: Mutation[] = [];
+    let waiting: Mutation | undefined;
+    const before: WithFiles[] = [];
     for (const { mutation: m } of this.outbox) {
       if (this.saving.has(m.id)) continue;
-      if (!m.ops.some((op) => op.op === "attachment.add" || op.op === "attachment.save")) {
+      if (!before.every((files) => passes(m, files))) break;
+      if (!hasFiles(m)) {
         ready.push(m);
         continue;
       }
-      if (!this.hooks.uploaded(m)) return { ready, waiting: m };
-      ready.push(m);
-      break;
+      before.push(withFiles(m));
+      if (this.hooks.uploaded(m)) ready.push(m);
+      else waiting ??= m;
     }
-    return { ready };
+    return { ready, waiting };
   }
 
   /** The connection has caught up: everything still unconfirmed that can go goes again. */

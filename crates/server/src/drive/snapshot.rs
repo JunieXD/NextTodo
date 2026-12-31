@@ -14,6 +14,43 @@ use uuid::Uuid;
 
 use crate::{Db, db};
 
+/// The numbers of the snapshots among `names`, a generation's `snapshots/`, in order.
+pub(super) fn numbers(names: &[String]) -> Vec<i64> {
+    let mut numbers: Vec<i64> = names.iter().filter_map(|n| n.strip_suffix(".db.gz")?.parse().ok()).collect();
+    numbers.sort_unstable();
+    numbers
+}
+
+/// The file there with which a device that can't read commit `number` asks for a snapshot from after it.
+pub(super) fn wanted(number: i64) -> String {
+    format!("{number}.wanted")
+}
+
+/// The snapshot kept for it, at commit `number`: under a name of its own, for it is no multiple of `SNAPSHOT_EVERY`, which
+/// clearing the commits, by older versions too, takes the others to be.
+pub(super) fn mended(number: i64) -> String {
+    format!("{number}.mend")
+}
+
+/// The commits of the files among `names` that end in `.<kind>`: those asked for, or those the snapshots kept for them are at.
+fn numbered(names: &[String], kind: &str) -> Vec<i64> {
+    names.iter().filter_map(|n| n.strip_suffix(kind)?.strip_suffix('.')?.parse().ok()).collect()
+}
+
+pub(super) fn asked_for(names: &[String]) -> Vec<i64> {
+    numbered(names, "wanted")
+}
+
+pub(super) fn mends(names: &[String]) -> Vec<i64> {
+    numbered(names, "mend")
+}
+
+/// The snapshot among `names` to read in place of commit `number`, which can't be, and those up to it: its commit and its file.
+pub(super) fn past(names: &[String], number: i64) -> Option<(i64, String)> {
+    let kept = numbers(names).into_iter().map(|n| (n, format!("{n}.db.gz")));
+    kept.chain(mends(names).into_iter().map(|n| (n, mended(n)))).filter(|(n, _)| *n >= number).max()
+}
+
 /// The shared data in `db` now, gzipped. The copy is made in `dir` in one step, holding the
 /// database only for that, and deleted after.
 pub(crate) fn take(db: &Db, dir: &Path) -> anyhow::Result<Vec<u8>> {

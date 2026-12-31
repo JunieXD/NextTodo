@@ -366,6 +366,9 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
         // The read and the sequence number come from the same call on the one connection: no
         // change can come between them.
         Call::Read(run) => {
+            if let Some(drive) = st.drive.current().await {
+                drive.fresh().await;
+            }
             return st
                 .db
                 .call(move |c| {

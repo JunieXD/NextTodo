@@ -1,13 +1,14 @@
 //! What the WebDAV and S3 clients share: the HTTP client, and what a failed request means.
 
 use std::io::ErrorKind;
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use nexttodo_core::tr;
 use quick_xml::Reader;
 use quick_xml::events::{BytesRef, Event};
 use ureq::Timeout;
-use ureq::http::Response;
+use ureq::http::{Request, Response};
 use ureq::unversioned::resolver::DefaultResolver;
 use ureq::unversioned::transport::{ConnectionDetails, Connector, DefaultConnector};
 
@@ -18,11 +19,90 @@ const MAX_READ: u64 = 512 * 1024 * 1024;
 
 /// How long a drive may take to answer a request, in seconds.
 const ANSWER: u64 = 60;
+/// How long it may the first time, for one that may be sent again: it may have gone out on a connection that is no
+/// more, unknown here, the computer having slept or changed networks since.
+const QUICK: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(10) };
+/// A file up to this size is through in no time: with no answer soon, it is not still on its way.
+pub(crate) const SMALL: usize = 64 * 1024;
+/// How long a connection is kept for the next request, where the drive does too: longer than from one look at the drive to
+/// the next (docs/local/drive.md#用量).
+const KEPT: Duration = Duration::from_secs(75);
 
 /// A connection that broke off: the network, a proxy, or a gateway before the drive.
 const CUT: [ErrorKind; 4] = [ErrorKind::ConnectionReset, ErrorKind::ConnectionAborted, ErrorKind::BrokenPipe, ErrorKind::UnexpectedEof];
 
-pub(crate) fn agent() -> ureq::Agent {
+/// The HTTP client of a drive, with the connections it keeps.
+pub(crate) struct Client {
+    agent: RwLock<ureq::Agent>,
+    make: fn() -> ureq::Agent,
+}
+
+impl Client {
+    pub(crate) fn new() -> Client {
+        Client::of(agent)
+    }
+
+    pub(super) fn of(make: fn() -> ureq::Agent) -> Client {
+        Client { agent: RwLock::new(make()), make }
+    }
+
+    fn agent(&self) -> ureq::Agent {
+        self.agent.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Sends `req`, once.
+    pub(crate) fn send(&self, req: Request<impl ureq::AsSendBody>) -> Result<Response<ureq::Body>, Failed> {
+        self.agent().run(req).map_err(transport)
+    }
+
+    /// Sends the request `make` makes, and once more on a new connection when the one it went out on broke off or
+    /// brings no answer soon: only for what comes to the same done twice.
+    pub(crate) fn ask<B: ureq::AsSendBody>(&self, make: impl Fn() -> Result<Request<B>, Failed>) -> Result<Response<ureq::Body>, Failed> {
+        let agent = self.agent();
+        match agent.run(agent.configure_request(make()?).timeout_recv_response(Some(QUICK)).build()) {
+            Err(e) if gone(&e) => {
+                tracing::debug!("asking the drive again on a new connection: {e}");
+                self.renew();
+                self.send(make()?)
+            }
+            answered => answered.map_err(transport),
+        }
+    }
+
+    /// Sends `req`, a small one, once: with no answer soon, whether it was done is to be found out.
+    pub(crate) fn once(&self, req: Request<impl ureq::AsSendBody>) -> Result<Response<ureq::Body>, Failed> {
+        let agent = self.agent();
+        agent.run(agent.configure_request(req).timeout_recv_response(Some(QUICK)).build()).map_err(|e| {
+            if gone(&e) {
+                self.renew();
+            }
+            match e {
+                ureq::Error::Timeout(Timeout::RecvResponse) => silent(QUICK.as_secs()),
+                e => transport(e),
+            }
+        })
+    }
+
+    /// Lets go of the connections kept.
+    pub(crate) fn renew(&self) {
+        *self.agent.write().unwrap_or_else(PoisonError::into_inner) = (self.make)();
+    }
+}
+
+/// Whether the connection a request went out on broke off, or may have.
+fn gone(e: &ureq::Error) -> bool {
+    match e {
+        ureq::Error::Timeout(Timeout::RecvResponse) => true,
+        ureq::Error::Io(io) => CUT.contains(&io.kind()),
+        _ => false,
+    }
+}
+
+fn silent(seconds: u64) -> Failed {
+    Failed::Unknown(tr!("网盘 {{seconds}} 秒没有回应", seconds = seconds))
+}
+
+fn agent() -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         .tls_config(crate::tls::ureq())
         .middleware(crate::proxy::by_system)
@@ -33,6 +113,7 @@ pub(crate) fn agent() -> ureq::Agent {
         .max_redirects(0)
         // The commits read at once, each on a connection of its own.
         .max_idle_connections_per_host(super::AHEAD)
+        .max_idle_age(KEPT)
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(ANSWER)))
         .timeout_global(Some(Duration::from_secs(600)))
@@ -71,7 +152,7 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
         e if crate::tls::certificate(&e) => Failed::Unsent(tr!("网盘的 HTTPS 证书无效，请检查地址")),
         ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => Failed::Unsent(tr!("网盘的地址无效")),
         // Sent, and so maybe done, from here on.
-        ureq::Error::Timeout(Timeout::RecvResponse) => Failed::Unknown(tr!("网盘 {{seconds}} 秒没有回应", seconds = ANSWER)),
+        ureq::Error::Timeout(Timeout::RecvResponse) => silent(ANSWER),
         ureq::Error::Timeout(_) => Failed::Unknown(tr!("和网盘传输超时")),
         ureq::Error::Io(e) if CUT.contains(&e.kind()) => {
             Failed::Unknown(tr!("和网盘的连接断了，请检查网络和代理；网盘前面有网关或内网穿透的，看看它的日志"))
@@ -179,9 +260,81 @@ pub(crate) fn encode(s: &str) -> String {
         .collect()
 }
 
+/// An agent straight to a server on this computer, whatever proxy the environment names.
+#[cfg(test)]
+pub(super) fn direct() -> ureq::Agent {
+    ureq::Agent::config_builder().proxy(None).http_status_as_error(false).max_idle_age(KEPT).build().into()
+}
+
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::mpsc;
+
     use super::*;
+
+    /// A server answering the first request of its first connection, and all of the others; what it does with the second of
+    /// the first, `then` says. The requests heard, by connection.
+    fn server(then: fn(TcpStream)) -> (String, mpsc::Receiver<usize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a", listener.local_addr().unwrap());
+        let (heard, requests) = mpsc::channel();
+        std::thread::spawn(move || {
+            for (n, stream) in listener.incoming().map(Result::unwrap).enumerate() {
+                let heard = heard.clone();
+                std::thread::spawn(move || {
+                    let (mut lines, mut out) = (BufReader::new(stream.try_clone().unwrap()).lines(), stream);
+                    for request in 0.. {
+                        // Its head; none has a body.
+                        if lines.by_ref().map_while(Result::ok).take_while(|l| !l.is_empty()).count() == 0 {
+                            return;
+                        }
+                        let _ = heard.send(n);
+                        if (n, request) == (0, 1) {
+                            return then(out);
+                        }
+                        write!(out, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                    }
+                });
+            }
+        });
+        (url, requests)
+    }
+
+    fn get(url: &str) -> Result<Request<()>, Failed> {
+        Ok(Request::get(url).body(()).unwrap())
+    }
+
+    fn silent_for_long(out: TcpStream) {
+        std::thread::sleep(Duration::from_secs(5));
+        drop(out);
+    }
+
+    #[test]
+    fn what_may_be_asked_twice_is_asked_again_on_a_new_connection_when_the_one_kept_is_gone() {
+        for then in [silent_for_long as fn(TcpStream), drop] {
+            let (url, requests) = server(then);
+            let client = Client::of(direct);
+            for _ in 0..3 {
+                let answer = client.ask(|| get(&url)).unwrap();
+                assert_eq!(body(answer).unwrap(), b"ok");
+            }
+            assert_eq!(requests.try_iter().collect::<Vec<_>>(), [0, 0, 1, 1], "one connection at a time, kept in between");
+        }
+    }
+
+    #[test]
+    fn what_is_to_be_done_once_is_sent_once_and_not_waited_for_long() {
+        let (url, requests) = server(silent_for_long);
+        let client = Client::of(direct);
+        body(client.once(get(&url).unwrap()).unwrap()).unwrap();
+        assert!(matches!(client.once(get(&url).unwrap()), Err(Failed::Unknown(_))));
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), [0, 0]);
+        // What comes after goes on a new connection.
+        body(client.once(get(&url).unwrap()).unwrap()).unwrap();
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), [1]);
+    }
 
     #[test]
     fn a_drive_saying_why_it_turns_a_request_down_is_heard() {
@@ -206,9 +359,7 @@ mod tests {
     #[test]
     fn a_drive_never_reached_is_known_to_have_done_nothing() {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        // Straight to it, whatever proxy the environment names.
-        let config = ureq::Agent::config_builder().proxy(None).build();
-        let agent = ureq::Agent::with_parts(config, Reach::default(), DefaultResolver::default());
+        let agent = ureq::Agent::with_parts(direct().config().clone(), Reach::default(), DefaultResolver::default());
         let failed = transport(agent.get(format!("http://{closed}/")).call().unwrap_err());
         assert!(matches!(failed, Failed::Unsent(_)), "{failed:?}");
     }

@@ -3,7 +3,7 @@
 //! S3 interface writes over it all the same, with its own upload. Requests are signed as AWS Signature Version 4 has it, with HMAC-SHA256; Qiniu's uploads
 //! with HMAC-SHA1, as it has them.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE;
@@ -17,7 +17,7 @@ use sha2::{Digest, Sha256};
 use ureq::http::{Request, Response};
 use uuid::Uuid;
 
-use super::http::{self, Refusal, encode, transport};
+use super::http::{self, Client, Refusal, encode};
 use super::remote::{Created, Failed, Remote};
 
 /// What a bucket turning a request down means: a wrong region is a 400 at some (AWS), a wrong key a 401 at some (Qiniu).
@@ -36,7 +36,7 @@ fn refused(r: Refusal) -> Failed {
 }
 
 pub(crate) struct S3 {
-    agent: ureq::Agent,
+    client: Client,
     /// `https://<host>`, where the bucket is.
     origin: String,
     host: String,
@@ -90,7 +90,7 @@ impl S3 {
             if path_style { (host.to_owned(), format!("/{}", encode(bucket))) } else { (format!("{bucket}.{host}"), String::new()) };
         let prefix = folder.split('/').filter(|p| !p.is_empty()).map(|p| format!("{p}/")).collect();
         Ok(S3 {
-            agent: http::agent(),
+            client: Client::new(),
             origin: format!("{scheme}://{host}"),
             host,
             bucket_path,
@@ -101,15 +101,25 @@ impl S3 {
         })
     }
 
-    /// Sends a request for the object at `path` in the folder, or with a `query`, for the bucket.
-    fn send(
+    /// Sends a request that comes to the same done twice, as `request` makes it.
+    fn ask(&self, method: &str, path: Option<&str>, query: &str) -> Result<Response<ureq::Body>, Failed> {
+        self.client.ask(|| self.request(method, path, query, &[], &[]))
+    }
+
+    /// Writes with `req`, whose body is `size` bytes: once, what is there already being told by its answer alone.
+    fn write(&self, req: Request<impl ureq::AsSendBody>, size: usize) -> Result<Response<ureq::Body>, Failed> {
+        if size <= http::SMALL { self.client.once(req) } else { self.client.send(req) }
+    }
+
+    /// A request for the object at `path` in the folder, or with a `query`, for the bucket.
+    fn request<'a>(
         &self,
         method: &str,
         path: Option<&str>,
         query: &str,
         headers: &[(&str, &str)],
-        body: &[u8],
-    ) -> Result<Response<ureq::Body>, Failed> {
+        body: &'a [u8],
+    ) -> Result<Request<&'a [u8]>, Failed> {
         let uri = match path {
             Some(path) => {
                 format!("{}/{}", self.bucket_path, format!("{}{path}", self.prefix).split('/').map(encode).collect::<Vec<_>>().join("/"))
@@ -127,8 +137,7 @@ impl S3 {
         for (name, value) in signed {
             req = req.header(name, value);
         }
-        let req = req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
-        self.agent.run(req).map_err(transport)
+        req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))
     }
 
     /// Writes `body` at `path` with Qiniu's form upload, which `insertOnly` keeps from writing over a
@@ -150,7 +159,7 @@ impl S3 {
             .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
             .body(form)
             .map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
-        let res = self.agent.run(req).map_err(transport)?;
+        let res = self.write(req, body.len())?;
         match res.status().as_u16() {
             200 => Ok(Created::Written),
             614 => Ok(Created::Exists),
@@ -161,7 +170,7 @@ impl S3 {
 
 impl Remote for S3 {
     fn get(&self, path: &str) -> Result<Option<Vec<u8>>, Failed> {
-        let res = self.send("GET", Some(path), "", &[], &[])?;
+        let res = self.ask("GET", Some(path), "")?;
         match res.status().as_u16() {
             200 => http::body(res).map(Some),
             404 => Ok(None),
@@ -174,7 +183,7 @@ impl Remote for S3 {
             return self.upload(q, path, body);
         }
         let only_new = if self.oss { ("x-oss-forbid-overwrite", "true") } else { ("if-none-match", "*") };
-        let res = self.send("PUT", Some(path), "", &[only_new], body)?;
+        let res = self.write(self.request("PUT", Some(path), "", &[only_new], body)?, body.len())?;
         match (res.status().as_u16(), self.oss) {
             (200, _) => Ok(Created::Written),
             (412, false) => Ok(Created::Exists),
@@ -190,7 +199,7 @@ impl Remote for S3 {
     }
 
     fn delete(&self, path: &str) -> Result<(), Failed> {
-        let res = self.send("DELETE", Some(path), "", &[], &[])?;
+        let res = self.ask("DELETE", Some(path), "")?;
         match res.status().as_u16() {
             200 | 204 | 404 => Ok(()),
             _ => Err(refused(Refusal::of(res))),
@@ -204,7 +213,7 @@ impl Remote for S3 {
             // In order, as the signature has it.
             let from = next.map(|token: String| format!("continuation-token={}&", encode(&token))).unwrap_or_default();
             let query = format!("{from}delimiter=%2F&list-type=2&prefix={}", encode(&prefix));
-            let res = self.send("GET", None, &query, &[], &[])?;
+            let res = self.ask("GET", None, &query)?;
             let page = match res.status().as_u16() {
                 200 => listed(&http::body(res)?, &prefix)?,
                 _ => return Err(refused(Refusal::of(res))),
@@ -220,6 +229,15 @@ impl Remote for S3 {
     /// Object stores have no folders.
     fn mkdir(&self, _: &str) -> Result<(), Failed> {
         Ok(())
+    }
+
+    fn renew(&self) {
+        self.client.renew();
+    }
+
+    /// Object stores don't limit requests as few as these.
+    fn often(&self) -> Duration {
+        Duration::from_secs(5)
     }
 }
 

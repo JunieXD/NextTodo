@@ -1,5 +1,7 @@
 //! The sync task, with several devices on one drive in memory.
 
+mod random;
+
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -92,7 +94,7 @@ struct Device {
     model: Arc<Model>,
     /// Its data directory, deleted with it.
     dir: PathBuf,
-    /// How far its clock is ahead of the system's, in milliseconds.
+    /// How far its clock is ahead of the test's, in milliseconds.
     ahead: Arc<AtomicI64>,
 }
 
@@ -163,9 +165,10 @@ fn device(db: Db, store: &Arc<Store>, model: Arc<Model>, dir: PathBuf) -> Device
     let user = db.hold(|c| c.query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap());
     // Where the app keeps them: beside the database, which a backup takes them with.
     let files = Files::new(dir.join(backup::DB_DIR).join(crate::files::DIR));
-    let (ahead, system) = (Arc::new(AtomicI64::new(0)), Clock::system());
+    let (ahead, began, since) = (Arc::new(AtomicI64::new(0)), Clock::system().now(), Instant::now());
     let by = ahead.clone();
-    let clock = Clock(Arc::new(move || system.now() + by.load(Ordering::SeqCst)));
+    // With the test's time, should that be paused.
+    let clock = Clock(Arc::new(move || began + i64::try_from(since.elapsed().as_millis()).unwrap() + by.load(Ordering::SeqCst)));
     let st = AppState { local: Some(dir.clone()), ..AppState::new(db, clock, files).with_ai(Ai::new(None, model.clone())) };
     Device { st, view: Arc::new(View::new(store.clone())), user, model, dir, ahead }
 }
@@ -499,13 +502,16 @@ async fn a_commit_lost_on_the_way_is_sent_again_and_what_follows_goes_on() {
 async fn a_device_far_behind_reads_several_commits_at_once_and_one_not_read_or_not_there_yet_among_them_again() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
+    assert!(matches!(b.drive().sync(WAIT).await, Synced::Done));
     b.view.set_offline(true);
+    b.ahead.store(3600 * 1000, Ordering::SeqCst);
     for i in 0..40 {
         a.made(json!([{ "op": "task.create", "id": id(), "title": format!("第 {i} 项") }])).await.unwrap();
     }
-    // 2 is read with 3 as if before it was written, then alone; 6 is lost with 5, 7 and 8, then read alone.
+    // Back after an hour, it reads four at once: 2 as if before it was written, then alone; 5 to 7 come one, one and two
+    // at a time, and 9 is lost with 8, 10 and 11, then read alone.
     b.view.read_early("g/log/2.json");
-    b.view.lose_read("g/log/6.json");
+    b.view.lose_read("g/log/9.json");
     b.view.set_offline(false);
     assert!(matches!(b.drive().sync(Duration::from_secs(5)).await, Synced::Done));
     assert_eq!(b.applied(), 40);
@@ -1476,7 +1482,7 @@ async fn of_two_devices_turning_syncing_on_in_one_empty_folder_at_once_one_does_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_device_stops_syncing_before_it_writes_into_a_folder_made_anew() {
+async fn a_device_whose_folder_was_made_anew_stops_syncing_and_keeps_what_it_changes_then() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     a.made(task("一")).await.unwrap();
@@ -1494,8 +1500,12 @@ async fn a_device_stops_syncing_before_it_writes_into_a_folder_made_anew() {
     assert_eq!(a.made(task("二")).await.unwrap_err().code(), "internal");
     assert_eq!(a.st.drive.stopped().unwrap(), Trouble::Replaced.message());
     assert!(a.syncing().is_none());
-    assert!(log(&store).is_empty(), "{:?}", store.paths());
+    // What went up as it found out is in the old folder, which no one reads.
+    until(|| b.syncing().is_some_and(|d| d.status().synced_at.is_some())).await;
+    assert_ne!(b.generation(), "g");
+    assert_eq!(log(&store), ["g/log/2.json"]);
     a.made(task("二")).await.unwrap();
+    assert_eq!(a.titles().len(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1656,6 +1666,326 @@ async fn a_backup_taken_while_syncing_has_the_files_only_in_the_drive_and_those_
     for f in [&f, &deleted] {
         assert!(names.contains(&format!("files/{f}")), "{names:?}");
     }
+}
+
+/// A device that makes changes, and one that has been away for an hour since, with nothing to write.
+async fn one_back_after(changes: usize) -> (Arc<Store>, Vec<Device>) {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    assert!(matches!(b.drive().sync(WAIT).await, Synced::Done));
+    many(a, changes).await;
+    b.ahead.store(3600 * 1000, Ordering::SeqCst);
+    b.view.requests();
+    (store, devices)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_back_from_a_while_away_asks_for_all_it_needs_to_know_at_once() {
+    let (_store, devices) = one_back_after(3).await;
+    let b = &devices[1];
+    // The snapshots' names, four commits, and whether the folder is still the one.
+    b.view.meet(6);
+    assert!(matches!(b.drive().sync(WAIT).await, Synced::Done));
+    assert_eq!(b.applied(), 3);
+    assert_eq!(b.view.requests(), 6, "and nothing else");
+    assert_same(&devices);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_goes_up_as_the_device_asks_whether_the_folder_is_still_the_one() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
+    // It may look once more, asked as it was looking.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    d.view.requests();
+    d.view.meet(2);
+    d.made(task("一")).await.unwrap();
+    assert_eq!(d.view.requests(), 2);
+    many(d, 10).await;
+    assert_eq!(d.view.requests(), 20, "the same for each of those that follow");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_goes_in_while_the_file_of_another_is_on_its_way() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    let (t, file) = (id(), id());
+    d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
+    d.upload(&file, "很大的文件").await.unwrap();
+    let gate = d.view.gate_next_write();
+    let attach =
+        json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("很大的文件"), "task_id": t }]);
+    let attached = crate::spawn(d.change(attach, None));
+    arrived(gate.arrived).await;
+    d.made(task("传附件时改的")).await.unwrap();
+    assert!(!attached.is_finished());
+    // Not all that waited is written.
+    assert!(matches!(d.drive().sync(Duration::from_millis(200)).await, Synced::Pending));
+    gate.open.send(()).unwrap();
+    attached.await.unwrap().unwrap();
+    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
+    assert_eq!(d.view.asked_in(&format!("{}/files", d.generation())), 1);
+    assert_eq!(d.count("SELECT count(*) FROM attachments"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_the_drive_does_not_take_is_tried_again_ever_later_and_the_others_go_on() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    let (t, file) = (id(), id());
+    d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
+    d.upload(&file, "放不下的").await.unwrap();
+    let files = format!("{}/files", d.generation());
+    d.view.refuse(&files, true);
+    let attach =
+        json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("放不下的"), "task_id": t }]);
+    let attached = crate::spawn(d.change(attach, None));
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+    assert_eq!(d.drive().status().problem.as_deref(), Some("refused"));
+    // After 1, 2, 4 … seconds.
+    let tries = d.view.asked_in(&files);
+    assert!((9..=11).contains(&tries), "{tries}");
+    d.made(task("别的")).await.unwrap();
+    assert!(matches!(d.drive().sync(WAIT).await, Synced::HeldUp(_)));
+    // Room was made, and the user asks for it to go now.
+    d.view.refuse(&files, false);
+    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
+    attached.await.unwrap().unwrap();
+    assert_eq!(d.drive().status().problem, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_on_its_way_again_does_not_have_the_drive_looked_at_all_the_while() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    let (t, file) = (id(), id());
+    d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
+    d.upload(&file, "很大的文件").await.unwrap();
+    d.view.fail_writes([Fault::Refused]);
+    let attach =
+        json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("很大的文件"), "task_id": t }]);
+    let attached = crate::spawn(d.change(attach, None));
+    until(|| d.drive().status().problem.is_some()).await;
+    // A second later, held on its way.
+    let gate = d.view.gate_next_write();
+    arrived(gate.arrived).await;
+    d.view.requests();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(d.view.requests() <= 2);
+    gate.open.send(()).unwrap();
+    attached.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_with_a_file_made_before_is_answered_though_the_drive_takes_no_file_now() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    let (t, file) = (id(), id());
+    d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
+    d.upload(&file, "文件").await.unwrap();
+    let ops = json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("文件"), "task_id": t }]);
+    let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
+    let first = d.drive().mutate(d.maker(), m.clone(), None, None).await.unwrap();
+    // Its answer lost, and the app started anew.
+    d.drive().stop().await;
+    d.start().await;
+    d.view.refuse(&format!("{}/files", d.generation()), true);
+    let again = d.drive().mutate(d.maker(), m, None, Some(Instant::now() + WAIT)).await.unwrap();
+    assert_eq!(again.seq, first.seq);
+}
+
+/// How many requests `d` makes in the next `wait`.
+async fn requests_in(d: &Device, wait: Duration) -> usize {
+    d.view.requests();
+    tokio::time::sleep(wait).await;
+    d.view.requests()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_drive_is_looked_at_as_often_as_the_app_is_looked_at() {
+    const HOUR: Duration = Duration::from_secs(3600);
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    // No page in sight: every minute, the pointer every ten and the snapshots once.
+    tokio::time::sleep(HOUR).await;
+    let unseen = requests_in(d, HOUR).await;
+    assert!((60..=70).contains(&unseen), "{unseen}");
+    let mut page = d.st.drive.page();
+    let seen = requests_in(d, HOUR).await;
+    assert!((120..=140).contains(&seen), "{seen}");
+    // Brought to the front, or something changed: every ten seconds for two minutes.
+    d.drive().pull();
+    let used = requests_in(d, Duration::from_secs(120)).await;
+    assert!((12..=16).contains(&used), "{used}");
+    page.set(false);
+    let gone = requests_in(d, HOUR).await;
+    assert!((60..=70).contains(&gone), "{gone}");
+    drop(page);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_reading_with_no_page_in_sight_has_the_drive_looked_at_first() {
+    let (_store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    tokio::time::sleep(Duration::from_secs(45)).await;
+    a.made(task("刚在别处加的")).await.unwrap();
+    let read = |reply: Reply| reply.output.text;
+    let none = || MutationId::try_from(Uuid::now_v7()).unwrap();
+    assert!(read(b.tool("next", json!({}), none()).await.unwrap()).contains("刚在别处加的"));
+    // Looked at just now, it is not again.
+    b.view.requests();
+    b.tool("next", json!({}), none()).await.unwrap();
+    assert_eq!(b.view.requests(), 0);
+    // Nor waited for long where it doesn't answer.
+    tokio::time::sleep(Duration::from_secs(45)).await;
+    b.view.set_offline(true);
+    let asked = Instant::now();
+    b.tool("next", json!({}), none()).await.unwrap();
+    assert!(asked.elapsed() <= Duration::from_secs(2));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_that_cannot_be_read_is_got_over_with_a_snapshot_of_a_device_that_has_it() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    many(a, 2).await;
+    store.cut_short("g/log/2.json");
+    many(a, 3).await;
+    let mine = crate::spawn(b.change(task("b 改的"), None));
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!((b.applied(), b.drive().status().problem), (1, Some(Trouble::Broken.message())));
+    assert!(store.paths().contains(&"g/snapshots/2.wanted".to_owned()));
+    // `a` finds out the next time it lists the snapshots: as it opens, or within the hour.
+    tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
+    mine.await.unwrap().unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(b.drive().status().problem, None);
+    // Under a name of its own, for older versions clear by the others' numbers; and asked for no more.
+    let left = || store.paths().into_iter().filter(|p| p.starts_with("g/snapshots/")).collect::<Vec<_>>();
+    assert_eq!(left(), ["g/snapshots/5.mend"]);
+    // Cleared with the next of the usual, which has it too.
+    many(a, 194).await;
+    until(|| left() == ["g/snapshots/200.db.gz"]).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_goes_in_while_the_snapshot_for_a_device_that_cannot_read_a_commit_is_on_its_way() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.made(task("一")).await.unwrap();
+    store.cut_short("g/log/1.json");
+    b.drive().pull();
+    until(|| store.paths().contains(&"g/snapshots/1.wanted".to_owned())).await;
+    // It lists the snapshots as it opens.
+    a.drive().stop().await;
+    let gate = a.view.gate_next_write();
+    a.start().await;
+    arrived(gate.arrived).await;
+    a.made(task("传快照时改的")).await.unwrap();
+    gate.open.send(()).unwrap();
+    until(|| store.paths().contains(&"g/snapshots/1.mend".to_owned())).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_snapshot_for_another_device_the_drive_does_not_take_is_tried_again_ever_later() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.made(task("一")).await.unwrap();
+    store.cut_short("g/log/1.json");
+    a.view.refuse("g/snapshots", true);
+    for _ in 0..3 * 60 {
+        a.made(task("照常改")).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    }
+    let tries = a.view.asked_in("g/snapshots");
+    assert!((8..=14).contains(&tries), "{tries}");
+    assert_eq!((b.applied(), a.drive().status().problem), (0, None));
+    a.view.refuse("g/snapshots", false);
+    tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_snapshot_for_another_device_that_could_not_be_taken_is_taken_soon_after() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.made(task("一")).await.unwrap();
+    store.cut_short("g/log/1.json");
+    // Where it is made can't be.
+    let sync = a.dir.join("sync");
+    std::fs::write(&sync, "").unwrap();
+    tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
+    assert_eq!((b.applied(), a.view.asked_in("g/snapshots")), (0, 0));
+    std::fs::remove_file(&sync).unwrap();
+    tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+    assert_eq!(b.applied(), 1);
+    assert_same(&devices);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_held_up_by_a_broken_commit_finds_out_that_the_folder_was_made_anew() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.made(task("一")).await.unwrap();
+    store.cut_short("g/log/1.json");
+    let waits = crate::spawn(b.change(task("二"), None));
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(b.drive().status().problem, Some(Trouble::Broken.message()));
+    View::new(store.clone()).delete(setup::POINTER).unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert!(b.syncing().is_none());
+    assert_eq!(b.st.drive.stopped().unwrap(), Trouble::Replaced.message());
+    assert_eq!(waits.await.unwrap().unwrap_err().code(), "internal", "the page sends it again, to be made here");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_in_the_drive_is_made_only_once_the_folder_is_known_to_be_the_one() {
+    let (store, devices) = devices(1).await;
+    let d = &devices[0];
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    // Its commit goes in, and whether the folder is still the one does not come back.
+    d.view.lose_read(setup::POINTER);
+    d.made(task("一")).await.unwrap();
+    assert_eq!((log(&store).len(), d.applied()), (1, 1), "found out, and made once");
+    // A newer version wrote it meanwhile, which this one can't read: not made till it can.
+    let ours = store.replace(setup::POINTER, br#"{"format":99}"#);
+    let waits = crate::spawn(d.change(task("再等等"), None));
+    tokio::time::sleep(Duration::from_secs(120)).await;
+    assert_eq!((log(&store).len(), d.applied(), waits.is_finished()), (2, 1, false));
+    assert_eq!(d.drive().status().problem, Some(Trouble::NewerVersion.message()));
+    store.replace(setup::POINTER, &ours);
+    waits.await.unwrap().unwrap();
+    // It does not come back, and is another by then.
+    d.view.lose_read(setup::POINTER);
+    let gate = d.view.gate_next_write();
+    let made = crate::spawn(d.change(task("二"), None));
+    arrived(gate.arrived).await;
+    View::new(store.clone()).delete(setup::POINTER).unwrap();
+    gate.open.send(()).unwrap();
+    assert_eq!(made.await.unwrap().unwrap_err().code(), "internal");
+    assert!(d.syncing().is_none());
+    assert_eq!(d.titles().len(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_whose_commit_broke_before_it_knew_the_folder_to_be_the_one_has_it_whole_and_helps() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    // The commit goes in, and what the pointer says is kept from the device till the commit is cut short.
+    let ours = store.replace(setup::POINTER, b"{");
+    let made = crate::spawn(a.change(task("一"), None));
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    assert_eq!((log(&store).len(), a.applied()), (1, 0));
+    store.cut_short("g/log/1.json");
+    store.replace(setup::POINTER, &ours);
+    made.await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
+    assert_eq!(b.applied(), 1);
+    assert_same(&devices);
 }
 
 /// Has `d` make `n` changes, one after another.

@@ -1,6 +1,8 @@
 //! The drive as a store of files by path, each written only where none is yet
 //! (docs/local/drive.md#只在不存在时写入). Calls block; the sync task makes them on blocking threads.
 
+use std::time::Duration;
+
 /// How writing a file where none may be went.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Created {
@@ -51,6 +53,13 @@ pub(crate) trait Remote: Send + Sync {
     /// Makes folder `dir`, whose parent is there; one there already is no error. WebDAV writes into
     /// folders that are there only.
     fn mkdir(&self, dir: &str) -> Result<(), Failed>;
+    /// Lets go of the connections kept, which may be gone without a word: the device was away for a while.
+    fn renew(&self) {}
+    /// How often it may be looked at while the app is used here: some drives count the requests
+    /// (docs/local/drive.md#用量).
+    fn often(&self) -> Duration {
+        Duration::from_secs(10)
+    }
 }
 
 /// Deletes `path` with everything under it: on an object store a folder is only what the names of
@@ -69,7 +78,8 @@ pub(crate) mod memory {
     use std::collections::btree_map::Entry;
     use std::collections::{BTreeMap, VecDeque};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::sync::{Arc, Condvar, Mutex, mpsc};
+    use std::time::Duration;
 
     use super::{Created, Failed, Remote};
 
@@ -79,6 +89,18 @@ pub(crate) mod memory {
     impl Store {
         pub(crate) fn paths(&self) -> Vec<String> {
             self.0.lock().unwrap().keys().cloned().collect()
+        }
+
+        /// Puts `body` in place of the file at `path`, which it gives.
+        pub(crate) fn replace(&self, path: &str, body: &[u8]) -> Vec<u8> {
+            self.0.lock().unwrap().insert(path.to_owned(), body.to_vec()).expect("there")
+        }
+
+        /// Leaves half of the file at `path`.
+        pub(crate) fn cut_short(&self, path: &str) {
+            let mut files = self.0.lock().unwrap();
+            let file = files.get_mut(path).expect("there");
+            file.truncate(file.len() / 2);
         }
     }
 
@@ -106,10 +128,16 @@ pub(crate) mod memory {
         writes: Mutex<VecDeque<Fault>>,
         /// Files whose next read goes otherwise.
         odd_reads: Mutex<Vec<(String, Odd)>>,
+        /// The folder nothing can be written into now, if any.
+        full: Mutex<Option<String>>,
         /// How every request is turned away now, if they are.
         away: Mutex<Option<TurnedAway>>,
         /// Requests turned away so.
         refused: AtomicUsize,
+        /// All requests, whatever came of them.
+        requests: AtomicUsize,
+        /// How many requests are to meet before any is answered, and how many are there.
+        meeting: (Mutex<(usize, usize)>, Condvar),
         /// The paths asked to be written, in order.
         asked: Mutex<Vec<String>>,
         /// The paths read, in order.
@@ -129,8 +157,11 @@ pub(crate) mod memory {
                 store,
                 writes: Mutex::default(),
                 odd_reads: Mutex::default(),
+                full: Mutex::default(),
                 away: Mutex::default(),
                 refused: AtomicUsize::new(0),
+                requests: AtomicUsize::new(0),
+                meeting: Default::default(),
                 asked: Mutex::default(),
                 read: Mutex::default(),
                 gate: Mutex::default(),
@@ -152,6 +183,11 @@ pub(crate) mod memory {
             self.odd_reads.lock().unwrap().push((path.to_owned(), Odd::Early));
         }
 
+        /// Refuses what is written into folder `dir`, or no longer.
+        pub(crate) fn refuse(&self, dir: &str, refuse: bool) {
+            *self.full.lock().unwrap() = refuse.then(|| super::super::http::folder(dir));
+        }
+
         /// Reaches the drive with no request, or again.
         pub(crate) fn set_offline(&self, offline: bool) {
             *self.away.lock().unwrap() = offline.then_some(Failed::Unsent);
@@ -164,6 +200,29 @@ pub(crate) mod memory {
 
         pub(crate) fn refused(&self) -> usize {
             self.refused.load(Ordering::SeqCst)
+        }
+
+        /// How many requests there were since last asked.
+        pub(crate) fn requests(&self) -> usize {
+            self.requests.swap(0, Ordering::SeqCst)
+        }
+
+        /// Answers the next `n` requests only once all of them are there: one waiting for another's answer fails the test.
+        pub(crate) fn meet(&self, n: usize) {
+            *self.meeting.0.lock().unwrap() = (n, 0);
+        }
+
+        fn arrive(&self) {
+            self.requests.fetch_add(1, Ordering::SeqCst);
+            let mut meeting = self.meeting.0.lock().unwrap();
+            if meeting.1 == meeting.0 {
+                return;
+            }
+            meeting.1 += 1;
+            self.meeting.1.notify_all();
+            let (met, late) = self.meeting.1.wait_timeout_while(meeting, Duration::from_secs(5), |(n, there)| there < n).unwrap();
+            drop(met);
+            assert!(!late.timed_out(), "the requests did not go at once");
         }
 
         /// How often a file in folder `dir` was asked to be written.
@@ -206,6 +265,7 @@ pub(crate) mod memory {
 
     impl Remote for View {
         fn get(&self, path: &str) -> Result<Option<Vec<u8>>, Failed> {
+            self.arrive();
             self.read.lock().unwrap().push(path.to_owned());
             let odd = {
                 let mut odd = self.odd_reads.lock().unwrap();
@@ -219,13 +279,15 @@ pub(crate) mod memory {
         }
 
         fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
+            self.arrive();
             self.asked.lock().unwrap().push(path.to_owned());
             let gate = self.gate.lock().unwrap().take();
             if let Some((arrived, open)) = gate {
                 arrived.send(()).unwrap();
                 open.recv().unwrap();
             }
-            let fault = self.writes.lock().unwrap().pop_front();
+            let refused = self.full.lock().unwrap().as_ref().is_some_and(|dir| path.starts_with(dir));
+            let fault = if refused { Some(Fault::Refused) } else { self.writes.lock().unwrap().pop_front() };
             self.request(fault, |files| match files.entry(path.to_owned()) {
                 Entry::Occupied(_) => Created::Exists,
                 Entry::Vacant(v) => {
@@ -236,6 +298,7 @@ pub(crate) mod memory {
         }
 
         fn delete(&self, path: &str) -> Result<(), Failed> {
+            self.arrive();
             self.request(None, |files| files.retain(|p, _| p != path && !p.starts_with(&format!("{path}/"))))
         }
 
@@ -244,6 +307,7 @@ pub(crate) mod memory {
         }
 
         fn list(&self, dir: &str) -> Result<Vec<String>, Failed> {
+            self.arrive();
             let prefix = super::super::http::folder(dir);
             self.request(None, |files| {
                 let mut names: Vec<String> = files

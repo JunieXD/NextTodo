@@ -66,6 +66,8 @@ export class Socket {
   /** The page put away or frozen: it runs nothing then, though its connection may stay open, the browser
    * answering the server's pings. */
   private away = false;
+  /** Whether the app's own server takes the page to be in sight, as it does at first. */
+  private inSight = true;
   /** Since when the page is out of sight, none while in sight; 0 once the network has changed meanwhile. */
   private unseen: number | undefined;
   /** For the log: the failures since the last connection, losing it the first, since when there is none (the
@@ -134,19 +136,31 @@ export class Socket {
     this.write({ type: "runs", plugins });
   }
 
+  /** Tells the app's own server, connected, whether the page is in sight: with none, it looks at the drive less often
+   * (docs/local/drive.md#运行). Others have no use for it, and an older one takes it for a wrong message. */
+  private sight() {
+    const now = document.visibilityState === "visible" && !this.away;
+    if (!this.synced || !connectedLocally() || now === this.inSight) return;
+    this.inSight = now;
+    this.write({ type: now ? "shown" : "hidden" });
+  }
+
   private leave = () => {
     this.away = true;
     this.serve();
+    this.sight();
   };
 
   private back = () => {
     this.away = false;
     this.serve();
+    this.sight();
   };
 
   /** Back in front, or back online: connects now rather than at the next retry; and anew where the connection may have died
    * without a word, a phone having frozen the app or changed networks: what changed elsewhere would never show. */
   private wake = ({ type }: Event) => {
+    this.sight();
     if (document.visibilityState !== "visible") {
       this.unseen = type === "online" ? 0 : (this.unseen ?? Date.now());
       return;
@@ -196,6 +210,7 @@ export class Socket {
     const ws = webLocal ? new WorkerSocket() : app === "desktop" && connectedLocally() ? new AppSocket() : new WebSocket(this.opts.url());
     this.ws = ws;
     this.announced = [];
+    this.inSight = true;
     let opened = false;
     // A server that takes the connection and never answers, or a line gone dead, would keep it connecting for good, the
     // quick add card waiting on it: lost, as a request would be.
@@ -261,6 +276,7 @@ export class Socket {
           this.opts.status("online");
           this.store.connected();
           this.serve();
+          this.sight();
         }
         return;
       case "ack":

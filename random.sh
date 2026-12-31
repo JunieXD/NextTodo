@@ -83,7 +83,8 @@ round() {
   # may build another into it while the tests run, cargo locking it only while building.
   if ! {
     cargo test -q --locked -p nexttodo-server --test it --no-run && cp target/debug/nexttodo-server "$dir/" &&
-      cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random
+      cargo test -q --locked -p nexttodo-core --test board random && cargo test -q --locked -p nexttodo-server --test it apply::random &&
+      DRIVE_RUNS=100 cargo test -q --locked -p nexttodo-server --lib drive::tests::random
   } > "$dir/rust.log" 2>&1; then
     failure "$dir/rust.log"
     echo "种子 ${seed}：Rust 的测试没通过，用例和日志在 $dir" >&2

@@ -2,7 +2,8 @@
 // paired with is now, when it was not reached at all (docs/local/lan.md#地址变了).
 
 import { v7 as uuidv7 } from "uuid";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { connectLocal } from "../api/http";
 import type { ClientMessage } from "../api/types/ClientMessage";
 import { serve } from "../plugins/actions";
 import type { Connection } from "./socket";
@@ -299,6 +300,33 @@ test("the plugins whose actions run here are told as they change, and runs answe
     { type: "ran", id: "r3", error: { code: "failed", message: expect.stringContaining("params") } },
     { type: "ran", id: "r4", error: { code: "unavailable", message: expect.any(String) } },
   ]);
+  socket.stop();
+});
+
+test("the app's own server is told as the page comes in sight and goes, and no other", async () => {
+  const told = () => made.at(-1)!.sent.flatMap((m) => (m.type === "shown" || m.type === "hidden" ? [m.type] : []));
+  const away = connect();
+  await settled();
+  made[0].onopen!();
+  changes(made[0], 0);
+  hide();
+  show();
+  expect(told()).toEqual([]);
+  away.socket.stop();
+  connectLocal("http://127.0.0.1:1", "nt_1");
+  onTestFinished(() => void Object.assign(document, { visibilityState: "visible" }));
+  // Opened out of sight, as the computer starts.
+  Object.assign(document, { visibilityState: "hidden" });
+  const { socket } = connect();
+  await settled();
+  made[1].onopen!();
+  expect(told()).toEqual([]);
+  changes(made[1], 0);
+  expect(told()).toEqual(["hidden"]);
+  show();
+  page.dispatchEvent(new Event("pagehide"));
+  page.dispatchEvent(new Event("pageshow"));
+  expect(told()).toEqual(["hidden", "shown", "hidden", "shown"]);
   socket.stop();
 });
 

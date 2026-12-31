@@ -9,4 +9,4 @@ export type ClientMessage = { "type": "hello", token?: string, since: number,
  * The account the client's local copy belongs to. A different one signed in meanwhile
  * (another tab, say) must not receive or change that copy.
  */
-user: string, } | { "type": "mutate", mutation: Mutation, } | { "type": "runs", plugins: Array<PluginId>, } | { "type": "ran", id: RunId, result?: unknown, error?: RanError, };
+user: string, } | { "type": "mutate", mutation: Mutation, } | { "type": "shown" } | { "type": "hidden" } | { "type": "runs", plugins: Array<PluginId>, } | { "type": "ran", id: RunId, result?: unknown, error?: RanError, };

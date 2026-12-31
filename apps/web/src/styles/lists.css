@@ -556,6 +556,7 @@ label.row { cursor: pointer; }
 .filter-inside { margin-bottom: 8px; }
 /* Of all the group under it, whose title it follows. */
 .modal .group-note.filter-how { margin: 0 32px 8px; }
+section:has(.filter-how) ~ section .filter-how { display: none; }
 /* The filters kept (docs/design/tags.md#保存的筛选), on as many lines as they take, saving and editing them
    last. */
 .kept-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 16px; }

@@ -60,7 +60,7 @@ import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
 import { Icon, ListFilter, Onward, Plus, Search, X } from "../ui/icons";
-import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { type FilterGroup, useGroupOpen } from "./closed-groups";
 import { BadgeTag } from "./badges";
 import { NameField, NameInput } from "./name-field";
 import { usePlacePage } from "./pages";
@@ -298,7 +298,12 @@ export function FilterPanel({
   };
   const chosen: FolderPicks = none.has("folders") ? { folders: [], except_folders: [], direct: filter.direct } : filter;
   const { mine, theirs } = folderGroups(board);
-  const among = (list: readonly (FolderId | null)[]) => (f: FolderId | null) => f !== null && list.includes(f);
+  // The root ticked is no folder picked but all of them, unless those ticked count by themselves alone.
+  const among = (list: (FolderId | null)[]) => ({
+    all: !chosen.direct && chosen.folders.includes(null),
+    ticked: chosen.folders.filter((f) => (f !== null || chosen.direct) && list.includes(f)).length,
+    out: chosen.except_folders.filter((f) => list.includes(f)).length,
+  });
   return (
     <Modal title={title} onBack={onBack} onClose={onClose} footer={footer}>
       {head}
@@ -341,7 +346,7 @@ export function FilterPanel({
         <Switch label={tr("只看标星")} on={filter.starred} onChange={(starred) => set({ starred })} />
       </div>
       {listed.length > 0 && (
-        <FilterSection group="tags" label={tr("标签")} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0} first>
+        <FilterSection group="tags" label={tr("标签")} all={!!tagTicks} ticked={tagTicks?.only.length ?? 0} out={tagTicks?.except.length ?? 0}>
           {more && filter.tags.length > 1 && (
             <div className="group filter-inside">
               <Switch label={tr("须带全部选中的标签")} on={!!filter.every_tag} onChange={(on) => set({ every_tag: on || undefined })} />
@@ -381,15 +386,14 @@ export function FilterPanel({
           set={(to) => pickBadges(p, to)}
         />
       ))}
-      {/* The root ticked is no folder picked: all of them. */}
-      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.folders.filter(among(mine)).length} out={chosen.except_folders.filter(among(mine)).length} first={!listed.length}>
+      <FilterSection group="folders" label={tr("文件夹")} {...among(mine)}>
         <div className="group filter-inside">
           <Switch label={tr("包括子文件夹")} on={!filter.direct} onChange={(on) => set({ direct: !on })} />
         </div>
         <FolderCheckRows folders={mine} picks={chosen} only onChange={pickFolders} />
       </FilterSection>
       {theirs.length > 0 && (
-        <FilterSection group="shared" label={tr("共享给我")} ticked={chosen.folders.filter(among(theirs)).length} out={chosen.except_folders.filter(among(theirs)).length}>
+        <FilterSection group="shared" label={tr("共享给我")} {...among(theirs)}>
           <FolderCheckRows folders={theirs} picks={chosen} only onChange={pickFolders} />
         </FilterSection>
       )}
@@ -496,7 +500,7 @@ function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<str
   };
   if (!listed.length && !gone.length) return null;
   return (
-    <FilterSection group={`badges:${plugin.id}`} label={said(plugin.package!.manifest.name)} ticked={ticks?.only.length ?? 0} out={ticks?.except.length ?? 0}>
+    <FilterSection group={`badges:${plugin.id}`} label={said(plugin.package!.manifest.name)} all={!!ticks} ticked={ticks?.only.length ?? 0} out={ticks?.except.length ?? 0}>
       <div className="group tag-rows">
         <AllRow label={tr("全部")} ticks={ticks} set={set} />
         {listed.map((b) => row(b.text, b))}
@@ -506,11 +510,11 @@ function BadgeSection({ plugin, ticks, set }: { plugin: Plugin; ticks: Ticks<str
   );
 }
 
-/** A group of the panel, under a title that folds it away and back, as “接下来”'s groups; folded, the
- * title says how many in it are ticked, and how many taken out. The `first` says how its rows are picked. */
-function FilterSection({ group, label, ticked, out, first = false, children }: { group: FilterGroup; label: string; ticked: number; out: number; first?: boolean; children: ReactNode }) {
+/** A group of the panel, folded away till opened, as “接下来”'s groups are by their titles; folded, the title says how many in it are
+ * `ticked`, and how many taken `out`, or that `all` are in, or none. The first open says how its rows are picked (styles/lists.css). */
+function FilterSection({ group, label, all, ticked, out, children }: { group: FilterGroup; label: string; all: boolean; ticked: number; out: number; children: ReactNode }) {
   const { board } = useView();
-  const open = !useClosedGroups(board.me).has(group);
+  const [open, turn] = useGroupOpen(board.me, group, false);
   const [section, reveal] = useReveal<HTMLElement>();
   const counts = [ticked > 0 && tr("已选 {{count}} 项", { count: ticked }), out > 0 && tr("排除 {{count}} 项", { count: out })].filter(Boolean);
   return (
@@ -518,14 +522,14 @@ function FilterSection({ group, label, ticked, out, first = false, children }: {
       <FoldTitle
         label={label}
         open={open}
-        folded={counts.length ? counts.join(tr("、")) : undefined}
+        folded={counts.join(tr("、")) || (all ? tr("全部") : tr("未选"))}
         onToggle={() => {
-          setGroupClosed(board.me, group, open);
+          turn();
           if (!open) reveal();
         }}
       />
       <Fold open={open}>
-        {first && <p className="group-note filter-how">{tr("点名称只看这一项，点右边的方框增减")}</p>}
+        <p className="group-note filter-how">{tr("点名称只看这一项，点右边的方框增减")}</p>
         {children}
       </Fold>
     </section>

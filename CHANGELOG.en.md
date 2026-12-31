@@ -10,6 +10,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
 
+#### Next
+
+- The groups in filters, such as tags and folders, are folded to begin with, their titles saying how many are picked; open one to pick.
+
 #### Folders and tags
 
 - A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.

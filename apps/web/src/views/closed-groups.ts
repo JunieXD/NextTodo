@@ -35,7 +35,9 @@ export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-p
 /** The plugins' pages in the sidebar (docs/ui/plugins.md#页面); what one of them has under its item there, by the page. */
 export type SidebarGroup = "sidebar-more" | `sidebar:${string}`;
 
-type Group = DueGroup | PageGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | SidebarGroup;
+type Named = DueGroup | PageGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | SidebarGroup;
+/** A group folded away; or, of those `useGroupOpen` is for, one opened. */
+type Group = Named | `open:${Named}`;
 
 const PREFIX = "nexttodo.closedGroups:";
 
@@ -51,4 +53,16 @@ export function setGroupClosed(user: string, group: Group, closed: boolean, page
   if (closed) all.add(group);
   else all.delete(group);
   keep(key, all.size ? JSON.stringify([...all]) : null);
+}
+
+/** Whether `group` is open, as it is at `first` till the user turns it, then as turned, whatever `first` has become; and turning it. */
+export function useGroupOpen(user: string, group: Named, first = true): [open: boolean, turn: () => void] {
+  const turned = useClosedGroups(user);
+  const open = first ? !turned.has(group) : turned.has(`open:${group}`);
+  // Both ways, as `first` may be the other by then.
+  const turn = () => {
+    setGroupClosed(user, group, open);
+    setGroupClosed(user, `open:${group}`, !open);
+  };
+  return [open, turn];
 }

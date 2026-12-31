@@ -14,7 +14,7 @@ import { Switch } from "../ui/controls";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useOpened } from "../opened";
 import { useBuiltIn, useView } from "../session";
-import { setGroupClosed, useClosedGroups } from "./closed-groups";
+import { useGroupOpen } from "./closed-groups";
 import { moved, rearranged, useRowDrag } from "./drag";
 import { pluginPageUrl } from "./nav";
 import { type PanelOf, PanelSwitches, panelsAt, placeName, switchable, useKeptPanels } from "./PluginPanels";
@@ -115,12 +115,12 @@ export function PanelSettings() {
   const [next, calendar] = [useBuiltIn("next"), useBuiltIn("calendar")];
   // Not on the pages turned off here.
   const places = (["next", "detail", "folder", "calendar", "done", "tray"] as const).filter((at) => (at !== "next" || next) && (at !== "calendar" || calendar)).map((at) => ({ at, panels: panelsAt(running, at, order) })).filter((p) => p.panels.length);
-  const open = !useClosedGroups(board.me).has("plugins-panels");
+  const [open, turn] = useGroupOpen(board.me, "plugins-panels");
   if (!places.length) return null;
   const count = places.reduce((n, p) => n + p.panels.length, 0);
   return (
     <>
-      <FoldTitle label={tr("面板", { context: "group" })} open={open} count={tr("{{count}} 个", { count, context: "panels" })} onToggle={() => setGroupClosed(board.me, "plugins-panels", open)} />
+      <FoldTitle label={tr("面板", { context: "group" })} open={open} count={tr("{{count}} 个", { count, context: "panels" })} onToggle={turn} />
       <Fold open={open}>
         {places.map(({ at, panels }) => (
           <Fragment key={at}>

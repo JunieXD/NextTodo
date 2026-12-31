@@ -33,7 +33,7 @@ import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useJustDone, useMarks } from "./marks";
-import { setGroupClosed, useClosedGroups } from "./closed-groups";
+import { useGroupOpen } from "./closed-groups";
 import { MonthTitles } from "./monthtitles";
 import { ARROWS } from "./day-time";
 import { opensHere, useSelection } from "./nav";
@@ -199,7 +199,7 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick, writ
   const lists = (view === "month" && !fills) || view === "week";
   // What can be chosen, on the days shown and then in the day's list, not those folded away; those chosen on other days
   // stay so, in their place by the time they are due (docs/ui/batch.md).
-  const overdueShown = !useClosedGroups(board.me).has("calendar-overdue");
+  const [overdueShown] = useGroupOpen(board.me, "calendar-overdue");
   const listedOn = lists ? picked : over;
   const choices = !choice.on ? [] : [...choosable(board, [...blocks.values()].flat()), ...(listedOn === null ? [] : choosableOn(board, onDay(listedOn), overdueShown))];
   // Each once: in the grid as it is now, one done just now is in the list as it was.
@@ -496,8 +496,7 @@ function Year(p: {
 function Overdue({ tasks, act, as, children }: { tasks: Task[]; act?: ReactNode; as?: "h3"; children: ReactNode[] }) {
   const { board } = useView();
   const choice = useChoice();
-  const open = !useClosedGroups(board.me).has("calendar-overdue");
-  const toggle = () => setGroupClosed(board.me, "calendar-overdue", open);
+  const [open, toggle] = useGroupOpen(board.me, "calendar-overdue");
   return (
     <>
       {choice.on ? (

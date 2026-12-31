@@ -92,6 +92,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed one damaged change on the drive keeping the other devices from syncing for good.
 
+#### Apps
+
+- Fixed the number on the Windows taskbar button going missing once the window was closed and opened again from the tray.
+
 #### Server
 
 - Fixed other users of a shared machine being able to read the server's data; on a server already running, run sudo chmod 700 data once.

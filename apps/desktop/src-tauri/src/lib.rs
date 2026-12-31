@@ -35,6 +35,8 @@ mod shortcut;
 mod start;
 mod sync;
 #[cfg(windows)]
+mod taskbar;
+#[cfg(windows)]
 mod title_bar;
 mod tray_click;
 mod updates;
@@ -143,6 +145,7 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     #[cfg(windows)]
     {
         title_bar::attach(&window)?;
+        taskbar::attach(&window)?;
         reveal::tell_dropped_paths(&window)?;
     }
     if let Err(e) = main_window::restore(&window) {

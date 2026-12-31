@@ -85,6 +85,11 @@ export function watchBadge(store: Store, failed: (e: unknown) => void): () => vo
     shown = n;
     put(n);
   };
+  // Windows makes the button on the taskbar anew as the window comes back from the tray, without the number (src-tauri/src/taskbar.rs).
+  const again = () => {
+    if (shown) put(shown);
+  };
+  const button = desktopOs === "Windows" ? getCurrentWindow().listen("taskbar-button", again) : undefined;
   const unsubscribe = store.subscribe(update);
   const unpicked = onFilters(update);
   const unset = onRemindSettings(update);
@@ -96,6 +101,7 @@ export function watchBadge(store: Store, failed: (e: unknown) => void): () => vo
     unpicked();
     unset();
     unpaused();
+    void button?.then((stop) => stop());
     clearTimeout(timer);
     if (shown) put(0);
   };

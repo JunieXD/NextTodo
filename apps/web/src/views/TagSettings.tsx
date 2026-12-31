@@ -26,7 +26,7 @@ import { MenuButton } from "../ui/menu";
 import { type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
 import { TagDot, useTagColor, useTags } from "./tags";
-import { tr } from "../i18n";
+import { sentences, tr } from "../i18n";
 
 /** More tags than this, the page can search them. */
 const SEARCHED = 12;
@@ -174,7 +174,14 @@ export function TagSettings() {
         })
       )}
       {adds}
-      {!typed && <p className="group-note">{tr("长按拖动标签可调整顺序，拖到其他分组的标题上即移入该组。同一天有多个标记时，月历上显示排在前面的标签。")}</p>}
+      {!typed && tags.length > 1 && (
+        <p className="group-note">
+          {sentences([
+            named ? tr("长按拖动标签可调整顺序，拖到其他分组的标题上即移入该组。") : tr("长按拖动标签可调整顺序。"),
+            styles.filter((s) => s.mark).length > 1 ? tr("同一天有多个标记时，月历上显示排在前面的标签。") : "",
+          ])}
+        </p>
+      )}
       {open !== null && <TagSheet name={open} onRename={setOpen} onClose={() => setOpen(null)} />}
       {grouping && <NewGroup tags={groups.flatMap(([, list]) => list)} taken={groupNames} onClose={() => setGrouping(false)} />}
     </>

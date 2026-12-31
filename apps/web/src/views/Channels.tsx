@@ -238,11 +238,11 @@ export function ChannelPage({ kind }: { kind: ChannelKind }) {
             <Action label={tr("免打扰")} value={ch.quiet ? `${ch.quiet.from}–${ch.quiet.to}` : tr("关")} onClick={() => setOpen("quiet")} />
           </div>
           {gone && <p className="group-note">{tr("所选文件夹已不在或已归档，恢复或另选之前不会发送。")}</p>}
-          <p className="group-note">{tr("免打扰时段内的提醒，在时段结束时合为一条发送。")}</p>
+          {ch.quiet && <p className="group-note">{tr("免打扰时段内的提醒，在时段结束时合为一条发送。")}</p>}
           <div className="group settings">
             <Action label={mail ? tr("发送测试邮件") : tr("发送测试消息")} onClick={() => void (testing || test())} />
           </div>
-          <p className="group-note">{PAGES[kind].note}</p>
+          {!ch.hide && <p className="group-note">{PAGES[kind].note}</p>}
         </>
       )}
       {open === "address" && (

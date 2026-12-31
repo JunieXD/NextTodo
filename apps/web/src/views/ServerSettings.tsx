@@ -23,7 +23,7 @@ import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Action, Info, Password, Seg, Select, Switch } from "../ui/controls";
+import { Action, Copyable, Info, Password, Seg, Select, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { MoreFields } from "../ui/fold";
 import { Help } from "../ui/help";
@@ -85,7 +85,7 @@ const UPLOADING_LOOK_MS = 2000;
  * uploading them to a drive (docs/deploy.md#备份和恢复). */
 function Backups() {
   const [snapshots, setSnapshots] = useState<Snapshots | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState<"upload" | "places" | null>(null);
   const [error, failed] = useFailure();
   // Counts what was asked or changed: an answer to an earlier request, coming in late, would undo it.
   const asked = useRef(0);
@@ -125,7 +125,7 @@ function Backups() {
         <Action
           label={tr("上传到网盘")}
           value={upload ? `${upload.drive.kind === "webdav" ? "WebDAV" : "S3"} · ${driveHost(upload.drive)}` : tr("未开启")}
-          onClick={() => setEditing(true)}
+          onClick={() => setOpen("upload")}
         />
         {upload && (
           <>
@@ -144,19 +144,31 @@ function Backups() {
             </button>
           </>
         )}
+        <Action label={tr("存放位置")} value={dir} onClick={() => setOpen("places")} />
       </div>
       {upload?.failed && <p className="group-note error-text">{tr("上传失败：{{failed}}", { failed: upload.failed })}</p>}
       <p className="group-note">
-        {tr("快照位于 {{dir}}，附件位于 {{files}}（服务器上的路径），与服务器在同一块磁盘上，磁盘损坏时将一并丢失：请上传到网盘，或定期复制到其他位置。", { dir, files })}
-        {BETWEEN}
+        {!upload && (
+          <>
+            {tr("快照和附件与服务器在同一块磁盘上，磁盘损坏时将一并丢失：请上传到网盘，或定期复制到其他位置。")}
+            {BETWEEN}
+          </>
+        )}
         <Help to="server#backup">{tr("恢复方法")}</Help>
       </p>
-      {editing && (
+      {open === "places" && (
+        <Modal title={tr("存放位置")} onClose={() => setOpen(null)}>
+          <p className="empty">{tr("服务器上的路径。")}</p>
+          <Copyable label={tr("快照")} text={dir} />
+          <Copyable label={tr("附件")} text={files} />
+        </Modal>
+      )}
+      {open === "upload" && (
         <UploadEditor
           shown={upload?.drive}
           onSaved={changed}
           onStopped={() => changed({ ...snapshots, upload: null })}
-          onClose={() => setEditing(false)}
+          onClose={() => setOpen(null)}
         />
       )}
     </>
@@ -535,7 +547,7 @@ function PushSettings() {
         <Action label={tr("发信邮箱")} value={mailbox === undefined ? "" : (mailbox?.host ?? tr("未配置"))} onClick={() => mailbox !== undefined && setEditing("mail")} />
         <Action label={tr("QQ 机器人")} value={bot === undefined ? "" : bot ? tr("已配置") : tr("未配置")} onClick={() => bot !== undefined && setEditing("qq")} />
       </div>
-      <p className="group-note">{tr("配置后，用户可在“提醒”中开启邮件提醒、绑定 QQ。")}</p>
+      {(mailbox === null || bot === null) && <p className="group-note">{tr("配置后，用户可在“提醒”中开启邮件提醒、绑定 QQ。")}</p>}
       {editing === "mail" && mailbox !== undefined && <MailboxEditor kept={mailbox} onSaved={changed} onClose={() => setEditing(null)} />}
       {editing === "qq" && bot !== undefined && <QqBotEditor kept={bot} onSaved={setBot} onClose={() => setEditing(null)} />}
     </>

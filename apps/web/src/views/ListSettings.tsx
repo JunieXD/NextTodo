@@ -148,7 +148,6 @@ function Swipes() {
         <SwipeRow side="left" name={tr("左滑")} />
         <SwipeRow side="right" name={tr("右滑")} />
       </div>
-      <p className="group-note">{tr("在列表中左右滑动事项时执行的操作，默认均不启用，以免误触。")}</p>
     </>
   );
 }
@@ -271,7 +270,7 @@ function FoldBar() {
           onChange={setFolded}
         />
       </div>
-      <p className="group-note">{tr("收起后点按 + 添加事项，点按别处再次收起。")}</p>
+      {folded !== "nowhere" && <p className="group-note">{tr("收起后点按 + 添加事项，点按别处再次收起。")}</p>}
     </>
   );
 }

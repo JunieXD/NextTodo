@@ -39,6 +39,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - In lists and settings, the switches, arrows and buttons at the ends of rows line up, buttons beside titles line up with the cards below, and the lines between rows start where the words do.
 - Menus too long to show whole fade out at the end where there is more to scroll to.
+- Notes in the settings show only where they apply: that backups share the server's disk, say, only while they aren't uploaded to a cloud drive.
 
 #### AI and agents
 

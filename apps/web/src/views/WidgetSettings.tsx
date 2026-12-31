@@ -491,11 +491,13 @@ function PlacedWidgets({ onRead }: { onRead(widgets: PlacedWidget[]): void }) {
         )}
       </div>
       <p className="group-note">
-        {harmonyComputer
-          ? tr("右键点按桌面上的 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
-          : app === "harmony"
-            ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。点按标题可切换文件夹。")
-            : tr("在手机桌面长按空白处或双指捏合，从“小组件”中添加 NextTodo。点按标题可切换文件夹。")}
+        {widgets.length
+          ? tr("点按小组件的标题可切换文件夹。")
+          : harmonyComputer
+            ? tr("右键点按桌面上的 NextTodo 图标，从“卡片”中添加。")
+            : app === "harmony"
+              ? tr("在手机桌面长按 NextTodo 图标，从“卡片”中添加。")
+              : tr("在手机桌面长按空白处或双指捏合，从“小组件”中添加 NextTodo。")}
       </p>
       {chosen?.kind === "card" ? (
         <Modal title={tr("选择卡片")} onClose={close}>
@@ -620,14 +622,13 @@ function Rows<F extends WidgetFolders>({
   due: WidgetDue;
   change(to: { folders?: F; due?: WidgetDue }): void;
 }) {
-  const auto = items.some(([f]) => f === "auto");
   return (
     <>
       <h2 className="group-title">{tr("文件夹")}</h2>
       <div style={{ margin: "0 16px" }}>
         <Seg<F> label={tr("文件夹")} items={items} value={folders} onChange={(f) => change({ folders: f })} />
       </div>
-      <p className="group-note">{auto ? tr("事项下方显示所在的文件夹。自动：小组件高度足够时显示；在“接下来”“一周”中，颜色已能区分文件夹时不显示。") : tr("事项下方显示所在的文件夹。")}</p>
+      {folders === "auto" && <p className="group-note">{tr("小组件高度足够时，事项下方显示所在的文件夹；在“接下来”“一周”中，颜色已能区分文件夹时不显示。")}</p>}
       <h2 className="group-title">{tr("截止时间")}</h2>
       <div style={{ margin: "0 16px" }}>
         <Seg<WidgetDue>
@@ -641,7 +642,7 @@ function Rows<F extends WidgetFolders>({
           onChange={(d) => change({ due: d })}
         />
       </div>
-      <p className="group-note">{tr("跟随时与 App 一致，按倒数日插件显示。")}</p>
+      {due === "follow" && <p className="group-note">{tr("与 App 一致，按倒数日插件显示。")}</p>}
     </>
   );
 }

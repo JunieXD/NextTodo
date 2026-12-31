@@ -25,15 +25,16 @@ pub(crate) fn purge(c: &Connection, user: &str, cleared: &[Cleared]) -> rusqlite
     Ok(())
 }
 
-/// Writes what mutation `m` did, and logs it as made by `user` with token `token_id`; with what it did to
-/// the `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
-pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> Result<Recorded, ApiError> {
-    let Made { id, at, via, plugin, ops, mut effects, older } = m;
+/// Writes what mutation `m` did, and logs it as made by `user` with token `token_id`, numbered `seq` or on from the last; with what it
+/// did to the `older` switches that built-in plugins are now: turned off, or turned on where on nowhere.
+pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: &Made, seq: Option<i64>) -> Result<Recorded, ApiError> {
+    let Made { id, at, via, plugin, ops, effects, older } = m;
     let actor = &Actor { user, token_id, via: via.as_deref(), plugin: plugin.as_ref() };
-    for effect in &effects {
-        write(c, actor.user, at, effect)?;
+    for effect in effects {
+        write(c, actor.user, *at, effect)?;
     }
-    for (b, on) in &older {
+    let mut effects = effects.clone();
+    for (b, on) in older {
         let now = store::load_plugin(c, actor.user, &(*b).into())?.map_or_else(|| b.default_on(), |p| p.on);
         if (*on == Enabled::OFF || now == Enabled::OFF)
             && let Some(change) = store::set_plugin(c, actor.user, *b, on.clone())?
@@ -43,7 +44,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
     }
     // Made here, by a session here: the trial that linked them, and named the sessions here after the
     // devices, was rolled back. From elsewhere too: the sessions are this device's own.
-    for op in &ops {
+    for op in ops {
         match op {
             Op::DeviceSet(DeviceSet { id, .. }) => store::link_device(c, *id, actor.token_id)?,
             Op::DeviceAlias { id, alias } => {
@@ -54,7 +55,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: Made) -> R
             _ => {}
         }
     }
-    mutate::record(c, actor, id, &ops, &Done::replayed(effects, actor.user), at)
+    mutate::record_as(c, actor, *id, ops, &Done::replayed(effects, actor.user), *at, seq)
 }
 
 fn write(c: &Connection, user: &str, at: i64, effect: &Effect) -> Result<(), ApiError> {
@@ -123,9 +124,10 @@ fn own<T: Own>(c: &Connection, user: &str, change: &Change<T>) -> rusqlite::Resu
     }
 }
 
-/// The next number is past `number`, as it was where the task got it.
+/// The next number is past `number`, as it was where the task got it; the next of those set aside for this device too, if it is one.
 fn numbered(c: &Connection, user: &str, number: i64) -> rusqlite::Result<()> {
     c.execute("UPDATE users SET next_task_number = max(next_task_number, ?2 + 1) WHERE id = ?1", params![user, number])?;
+    c.execute("UPDATE own_numbers SET next = ?1 + 1 WHERE next <= ?1 AND ?1 < until", [number])?;
     Ok(())
 }
 
@@ -148,7 +150,7 @@ mod tests {
 
     use super::*;
     use crate::Db;
-    use crate::drive::tests::{SHARED, dump, id, same_user};
+    use crate::drive::tests::{assert_same_in, id, same_user};
     use crate::store::StoredFile;
 
     /// Two devices with the same local user: `a` does the changes, `b` writes what they did.
@@ -198,7 +200,7 @@ mod tests {
             for (seq, m) in log {
                 self.b.hold(|c| {
                     let tx = c.transaction().unwrap();
-                    mutation(&tx, &self.user, "", m).unwrap();
+                    mutation(&tx, &self.user, "", &m, None).unwrap();
                     tx.commit().unwrap();
                 });
                 self.read = seq;
@@ -208,10 +210,7 @@ mod tests {
         /// Everything the two share is the same, but the rounds of AI jobs: `a` ran its job
         /// without the drive.
         fn assert_same(&self) {
-            for sql in SHARED {
-                let sql = sql.replace("SELECT * FROM ai_jobs", "SELECT id, owner_id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, from_time, apply, tasks, recap, report, plugins FROM ai_jobs");
-                assert_eq!(dump(&self.a, &sql), dump(&self.b, &sql), "{sql}");
-            }
+            assert_same_in(&self.a, &self.b, Some("run"));
         }
     }
 

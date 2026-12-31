@@ -65,7 +65,7 @@ impl Cx<'_> {
         };
         let task = Task {
             id: *id,
-            number: store::take_task_number(self.c, &owner)?,
+            number: store::take_task_number(self.c, &owner, *id)?,
             folder_id: *folder_id,
             title: title.clone(),
             description: description.clone(),
@@ -401,7 +401,7 @@ impl Cx<'_> {
     pub(super) fn number(&self, owner: &str, id: TaskId, had: Option<i64>) -> Result<i64, ApiError> {
         match had {
             Some(n) if store::number_free(self.c, owner, n, id)? => Ok(n),
-            _ => Ok(store::take_task_number(self.c, owner)?),
+            _ => Ok(store::take_task_number(self.c, owner, id)?),
         }
     }
 

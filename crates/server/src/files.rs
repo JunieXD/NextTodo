@@ -26,6 +26,18 @@ pub trait Origin: Send + Sync {
     fn fetch(&self, id: FileId) -> io::Result<Option<Vec<u8>>>;
 }
 
+/// The origin has no such file: the device it was added on has it still on its way there, say (docs/local/drive.md#附件).
+#[derive(Debug)]
+pub struct NotThere;
+
+impl std::fmt::Display for NotThere {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the file is not in the drive")
+    }
+}
+
+impl std::error::Error for NotThere {}
+
 /// Why a file was not received.
 #[derive(Debug)]
 pub enum ReceiveError {

@@ -45,6 +45,11 @@ const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? Imag
 /** The files the outbox has yet to send, waiting to be uploaded: added, or saved back. */
 export const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : op.op === "attachment.save" ? [op.file] : []))));
 
+/** How soon a file on its way into the drive from another device is looked for again, twice as long each time, and how many times
+ * before it is no longer said to be coming (docs/local/drive.md#附件). */
+const COMING_MS = 5000;
+const COMING_TRIES = 4;
+
 /** An object URL of the file, kept here or downloaded, while it is shown; `failed` when it could not
  * be had, tried again once the server can be reached, or when the picture is one the browser cannot
  * show, as its `<img>` says by calling `unreadable`. */
@@ -55,9 +60,12 @@ function useFileUrl(file: string, type: string) {
   // Of the file shown before, as the viewer goes to another, while this one comes: not this one's.
   const now = shown.file === file ? shown : {};
   const again = now.failed === "unreached" && online;
+  const [tried, setTried] = useState({ file, times: 0 });
+  const tries = tried.file === file ? tried.times : 0;
   useEffect(() => {
     let live = true;
     let url: string | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     files.blob({ file, type }).then(
       (b) => {
         if (!live) return;
@@ -66,14 +74,18 @@ function useFileUrl(file: string, type: string) {
       },
       (e) => {
         if (!(e instanceof ApiError)) throw e;
-        if (live) setShown({ file, failed: "unreached" });
+        if (!live) return;
+        const coming = e.code === "unavailable";
+        if (coming) timer = setTimeout(() => setTried({ file, times: tries + 1 }), COMING_MS * 2 ** tries);
+        if (!coming || tries >= COMING_TRIES) setShown({ file, failed: "unreached" });
       },
     );
     return () => {
       live = false;
+      clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [files, file, type, again]);
+  }, [files, file, type, again, tries]);
   return { url: now.url, failed: !!now.failed, unreadable: () => setShown({ file, failed: "unreadable" }) };
 }
 

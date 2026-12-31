@@ -187,6 +187,8 @@ export class Store {
   private lastSave = Promise.resolve(true);
   /** Changes made here that the server turned down, or this device withdrew. */
   private readonly turnedDown = new Set<MutationId>();
+  /** The numbers the server gave changes of the outbox that are still to arrive. */
+  private readonly acks = new Map<MutationId, number>();
   /** The folders others share with the user that each change of the outbox changed something in, with their names, as
    * of when it last applied here: once it can't, the folder may be gone from the copy, no longer shared with them. */
   private sources = new Map<MutationId, Map<FolderId, string>>();
@@ -419,6 +421,8 @@ export class Store {
   receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}) {
     const mine = new Set(this.outbox.map((p) => p.mutation.id));
     const arrived = new Set(entries.map((e) => e.id));
+    // Told of before: made again on what other devices changed (docs/local/drive.md#先存本机).
+    const again = new Set(entries.filter((e) => this.log.has(e.id)).map((e) => e.id));
     const before = toSnapshot(this.base);
     for (const e of entries) {
       replay(this.base, e.effects);
@@ -429,15 +433,21 @@ export class Store {
     if (plugins) this.base.plugins = new Map(plugins.map((p) => [p.id, p]));
     this.seq = seq;
     const confirmed = this.outbox.filter((p) => arrived.has(p.mutation.id)).map((p) => p.mutation);
-    this.outbox = this.outbox.filter((p) => !arrived.has(p.mutation.id));
-    void this.changed([], [...arrived]).then(() => {
+    // The server had one, and has it no more: it came to nothing since, which the server tells of itself
+    // (docs/local/drive.md#没能保留的改动).
+    const gone = this.outbox.filter(({ mutation: { id } }) => !arrived.has(id) && (this.acks.get(id) ?? Infinity) <= seq).map((p) => p.mutation);
+    const settled = new Set([...arrived, ...gone.map((m) => m.id)]);
+    this.outbox = this.outbox.filter((p) => !settled.has(p.mutation.id));
+    for (const id of settled) this.acks.delete(id);
+    void this.changed([], [...settled]).then(() => {
       if (confirmed.length) this.hooks.confirmed(confirmed);
     });
+    for (const m of gone) this.hooks.dropped(m);
     // The user told without what went on in plugins' hidden folders, and not at all of what went on only there.
     const shown = entries.flatMap(({ hidden = [], ...e }) =>
       hidden.length && hidden.length === e.effects.length ? [] : [{ ...e, effects: e.effects.filter((_, i) => !hidden.includes(i)) }],
     );
-    const others = shown.filter((e) => !mine.has(e.id));
+    const others = shown.filter((e) => !mine.has(e.id) && !again.has(e.id));
     if (others.length) this.hooks.arrived(others);
     if (entries.length) for (const f of this.hearing) f(entries, before, toSnapshot(this.base));
     this.flush();
@@ -448,7 +458,8 @@ export class Store {
    * merged from another tab's copy) has it already, and it won't arrive again: drop it here. */
   acked(id: MutationId, seq: number) {
     const pending = this.outbox.find((p) => p.mutation.id === id);
-    if (seq > this.seq || !pending) return;
+    if (!pending) return;
+    if (seq > this.seq) return void this.acks.set(id, seq);
     this.outbox = this.outbox.filter((p) => p !== pending);
     void this.changed([], [id]).then(() => this.hooks.confirmed([pending.mutation]));
     this.flush();
@@ -497,6 +508,8 @@ export class Store {
     Object.assign(this.base, fromSnapshot(base));
     this.seq = seq;
     this.log.clear();
+    // Those of the outbox it has are not told apart: each is sent again, and answered as it stands.
+    this.acks.clear();
     this.fresh++;
     void this.changed();
   }

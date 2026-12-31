@@ -270,15 +270,15 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
   return true;
 }
 
-/** Stops syncing through the drive (docs/local/drive.md#停止), once the files of the attachments in use are
- * downloaded; when they can't be now, `confirm` is asked whether to stop without them. False when it
+/** Stops syncing through the drive (docs/local/drive.md#停止), once what was made here is written into it and the files of the
+ * attachments in use are downloaded; when they can't be now, `confirm` is asked whether to stop without. False when it
  * declined. */
 export async function stopSyncing(confirm: (body: string) => Promise<boolean>): Promise<boolean> {
   try {
     await api<void>("DELETE", "/local/sync", undefined, SETTING_MS);
     return true;
   } catch (e) {
-    if (!(e instanceof ApiError && e.code === "files_not_here")) throw e;
+    if (!(e instanceof ApiError && (e.code === "not_in_drive" || e.code === "files_not_here"))) throw e;
     if (!(await confirm(e.message))) return false;
   }
   await api<void>("DELETE", "/local/sync?force=true", undefined, SETTING_MS);

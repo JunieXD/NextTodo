@@ -1,20 +1,22 @@
 //! Syncing devices in local mode through a cloud drive (docs/local/drive.md). The drive keeps a
-//! numbered history of commits, and every device writes them into its database in that order. Every
-//! change to the shared data goes through the one task here: it runs the change on the latest data,
-//! writes what it did as the next commit unless another device wrote that number first, and only then
-//! writes it here, the same way as the commits of other devices.
+//! numbered history of commits, and every device writes them into its database in that order. A change is made here first, on the data as
+//! it is, and written into the drive after, as part of the next commit unless another device wrote that number first (unsent.rs); what
+//! has to hold on every device before it is done, such as who organizes an AI job, is written there first, and here then.
 
 mod commit;
+pub mod dropped;
 #[cfg(not(target_family = "wasm"))]
 mod http;
 pub(crate) mod remote;
 mod replay;
+mod request;
 #[cfg(not(target_family = "wasm"))]
 mod s3;
 pub mod setup;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+mod unsent;
 mod uploads;
 #[cfg(not(target_family = "wasm"))]
 mod webdav;
@@ -23,28 +25,31 @@ mod worker;
 use std::collections::VecDeque;
 use std::io;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::rt::Instant;
 use nexttodo_core::board::Now;
 use nexttodo_core::i18n;
-use nexttodo_core::model::{FileId, FolderId, Language, MutationId, NoteText};
-use nexttodo_core::ops::{Mutation, Op};
+use nexttodo_core::model::{FileId, FolderId, MutationId, NoteText};
+use nexttodo_core::ops::Mutation;
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::auth::Auth;
 use crate::error::ApiError;
-use crate::files::Origin;
-use crate::mutate::{Actor, Applied, Done};
+use crate::files::{Files, Origin};
+use crate::mutate::Applied;
 use crate::tools::{Output, WriteFn};
-use crate::{AppState, ai};
+use crate::{AppState, Clock, Db, Hub, ai};
 use remote::{Failed, Remote};
+use request::{Answer, InLine, Progress, Queued, Request, Work};
+pub(crate) use request::{Maker, StepFn};
+use unsent::Here;
+pub(crate) use unsent::out;
 use uploads::Uploads;
 use worker::Worker;
 
@@ -79,6 +84,9 @@ const FRESH_WAIT: Duration = Duration::from_secs(2);
 const CHECK_MS: i64 = 10 * 60 * 1000;
 /// At most this many items go in one commit.
 const BATCH: usize = 50;
+/// How long changes made here one after another wait for more to go into the drive with them, after a commit: an agent's go as they come,
+/// and the drive counts requests (docs/local/drive.md#用量).
+const SPACING: Duration = Duration::from_secs(3);
 /// The wait after a request to the drive failed, doubling up to the longest.
 const BACKOFF: Duration = Duration::from_secs(1);
 const BACKOFF_MAX: Duration = Duration::from_secs(60);
@@ -87,17 +95,13 @@ const BIG_BACKOFF_MAX: Duration = Duration::from_secs(3600);
 /// A snapshot is kept at every commit numbered a multiple of this; a device this many commits behind
 /// reads the latest instead of them (docs/local/drive.md#网盘里的文件).
 const SNAPSHOT_EVERY: i64 = 200;
+/// How long after reading in the commit another device keeps one at it is compared with the data here, and how long it is waited for at
+/// most where it isn't there by then, ever longer (docs/local/drive.md#自查).
+const COMPARED_AFTER: Duration = Duration::from_secs(5 * 60);
+const COMPARED_FOR: Duration = Duration::from_secs(12 * 3600);
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How long the commits a snapshot stands for stay, for a device away as long to go on from where it was.
 const KEPT_MS: i64 = 90 * DAY_MS;
-
-/// What one told that their change is not made hears: why syncing is held up, if it is.
-fn not_made(status: &Mutex<Status>) -> String {
-    match &status.lock().unwrap_or_else(PoisonError::into_inner).problem {
-        Some(problem) => tr!("{{problem}}；改动未生效", problem = problem),
-        None => tr!("暂时无法连接网盘，改动未生效"),
-    }
-}
 
 /// Whether local mode syncs through a drive now, and through which: turned on and off while the server
 /// runs. A change made directly holds `Route::Direct` as it is made, so that a drive turned on waits
@@ -204,20 +208,120 @@ pub enum Synced {
 /// Up to which request to sync now the task has answered, and why it is held up, if it is.
 type Looked = (u64, Option<String>);
 
-/// The handle to the sync task.
+/// The handle to syncing.
 pub struct Drive {
+    /// What is asked for, to be made here in the order it comes (`Here`).
     requests: mpsc::UnboundedSender<Request>,
+    /// What is to be in the drive before it is made here.
+    first: mpsc::UnboundedSender<Request>,
+    look: Look,
+    stop: watch::Sender<bool>,
+    /// The local user.
+    user: String,
+    /// The drive as it is reached now: to sync through again, should stopping not go through.
+    remote: watch::Sender<Arc<dyn Remote>>,
+}
+
+/// Has the sync task look at the drive now, and hears how that went.
+#[derive(Clone)]
+struct Look {
     wake: Arc<Notify>,
     /// How many times it was asked to sync now; the task says up to which of them it has, each time it
     /// has read in all there was and written what waited, or is held up.
     asked: Arc<AtomicU64>,
     looked: watch::Receiver<Looked>,
-    stop: watch::Sender<bool>,
     status: Arc<Mutex<Status>>,
-    /// The local user.
+}
+
+impl Look {
+    fn status(&self) -> Status {
+        self.status.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Whether the drive was last looked at a while ago, as with no page in sight: what is here may be behind.
+    fn stale(&self) -> bool {
+        let status = self.status();
+        !status.enabling && status.looked.is_none_or(|at| at.elapsed() >= FRESH)
+    }
+
+    /// Looks at the drive now, and waits up to `wait` until what is new there is read in and what was made
+    /// here is written, or syncing is held up (docs/local/drive.md#立即同步): how far it got.
+    async fn now(&self, wait: Duration) -> Synced {
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
+        self.wake.notify_one();
+        let mut looked = self.looked.clone();
+        match crate::rt::timeout(wait, looked.wait_for(|(n, _)| *n >= asked)).await {
+            Ok(Ok(looked)) => looked.1.clone().map_or(Synced::Done, Synced::HeldUp),
+            // The task has ended.
+            Ok(Err(_)) => Synced::Stopped,
+            Err(_) => Synced::Pending,
+        }
+    }
+}
+
+/// Makes the changes asked for here, one after another, until the handle to syncing goes.
+struct Making {
+    db: Db,
+    hub: Hub,
+    files: Arc<Files>,
+    clock: Clock,
     user: String,
-    /// The drive as it is reached now: to sync through again, should stopping not go through.
-    remote: watch::Sender<Arc<dyn Remote>>,
+    look: Look,
+    first: mpsc::UnboundedSender<Request>,
+    /// Told of each change made, to go into the drive.
+    made: Arc<Notify>,
+    /// How many changes are in line for the drive.
+    in_line: Arc<AtomicUsize>,
+    /// When the drive was last looked at for a change that didn't hold.
+    looked: Option<Instant>,
+}
+
+impl Making {
+    async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
+        while let Some(r) = requests.recv().await {
+            self.make(r).await;
+        }
+    }
+
+    async fn make(&mut self, mut r: Request) {
+        // From now on it is made, unless the one waiting gave up meanwhile.
+        if !r.progress.send() {
+            return;
+        }
+        loop {
+            let (files, now) = (self.files.clone(), self.clock.now());
+            // Where it fails, the error is logged as it is made, and whoever waits hears that the server failed.
+            let Ok(here) = self.db.call(move |c| unsent::make(c, &files, r, now)).await else { return };
+            match here {
+                Here::Answered { made } => {
+                    if made {
+                        self.hub.changed(&self.user);
+                        self.made.notify_one();
+                    }
+                    return;
+                }
+                Here::ToDrive(r) => return self.to_drive(r),
+                // It may rest on one of those before it.
+                Here::Failed(r, _) if self.in_line.load(Ordering::SeqCst) > 0 => return self.to_drive(r),
+                // It may rest on what another device wrote and this one has not read in yet: looked for once for several in a row.
+                Here::Failed(back, _) if self.looked.is_none_or(|at| at.elapsed() > FRESH_WAIT) && !self.look.status().enabling => {
+                    self.look.now(FRESH_WAIT).await;
+                    self.looked = Some(Instant::now());
+                    r = back;
+                }
+                Here::Failed(mut r, e) => return r.fail(e),
+            }
+        }
+    }
+
+    fn to_drive(&self, mut r: Request) {
+        r.progress.unsend();
+        r.in_line = Some(InLine::new(&self.in_line));
+        // Syncing has stopped: the page sends it again, to be made directly.
+        if let Err(mpsc::error::SendError(mut r)) = self.first.send(r) {
+            r.fail(ApiError::internal());
+        }
+    }
 }
 
 /// How syncing goes, as the settings show it.
@@ -236,235 +340,35 @@ pub struct Status {
     looked: Option<Instant>,
 }
 
-/// Who makes a change: `Actor`, owned.
-#[derive(Clone)]
-pub(crate) struct Maker {
-    pub user: String,
-    pub token_id: String,
-    pub via: Option<String>,
-}
-
-impl Maker {
-    pub(crate) fn actor(&self) -> Actor<'_> {
-        Actor { user: &self.user, token_id: &self.token_id, via: self.via.as_deref(), plugin: None }
-    }
-}
-
-impl From<Auth> for Maker {
-    fn from(auth: Auth) -> Self {
-        Maker { via: auth.via().map(str::to_owned), user: auth.user_id, token_id: auth.token_id }
-    }
-}
-
-/// A change waiting to be made.
-struct Request {
-    maker: Maker,
-    work: Work,
-    progress: Arc<Progress>,
-    /// The language of the request it came with: what it names and answers is in it, as without a drive.
-    language: Language,
-}
-
-type Answer<T> = Option<oneshot::Sender<Result<T, ApiError>>>;
-
-/// How far a request has got, for the one waiting for it with a deadline: it is not made when they
-/// give up before it is sent, and may be once it is (docs/local/drive.md#排定先后). Whichever of the two
-/// comes first decides.
-#[derive(Default)]
-struct Progress(Mutex<Phase>);
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Phase {
-    #[default]
-    Queued,
-    Sent,
-    GivenUp,
-}
-
-impl Progress {
-    fn phase(&self) -> std::sync::MutexGuard<'_, Phase> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// As the commit it is in is sent: false when the one waiting has given up on it.
-    fn send(&self) -> bool {
-        let mut phase = self.phase();
-        if *phase == Phase::GivenUp {
-            return false;
-        }
-        *phase = Phase::Sent;
-        true
-    }
-
-    /// Back in line, as its commit was not written: false when the one waiting has given up on it.
-    fn unsend(&self) -> bool {
-        let mut phase = self.phase();
-        if *phase == Phase::GivenUp {
-            return false;
-        }
-        *phase = Phase::Queued;
-        true
-    }
-
-    /// The one waiting gives up on it: whether it was sent.
-    fn give_up(&self) -> bool {
-        std::mem::replace(&mut *self.phase(), Phase::GivenUp) == Phase::Sent
-    }
-
-    fn given_up(&self) -> bool {
-        *self.phase() == Phase::GivenUp
-    }
-}
-
-/// A request queued, until it is answered.
-struct Queued<T> {
-    /// The change it makes, if it is one.
-    id: Option<MutationId>,
-    answer: oneshot::Receiver<Result<T, ApiError>>,
-    progress: Arc<Progress>,
-    status: Arc<Mutex<Status>>,
-}
-
-impl<T> Queued<T> {
-    /// The answer, or with a `deadline`, at the latest then whether it may have been made.
-    async fn answered(self, deadline: Option<Instant>) -> Result<T, ApiError> {
-        let answer = match deadline {
-            None => self.answer.await,
-            Some(deadline) => match crate::rt::timeout_at(deadline, self.answer).await {
-                Ok(answer) => answer,
-                Err(_) if self.progress.give_up() => return Err(ApiError::outcome_unknown(self.id)),
-                Err(_) => return Err(ApiError::unavailable(not_made(&self.status))),
-            },
-        };
-        // Lost only when the task failed at the database or stopped: a server error, as it would be
-        // without a drive.
-        answer.unwrap_or_else(|_| Err(ApiError::internal()))
-    }
-}
-
-/// Works out a change from the data as it is when tried: its operations and what they did, or nothing
-/// when it no longer applies. AI organizing's steps are such.
-pub(crate) type StepFn = Box<dyn Fn(&Connection, &Actor, i64) -> Result<Option<(Vec<Op>, Done)>, ApiError> + Send + Sync>;
-
-/// What a request is, with the answer it waits for: taken once answered.
-enum Work {
-    Mutation {
-        mutation: Mutation,
-        /// The agent of the run of a plugin's action it was made in, found as it came.
-        agent: Option<String>,
-        answer: Answer<Applied>,
-    },
-    /// A write tool, built anew each time it is tried: from the data as it is then.
-    Tool {
-        id: MutationId,
-        build: WriteFn,
-        local: Option<Now>,
-        answer: Answer<Output>,
-    },
-    /// Answered whether it applied.
-    Step {
-        id: MutationId,
-        make: StepFn,
-        answer: Answer<bool>,
-    },
-    /// A note for AI organizing.
-    Note {
-        folder_id: Option<FolderId>,
-        text: NoteText,
-        answer: Answer<()>,
-    },
-    /// AI configs synced through the drive, or none to clear them; those without a key take the one
-    /// kept for them as they are put in place.
-    AiSettings {
-        settings: Option<ai::settings::Synced>,
-        answer: Answer<()>,
-    },
-    /// Clearing the files nothing can need any more, those never attached unused since before `before`.
-    Purge {
-        before: i64,
-        answer: Answer<()>,
-    },
-    ClearLog {
-        id: MutationId,
-        answer: Answer<()>,
-    },
-}
-
-impl Request {
-    /// The change it makes, as logged; none for a note, which is not.
-    fn id(&self) -> Option<MutationId> {
-        match &self.work {
-            Work::Mutation { mutation, .. } => Some(mutation.id),
-            Work::Tool { id, .. } | Work::Step { id, .. } | Work::ClearLog { id, .. } => Some(*id),
-            Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => None,
-        }
-    }
-
-    /// The files of what it adds, where they are known before it is tried: a tool makes them each time it is.
-    fn files(&self) -> Vec<FileId> {
-        let Work::Mutation { mutation, .. } = &self.work else { return Vec::new() };
-        let file = |op: &Op| match op {
-            Op::AttachmentAdd { id, .. } => Some(id.first_file()),
-            Op::AttachmentSave { file, .. } | Op::PluginInstall { file, .. } => Some(*file),
-            _ => None,
-        };
-        mutation.ops.iter().filter_map(file).collect()
-    }
-
-    fn fail(&mut self, e: ApiError) {
-        match &mut self.work {
-            Work::Mutation { answer, .. } => send(answer, Err(e)),
-            Work::Tool { answer, .. } => send(answer, Err(e)),
-            Work::Step { answer, .. } => send(answer, Err(e)),
-            Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } | Work::ClearLog { answer, .. } => {
-                send(answer, Err(e))
-            }
-        }
-    }
-
-    /// Answers a tool that only shows what it would do.
-    fn show(&mut self, output: Output) {
-        let Work::Tool { answer, .. } = &mut self.work else { unreachable!("only tools preview") };
-        send(answer, Ok(output));
-    }
-
-    /// Answers a request that came to nothing: a step that no longer applies, a purge with nothing to
-    /// clear.
-    fn moot(&mut self) {
-        match &mut self.work {
-            Work::Step { answer, .. } => send(answer, Ok(false)),
-            Work::Purge { answer, .. } => send(answer, Ok(())),
-            Work::Mutation { .. } | Work::Tool { .. } | Work::Note { .. } | Work::AiSettings { .. } | Work::ClearLog { .. } => {
-                unreachable!("they make something or fail")
-            }
-        }
-    }
-}
-
-fn send<T>(answer: &mut Answer<T>, result: Result<T, ApiError>) {
-    if let Some(answer) = answer.take() {
-        // The one waiting may be gone: a closed connection, or one who gave up.
-        let _ = answer.send(result);
-    }
-}
-
 impl Drive {
     /// Syncs `st`'s data, whose place in the drive's history is in `sync_state`, through `remote` from
-    /// now on. `dir` is the data directory.
+    /// now on; goes on making the first generation, should that have been cut short. `dir` is the data directory.
     pub(crate) async fn start(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>) -> anyhow::Result<()> {
-        let (generation, applied): (String, i64) =
-            st.db.hold(|c| c.query_row("SELECT generation, applied FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?))))?;
-        Self::spawn(st, dir, remote, generation, applied, false).await
+        Self::resume(st, dir, remote, SNAPSHOT_EVERY).await
+    }
+
+    /// `start`, a snapshot being kept every `every` commits.
+    async fn resume(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>, every: i64) -> anyhow::Result<()> {
+        let now = st.clock.now();
+        let (generation, applied, made): (String, i64, bool) = st
+            .db
+            .call(move |c| {
+                // Where it fails, which is logged as it does, the app opens all the same, and is on it with each change (`unsent::make`).
+                let _ = unsent::resume(c, now);
+                Ok(c.query_row("SELECT generation, applied, made FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
+            })
+            .await?;
+        Self::spawn(st, dir, remote, generation, applied, !made, every).await
     }
 
     /// Makes `st`'s data the first generation in `remote`'s folder, and syncs through it then
-    /// (docs/local/drive.md#开启). Meanwhile changes wait; should it fail, syncing stops.
+    /// (docs/local/drive.md#开启). Should it fail, syncing stops.
     pub(crate) async fn enable(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>) -> anyhow::Result<()> {
-        Self::spawn(st, dir, remote, Uuid::now_v7().to_string(), 0, true).await
+        Self::spawn(st, dir, remote, Uuid::now_v7().to_string(), 0, true, SNAPSHOT_EVERY).await
     }
 
-    /// Turns syncing on before the task runs: the changes being made directly are in when it takes
-    /// its first snapshot, and it turns syncing off after, should it stop at once.
+    /// Turns syncing on before the task runs: the changes being made directly are in when it begins,
+    /// and it turns syncing off after, should it stop at once.
     async fn spawn(
         st: &AppState,
         dir: PathBuf,
@@ -472,10 +376,18 @@ impl Drive {
         generation: String,
         applied: i64,
         enabling: bool,
+        every: i64,
     ) -> anyhow::Result<()> {
+        // Copies of the data the app stopped in the middle of.
+        if let Err(e) = std::fs::remove_dir_all(dir.join("sync"))
+            && e.kind() != io::ErrorKind::NotFound
+        {
+            return Err(e.into());
+        }
         let user: String = st.db.hold(|c| c.query_row("SELECT id FROM users", [], |r| r.get(0)))?;
-        let (requests, receiver) = mpsc::unbounded_channel();
-        let (wake, (stop, stopping)) = (Arc::new(Notify::new()), watch::channel(false));
+        let (requests, asked_for) = mpsc::unbounded_channel();
+        let (first, receiver) = mpsc::unbounded_channel();
+        let (wake, made, (stop, stopping)) = (Arc::new(Notify::new()), Arc::new(Notify::new()), watch::channel(false));
         let (asked, (told, looked)) = (Arc::new(AtomicU64::new(0)), watch::channel((0, None)));
         let status = Arc::new(Mutex::new(Status { enabling, ..Status::default() }));
         let (remote, reached) = watch::channel(remote);
@@ -510,14 +422,36 @@ impl Drive {
             looked: told,
             stop: stopping,
             queue: VecDeque::new(),
+            unsent: 0,
+            numbered: true,
+            wrote: None,
+            leaving: false,
+            astray: false,
             sent: None,
             helping: JoinSet::new(),
+            every,
+            comparing: None,
         };
-        let woken = wake.clone();
-        st.drive.turn_on(Arc::new(Drive { requests, wake, asked, looked, stop, status, user, remote })).await;
+        let look = Look { wake: wake.clone(), asked, looked, status };
+        let making = Making {
+            db: st.db.clone(),
+            hub: st.hub.clone(),
+            files: st.files.clone(),
+            clock: st.clock.clone(),
+            user: user.clone(),
+            look: look.clone(),
+            first: first.clone(),
+            made: made.clone(),
+            in_line: Arc::default(),
+            looked: None,
+        };
+        st.drive.turn_on(Arc::new(Drive { requests, first, look, stop, user, remote })).await;
         // In the process's language, as it changes, not that of the request turning it on.
-        #[expect(clippy::disallowed_methods, reason = "the worker outlives the request turning it on")]
-        tokio::spawn(worker.run(receiver, woken, enabling));
+        #[expect(clippy::disallowed_methods, reason = "they outlive the request turning it on")]
+        {
+            tokio::spawn(making.run(asked_for));
+            tokio::spawn(worker.run(receiver, wake, made, enabling));
+        }
         Ok(())
     }
 
@@ -527,7 +461,7 @@ impl Drive {
     pub(crate) async fn stop(&self) {
         self.stop.send_replace(true);
         // Closed as the task ends.
-        self.requests.closed().await;
+        self.first.closed().await;
     }
 
     pub(crate) fn remote(&self) -> Arc<dyn Remote> {
@@ -537,15 +471,15 @@ impl Drive {
     /// Syncs on through `remote`, the same folder reached another way (docs/local/drive.md#修改账号).
     pub(crate) fn reach(&self, remote: Arc<dyn Remote>) {
         self.remote.send_replace(remote);
-        self.wake.notify_one();
+        self.look.wake.notify_one();
     }
 
     pub fn status(&self) -> Status {
-        self.status.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.look.status()
     }
 
-    /// Queues mutation `m`, answered once it is in the drive and here, or turned down. With a
-    /// `deadline`, it is given up then: not made if it was not sent yet.
+    /// Makes mutation `m`, answered once it is here, or turned down. With a `deadline`, it is given up then, should it have to go into
+    /// the drive first: not made if it was not sent yet.
     pub(crate) fn mutate(
         &self,
         maker: Maker,
@@ -556,8 +490,8 @@ impl Drive {
         self.queue(maker, |answer| Work::Mutation { mutation, agent, answer }).answered(deadline)
     }
 
-    /// Queues write tool `build` as change `id`, as `mutate` does: answered as the tool answers once its
-    /// change is in, or at once with what it would do.
+    /// Runs write tool `build` as change `id`, as `mutate` does: answered as the tool answers once its
+    /// change is in, or with what it would do.
     pub(crate) fn tool(
         &self,
         maker: Maker,
@@ -569,12 +503,12 @@ impl Drive {
         self.queue(maker, |answer| Work::Tool { id, build, local, answer }).answered(deadline)
     }
 
-    /// Queues the change `make` works out, as change `id`, as `mutate` does with no deadline.
+    /// Queues the change `make` works out, as change `id`, answered once it is in the drive and here.
     pub(crate) fn step(&self, maker: Maker, id: MutationId, make: StepFn) -> impl Future<Output = Result<bool, ApiError>> + use<> {
         self.queue(maker, |answer| Work::Step { id, make, answer }).answered(None)
     }
 
-    /// Queues putting `text` in place of the note for `folder_id`, as `mutate` does.
+    /// Puts `text` in place of the note for `folder_id`, as `mutate` does.
     pub(crate) fn note(
         &self,
         maker: Maker,
@@ -585,8 +519,8 @@ impl Drive {
         self.queue(maker, |answer| Work::Note { folder_id, text, answer }).answered(deadline)
     }
 
-    /// Queues putting AI configs synced through the drive in place of `maker`'s, those without a key
-    /// with the one kept for them then, or clearing them with none, as `mutate` does.
+    /// Puts AI configs synced through the drive in place of `maker`'s, those without a key
+    /// with the one kept for them then, or clears them with none, as `mutate` does.
     pub(crate) fn ai_settings(
         &self,
         maker: Maker,
@@ -596,7 +530,7 @@ impl Drive {
         self.queue(maker, |answer| Work::AiSettings { settings, answer }).answered(deadline)
     }
 
-    /// Queues clearing the log, on every device, as `mutate` does.
+    /// Queues clearing the log, on every device, answered once that is in the drive, or by `deadline`.
     pub(crate) fn clear_log(&self, maker: Maker, deadline: Option<Instant>) -> impl Future<Output = Result<(), ApiError>> + use<> {
         let id = MutationId(Uuid::now_v7());
         self.queue(maker, |answer| Work::ClearLog { id, answer }).answered(deadline)
@@ -610,38 +544,59 @@ impl Drive {
 
     fn queue<T>(&self, maker: Maker, work: impl FnOnce(Answer<T>) -> Work) -> Queued<T> {
         let (answer, receiver) = oneshot::channel();
-        let request = Request { maker, work: work(Some(answer)), progress: Arc::new(Progress::default()), language: i18n::speaking() };
-        let (id, progress) = (request.id(), request.progress.clone());
+        let progress = Arc::new(Progress::default());
+        let request = Request { maker, work: work(Some(answer)), progress: progress.clone(), language: i18n::speaking(), in_line: None };
+        let id = request.id();
+        let to = if request.drive_first() { &self.first } else { &self.requests };
         // Fails only once the task has stopped; the answer then says so.
-        let _ = self.requests.send(request);
-        Queued { id, answer: receiver, progress, status: self.status.clone() }
+        let _ = to.send(request);
+        Queued { id, answer: receiver, progress, status: self.look.status.clone() }
     }
 
     /// Looks at the drive now, as when the app comes to the front.
     pub fn pull(&self) {
-        self.wake.notify_one();
+        self.look.wake.notify_one();
     }
 
-    /// Has the drive looked at for an agent about to read, when it was not for a while, as with no page in sight. Not
-    /// waited for long: what is here is read then.
+    /// Has the drive looked at for an agent about to read or change what is here, when it was not for a while: what it names may be from
+    /// another device. Not waited for long: it is what is here then.
     pub(crate) async fn fresh(&self) {
-        let status = self.status();
-        if !status.enabling && status.looked.is_none_or(|at| at.elapsed() >= FRESH) {
-            self.sync(FRESH_WAIT).await;
+        if self.look.stale() {
+            self.look.now(FRESH_WAIT).await;
         }
     }
 
-    /// Looks at the drive now, and waits up to `wait` until what is new there is read in and what waits
+    /// Looks at the drive now, and waits up to `wait` until what is new there is read in and what was made
     /// here is written, or syncing is held up (docs/local/drive.md#立即同步): how far it got.
     pub async fn sync(&self, wait: Duration) -> Synced {
-        let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
-        self.pull();
-        let mut looked = self.looked.clone();
-        match crate::rt::timeout(wait, looked.wait_for(|(n, _)| *n >= asked)).await {
-            Ok(Ok(looked)) => looked.1.clone().map_or(Synced::Done, Synced::HeldUp),
-            // The task has ended.
-            Ok(Err(_)) => Synced::Stopped,
-            Err(_) => Synced::Pending,
+        self.look.now(wait).await
+    }
+}
+
+/// What was made here and is not in the drive yet: how many changes, and files of attachments and plugins.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Left {
+    pub changes: usize,
+    pub files: usize,
+}
+
+impl Left {
+    pub(crate) fn load(c: &Connection) -> rusqlite::Result<Left> {
+        Ok(Left { changes: unsent::count(c)?, files: uploads::left(c)?.iter().filter(|f| !f.cleared).count() })
+    }
+
+    pub(crate) fn none(self) -> bool {
+        self.changes == 0 && self.files == 0
+    }
+
+    /// As said to the user, where there is some.
+    pub(crate) fn said(self) -> String {
+        match self {
+            Left { changes, files: 0 } => tr!("{{count}} 项改动", count = changes),
+            Left { changes: 0, files } => tr!("{{count}} 个附件", count = files),
+            Left { changes, files } => {
+                tr!("{{v1}}、{{v2}}", v1 = tr!("{{count}} 项改动", count = changes), v2 = tr!("{{count}} 个附件", count = files))
+            }
         }
     }
 }

@@ -20,6 +20,11 @@ plugin: PluginId | null, source: string, created_at: number, summary: string,
  */
 head: LogHead, changes: Array<string>, undoes: number | null, undone: boolean, 
 /**
+ * Why it came to nothing on what other devices changed, if it did: what it changed is not there
+ * (docs/local/drive.md#没能保留的改动).
+ */
+dropped?: string, 
+/**
  * Whether deleting tasks, folders or attachments is all that was asked, which undoing it brings back.
  */
 only_deletes: boolean, 

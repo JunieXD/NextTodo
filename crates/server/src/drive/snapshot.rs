@@ -9,10 +9,13 @@ use std::path::Path;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
-use rusqlite::Connection;
+use nexttodo_core::model::FileId;
+use rusqlite::{Connection, Transaction};
 use uuid::Uuid;
 
-use crate::{Db, db};
+use super::unsent::{self, Wrong};
+use crate::error::ApiError;
+use crate::{Db, backup, db};
 
 /// The numbers of the snapshots among `names`, a generation's `snapshots/`, in order.
 pub(super) fn numbers(names: &[String]) -> Vec<i64> {
@@ -51,20 +54,40 @@ pub(super) fn past(names: &[String], number: i64) -> Option<(i64, String)> {
     kept.chain(mends(names).into_iter().map(|n| (n, mended(n)))).filter(|(n, _)| *n >= number).max()
 }
 
-/// The shared data in `db` now, gzipped. The copy is made in `dir` in one step, holding the
-/// database only for that, and deleted after.
-pub(crate) fn take(db: &Db, dir: &Path) -> anyhow::Result<Vec<u8>> {
-    std::fs::create_dir_all(dir)?;
+/// The shared data as a snapshot has it.
+pub(crate) struct Taken {
+    /// The database, gzipped.
+    pub bytes: Vec<u8>,
+    /// The files it has of attachments and plugins' packages.
+    pub files: Vec<FileId>,
+}
+
+/// The shared data in `db` as the drive has it, without the changes made here not there yet, by way of a copy in `dir`.
+pub(crate) fn take(db: &Db, dir: &Path) -> Result<Taken, Wrong> {
     let path = dir.join(format!("snapshot-{}.db", Uuid::now_v7()));
-    let taken = db.hold(|c| db::copy(c, &path)).and_then(|()| {
-        clear(&Connection::open(&path)?)?;
+    let taken = copied(db, &path).and_then(|files| {
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
-        std::io::copy(&mut File::open(&path)?, &mut gz)?;
-        Ok(gz.finish()?)
+        std::io::copy(&mut File::open(&path).map_err(ApiError::from)?, &mut gz).map_err(ApiError::from)?;
+        Ok(Taken { bytes: gz.finish().map_err(ApiError::from)?, files })
     });
     // What failed is what to tell.
     let _ = std::fs::remove_file(&path);
     taken
+}
+
+/// Writes that data to `path` as a database, in one step, holding `db` only for that. The files it has of attachments and plugins'
+/// packages.
+pub(super) fn copied(db: &Db, path: &Path) -> Result<Vec<FileId>, Wrong> {
+    std::fs::create_dir_all(path.parent().expect("in a folder")).map_err(ApiError::from)?;
+    db.hold(|c| db::copy(c, path)).map_err(|e| {
+        tracing::error!("copying the database: {e:#}");
+        ApiError::internal()
+    })?;
+    let mut c = Connection::open(path)?;
+    unsent::without(&mut c)?;
+    clear(&c)?;
+    let mut files = c.prepare("SELECT id FROM files WHERE NOT purged ORDER BY id")?;
+    Ok(files.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
 }
 
 /// What a snapshot keeps of each table (docs/local/drive.md#共享的和本机的). Every table is named, and every
@@ -159,14 +182,85 @@ const TABLES: &[(&str, Kept)] = &[
     ("ai_usage", Kept::Own),
     ("channels", Kept::Own),
     ("deliveries", Kept::Own),
+    ("dropped", Kept::Own),
+    ("given_numbers", Kept::Own),
     ("invites", Kept::Own),
+    ("own_numbers", Kept::Own),
     ("plugin_check_failures", Kept::Own),
     ("plugin_runs", Kept::Own),
     ("pushed", Kept::Own),
+    ("renumbered", Kept::Own),
     ("sync_runs", Kept::Own),
     ("sync_state", Kept::Own),
+    ("to_upload", Kept::Own),
     ("tokens", Kept::Own),
+    ("unsent", Kept::Own),
 ];
+
+/// What of the shared data differs between devices all the same: who the local user is called, where a file came from, and the log,
+/// which each numbers and clears by itself.
+const DIFFERS: &[(&str, &[&str])] = &[
+    ("users", &["username", "display_name", "is_admin", "created_at"]),
+    ("files", &["created_at", "release"]),
+    ("mutations", &["seq", "hidden", "packed"]),
+];
+
+/// Reads each table of the database `schema` as far as every device has the same of it at the same commit.
+pub(super) fn compared(c: &Connection, schema: &str) -> rusqlite::Result<Vec<(&'static str, String)>> {
+    let tables = TABLES.iter().filter(|(_, kept)| !matches!(kept, Kept::Own));
+    tables
+        .map(|(table, kept)| {
+            let differs = DIFFERS.iter().find(|(t, _)| t == table).map_or(&[][..], |(_, columns)| columns);
+            let own =
+                |column: &str| matches!(kept, Kept::Partly(columns) if columns.iter().any(|(c, value)| *c == column && value.is_some()));
+            let columns: Vec<String> = c
+                .prepare_cached("SELECT name FROM pragma_table_info(?1)")?
+                .query_map([table], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?
+                .into_iter()
+                .filter(|column| !differs.contains(&column.as_str()) && !own(column))
+                .map(|column| format!("\"{column}\""))
+                .collect();
+            // One uploaded and not attached yet is this device's alone.
+            let which = if *table == "files" { " WHERE NOT staged" } else { "" };
+            Ok((*table, format!("SELECT {} FROM {schema}.{table}{which}", columns.join(", "))))
+        })
+        .collect()
+}
+
+/// The tables in which the database at `ours`, a copy of this device's data, is not as `snapshot`, both as of the same commit.
+pub(super) fn differing(ours: &Path, snapshot: &[u8]) -> anyhow::Result<Vec<&'static str>> {
+    let theirs = ours.with_extension("theirs");
+    let differing = (|| {
+        unpack(snapshot, &theirs)?;
+        backup::convert(&theirs, None)?;
+        let c = Connection::open(ours)?;
+        c.execute("ATTACH DATABASE ?1 AS s", [theirs.to_str().expect("data directory path is UTF-8")])?;
+        let mut differing = Vec::new();
+        for ((table, ours), (_, theirs)) in compared(&c, "main")?.into_iter().zip(compared(&c, "s")?) {
+            let either = format!("SELECT EXISTS ({ours} EXCEPT {theirs}) OR EXISTS ({theirs} EXCEPT {ours})");
+            if c.query_row(&either, [], |r| r.get(0))? {
+                differing.push(table);
+            }
+        }
+        Ok(differing)
+    })();
+    // What failed is what to tell.
+    let _ = std::fs::remove_file(&theirs);
+    differing
+}
+
+/// Whether what a change made here did to `table` goes back as it is taken back (unsent.rs): to what the drive has, and to who was told.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn goes_back(table: &str) -> bool {
+    table == "deliveries" || TABLES.iter().any(|(t, kept)| *t == table && !matches!(kept, Kept::Own))
+}
+
+/// Whether rows of `table` that changes make are changed here without one: the log cleared, a device's session ended.
+#[cfg(not(target_family = "wasm"))]
+pub(super) fn own_too(table: &str) -> bool {
+    matches!(table, "mutations" | "deliveries" | "devices")
+}
 
 /// The tables of the shared entities, in the order of `TABLES`.
 fn shared() -> impl DoubleEndedIterator<Item = &'static str> {
@@ -198,17 +292,8 @@ fn clear(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch("DELETE FROM files WHERE staged; VACUUM;")
 }
 
-/// Replaces the shared data in `c` with that of the snapshot database at `path`, read up to commit
-/// `number`, in one transaction; what is this device's own stays (docs/local/drive.md#运行).
-pub(crate) fn swap(c: &mut Connection, path: &Path, number: i64) -> rusqlite::Result<()> {
-    c.execute("ATTACH DATABASE ?1 AS s", [path.to_str().expect("data directory path is UTF-8")])?;
-    let swapped = replace(c, number);
-    c.execute("DETACH DATABASE s", [])?;
-    swapped
-}
-
-fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
-    let tx = c.transaction()?;
+/// Replaces the shared data with that of the database attached as `s`; what is this device's own stays (docs/local/drive.md#运行).
+pub(super) fn replace(tx: &Transaction) -> rusqlite::Result<()> {
     for table in shared().rev() {
         // Those uploaded here and not attached yet stay this device's own, unless the snapshot has them.
         let which = if table == "files" { " WHERE NOT staged OR id IN (SELECT id FROM s.files)" } else { "" };
@@ -234,12 +319,8 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
            SELECT id, owner_id, token_id, actor, plugin, created_at, hidden, packed, reply FROM s.mutations
            WHERE id NOT IN (SELECT id FROM main.mutations) ORDER BY seq;
          DELETE FROM main.deliveries;
-         INSERT INTO main.deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM main.mutations WHERE packed IS NOT NULL;
-         -- The pages here download everything again.
-         UPDATE main.users SET pruned_seq = (SELECT coalesce(max(seq), 0) FROM main.mutations);",
-    )?;
-    tx.execute("UPDATE sync_state SET applied = ?1", [number])?;
-    tx.commit()
+         INSERT INTO main.deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM main.mutations WHERE packed IS NOT NULL;",
+    )
 }
 
 /// Writes the database in `snapshot`, gzipped, to `path`.
@@ -360,7 +441,7 @@ mod tests {
         .unwrap();
 
         let snapshot = dir.join("snapshot.db");
-        super::unpack(&super::take(&db, &dir).unwrap(), &snapshot).unwrap();
+        super::unpack(&super::take(&db, &dir).unwrap().bytes, &snapshot).unwrap();
         let c = Connection::open(&snapshot).unwrap();
         let version: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(version, i64::try_from(crate::db::MIGRATIONS.len()).unwrap());
@@ -385,12 +466,12 @@ mod tests {
             ))
             .unwrap();
         });
-        let snapshot = super::take(&db, &dir).unwrap();
+        let snapshot = super::take(&db, &dir).unwrap().bytes;
         // Read in as another device wrote it, with the device named since.
         let path = dir.join("read.db");
         super::unpack(&snapshot, &path).unwrap();
         Connection::open(&path).unwrap().execute("UPDATE devices SET name = 'Edge'", []).unwrap();
-        db.hold(|c| super::swap(c, &path, 1)).unwrap();
+        db.hold(|c| crate::drive::unsent::swap(c, &path, 1, 1)).unwrap();
         let row = db.hold(|c| c.query_row("SELECT session_id, name FROM devices", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap());
         assert_eq!(row, device("Edge"));
         std::fs::remove_dir_all(dir).unwrap();
@@ -410,7 +491,7 @@ mod tests {
             .unwrap();
         });
         let mut bytes = Vec::new();
-        GzDecoder::new(super::take(&db, &dir).unwrap().as_slice()).read_to_end(&mut bytes).unwrap();
+        GzDecoder::new(super::take(&db, &dir).unwrap().bytes.as_slice()).read_to_end(&mut bytes).unwrap();
         let has = |s: &str| bytes.windows(s.len()).any(|w| w == s.as_bytes());
         assert!(has("SHARED-TITLE"));
         for secret in ["PASSWORD-SECRET", "TOKEN-SECRET", "REPLY-SECRET"] {

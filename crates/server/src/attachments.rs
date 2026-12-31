@@ -78,7 +78,7 @@ pub fn copy_file(files: &Files, a: &Attachment) -> Result<Part, ApiError> {
 
 fn copy(files: &Files, file: FileId, size: FileSize, name: &str) -> Result<Part, ApiError> {
     files.copy(file, size).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = name)),
+        ErrorKind::NotFound if e.get_ref().is_none() => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = name)),
         _ => e.into(),
     })
 }

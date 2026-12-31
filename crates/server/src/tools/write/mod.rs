@@ -83,7 +83,7 @@ pub fn run(
     }
     let (ops, done) = match attempt(&tx, &actor, files, now, given.clone(), build)? {
         Attempt::Preview(output) => return Ok((output, Vec::new())),
-        Attempt::Made { ops, done } => (ops, done),
+        Attempt::Made { ops, done, .. } => (ops, done),
     };
     let recorded = mutate::record(&tx, &actor, id, &ops, &done, now)?;
     let output = reported(&tx, &auth.user_id, now, given, recorded.seq, &ops, &done.view(&auth.user_id))?;
@@ -115,6 +115,8 @@ pub(crate) enum Attempt {
     Made {
         ops: Vec<Op>,
         done: mutate::Done,
+        /// The day and time it was made on.
+        local: Now,
     },
 }
 
@@ -139,7 +141,7 @@ pub(crate) fn attempt(
         // Rendered before rolling back, so it still sees what it would have made.
         return Ok(Attempt::Preview(rendered(c, user, now, given, None, &write.ops, &done.view(user))?));
     }
-    Ok(Attempt::Made { ops: write.ops, done })
+    Ok(Attempt::Made { ops: write.ops, done, local: board.now().clone() })
 }
 
 /// The answer to a tool change recorded as `batch`, read against the data after it, and kept for a

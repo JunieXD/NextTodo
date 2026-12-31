@@ -118,6 +118,21 @@ pub fn focused(app: &AppHandle) {
     });
 }
 
+/// The app is quitting: what was changed here goes into the drive it syncs through first, for the other devices to have it. Not waited for
+/// long: kept here, it goes as the app starts again (docs/local/drive.md#运行).
+pub fn leaving(app: &AppHandle) {
+    const PATIENCE: Duration = Duration::from_secs(3);
+    let Some(local) = app.state::<Server>().0.try_lock().ok().and_then(|running| running.local.clone()) else { return };
+    tauri::async_runtime::block_on(async {
+        if local.unsent().await {
+            for window in app.webview_windows().values() {
+                let _ = window.hide();
+            }
+            local.pull(PATIENCE).await;
+        }
+    });
+}
+
 /// The file dialog, attached to the window, for backups: files with one of `extensions`, which macOS
 /// also gives a name saved.
 fn dialog(app: &AppHandle, extensions: &[&str]) -> FileDialogBuilder<tauri::Wry> {

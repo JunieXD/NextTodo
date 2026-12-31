@@ -14,6 +14,7 @@ use tokio::sync::mpsc;
 use super::{StartError, prepare, private_dir, sign_in};
 use crate::ai::{Ai, llm::Http};
 use crate::backup::{self, DB_DIR, DB_FILE};
+use crate::drive::Left;
 use crate::error::{ApiError, Said, Say};
 use crate::{AppState, app, auth, start, ws};
 use nexttodo_core::tr;
@@ -135,9 +136,14 @@ impl Local {
         }
     }
 
-    /// Whether it syncs through a drive: what the app's own part sends then needs the network.
+    /// Whether it syncs through a drive: having the latest then needs the network.
     pub async fn syncing(&self) -> bool {
         self.state.drive.current().await.is_some()
+    }
+
+    /// Whether something changed here is not in the drive yet.
+    pub async fn unsent(&self) -> bool {
+        self.syncing().await && self.state.db.call(|c| Ok(!Left::load(c)?.none())).await.unwrap_or(false)
     }
 
     /// Lets other devices connect at `port` (docs/local/lan.md), where browsers get the web app's

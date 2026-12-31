@@ -16,8 +16,8 @@ use uuid::Uuid;
 
 use crate::auth::TokenKind;
 use crate::error::{Said, Say};
-use crate::files::{self, Files};
-use crate::{Clock, db, drive, local};
+use crate::files::{self, Files, NotThere};
+use crate::{Clock, db, drive, local, log};
 
 /// A backup being prepared; not committed yet.
 const PART: &str = "restore.part";
@@ -61,10 +61,24 @@ pub(crate) fn write(dir: &Path, files: &Files, to: &Path) -> anyhow::Result<()> 
 fn pack(data: &Path, files: &Files, copy: &Path, to: &Path) -> anyhow::Result<()> {
     let name = copy.to_str().said(|| tr!("数据目录的路径无效"))?;
     Connection::open(data.join(DB_FILE))?.execute("VACUUM INTO ?1", [name])?;
+    let mut c = Connection::open(copy)?;
+    apart(&mut c)?;
     // Not the AI settings synced through a drive, their key as given: a backup may be handed on, to a
     // server as it is imported say (docs/local/backup.md#备份). Vacuumed, not even in the free space.
-    Connection::open(copy)?.execute_batch("DELETE FROM ai_configs; VACUUM;")?;
+    c.execute_batch("DELETE FROM ai_configs; VACUUM;")?;
+    drop(c);
     tar(copy, files, to)
+}
+
+/// Takes the data in `c`, a copy, out of the drive's history it was copied in, as it is: neither what is still to go into the drive is
+/// left in it, nor what came to nothing, both of which AI settings with their keys may be among.
+fn apart(c: &mut Connection) -> anyhow::Result<()> {
+    // As a database in use has it: changes taken back in it are made again first.
+    log::functions(c)?;
+    log::view(c)?;
+    c.pragma_update(None, "foreign_keys", true)?;
+    drive::out(c, Clock::system().now())?;
+    Ok(c.execute_batch("DELETE FROM renumbered; DELETE FROM dropped;")?)
 }
 
 /// Writes to `to` a backup of the database at `copy`, which no one else has open: a tar of it and of
@@ -94,10 +108,13 @@ pub(crate) fn packed<W: Write>(
     tar.mode(tar::HeaderMode::Deterministic);
     let manifest = serde_json::to_vec(&serde_json::json!({ "format": BACKUP_FORMAT })).expect("JSON");
     append(&mut tar, MANIFEST, &manifest)?;
-    let mut lost = Vec::new();
+    let (mut lost, mut elsewhere) = (Vec::new(), false);
     for (id, size, unused) in listed {
-        // Syncing through a drive, another device's may not be here yet.
-        files.fetch(id, size).said(|| tr!("部分附件的文件尚未从网盘下载，请稍后重试"))?;
+        // Syncing through a drive, another device's may not be here yet, nor there.
+        match files.fetch(id, size) {
+            Err(e) if e.get_ref().is_some_and(|e| e.is::<NotThere>()) => elsewhere = true,
+            fetched => fetched.said(|| tr!("部分附件的文件尚未从网盘下载，请稍后重试"))?,
+        }
         match files.here(id).said(|| tr!("无法读取附件的文件 {{id}}", id = id))? {
             Some(bytes) => append(&mut tar, &format!("{}/{id}", files::DIR), &bytes)?,
             // Deleted by the daily clearing since the copy was taken: no one used it then already.
@@ -106,9 +123,15 @@ pub(crate) fn packed<W: Write>(
         }
     }
     if !lost.is_empty() {
-        let names = lost.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(&tr!("、"));
-        bail!(Said::new(if lost.len() > 5 {
-            tr!("以下附件或插件的文件已丢失，删除后可重试：{{names}} 等 {{count}} 个", count = lost.len(), names = names)
+        let mut names = lost.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(&tr!("、"));
+        if lost.len() > 5 {
+            names = tr!("{{names}} 等 {{count}} 个", count = lost.len(), names = names);
+        }
+        bail!(Said::new(if elsewhere {
+            tr!(
+                "以下附件或插件的文件尚未上传到网盘，请在添加它们的设备上打开 NextTodo，上传后重试；已丢失的请删除：{{names}}",
+                names = names
+            )
         } else {
             tr!("以下附件或插件的文件已丢失，删除后可重试：{{names}}", names = names)
         }));
@@ -263,8 +286,8 @@ pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<FileId, u64>>)
         0 => bail!(Said::new(tr!("备份中无数据"))),
         _ => bail!(Said::new(tr!("备份中有多个用户，无法在本机使用"))),
     }
-    c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(c)?;
+    apart(c)?;
     if let Some(files) = files {
         listed(c, files)?;
     }
@@ -275,8 +298,6 @@ pub(crate) fn converted(c: &mut Connection, files: Option<HashMap<FileId, u64>>)
     // `db::restore` has it.
     c.execute("UPDATE epoch SET value = lower(hex(randomblob(16)))", [])?;
     db::cut_seq(c, now)?;
-    // Of a backup taken as the device synced through a drive: it is in no drive's history now.
-    c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs;")?;
     // Every device signs in again, those that connect to it pairing again: the backup's sessions
     // include some signed out since (docs/local/lan.md#已连接的设备).
     c.execute("DELETE FROM tokens WHERE kind = ?1", [TokenKind::Session])?;

@@ -127,7 +127,7 @@ pub fn delete_folder(c: &Connection, id: FolderId) -> rusqlite::Result<()> {
 
 /// Folders in the subtree rooted at `id`, the deepest first.
 pub fn subtree_folders(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Folder>> {
-    let sql = format!("{SUBTREE} SELECT {} FROM folders JOIN sub USING (id) ORDER BY sub.depth DESC", names::<Folder>());
+    let sql = format!("{SUBTREE} SELECT {} FROM folders JOIN sub USING (id) ORDER BY sub.depth DESC, id", names::<Folder>());
     all(c, &sql, [id], row)
 }
 

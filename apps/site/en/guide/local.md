@@ -89,9 +89,10 @@ Then fill in:
 
 ### While syncing
 
-- Changes take effect on the device at once, and reach other devices within tens of seconds; the app syncs right away when it comes back to the foreground. Offline it works as usual, catching up when online.
-- Attachments added on other devices download from the drive the first time they're opened.
-- Under the large title of Next on phones, and under the name at the bottom left of the sidebar on computers, it says how long ago it last synced; to see what another device just did, tap that line on phones, or the sync button at its right end on computers (the menu bar mini window has one at the top too), to sync now. When syncing is held up, the reason is there, like "Sync blocked: can't connect to the drive".
+- Changes take effect on the device at once, and reach other devices within tens of seconds; the app syncs right away when it comes back to the foreground. Offline it works as usual, catching up when online; until then a device can usually create a few dozen new tasks, and any more take effect once it is online.
+- When changes made on several devices conflict, the one synced later may not be kept, such as an edit to a task already deleted elsewhere. The app tells you once, and [History](./basics#log) marks it "Not kept", with the reason when you open it.
+- Attachments added on other devices download from the drive the first time they're opened; one just added opens once that device has finished uploading it.
+- Under the large title of Next on phones, and under the name at the bottom left of the sidebar on computers, it says how long ago it last synced; to see what another device just did, tap that line on phones, or the sync button at its right end on computers (the menu bar mini window has one at the top too), to sync now. When syncing is held up, the reason is there with how many changes are waiting, like "Sync blocked: Can't connect to the drive; 3 changes to sync".
 - The local mode card in "Settings" shows which drive it syncs to and when it last did, and the reason when something's wrong.
 - The AI setup can sync to every device through the drive, see [AI](./ai); [settings that follow the account](./basics#prefs), like default reminders and the accent color, sync through it too.
 - The data on the drive isn't encrypted: the drive's provider can see it.
@@ -99,7 +100,7 @@ Then fill in:
 
 ### Stop syncing
 
-Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; later changes stay on it, and the drive is left alone. Before stopping, it downloads the attachments not yet on this device; if it can't, it says so and stops anyway, and those attachments won't open afterwards, so it's best to stop while online. Turning it on again replaces the device's data with the drive's.
+Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; later changes stay on it, and the drive is left alone. Before stopping, it writes this device's changes into the drive and downloads the attachments not yet on this device. If it can't, being offline say, it says so; stopping anyway leaves those changes on this device alone, and those attachments won't open afterwards, so it's best to stop while online. Turning it on again replaces the device's data with the drive's.
 
 ## Let other devices connect {#lan}
 

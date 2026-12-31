@@ -92,11 +92,17 @@ pub(crate) fn maker<'a>(c: &Connection, actor: &Actor<'a>, m: &'a Mutation, agen
         if actor.via.is_some() {
             return Err(ApiError::forbidden(tr!("API 令牌不能代插件改动")));
         }
-        if store::load_plugin(c, actor.user, p)?.is_none_or(|p| p.package.is_none()) {
-            return Err(ApiError::forbidden(tr!("插件“{{plugin}}”没有安装", plugin = p.as_str())));
-        }
+        installed(c, actor.user, p)?;
     }
     Ok(Actor { plugin: m.plugin.as_ref(), via: agent.or(actor.via), ..*actor })
+}
+
+/// Plugin `p` may change `user`'s data: it is installed.
+pub(crate) fn installed(c: &Connection, user: &str, p: &PluginId) -> Result<(), ApiError> {
+    if store::load_plugin(c, user, p)?.is_none_or(|p| p.package.is_none()) {
+        return Err(ApiError::forbidden(tr!("插件“{{plugin}}”没有安装", plugin = p.as_str())));
+    }
+    Ok(())
 }
 
 pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Result<(Applied, Vec<String>), ApiError> {
@@ -297,6 +303,19 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
 /// it, and returns its sequence number. Those who joined or left a shared folder download everything again
 /// from it on. Its ops go in as they went (`Done::ops`).
 pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
+    record_as(c, actor, id, ops, done, now, None)
+}
+
+/// `record`, with sequence number `seq` rather than the next: the one it had, made again as it was (drive/unsent.rs).
+pub(crate) fn record_as(
+    c: &Connection,
+    actor: &Actor,
+    id: MutationId,
+    ops: &[Op],
+    done: &Done,
+    now: i64,
+    seq: Option<i64>,
+) -> Result<Recorded, ApiError> {
     let mut ops = done.ops(ops);
     let effects = done.effects();
     for effect in &effects {
@@ -312,8 +331,10 @@ pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &
         log::keys_alone(&mut ops, &mut logged);
     }
     c.execute(
-        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, created_at, hidden, packed) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        "INSERT INTO mutations (seq, id, owner_id, token_id, actor, plugin, created_at, hidden, packed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![
+            seq,
             id,
             actor.user,
             actor.token_id,

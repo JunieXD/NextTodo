@@ -101,6 +101,11 @@ webpki = { package = "rustls-webpki", version = "0.103.16", default-features = f
 webpki-root-certs = "1.0.11"
 webpki-roots = "1.0.11"
 
+# Changes made here taken back for others' to go in under them (src/drive/unsent.rs); pages sync through no drive.
+[target.'cfg(not(target_family = "wasm"))'.dependencies.rusqlite]
+version = "0.41.1"
+features = ["session"]
+
 # The roots the system trusts, but on the phones (src/tls.rs).
 [target.'cfg(not(any(target_family = "wasm", target_os = "android", target_os = "ios")))'.dependencies]
 rustls-native-certs = "0.8.5"

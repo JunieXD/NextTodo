@@ -400,8 +400,7 @@ function bursts(list: LogBatch[]): LogBatch[][] {
       last.head.task !== null &&
       b.head.task !== null &&
       !run.some((r) => r.head.task === b.head.task) &&
-      !last.undone &&
-      !b.undone &&
+      ![last, b].some((x) => x.undone || x.dropped) &&
       last.created_at - b.created_at <= BURST_MS;
     if (joins) run.push(b);
     else runs.push([b]);
@@ -419,7 +418,7 @@ function LogRow({ batch: b, when, onOpen, restore }: { batch: LogBatch; when: st
       </span>
       <span className="log-main">
         <span className="log-title">{b.head.title}</span>
-        <span className="log-sub">{[b.undone && tr("已撤销"), b.head.detail, b.source].filter(Boolean).join(" · ")}</span>
+        <span className="log-sub">{[b.dropped ? tr("未能保留") : b.undone && tr("已撤销"), b.head.detail, b.source].filter(Boolean).join(" · ")}</span>
       </span>
       <span className="log-time">{when}</span>
     </>
@@ -435,7 +434,7 @@ function LogRow({ batch: b, when, onOpen, restore }: { batch: LogBatch; when: st
       </div>
     </div>
   ) : (
-    <div className={`row log-row${b.undone ? " undone" : ""}`}>
+    <div className={`row log-row${b.undone || b.dropped ? " undone" : ""}`}>
       <button className="row-inner" onClick={onOpen}>
         {said}
       </button>
@@ -514,7 +513,7 @@ function LogDetail({ batch, listed, undoing, undo, onClose }: { batch: number; l
       title={tr("改动详情")}
       onClose={onClose}
       footer={
-        <button className="text-btn" disabled={!b || b.undone || undoing || gone} onClick={() => void undo().then((changed) => changed && setFull((f) => f && { ...f, undone: true }))}>
+        <button className="text-btn" disabled={!b || b.undone || !!b.dropped || undoing || gone} onClick={() => void undo().then((changed) => changed && setFull((f) => f && { ...f, undone: true }))}>
           {b?.undone ? tr("已撤销") : tr("撤销")}
         </button>
       }
@@ -525,6 +524,7 @@ function LogDetail({ batch, listed, undoing, undo, onClose }: { batch: number; l
         {fact(tr("批次"), String(batch))}
         {full?.undoes != null && fact(tr("撤销的批次"), String(full.undoes))}
       </div>
+      {b?.dropped && <p className="group-note">{tr("因其他设备上的改动未能保留：{{why}}", { why: b.dropped })}</p>}
       <h2 className="group-title">{tr("改动")}</h2>
       {items ? (
         items.length ? (

@@ -88,11 +88,12 @@
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
 | POST | `/tools/{name}` | 调用一个工具 |
 | | `/ai/…` | AI 整理的服务商、配置和测试，见 [AI 整理](ai.md#接口) |
-| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, status, stopped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`status` 是 `{enabling, synced_at, problem}`：还在开启、上次同步完的时间、受阻的原因；`stopped` 是同步自己停下的原因。`/local/sync` 的这几个接口只能用会话 |
-| POST | `/local/sync/now` | 本机模式：[立即同步](local/drive.md#立即同步)，读完网盘里的提交、写完排着的改动，或者受阻了，就返回同步的情况，同 `GET`，最多等 15 秒。没在同步时直接返回 |
+| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, status, stopped, unsent, uploads, dropped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`status` 是 `{enabling, synced_at, problem}`：还在开启、上次同步完的时间、受阻的原因；`stopped` 是同步自己停下的原因；`unsent`、`uploads` 是这台设备上还没写进网盘的改动和附件各有几个；`dropped` 是没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动)有几项。`/local/sync` 的这几个接口只能用会话 |
+| POST | `/local/sync/now` | 本机模式：[立即同步](local/drive.md#立即同步)，读完网盘里的提交、写完这台设备的改动，或者受阻了，就返回同步的情况，同 `GET`，最多等 15 秒。没在同步时直接返回 |
+| POST | `/local/sync/dropped` | 本机模式：没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动) → `[{batch, why}]`，`batch` 是它在改动记录里的批次（AI 配置没有，为空），`why` 是原因。每项只给一次，由来要的那个页面告诉用户 |
 | PUT | `/local/sync` | 本机模式：开启，`{config, replace}`。`config` 是 `{kind: "webdav", url, user, password, folder}` 或 `{kind: "s3", endpoint, region, bucket, access_key, secret_key, path_style, folder}`。文件夹里已有数据时，`replace` 为 false 返回 409 `has_data`，为 true 时准备好网盘里的数据，下次启动换上，App 随即重启。成功返回 204 |
 | PATCH | `/local/sync` | 本机模式：[修改账号](local/drive.md#修改账号)，`{config}`，写法同 `PUT`。文件夹里要是正在同步的这一代，否则返回 400 `invalid`，`field` 为 `folder`；没在同步或正在开启时返回 409。成功返回 204 |
-| DELETE | `/local/sync` | 本机模式：停止同步，先下载在用的附件里本机还没有的文件。下载不了时返回 409 `files_not_here`，带 `?force=true` 不下载、直接停止。成功返回 204 |
+| DELETE | `/local/sync` | 本机模式：[停止同步](local/drive.md#停止)。先把这台设备的改动和附件写进网盘，写不完时返回 409 `not_in_drive`；再下载在用的附件里本机还没有的文件，下载不了时返回 409 `files_not_here`。带 `?force=true` 两样都不等，直接停止：没写进网盘的只留在这台设备上，没下载的附件之后打不开。成功返回 204 |
 
 MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp)。[一句话接入](design/agent-setup.md#给-agent-读的说明)的说明 `/agent.md`、`/agent.en.md`，安装脚本 `/install.sh`、`/install.ps1` 和命令行 `/cli/*` 也不在 `/api/v1` 下，不用登录。
 
@@ -334,14 +335,15 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `setup_needed` | 登录时服务器还没有任何账号，要先[创建管理员](deploy.md#第一个管理员) |
 | 409 | `pairing_needed` | 登录时连的是一台[让其他设备连接](local/lan.md)的电脑或手机，要用配对码 |
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
+| 409 | `not_in_drive` | 停止借网盘同步时，这台设备上还有改动或附件没能写进网盘 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |
 | 429 | `too_many` | [连续输错密码](design.md#账号)，还没到能再试的时候；发[邮件提醒](design/push.md#邮箱)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
 | 502 | `github_unreachable` | 连不上 GitHub（装、更新插件，读社区插件，经服务器取安装包）：文案写明是服务器连不上，本机模式是这台设备或电脑连不上 |
 | 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码或测试邮件时发信服务器出错 |
 | 410 | `resync` | `since` 早于保留期、比最新的还大，或者服务端恢复过快照，需要重新下载 `/snapshot` |
-| 503 | `unavailable` | 本机模式借网盘同步时连不上网盘：改动还没发出，没有生效，见[排定先后](local/drive.md#排定先后)；开启时连不上网盘 |
-| 503 | `outcome_unknown` | 本机模式借网盘同步时，改动已经发出，网盘没有及时回应，可能已经生效；`details.mutation_id` 是改动 ID，用它原样重发不会重复生效，见[重试](agent.md#重试)；保存 AI 整理的说明没有改动 ID，再保存一次即可 |
+| 503 | `unavailable` | 本机模式借网盘同步时连不上网盘：[先写进网盘才算数](local/drive.md#先存本机)的改动还没发出，没有生效；开启时连不上网盘；附件的文件[还没从别的设备传上来](local/drive.md#附件) |
+| 503 | `outcome_unknown` | 本机模式借网盘同步时，先写进网盘才算数的改动已经发出，网盘没有及时回应，可能已经生效；`details.mutation_id` 是改动 ID，用它原样重发不会重复生效，见[重试](agent.md#重试)；保存 AI 整理的说明没有改动 ID，再保存一次即可 |
 
 ## 同步协议
 

@@ -112,7 +112,7 @@ fn copy_own(c: &mut Connection, user: &str) -> Result<String, ApiError> {
          WHERE id IN (SELECT file_id FROM main.attachments WHERE task_id IN (SELECT id FROM out.tasks) OR job_id IN (SELECT id FROM out.ai_jobs))
             OR id IN (SELECT package ->> '$.file' FROM out.plugins WHERE package IS NOT NULL)",
         "INSERT INTO out.attachments SELECT * FROM main.attachments WHERE file_id IN (SELECT id FROM out.files WHERE owner_id = ?1)",
-        "INSERT INTO out.ai_notes SELECT * FROM main.ai_notes WHERE user_id = ?1 AND (folder_id IS NULL OR folder_id IN (SELECT id FROM out.folders))",
+        "INSERT INTO out.ai_notes SELECT * FROM main.ai_notes WHERE user_id = ?1 AND (folder_id = '' OR folder_id IN (SELECT id FROM out.folders))",
     ] {
         tx.execute(sql, [user])?;
     }

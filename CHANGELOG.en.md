@@ -49,6 +49,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Accounts and sync
 
+- When syncing through a cloud drive, changes are saved on this device first and take effect at once: you can add and edit as usual while the drive is out of reach, and widgets, reminders and agents no longer wait or fail. The changes go into the drive once it is back. Until then a device can usually create a few dozen new tasks; any more take effect once the drive is back.
+- When syncing through a cloud drive, a task with a new attachment reaches your other devices at once, and the file is uploaded in the background after it.
+- When syncing through a cloud drive, if changes made on several devices conflict and one can't be kept, you are told once, and "History" says why.
+- When syncing through a cloud drive is held up, it says how many changes are waiting; stopping sync first writes this device's changes into the drive.
+- Devices syncing through a cloud drive check their data against the drive from time to time and correct any difference by themselves, keeping the previous data as a backup.
 - When Alibaba Cloud OSS doesn't let a newer account reach a bucket in the Chinese mainland, the message says why and what to do.
 - Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
 - History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.

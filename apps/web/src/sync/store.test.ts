@@ -48,6 +48,8 @@ function setup(saved: Saved = Store.empty()) {
   const arrived: LogEntry[][] = [];
   const uploaded = new Set<string>();
   const awaited: [string, boolean][] = [];
+  const dropped: Mutation[] = [];
+  const confirmed: Mutation[] = [];
   let last = saved;
   const outbox = new Map(saved.outbox.map((p) => [p.mutation.id, p]));
   const store = new Store(ME, saved, {
@@ -65,9 +67,9 @@ function setup(saved: Saved = Store.empty()) {
       if (missing) for (const op of m.ops) if (op.op === "attachment.add") uploaded.delete(op.id);
     },
     rejected: (m, e, unshared) => rejected.push([m, e, unshared]),
-    dropped() {},
+    dropped: (m) => dropped.push(m),
     arrived: (e) => arrived.push(e),
-    confirmed() {},
+    confirmed: (ms) => confirmed.push(...ms),
   });
   const titles = () => store.getView().board.sort([...store.getView().board.snapshot.tasks]).map((t) => t.title);
   const hold = () => {
@@ -75,7 +77,7 @@ function setup(saved: Saved = Store.empty()) {
     written = new Promise((r) => (release = r));
     return release;
   };
-  return { store, sent, rejected, arrived, titles, hold, uploaded, awaited, saved: () => last };
+  return { store, sent, rejected, arrived, titles, hold, uploaded, awaited, dropped, confirmed, saved: () => last };
 }
 
 /** Lets the saves made so far finish. */
@@ -139,6 +141,45 @@ test("changes from elsewhere merge under the ones still queued", () => {
   store.receive([{ seq: 5, id: id(50), user: ME, actor: "Claude Code", effects: [other], plugin: null, created_at: 0 }], 5);
   expect(titles()).toEqual(["写终稿", "投稿"]);
   expect(arrived.flat().map((e) => e.actor)).toEqual(["Claude Code"]);
+});
+
+// Syncing through a drive (docs/local/drive.md#先存本机), the app's server makes changes again under those of other devices.
+test("a change the server made again is told of only the first time, whichever number it has then", async () => {
+  const { store, sent, arrived, titles } = setup();
+  store.commit([{ op: "task.create", id: id(1), title: "一", sort_key: "a1" }]);
+  await settle();
+  const made = (title: string): Effect[] => [{ kind: "task", before: null, after: task(1, title) }];
+  store.receive([echo(sent[0], 1, made("一"))], 1);
+  const other = { ...echo({ id: id(51), ops: [] }, 2, [{ kind: "task", before: null, after: task(2, "别处加的") }]) };
+  store.receive([other, echo(sent[0], 3, made("一，在别处改过"))], 3);
+  expect(titles()).toEqual(["一，在别处改过", "别处加的"]);
+  expect(arrived).toEqual([[other]]);
+});
+
+test("a change the server took and then had to drop leaves the queue as what came before it arrives", async () => {
+  const { store, sent, rejected, titles } = setup({ ...Store.empty(), base: { ...emptySnapshot(), tasks: [task(1, "一")] } });
+  store.commit([{ op: "task.update", id: id(1), title: "一，改过" }]);
+  store.commit([{ op: "task.create", id: id(2), title: "二", sort_key: "a2" }]);
+  await settle();
+  store.acked(sent[0].id, 1);
+  store.acked(sent[1].id, 2);
+  // Another device's went in first; the second got another number.
+  store.receive([echo({ id: id(51), ops: [] }, 3, [{ kind: "task", before: task(1, "一"), after: null }]), echo(sent[1], 4, [{ kind: "task", before: null, after: task(2, "二") }])], 4);
+  expect([titles(), store.getView().pending, rejected]).toEqual([["二"], 0, []]);
+  expect(store.unconfirmed).toEqual([]);
+});
+
+test("a change the server took is confirmed though the data is downloaded again before it arrives", async () => {
+  const { store, sent, dropped, confirmed } = setup();
+  store.commit([{ op: "task.create", id: id(1), title: "一", sort_key: "a1" }]);
+  await settle();
+  store.acked(sent[0].id, 1);
+  store.resync({ seq: 2, base: { ...emptySnapshot(), tasks: [task(1, "一")] } });
+  store.receive([], 2);
+  store.connected();
+  store.acked(sent[1].id, 1);
+  await settle();
+  expect([sent.map((m) => m.id), dropped, confirmed.map((m) => m.id), store.getView().pending]).toEqual([[sent[0].id, sent[0].id], [], [sent[0].id], 0]);
 });
 
 test("those listening hear of each change the server tells of, this copy's own and what went on in plugins' hidden folders too, with the data the server had before and after them", () => {

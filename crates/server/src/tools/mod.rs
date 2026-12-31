@@ -36,7 +36,7 @@ use crate::AppState;
 use crate::ai;
 use crate::ai::usage::UsageArgs;
 use crate::auth::Auth;
-use crate::drive::{self, Route, Synced};
+use crate::drive::{self, Left, Route, Synced};
 use crate::error::{ApiError, Json, from_value};
 use crate::files::Files;
 use crate::mutate::Actor;
@@ -415,6 +415,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
     };
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
+            d.fresh().await;
             let output = d.tool(auth.into(), id, build, given, Some(Instant::now() + drive::WAIT)).await?;
             return Ok(Reply { output, seq: None });
         }
@@ -500,14 +501,23 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
         }
         return Ok(Output { text: tr!("未开启借网盘同步，读取的已是最新数据。"), data: json!({ "syncing": false }) });
     };
-    let done = match drive.sync(drive::WAIT).await {
+    let went = drive.sync(drive::WAIT).await;
+    let left = st.db.call(|c| Ok(Left::load(c)?)).await?;
+    let done = match went {
         Synced::Done => true,
         Synced::Pending => false,
-        Synced::HeldUp(problem) => return Err(ApiError::unavailable(tr!("同步受阻：{{problem}}", problem = problem))),
+        Synced::HeldUp(problem) if left.none() => return Err(ApiError::unavailable(tr!("同步受阻：{{problem}}", problem = problem))),
+        Synced::HeldUp(problem) => {
+            let message =
+                tr!("同步受阻：{{problem}}；{{left}}已保存在这台设备上，恢复后自动写入网盘", problem = problem, left = left.said());
+            return Err(ApiError::unavailable(message));
+        }
         Synced::Stopped => return Err(stopped()),
     };
     let text = if done { tr!("已同步。") } else { tr!("仍在同步，读到的可能不是最新的。") };
-    Ok(Output { text, data: json!({ "syncing": true, "done": done, "synced_at": drive.status().synced_at }) })
+    let data =
+        json!({ "syncing": true, "done": done, "synced_at": drive.status().synced_at, "unsent": left.changes, "uploads": left.files });
+    Ok(Output { text, data })
 }
 
 pub async fn list_tools() -> Json<Vec<Tool>> {

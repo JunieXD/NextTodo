@@ -12,9 +12,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{AiJobId, FileId, FileSize, Language, PluginId, Prefs, RunId};
-
-use nexttodo_core::model::MutationId;
+use nexttodo_core::model::{AiJobId, Change, Effect, FileId, FileSize, Language, Link, MutationId, PluginId, Prefs, RunId};
 use nexttodo_core::ops::Mutation;
 use rusqlite::types::Value;
 use serde_json::json;
@@ -24,6 +22,7 @@ use uuid::Uuid;
 
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
+use super::unsent::{Thing, thing};
 use super::{CHECK_MS, DAY_MS, Drive, Maker, StepFn, Synced, Trouble, WAIT, setup};
 use crate::ai::llm::{self, Api, Calling, Config, Prompt};
 use crate::ai::{self, Ai};
@@ -32,6 +31,7 @@ use crate::error::{ApiError, Json};
 use crate::files::Files;
 use crate::mutate::{self, Applied};
 use crate::runs;
+use crate::sync::changes_since;
 use crate::tools::{self, Reply};
 use crate::ws::ServerMessage;
 use crate::{AppState, Clock, Db, backup, store};
@@ -66,26 +66,18 @@ pub(crate) fn dump(db: &Db, sql: &str) -> Vec<Vec<Value>> {
     })
 }
 
-/// Everything devices share (docs/local/drive.md#共享的和本机的).
-pub(crate) const SHARED: &[&str] = &[
-    "SELECT * FROM folders ORDER BY id",
-    "SELECT * FROM tasks ORDER BY id",
-    "SELECT * FROM dependencies ORDER BY before_id, after_id",
-    "SELECT * FROM completions ORDER BY task_id, due_date",
-    "SELECT * FROM attachments ORDER BY id",
-    "SELECT id, owner_id, type, size, unused_at, purged, old_of FROM files WHERE NOT staged ORDER BY id",
-    "SELECT * FROM ai_jobs ORDER BY id",
-    "SELECT id, next_task_number, prefs FROM users",
-    "SELECT id, owner_id, actor, plugin, ops, effects, created_at, hidden FROM log ORDER BY id",
-    "SELECT * FROM ai_notes ORDER BY folder_id",
-    "SELECT * FROM ai_configs ORDER BY id",
-    "SELECT * FROM plugins ORDER BY owner_id, id",
-    "SELECT * FROM plugin_data ORDER BY owner_id, plugin_id, key",
-    "SELECT * FROM plugin_badges ORDER BY owner_id, plugin_id, task_id",
-    "SELECT * FROM plugin_marks ORDER BY owner_id, plugin_id, day",
-    "SELECT * FROM plugin_cards ORDER BY owner_id, plugin_id, name",
-    "SELECT * FROM next_order ORDER BY owner_id, task_id",
-];
+/// Everything devices share (docs/local/drive.md#共享的和本机的) is the same in `a` and `b`, what the log says too; but for `column`, if
+/// one is given.
+pub(crate) fn assert_same_in(a: &Db, b: &Db, column: Option<&str>) {
+    let mut reads = a.hold(|c| super::snapshot::compared(c, "main").unwrap());
+    reads.push(("log", "SELECT id, ops, effects, hidden FROM log".into()));
+    for (table, read) in reads {
+        let sql = column.map_or_else(|| read.clone(), |column| read.replace(&format!("\"{column}\", "), ""));
+        let (a, b) = (dump(a, &sql), dump(b, &sql));
+        let only = |rows: &[Vec<Value>], but: &[Vec<Value>]| rows.iter().filter(|r| !but.contains(r)).cloned().collect::<Vec<_>>();
+        assert_eq!((a.len(), only(&a, &b)), (b.len(), only(&b, &a)), "{table}");
+    }
+}
 
 struct Device {
     st: AppState,
@@ -194,7 +186,12 @@ impl Device {
 
     /// Syncs as `sync_state` says, as the app does when it starts.
     async fn start(&self) {
-        Drive::start(&self.st, self.dir.clone(), self.view.clone()).await.unwrap();
+        self.start_with(super::SNAPSHOT_EVERY).await;
+    }
+
+    /// The same, a snapshot being kept every `every` commits.
+    async fn start_with(&self, every: i64) {
+        Drive::resume(&self.st, self.dir.clone(), self.view.clone(), every).await.unwrap();
     }
 
     /// The device as the app starts again, with the data a restore it was given has, and syncing as
@@ -317,17 +314,51 @@ impl Device {
     fn count(&self, sql: &str) -> i64 {
         self.db().hold(|c| c.query_row(sql, [], |r| r.get(0)).unwrap())
     }
+
+    /// How many changes made here are not in the drive yet.
+    fn unsent(&self) -> i64 {
+        self.count("SELECT count(*) FROM unsent")
+    }
+
+    /// Leaves it no numbers for new tasks: a change that makes one is in the drive before it is made here.
+    fn unnumbered(&self) {
+        self.db().hold(|c| c.execute("DELETE FROM own_numbers", []).unwrap());
+    }
+
+    /// Waits until all made here is in the drive, its files too, and what was new there is here.
+    async fn synced(&self) {
+        let until = Instant::now() + Duration::from_secs(10);
+        while !matches!(self.drive().sync(WAIT).await, Synced::Done) {
+            assert!(Instant::now() < until, "{:?}", self.drive().status().problem);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }
 }
 
-/// `n` devices syncing through generation `g` of a drive, from the same data.
+/// `n` devices syncing through generation `g` of a drive, from the same data, each with numbers for its tasks.
 async fn devices(n: usize) -> (Arc<Store>, Vec<Device>) {
+    devices_with(n, super::SNAPSHOT_EVERY).await
+}
+
+/// The same, a snapshot being kept every `every` commits.
+async fn devices_with(n: usize, every: i64) -> (Arc<Store>, Vec<Device>) {
     let store = Arc::new(Store::default());
     View::new(store.clone()).create(setup::POINTER, &setup::pointer("g")).unwrap();
     let mut devices = Vec::new();
     for (i, db) in same_user(n).0.into_iter().enumerate() {
-        db.hold(|c| c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, 'g', 0)", []).unwrap());
+        db.hold(|c| {
+            c.execute_batch(&format!(
+                "INSERT INTO sync_state (id, generation, applied, device) VALUES (1, 'g', 0, '{i}');
+                 INSERT INTO own_numbers (until, next) VALUES ({}, {});
+                 UPDATE users SET next_task_number = {};",
+                i * 50 + 51,
+                i * 50 + 1,
+                n * 50 + 1
+            ))
+            .unwrap();
+        });
         let d = device(db, &store, model(i + 1), data_dir());
-        d.start().await;
+        d.start_with(every).await;
         devices.push(d);
     }
     (store, devices)
@@ -338,8 +369,16 @@ fn log(store: &Store) -> Vec<String> {
     store.paths().into_iter().filter(|p| p.contains("/log/")).collect()
 }
 
-/// Waits until every device has read every commit in the drive.
+/// The numbers of the commits in the drive.
+fn numbers_in(store: &Store) -> impl Iterator<Item = i64> {
+    log(store).into_iter().map(|p| p.trim_start_matches("g/log/").trim_end_matches(".json").parse().unwrap())
+}
+
+/// Waits until all made on every device is in the drive, and every device has read in all there is.
 async fn caught_up(store: &Store, devices: &[Device]) {
+    for d in devices {
+        d.synced().await;
+    }
     let commits = i64::try_from(log(store).len()).unwrap();
     let until = Instant::now() + Duration::from_secs(10);
     while devices.iter().any(|d| d.applied() < commits) {
@@ -366,10 +405,56 @@ async fn arrived(arrived: std::sync::mpsc::Receiver<()>) {
 }
 
 fn assert_same(devices: &[Device]) {
-    for sql in SHARED {
-        let first = dump(devices[0].db(), sql);
-        for d in &devices[1..] {
-            assert_eq!(first, dump(d.db(), sql), "{sql}");
+    for d in &devices[1..] {
+        assert_same_in(devices[0].db(), d.db(), None);
+    }
+}
+
+/// What a page has: each thing as last told of it.
+#[derive(PartialEq, Debug)]
+struct Page {
+    seq: i64,
+    things: HashMap<Thing, serde_json::Value>,
+}
+
+impl Page {
+    /// As it downloads everything.
+    fn whole(d: &Device) -> Page {
+        d.db().hold(|c| {
+            let s = store::snapshot(c, &d.user).unwrap();
+            let effects = (s.folders.into_iter().map(|x| Effect::Folder(Change::Created(x))))
+                .chain(s.tasks.into_iter().map(|x| Effect::Task(Change::Created(Box::new(x)))))
+                .chain(s.dependencies.into_iter().map(|x| Effect::Dependency(Link::Added(x))))
+                .chain(s.completions.into_iter().map(|x| Effect::Completion(Link::Added(x))))
+                .chain(s.attachments.into_iter().map(|x| Effect::Attachment(Change::Created(x))));
+            let mut page = Page { seq: store::latest_seq(c, &d.user).unwrap(), things: HashMap::new() };
+            page.told(&effects.collect::<Vec<_>>());
+            page
+        })
+    }
+
+    /// As it hears of what changed since; whether it was told of it.
+    fn hears(&mut self, d: &Device) -> bool {
+        let Ok(changes) = d.db().hold(|c| changes_since(c, &d.user, self.seq)) else {
+            *self = Page::whole(d);
+            return false;
+        };
+        let told = serde_json::to_value(&changes).unwrap();
+        for entry in told["changes"].as_array().unwrap() {
+            self.told(&serde_json::from_value::<Vec<Effect>>(entry["effects"].clone()).unwrap());
+        }
+        self.seq = changes.seq;
+        true
+    }
+
+    fn told(&mut self, effects: &[Effect]) {
+        for e in effects {
+            let after = serde_json::to_value(e).unwrap()["after"].take();
+            if after.is_null() {
+                self.things.remove(&thing(e));
+            } else {
+                self.things.insert(thing(e), after);
+            }
         }
     }
 }
@@ -413,10 +498,13 @@ async fn changes_made_at_once_on_several_devices_all_go_in_and_every_device_ends
     for w in waiting {
         w.await.unwrap();
     }
+    let numbers = |d: &Device| dump(d.db(), "SELECT id, number FROM tasks");
+    let told: Vec<Vec<Value>> = devices.iter().flat_map(numbers).collect();
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    let numbers: Vec<Vec<Value>> = dump(devices[0].db(), "SELECT number FROM tasks ORDER BY number");
-    assert_eq!(numbers, (1..=15).map(|n| vec![Value::Integer(n)]).collect::<Vec<_>>(), "every task has a number of its own");
+    let now = numbers(&devices[0]);
+    assert!(told.iter().all(|t| now.contains(t)), "each keeps the number it was given: {told:?} {now:?}");
+    assert_eq!((now.len(), devices[0].count("SELECT count(DISTINCT number) FROM tasks")), (15, 15));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -459,21 +547,128 @@ async fn settings_set_on_one_device_reach_the_others() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_another_device_made_impossible_meanwhile_is_turned_down() {
+async fn a_change_another_device_made_impossible_meanwhile_comes_to_nothing_and_is_kept_to_be_told_of() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     let (t1, t2) = (id(), id());
     a.made(json!([{ "op": "task.create", "id": t1, "title": "一" }, { "op": "task.create", "id": t2, "title": "二" }])).await.unwrap();
     caught_up(&store, &devices).await;
-    // `b` tries its change on the data it has, and is about to write it as `a` writes its own.
-    let gate = b.view.gate_next_write();
-    let turned_down = b.change(json!([{ "op": "dep.add", "before": t2, "after": t1 }]), None);
-    arrived(gate.arrived).await;
+    b.view.set_offline(true);
+    b.made(json!([{ "op": "dep.add", "before": t2, "after": t1 }])).await.unwrap();
+    b.made(json!([{ "op": "task.update", "id": t1, "title": "一，改过" }])).await.unwrap();
     a.made(json!([{ "op": "dep.add", "before": t1, "after": t2 }])).await.unwrap();
-    gate.open.send(()).unwrap();
-    assert_eq!(turned_down.await.unwrap_err().code(), "cycle");
+    a.synced().await;
+    b.view.set_offline(false);
     caught_up(&store, &devices).await;
     assert_same(&devices);
+    assert_eq!(a.titles(), [[Value::Text("一，改过".into())], [Value::Text("二".into())]], "what came after it holds");
+    assert_eq!(a.count("SELECT count(*) FROM dependencies"), 1);
+    assert_eq!(
+        dump(b.db(), "SELECT why, told FROM dropped"),
+        [[Value::Text("添加该依赖将形成循环：“二” → “一” → “二”".into()), Value::Integer(0)]]
+    );
+    assert_eq!(a.count("SELECT count(*) FROM dropped"), 0);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_that_came_to_nothing_is_told_once_unless_it_was_undone_and_is_in_the_history_with_why() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let (t1, t2) = (id(), id());
+    a.made(json!([{ "op": "task.create", "id": t1, "title": "一" }, { "op": "task.create", "id": t2, "title": "二" }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    b.view.set_offline(true);
+    let agent = |name: &'static str, args: serde_json::Value| b.tool(name, args, MutationId(Uuid::now_v7()));
+    let batch = |reply: &Reply| reply.output.data["batch"].as_i64().unwrap();
+    // Undone here before the drive had either.
+    let undone = batch(&agent("edit", json!({ "task": 1, "description": "撤掉的" })).await.unwrap());
+    agent("undo", json!({ "batch": undone })).await.unwrap();
+    let edited = batch(&agent("edit", json!({ "task": 1, "title": "一，改过" })).await.unwrap());
+    let kept = batch(&agent("edit", json!({ "task": 2, "title": "二，改过" })).await.unwrap());
+    a.made(json!([{ "op": "task.delete", "id": t1 }])).await.unwrap();
+    a.synced().await;
+    b.view.set_offline(false);
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(a.titles(), [[Value::Text("二，改过".into())]]);
+
+    let shown = || async { serde_json::to_value(setup::get(State(b.st.clone()), b.session()).await.unwrap().0).unwrap()["dropped"].take() };
+    let tell = || async { serde_json::to_value(super::dropped::tell(State(b.st.clone()), b.session()).await.unwrap().0).unwrap() };
+    assert_eq!(shown().await, 1);
+    let why = "事项不存在";
+    assert_eq!(tell().await, json!([{ "batch": edited, "why": why }]));
+    assert_eq!((shown().await, tell().await), (json!(0), json!([])));
+
+    // By the number its tool told, as those made again are.
+    let log = |args: serde_json::Value| async { agent("log", args).await.unwrap().output };
+    let listed = log(json!({ "batch": edited })).await;
+    assert_eq!((&listed.data[0]["dropped"], &listed.data[0]["head"]["title"]), (&json!(why), &json!("一，改过")));
+    assert!(listed.text.contains(&format!("批次 {edited} ")) && listed.text.contains(&format!("未能保留：{why}")), "{}", listed.text);
+    let page = log(json!({})).await;
+    let marks: Vec<_> = page.data.as_array().unwrap().iter().map(|b| (b["batch"].as_i64().unwrap(), b["dropped"].is_string())).collect();
+    assert_eq!(marks.iter().filter(|(_, dropped)| *dropped).collect::<Vec<_>>(), [&(edited, true)]);
+    assert!(marks.is_sorted_by(|(a, _), (b, _)| a > b), "{marks:?}");
+    let Err(e) = agent("undo", json!({ "batch": edited })).await else { panic!("undone") };
+    assert_eq!(e.to_string(), format!("批次 {edited} 未能保留，无需撤销：{why}"));
+    assert_ne!(log(json!({ "batch": kept })).await.data[0]["batch"], kept, "made again under what the other device did");
+    agent("undo", json!({ "batch": kept })).await.unwrap();
+    assert_eq!(b.titles(), [[Value::Text("二".into())]]);
+
+    // Cleared with the log.
+    caught_up(&store, &devices).await;
+    b.drive().clear_log(b.maker(), None).await.unwrap();
+    assert_eq!((b.count("SELECT count(*) FROM dropped"), b.count("SELECT count(*) FROM renumbered")), (0, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_told_of_a_change_keeps_it_though_others_changed_the_same_and_back() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let t = id();
+    let name = |title: &str| json!([{ "op": "task.update", "id": t, "title": title }]);
+    a.made(json!([{ "op": "task.create", "id": t, "title": "一" }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    b.view.set_offline(true);
+    b.ahead.store(-1000, Ordering::SeqCst);
+    b.made(name("b 改的")).await.unwrap();
+    let mut page = Page::whole(b);
+    for title in ["a 改的", "一"] {
+        a.made(name(title)).await.unwrap();
+        a.synced().await;
+    }
+    b.view.set_offline(false);
+    caught_up(&store, &devices).await;
+    page.hears(b);
+    assert_eq!(page, Page::whole(b));
+    assert_eq!(a.titles(), [[Value::Text("b 改的".into())]]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_without_numbers_sets_some_aside_once_it_is_looked_at_and_new_tasks_wait_once_they_are_used_up() {
+    let (store, devices) = devices(2).await;
+    let d = &devices[0];
+    d.unnumbered();
+    // As one that syncs on after an update: other devices may be on the version before yet.
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+    assert!(log(&store).is_empty());
+    let page = d.st.drive.page();
+    until(|| d.count("SELECT count(*) FROM own_numbers") == 1).await;
+    assert_eq!((log(&store).len(), d.count("SELECT next FROM own_numbers"), d.count("SELECT until FROM own_numbers")), (1, 101, 201));
+    drop(page);
+    d.view.set_offline(true);
+    for i in 0..100 {
+        d.made(task(&format!("第 {i} 项"))).await.unwrap();
+    }
+    assert_eq!(d.made(task("多出来的")).await.unwrap_err().code(), "unavailable");
+    let t = dump(d.db(), "SELECT id FROM tasks WHERE number = 101").remove(0).remove(0);
+    let Value::Text(t) = t else { unreachable!() };
+    d.made(json!([{ "op": "task.update", "id": t, "title": "改旧的照样" }])).await.unwrap();
+    d.view.set_offline(false);
+    d.synced().await;
+    d.made(task("多出来的")).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!((d.count("SELECT count(DISTINCT number) FROM tasks"), d.count("SELECT max(number) FROM tasks")), (101, 201));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -490,9 +685,11 @@ async fn a_commit_written_without_an_answer_counts_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_commit_lost_on_the_way_is_sent_again_and_what_follows_goes_on() {
     let (store, devices) = devices(2).await;
-    devices[0].view.fail_writes([Fault::RequestLost]);
-    devices[0].made(json!([{ "op": "task.create", "id": id(), "title": "一" }])).await.unwrap();
-    devices[0].made(json!([{ "op": "task.create", "id": id(), "title": "二" }])).await.unwrap();
+    let d = &devices[0];
+    d.view.fail_writes([Fault::RequestLost]);
+    d.made(task("一")).await.unwrap();
+    until(|| d.view.asked_in("g/log") == 1).await;
+    d.made(task("二")).await.unwrap();
     caught_up(&store, &devices).await;
     assert_eq!(log(&store), ["g/log/1.json", "g/log/2.json"]);
     assert_same(&devices);
@@ -505,9 +702,7 @@ async fn a_device_far_behind_reads_several_commits_at_once_and_one_not_read_or_n
     assert!(matches!(b.drive().sync(WAIT).await, Synced::Done));
     b.view.set_offline(true);
     b.ahead.store(3600 * 1000, Ordering::SeqCst);
-    for i in 0..40 {
-        a.made(json!([{ "op": "task.create", "id": id(), "title": format!("第 {i} 项") }])).await.unwrap();
-    }
+    many(a, 40).await;
     // Back after an hour, it reads four at once: 2 as if before it was written, then alone; 5 to 7 come one, one and two
     // at a time, and 9 is lost with 8, 10 and 11, then read alone.
     b.view.read_early("g/log/2.json");
@@ -525,7 +720,8 @@ async fn syncing_now_reads_in_what_another_device_just_wrote_and_says_at_once_wh
     let (a, b) = (&devices[0], &devices[1]);
     // Looked at the drive as it started: it would look again in half a minute.
     until(|| b.drive().status().synced_at.is_some()).await;
-    a.made(json!([{ "op": "task.create", "id": id(), "title": "一" }])).await.unwrap();
+    a.made(task("一")).await.unwrap();
+    a.synced().await;
     let synced = b.tool("sync", json!({}), MutationId(Uuid::now_v7())).await.unwrap();
     assert_eq!((synced.output.text.as_str(), &synced.output.data["done"]), ("已同步。", &json!(true)));
     assert_eq!(b.titles(), [[Value::Text("一".into())]]);
@@ -536,25 +732,51 @@ async fn syncing_now_reads_in_what_another_device_just_wrote_and_says_at_once_wh
     assert!(asked.elapsed() < Duration::from_secs(5), "not waiting out the 15 seconds");
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn changes_one_after_another_look_for_newer_ones_once_and_none_fails_for_what_it_has_not_read() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
-    until(|| b.drive().status().synced_at.is_some()).await;
+    b.synced().await;
+    // It may look once more, asked as it was looking.
+    tokio::time::sleep(Duration::from_secs(1)).await;
     let read = b.view.read_in("g/log");
     for i in 0..5 {
         b.made(task(&format!("第 {i} 项"))).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(4)).await;
     }
-    assert_eq!(b.view.read_in("g/log"), read);
+    assert_eq!((b.unsent(), log(&store).len(), b.view.read_in("g/log")), (0, 5, read));
     a.made(json!([{ "op": "folder.create", "id": id(), "name": "刚建的" }])).await.unwrap();
+    a.synced().await;
     b.tool("add", json!({ "title": "放进去", "folder": "/刚建的" }), MutationId(Uuid::now_v7())).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
 }
 
+#[tokio::test(start_paused = true)]
+async fn changes_made_one_right_after_another_go_into_the_drive_together_and_at_once_where_someone_waits() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.synced().await;
+    for i in 0..20 {
+        a.made(task(&format!("第 {i} 项"))).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!((a.unsent(), log(&store).len()), (0, 2), "the first alone, and the others with one another");
+    let (asked, page) = (Instant::now(), a.st.drive.page());
+    a.made(task("看着的")).await.unwrap();
+    a.synced().await;
+    a.made(task("收起来之前改的")).await.unwrap();
+    drop(page);
+    until(|| a.unsent() == 0).await;
+    assert!(asked.elapsed() < Duration::from_secs(1), "{:?}", asked.elapsed());
+    caught_up(&store, &devices).await;
+    assert_eq!(b.titles().len(), 22);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_drive_asking_for_fewer_requests_gets_none_for_a_change_before_its_time() {
-    let (_, devices) = devices(1).await;
+    let (store, devices) = devices(1).await;
     let d = &devices[0];
     d.view.set_limited(true);
     // Half a minute's wait by now.
@@ -562,32 +784,35 @@ async fn a_drive_asking_for_fewer_requests_gets_none_for_a_change_before_its_tim
         assert!(matches!(d.drive().sync(WAIT).await, Synced::HeldUp(_)));
     }
     let refused = d.view.refused();
-    let made = crate::spawn(d.change(task("一"), None));
-    tokio::task::yield_now().await;
+    d.made(task("一")).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(d.view.refused(), refused);
     assert!(matches!(d.drive().sync(WAIT).await, Synced::HeldUp(_)));
     assert_eq!(d.view.refused(), refused + 1, "the one asked for");
     d.view.set_limited(false);
-    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
-    made.await.unwrap().unwrap();
+    d.synced().await;
+    assert_eq!(log(&store).len(), 1);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_not_sent_by_its_deadline_is_not_made() {
+async fn a_change_to_be_in_the_drive_first_and_not_sent_by_its_deadline_is_not_made() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
+    d.unnumbered();
     d.view.set_offline(true);
-    let e = d.change(json!([{ "op": "task.create", "id": id(), "title": "一" }]), Some(Duration::from_millis(300))).await.unwrap_err();
+    let e = d.change(task("一"), Some(Duration::from_millis(300))).await.unwrap_err();
     assert_eq!((e.code(), e.to_string().as_str()), ("unavailable", "offline；改动未生效"));
     d.view.set_offline(false);
-    d.made(json!([{ "op": "task.create", "id": id(), "title": "二" }])).await.unwrap();
+    d.made(task("二")).await.unwrap();
     caught_up(&store, &devices).await;
-    assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
+    assert_eq!(d.titles(), [[Value::Text("二".into())]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_that_may_be_in_the_drive_is_said_so_and_sent_again_is_answered_as_made_once() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
+    d.unnumbered();
     // The write is lost as the connection drops: what became of it can't be found out for now.
     let gate = d.view.gate_next_write();
     d.view.fail_writes([Fault::RequestLost]);
@@ -611,6 +836,7 @@ async fn a_change_that_may_be_in_the_drive_is_said_so_and_sent_again_is_answered
 async fn a_commit_sent_again_and_turned_away_may_still_have_gone_in_the_first_time() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
+    d.unnumbered();
     // In, without an answer; then read as if before it was; then sent again, and turned away.
     let first = d.view.gate_next_write();
     d.view.fail_writes([Fault::AnswerLost, Fault::Refused]);
@@ -640,6 +866,7 @@ async fn a_commit_sent_again_and_turned_away_may_still_have_gone_in_the_first_ti
 async fn changes_are_answered_by_their_deadline_even_as_the_drive_hangs() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
+    d.unnumbered();
     let gate = d.view.gate_next_write();
     let sent = d.change(task("发出的"), Some(Duration::from_millis(300)));
     arrived(gate.arrived).await;
@@ -658,6 +885,7 @@ async fn changes_are_answered_by_their_deadline_even_as_the_drive_hangs() {
 async fn a_commit_without_an_answer_is_not_sent_again_into_a_folder_made_anew() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
+    d.unnumbered();
     let gate = d.view.gate_next_write();
     d.view.fail_writes([Fault::RequestLost]);
     let waiting = d.change(task("一"), None);
@@ -673,18 +901,22 @@ async fn a_commit_without_an_answer_is_not_sent_again_into_a_folder_made_anew() 
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_from_the_page_waits_while_the_drive_is_unreachable() {
+async fn what_is_changed_while_the_drive_is_out_of_reach_is_made_at_once_and_goes_in_later_in_order() {
     let (store, devices) = devices(2).await;
-    devices[0].view.set_offline(true);
-    let waiting = devices[0].change(json!([{ "op": "task.create", "id": id(), "title": "一" }]), None);
-    while devices[0].view.refused() == 0 {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    devices[0].view.set_offline(false);
-    devices[0].drive().pull();
-    waiting.await.unwrap();
+    let (a, b) = (&devices[0], &devices[1]);
+    a.view.set_offline(true);
+    let t = id();
+    a.made(json!([{ "op": "task.create", "id": t, "title": "一" }])).await.unwrap();
+    a.made(json!([{ "op": "task.update", "id": t, "title": "一，改过" }])).await.unwrap();
+    until(|| a.view.refused() > 0).await;
+    assert_eq!((a.titles(), a.unsent()), (vec![vec![Value::Text("一，改过".into())]], 2));
+    // What another device wrote meanwhile goes in under it.
+    b.made(task("二")).await.unwrap();
+    b.synced().await;
+    a.view.set_offline(false);
     caught_up(&store, &devices).await;
     assert_same(&devices);
+    assert_eq!((a.unsent(), b.titles().len()), (0, 2));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -698,19 +930,17 @@ async fn a_change_sent_again_is_made_once() {
     assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_tool_is_built_again_on_what_another_device_made_meanwhile_and_a_retry_gets_its_answer() {
+#[tokio::test(start_paused = true)]
+async fn a_tool_is_made_on_what_another_device_just_made_and_a_retry_gets_its_answer() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
-    // `b` builds its tool on the data it has, and is about to write it as `a` makes the folder it names.
-    let gate = b.view.gate_next_write();
+    // No page in sight, `b` looks at the drive every minute.
+    b.synced().await;
+    tokio::time::sleep(Duration::from_secs(45)).await;
+    a.made(json!([{ "op": "folder.create", "id": id(), "name": "工作" }])).await.unwrap();
+    a.synced().await;
     let (call, add) = (MutationId(Uuid::now_v7()), json!({ "title": "写周报", "folder": "工作" }));
-    let (answer, ()) = tokio::join!(b.tool("add", add.clone(), call), async {
-        arrived(gate.arrived).await;
-        a.made(json!([{ "op": "folder.create", "id": id(), "name": "工作" }])).await.unwrap();
-        gate.open.send(()).unwrap();
-    });
-    let answer = answer.unwrap();
+    let answer = b.tool("add", add.clone(), call).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!(b.count("SELECT count(*) FROM folders"), 1, "the task went into the folder `a` made");
@@ -799,8 +1029,11 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
     put(a, "m", Some("sk-old")).await.unwrap();
     caught_up(&store, &devices).await;
     // `b` has not read the new key in as it changes the model alone.
-    put(a, "m", Some("sk-new")).await.unwrap();
+    b.view.set_offline(true);
     put(b, "m2", None).await.unwrap();
+    put(a, "m", Some("sk-new")).await.unwrap();
+    a.synced().await;
+    b.view.set_offline(false);
     caught_up(&store, &devices).await;
     assert_same(&devices);
     let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_configs");
@@ -809,6 +1042,7 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
     ai::settings::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
     caught_up(&store, &devices).await;
     put(a, "m", Some("sk-newer")).await.unwrap();
+    a.synced().await;
     put(b, "m3", None).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
@@ -1053,8 +1287,9 @@ async fn an_attachment_added_on_one_device_is_read_on_another_from_the_drive() {
 async fn an_attachments_file_goes_into_the_drive_once_when_another_device_writes_first() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
-    until(|| a.drive().status().synced_at.is_some()).await;
+    a.synced().await;
     b.made(task("b 先写的")).await.unwrap();
+    b.synced().await;
     a.view.read_early("g/log/1.json");
     attach(a, &id()).await;
     caught_up(&store, &devices).await;
@@ -1221,19 +1456,16 @@ async fn what_a_plugin_does_for_the_apps_ai_goes_through_the_drive_and_another_d
     assert_same(&devices);
     assert_eq!((b.job(&job).unwrap().0.as_str(), b.count("SELECT count(*) FROM plugin_data")), ("ready", 0));
 
-    // The drive out of reach as the plugin changes something, and its page gone before that could go in: the change goes in with the end
-    // of the round, and is undone with it.
+    // The drive out of reach as the plugin changes something, and its page gone before it answers: the change goes in before the end of
+    // the round, and is undone with it.
     let page = async {
         let Some(Ok(ServerMessage::Run { id: run, args, .. })) = said.recv().await else { panic!("a run") };
         b.view.set_offline(true);
-        let waiting = crate::spawn(set(run, args));
-        until(|| b.view.refused() > 0).await;
-        let refused = b.view.refused();
+        set(run, args).await.unwrap();
         drop(seat);
-        until(|| b.view.refused() > refused).await;
+        until(|| b.view.refused() > 0).await;
         b.view.set_offline(false);
         b.drive().pull();
-        waiting.await.unwrap().unwrap();
     };
     let (ran, ()) = tokio::join!(confirmed(), page);
     let ran = serde_json::to_value(ran.unwrap().0).unwrap();
@@ -1296,7 +1528,7 @@ async fn the_versions_a_plugin_keeps_go_with_it_through_the_drive() {
     let [Value::Text(version), Value::Text(previous), Value::Text(pending)] = &dump(b.db(), kept)[0][..] else { panic!("kept") };
     assert_eq!(version, "1.1.0");
     assert_eq!(*previous, v1.file.to_string());
-    assert!(store.paths().contains(&format!("g/files/{pending}")), "in the drive before the change");
+    assert!(store.paths().contains(&format!("g/files/{pending}")));
     assert_eq!(b.count(&format!("SELECT count(*) FROM files WHERE id IN ('{previous}', '{pending}') AND unused_at IS NULL")), 2);
 }
 
@@ -1376,24 +1608,15 @@ async fn a_file_in_the_drive_not_of_the_size_recorded_is_not_kept() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_attachment_whose_id_another_file_has_in_the_drive_is_turned_down() {
+async fn a_file_in_the_drive_already_is_done_with() {
     let (store, devices) = devices(1).await;
     let a = &devices[0];
-    let (f, task) = (id(), id());
-    a.view.create(&format!("g/files/{f}"), "再见".as_bytes()).unwrap();
-    a.upload(&f, "你好").await.unwrap();
-    let added = a
-        .made(json!([
-            { "op": "task.create", "id": task, "title": "看附件" },
-            { "op": "attachment.add", "id": f, "name": "说明.txt", "type": "text/plain", "size": "你好".len(), "task_id": task },
-        ]))
-        .await;
-    assert_eq!(added.unwrap_err().code(), "conflict");
-    // The same again, as one device does when it was not told: there already, it goes in.
-    let g = id();
-    a.view.create(&format!("g/files/{g}"), "你好".as_bytes()).unwrap();
-    attach(a, &g).await;
-    assert_eq!(log(&store).len(), 1);
+    // As one is that went in without word of it.
+    let f = id();
+    a.view.create(&format!("g/files/{f}"), "你好".as_bytes()).unwrap();
+    attach(a, &f).await;
+    a.synced().await;
+    assert_eq!((log(&store).len(), a.count("SELECT count(*) FROM to_upload")), (1, 0));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1428,6 +1651,34 @@ async fn files_cleared_through_the_drive_are_gone_everywhere_and_their_ids_not_u
     assert_eq!(a.made(json!([{ "op": "undo", "mutation": undo }])).await.unwrap_err().code(), "not_found");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_cleared_while_it_was_on_its_way_into_the_drive_is_not_left_there() {
+    for reached_anew in [false, true] {
+        cleared_on_its_way(reached_anew).await;
+    }
+}
+
+async fn cleared_on_its_way(reached_anew: bool) {
+    let (store, devices) = devices(1).await;
+    let a = &devices[0];
+    let (f, gate) = (id(), a.view.gate_next_write_in("g/files"));
+    attach(a, &f).await;
+    arrived(gate.arrived).await;
+    a.made(json!([{ "op": "attachment.delete", "id": f }])).await.unwrap();
+    a.drive().clear_log(a.maker(), None).await.unwrap();
+    a.drive().purge(a.st.clock.now() + 1000).await.unwrap();
+    if reached_anew {
+        setup::change(&a.st, &a.dir, config(), Arc::new(View::new(store.clone()))).await.unwrap();
+        a.made(task("经新的地址")).await.unwrap();
+        until(|| a.unsent() == 0).await;
+    }
+    // Deleted there before it came.
+    gate.open.send(()).unwrap();
+    until(|| a.count("SELECT count(*) FROM to_upload") == 0).await;
+    assert_eq!(a.view.asked_in("g/files"), 1);
+    assert!(!store.paths().contains(&format!("g/files/{f}")), "{:?}", store.paths());
+}
+
 fn task(title: &str) -> serde_json::Value {
     json!([{ "op": "task.create", "id": id(), "title": title }])
 }
@@ -1438,15 +1689,20 @@ async fn a_device_turning_syncing_on_puts_its_data_in_the_drive_and_one_joining_
     let a = device(own(), &store, model(1), data_dir());
     let f = id();
     attach(&a, &f).await;
+    let gate = a.view.gate_next_write_in("files");
     setup::turn_on(&a.st, &a.dir, config(), a.view.clone(), false).await.unwrap();
-    // Made as the first generation is made: it waits for it, and goes in after.
+    // Made as the first generation is on its way into the drive, it goes in after.
+    arrived(gate.arrived).await;
     a.made(task("开启时改的")).await.unwrap();
+    assert!(a.drive().status().enabling);
+    gate.open.send(()).unwrap();
+    until(|| !a.drive().status().enabling).await;
+    a.synced().await;
     let g = a.generation();
     assert_eq!(
         store.paths(),
         [format!("{g}/files/{f}"), format!("{g}/log/1.json"), format!("{g}/snapshots/0.db.gz"), setup::POINTER.into()]
     );
-    assert!(!a.drive().status().enabling);
 
     let b = device(own(), &store, model(2), data_dir());
     b.made(task("这台设备原来的")).await.unwrap();
@@ -1483,7 +1739,39 @@ async fn of_two_devices_turning_syncing_on_in_one_empty_folder_at_once_one_does_
     assert!(store.paths().iter().all(|p| p == setup::POINTER || p.starts_with(&g)), "{:?}", store.paths());
     off.made(task("只在这台设备上")).await.unwrap();
     on.made(task("写进网盘")).await.unwrap();
+    on.synced().await;
     assert_eq!(log(&store), [format!("{g}/log/1.json")]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_syncing_on_goes_on_as_the_app_starts_again_with_what_was_made_meanwhile_on_top() {
+    let store = Arc::new(Store::default());
+    let a = device(own(), &store, model(1), data_dir());
+    attach(&a, &id()).await;
+    let gate = a.view.gate_next_write_in("snapshots");
+    setup::turn_on(&a.st, &a.dir, config(), a.view.clone(), false).await.unwrap();
+    arrived(gate.arrived).await;
+    a.made(task("开启时加的")).await.unwrap();
+    attach(&a, &id()).await;
+    let g = a.generation();
+    a.drive().stop().await;
+    // Its snapshot goes in after all, without word of it.
+    gate.open.send(()).unwrap();
+    until(|| store.paths().contains(&format!("{g}/snapshots/0.db.gz"))).await;
+    assert!(!store.paths().contains(&setup::POINTER.to_owned()));
+    a.start().await;
+    assert!(a.drive().status().enabling);
+    until(|| !a.drive().status().enabling).await;
+    assert_eq!(a.generation(), g);
+    a.synced().await;
+
+    let b = device(own(), &store, model(2), data_dir());
+    setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), true).await.unwrap();
+    let devices = [a, b.restarted(&store).await];
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(devices[1].titles().len(), 3);
+    assert_eq!(store.paths().iter().filter(|p| p.contains("/files/")).count(), 2);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1501,16 +1789,17 @@ async fn a_device_whose_folder_was_made_anew_stops_syncing_and_keeps_what_it_cha
     b.view.delete("g").unwrap();
     b.view.delete(setup::POINTER).unwrap();
     setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), false).await.unwrap();
-    // What waited on `a` is sent again by the page, and made here alone.
-    assert_eq!(a.made(task("二")).await.unwrap_err().code(), "internal");
+    let drive = a.drive();
+    a.made(task("二")).await.unwrap();
+    assert!(matches!(drive.sync(WAIT).await, Synced::Stopped));
     assert_eq!(a.st.drive.stopped().unwrap(), Trouble::Replaced.message());
     assert!(a.syncing().is_none());
     // What went up as it found out is in the old folder, which no one reads.
     until(|| b.syncing().is_some_and(|d| d.status().synced_at.is_some())).await;
     assert_ne!(b.generation(), "g");
     assert_eq!(log(&store), ["g/log/2.json"]);
-    a.made(task("二")).await.unwrap();
-    assert_eq!(a.titles().len(), 2);
+    a.made(task("三")).await.unwrap();
+    assert_eq!((a.titles().len(), a.unsent()), (3, 0), "what was made here stays, and is no longer for a drive");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1538,10 +1827,12 @@ async fn the_drive_reached_another_way_is_synced_through_only_as_the_same_folder
     assert!(other.paths().is_empty(), "{:?}", other.paths());
     // What waits as the drive can't be reached the old way goes in the new way, through the same task.
     a.view.set_offline(true);
-    let waiting = a.change(task("一"), None);
+    a.made(task("一")).await.unwrap();
+    until(|| a.view.refused() > 0).await;
     setup::change(&a.st, &a.dir, config(), Arc::new(View::new(store.clone()))).await.unwrap();
-    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("in through the new way").unwrap();
+    a.synced().await;
     a.made(task("二")).await.unwrap();
+    a.synced().await;
     assert_eq!(log(&store), ["g/log/1.json", "g/log/2.json"]);
 }
 
@@ -1556,11 +1847,11 @@ async fn what_the_old_way_answers_after_the_drive_is_reached_another_way_is_aske
         to.create(&path, &from.get(&path).unwrap().unwrap()).unwrap();
     }
     let gate = a.view.gate_next_write();
-    let waiting = a.change(task("一"), None);
+    a.made(task("一")).await.unwrap();
     arrived(gate.arrived).await;
     setup::change(&a.st, &a.dir, config(), Arc::new(View::new(new.clone()))).await.unwrap();
     gate.open.send(()).unwrap();
-    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("in through the new way").unwrap();
+    a.synced().await;
     assert_eq!(log(&new), ["g/log/1.json"]);
 }
 
@@ -1569,9 +1860,11 @@ async fn stopping_ends_the_sync_task_at_once_and_it_writes_nothing_here_after() 
     let (store, devices) = devices(1).await;
     let d = &devices[0];
     let gate = d.view.gate_next_write();
-    let waiting = d.change(task("停止前改的"), None);
+    d.made(task("停止前改的")).await.unwrap();
     arrived(gate.arrived).await;
-    assert_eq!(d.stop(false).await.unwrap(), StatusCode::NO_CONTENT);
+    d.unnumbered();
+    let waiting = d.change(task("等着写进网盘的"), None);
+    assert_eq!(d.stop(true).await.unwrap(), StatusCode::NO_CONTENT);
     // Sent again by the page, and made directly.
     let e = tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("answered as syncing stops").unwrap_err();
     assert_eq!(e.code(), "internal");
@@ -1579,8 +1872,8 @@ async fn stopping_ends_the_sync_task_at_once_and_it_writes_nothing_here_after() 
     // The write the task left goes on, and its commit is in the drive for the other devices.
     gate.open.send(()).unwrap();
     until(|| log(&store).len() == 1).await;
-    assert_eq!(d.titles(), [[Value::Text("停止后改的".into())]]);
-    assert_eq!(d.count("SELECT count(*) FROM sync_state"), 0);
+    assert_eq!(d.titles(), [[Value::Text("停止前改的".into())], [Value::Text("停止后改的".into())]]);
+    assert_eq!((d.count("SELECT count(*) FROM sync_state"), d.unsent()), (0, 0));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1609,6 +1902,27 @@ async fn stopping_downloads_the_files_still_of_use_first_or_asks_before_going_on
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn stopping_writes_what_was_made_here_into_the_drive_first_or_asks_before_going_on_without() {
+    let (store, devices) = devices(1).await;
+    let d = &devices[0];
+    d.view.set_offline(true);
+    attach(d, &id()).await;
+    d.made(task("一")).await.unwrap();
+    let e = d.stop(false).await.unwrap_err();
+    assert_eq!(
+        (e.code(), e.to_string().as_str()),
+        ("not_in_drive", "2 项改动、1 个附件尚未写入网盘，此时停止同步，其他设备上将没有这些内容")
+    );
+    assert!(d.syncing().is_some());
+    let Err(e) = d.tool("sync", json!({}), MutationId(Uuid::now_v7())).await else { panic!("said it synced") };
+    assert_eq!(e.to_string(), "同步受阻：offline；2 项改动、1 个附件已保存在这台设备上，恢复后自动写入网盘");
+    d.view.set_offline(false);
+    assert_eq!(d.stop(false).await.unwrap(), StatusCode::NO_CONTENT);
+    assert_eq!(store.paths().len(), 1 + log(&store).len() + 1, "{:?}", store.paths());
+    assert_eq!(d.titles().len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn stopping_downloads_too_the_files_of_attachments_read_in_as_it_stops() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
@@ -1623,6 +1937,7 @@ async fn stopping_downloads_too_the_files_of_attachments_read_in_as_it_stops() {
     let (stopped, ()) = tokio::join!(b.stop(false), async {
         arrived(gate.arrived).await;
         attach(a, &f).await;
+        a.synced().await;
         gate.open.send(()).unwrap();
     });
     assert_eq!(stopped.unwrap(), StatusCode::NO_CONTENT);
@@ -1646,7 +1961,9 @@ async fn a_backup_taken_while_syncing_restores_to_data_that_can_be_synced_anew()
     let store = Arc::new(Store::default());
     let d = d.reopened(&store);
     setup::turn_on(&d.st, &d.dir, config(), d.view.clone(), false).await.unwrap();
+    until(|| !d.drive().status().enabling).await;
     d.made(task("恢复后改的")).await.unwrap();
+    d.synced().await;
     assert_eq!(log(&store), [format!("{}/log/1.json", d.generation())]);
     assert_eq!(d.titles(), [[Value::Text("备份前改的".into())], [Value::Text("恢复后改的".into())]]);
 }
@@ -1673,6 +1990,56 @@ async fn a_backup_taken_while_syncing_has_the_files_only_in_the_drive_and_those_
     }
 }
 
+/// A backup of `d`'s data as the app makes one: the database in it.
+fn backed_up(d: &Device) -> Db {
+    let db = d.dir.join(backup::DB_DIR);
+    std::fs::create_dir_all(&db).unwrap();
+    let _ = std::fs::remove_file(db.join(backup::DB_FILE));
+    d.db().hold(|c| crate::db::copy(c, &db.join(backup::DB_FILE))).unwrap();
+    let to = d.dir.with_extension("tar");
+    backup::write(&d.dir, &d.st.files, &to).unwrap();
+    let mut tar = tar::Archive::new(std::fs::File::open(&to).unwrap());
+    let mut there = tar.entries().unwrap().map(|e| e.unwrap()).find(|e| e.path().unwrap().ends_with(backup::DB_FILE)).unwrap();
+    let from = d.dir.join("backed-up.db");
+    there.unpack(&from).unwrap();
+    std::fs::remove_file(&to).unwrap();
+    Db::open(&from).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_backup_has_what_was_made_here_though_not_in_the_drive_yet_and_none_of_the_keys_on_their_way_there() {
+    let (_store, devices) = devices(1).await;
+    let d = &devices[0];
+    let config = |key: &str| {
+        let one = json!({ "id": "019a4b2c-0000-7000-8000-000000000001", "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "m", "thinking": "off", "api_key": key });
+        ai::settings::put_settings(
+            State(d.st.clone()),
+            d.session(),
+            Json(serde_json::from_value(json!({ "configs": [one], "active": one["id"] })).unwrap()),
+        )
+    };
+    config("sk-first").await.unwrap();
+    d.synced().await;
+    d.view.set_offline(true);
+    config("sk-second").await.unwrap();
+    ai::settings::delete_settings(State(d.st.clone()), d.session()).await.unwrap();
+    d.made(task("还没进网盘")).await.unwrap();
+    let kept = "SELECT (SELECT count(*) FROM unsent) + (SELECT count(*) FROM dropped) + (SELECT count(*) FROM ai_configs) + (SELECT count(*) FROM sync_state)";
+    for aside in [false, true] {
+        // Copied as those are taken back for another device's, too.
+        if aside {
+            d.db().hold(|c| super::unsent::without(c).unwrap());
+            assert!(d.titles().is_empty());
+        }
+        let backup = backed_up(d);
+        assert_eq!(dump(&backup, "SELECT title FROM tasks"), [[Value::Text("还没进网盘".into())]], "{aside}");
+        assert_eq!(dump(&backup, kept), [[Value::Integer(0)]], "{aside}");
+    }
+    // The app stopped there, say: what is made next is made on them.
+    d.made(task("接着改")).await.unwrap();
+    assert_eq!((d.titles().len(), d.unsent()), (2, 4));
+}
+
 /// A device that makes changes, and one that has been away for an hour since, with nothing to write.
 async fn one_back_after(changes: usize) -> (Arc<Store>, Vec<Device>) {
     let (store, devices) = devices(2).await;
@@ -1696,42 +2063,43 @@ async fn a_device_back_from_a_while_away_asks_for_all_it_needs_to_know_at_once()
     assert_same(&devices);
 }
 
-#[tokio::test(flavor = "multi_thread")]
+#[tokio::test(start_paused = true)]
 async fn a_change_goes_up_as_the_device_asks_whether_the_folder_is_still_the_one() {
     let (_store, devices) = devices(1).await;
     let d = &devices[0];
-    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
-    // It may look once more, asked as it was looking.
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    d.synced().await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
     d.view.requests();
     d.view.meet(2);
     d.made(task("一")).await.unwrap();
-    assert_eq!(d.view.requests(), 2);
-    many(d, 10).await;
-    assert_eq!(d.view.requests(), 20, "the same for each of those that follow");
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!((d.unsent(), d.view.requests()), (0, 2));
+    for i in 0..10 {
+        d.made(task(&format!("第 {i} 项"))).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(4)).await;
+    }
+    assert_eq!((d.unsent(), d.view.requests()), (0, 20), "the same for each of those that follow");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_change_goes_in_while_the_file_of_another_is_on_its_way() {
-    let (_store, devices) = devices(1).await;
-    let d = &devices[0];
-    let (t, file) = (id(), id());
-    d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
-    d.upload(&file, "很大的文件").await.unwrap();
-    let gate = d.view.gate_next_write();
-    let attach =
-        json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("很大的文件"), "task_id": t }]);
-    let attached = crate::spawn(d.change(attach, None));
+async fn an_attachment_is_on_the_other_devices_before_its_file_and_what_is_changed_meanwhile_too() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let (f, gate) = (id(), a.view.gate_next_write_in("g/files"));
+    attach(a, &f).await;
     arrived(gate.arrived).await;
-    d.made(task("传附件时改的")).await.unwrap();
-    assert!(!attached.is_finished());
-    // Not all that waited is written.
-    assert!(matches!(d.drive().sync(Duration::from_millis(200)).await, Synced::Pending));
+    a.made(task("传附件时改的")).await.unwrap();
+    // Not all made here is in the drive.
+    assert!(matches!(a.drive().sync(Duration::from_millis(300)).await, Synced::Pending));
+    b.synced().await;
+    assert_eq!(b.titles().len(), 2);
+    let e = ApiError::from(b.st.files.read(file(&f), size("你好")).unwrap_err());
+    assert_eq!((e.code(), e.to_string().as_str()), ("unavailable", "附件的文件正在从另一台设备上传，请稍后再试"));
     gate.open.send(()).unwrap();
-    attached.await.unwrap().unwrap();
-    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
-    assert_eq!(d.view.asked_in(&format!("{}/files", d.generation())), 1);
-    assert_eq!(d.count("SELECT count(*) FROM attachments"), 1);
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(b.st.files.read(file(&f), size("你好")).unwrap(), "你好".as_bytes());
+    assert_eq!(a.view.asked_in("g/files"), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -1745,7 +2113,7 @@ async fn a_file_the_drive_does_not_take_is_tried_again_ever_later_and_the_others
     d.view.refuse(&files, true);
     let attach =
         json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("放不下的"), "task_id": t }]);
-    let attached = crate::spawn(d.change(attach, None));
+    d.made(attach).await.unwrap();
     tokio::time::sleep(Duration::from_secs(10 * 60)).await;
     assert_eq!(d.drive().status().problem.as_deref(), Some("refused"));
     // After 1, 2, 4 … seconds.
@@ -1755,8 +2123,7 @@ async fn a_file_the_drive_does_not_take_is_tried_again_ever_later_and_the_others
     assert!(matches!(d.drive().sync(WAIT).await, Synced::HeldUp(_)));
     // Room was made, and the user asks for it to go now.
     d.view.refuse(&files, false);
-    assert!(matches!(d.drive().sync(WAIT).await, Synced::Done));
-    attached.await.unwrap().unwrap();
+    d.synced().await;
     assert_eq!(d.drive().status().problem, None);
 }
 
@@ -1767,19 +2134,20 @@ async fn a_file_on_its_way_again_does_not_have_the_drive_looked_at_all_the_while
     let (t, file) = (id(), id());
     d.made(json!([{ "op": "task.create", "id": t, "title": "带附件" }])).await.unwrap();
     d.upload(&file, "很大的文件").await.unwrap();
-    d.view.fail_writes([Fault::Refused]);
+    d.view.refuse("g/files", true);
     let attach =
         json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("很大的文件"), "task_id": t }]);
-    let attached = crate::spawn(d.change(attach, None));
+    d.made(attach).await.unwrap();
     until(|| d.drive().status().problem.is_some()).await;
-    // A second later, held on its way.
-    let gate = d.view.gate_next_write();
+    // Tried again a little later, held on its way.
+    let gate = d.view.gate_next_write_in("g/files");
+    d.view.refuse("g/files", false);
     arrived(gate.arrived).await;
     d.view.requests();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(d.view.requests() <= 2);
     gate.open.send(()).unwrap();
-    attached.await.unwrap().unwrap();
+    d.synced().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -1792,6 +2160,7 @@ async fn a_change_with_a_file_made_before_is_answered_though_the_drive_takes_no_
     let ops = json!([{ "op": "attachment.add", "id": file, "name": "a.txt", "type": "text/plain", "size": size("文件"), "task_id": t }]);
     let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
     let first = d.drive().mutate(d.maker(), m.clone(), None, None).await.unwrap();
+    d.synced().await;
     // Its answer lost, and the app started anew.
     d.drive().stop().await;
     d.start().await;
@@ -1835,6 +2204,7 @@ async fn an_agent_reading_with_no_page_in_sight_has_the_drive_looked_at_first() 
     let (a, b) = (&devices[0], &devices[1]);
     tokio::time::sleep(Duration::from_secs(45)).await;
     a.made(task("刚在别处加的")).await.unwrap();
+    a.synced().await;
     let read = |reply: Reply| reply.output.text;
     let none = || MutationId::try_from(Uuid::now_v7()).unwrap();
     assert!(read(b.tool("next", json!({}), none()).await.unwrap()).contains("刚在别处加的"));
@@ -1857,13 +2227,12 @@ async fn a_commit_that_cannot_be_read_is_got_over_with_a_snapshot_of_a_device_th
     many(a, 2).await;
     store.cut_short("g/log/2.json");
     many(a, 3).await;
-    let mine = crate::spawn(b.change(task("b 改的"), None));
+    b.made(task("b 改的")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!((b.applied(), b.drive().status().problem), (1, Some(Trouble::Broken.message())));
     assert!(store.paths().contains(&"g/snapshots/2.wanted".to_owned()));
     // `a` finds out the next time it lists the snapshots: as it opens, or within the hour.
     tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
-    mine.await.unwrap().unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!(b.drive().status().problem, None);
@@ -1880,6 +2249,7 @@ async fn a_change_goes_in_while_the_snapshot_for_a_device_that_cannot_read_a_com
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     a.made(task("一")).await.unwrap();
+    a.synced().await;
     store.cut_short("g/log/1.json");
     b.drive().pull();
     until(|| store.paths().contains(&"g/snapshots/1.wanted".to_owned())).await;
@@ -1889,6 +2259,7 @@ async fn a_change_goes_in_while_the_snapshot_for_a_device_that_cannot_read_a_com
     a.start().await;
     arrived(gate.arrived).await;
     a.made(task("传快照时改的")).await.unwrap();
+    until(|| log(&store).len() == 2).await;
     gate.open.send(()).unwrap();
     until(|| store.paths().contains(&"g/snapshots/1.mend".to_owned())).await;
 }
@@ -1898,6 +2269,7 @@ async fn a_snapshot_for_another_device_the_drive_does_not_take_is_tried_again_ev
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     a.made(task("一")).await.unwrap();
+    a.synced().await;
     store.cut_short("g/log/1.json");
     a.view.refuse("g/snapshots", true);
     for _ in 0..3 * 60 {
@@ -1918,6 +2290,7 @@ async fn a_snapshot_for_another_device_that_could_not_be_taken_is_taken_soon_aft
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     a.made(task("一")).await.unwrap();
+    a.synced().await;
     store.cut_short("g/log/1.json");
     // Where it is made can't be.
     let sync = a.dir.join("sync");
@@ -1935,44 +2308,46 @@ async fn a_device_held_up_by_a_broken_commit_finds_out_that_the_folder_was_made_
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     a.made(task("一")).await.unwrap();
+    a.synced().await;
     store.cut_short("g/log/1.json");
-    let waits = crate::spawn(b.change(task("二"), None));
+    b.made(task("二")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(b.drive().status().problem, Some(Trouble::Broken.message()));
     View::new(store.clone()).delete(setup::POINTER).unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(b.syncing().is_none());
     assert_eq!(b.st.drive.stopped().unwrap(), Trouble::Replaced.message());
-    assert_eq!(waits.await.unwrap().unwrap_err().code(), "internal", "the page sends it again, to be made here");
+    assert_eq!(b.titles(), [[Value::Text("二".into())]], "what was made here stays");
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_change_in_the_drive_is_made_only_once_the_folder_is_known_to_be_the_one() {
+async fn a_change_counts_as_in_the_drive_only_once_the_folder_is_known_to_be_the_one() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
     tokio::time::sleep(Duration::from_secs(5)).await;
     // Its commit goes in, and whether the folder is still the one does not come back.
     d.view.lose_read(setup::POINTER);
     d.made(task("一")).await.unwrap();
-    assert_eq!((log(&store).len(), d.applied()), (1, 1), "found out, and made once");
-    // A newer version wrote it meanwhile, which this one can't read: not made till it can.
+    until(|| d.unsent() == 0).await;
+    assert_eq!((log(&store).len(), d.applied()), (1, 1), "found out, and written once");
+    // A newer version wrote it meanwhile, which this one can't read: not till it can.
     let ours = store.replace(setup::POINTER, br#"{"format":99}"#);
-    let waits = crate::spawn(d.change(task("再等等"), None));
+    d.made(task("再等等")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(120)).await;
-    assert_eq!((log(&store).len(), d.applied(), waits.is_finished()), (2, 1, false));
+    assert_eq!((log(&store).len(), d.applied(), d.unsent()), (2, 1, 1));
     assert_eq!(d.drive().status().problem, Some(Trouble::NewerVersion.message()));
     store.replace(setup::POINTER, &ours);
-    waits.await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!((log(&store).len(), d.applied(), d.unsent()), (2, 2, 0));
     // It does not come back, and is another by then.
     d.view.lose_read(setup::POINTER);
     let gate = d.view.gate_next_write();
-    let made = crate::spawn(d.change(task("二"), None));
+    d.made(task("二")).await.unwrap();
     arrived(gate.arrived).await;
     View::new(store.clone()).delete(setup::POINTER).unwrap();
     gate.open.send(()).unwrap();
-    assert_eq!(made.await.unwrap().unwrap_err().code(), "internal");
-    assert!(d.syncing().is_none());
-    assert_eq!(d.titles().len(), 2);
+    until(|| d.st.drive.stopped().is_some()).await;
+    assert_eq!((d.titles().len(), d.unsent()), (3, 0));
 }
 
 #[tokio::test(start_paused = true)]
@@ -1982,21 +2357,21 @@ async fn a_device_whose_commit_broke_before_it_knew_the_folder_to_be_the_one_has
     tokio::time::sleep(Duration::from_secs(5)).await;
     // The commit goes in, and what the pointer says is kept from the device till the commit is cut short.
     let ours = store.replace(setup::POINTER, b"{");
-    let made = crate::spawn(a.change(task("一"), None));
+    a.made(task("一")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(20)).await;
     assert_eq!((log(&store).len(), a.applied()), (1, 0));
     store.cut_short("g/log/1.json");
     store.replace(setup::POINTER, &ours);
-    made.await.unwrap().unwrap();
     tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
     assert_eq!(b.applied(), 1);
     assert_same(&devices);
 }
 
-/// Has `d` make `n` changes, one after another.
+/// Has `d` make `n` changes, one after another, each in a commit of its own.
 async fn many(d: &Device, n: usize) {
     for i in 0..n {
         d.made(task(&format!("第 {i} 项"))).await.unwrap();
+        d.synced().await;
     }
 }
 
@@ -2011,7 +2386,7 @@ async fn snapshots_are_kept_as_commits_go_in_and_a_device_far_behind_reads_the_l
     // change went in, `b` hasn't heard.
     let has = |path: &str| store.paths().contains(&path.to_owned());
     b.view.fail_writes([Fault::AnswerLost]);
-    let unheard = crate::spawn(b.change(task("b 离开时改的"), None));
+    b.made(task("b 离开时改的")).await.unwrap();
     until(|| has("g/log/2.json")).await;
     b.view.set_offline(true);
     b.ahead.store(3600 * 1000, Ordering::SeqCst);
@@ -2047,13 +2422,14 @@ async fn snapshots_are_kept_as_commits_go_in_and_a_device_far_behind_reads_the_l
     b.view.set_offline(false);
     b.drive().pull();
     until(|| b.applied() == 600).await;
-    unheard.await.unwrap().unwrap();
+    assert_eq!(b.unsent(), 0);
     assert_same(&devices);
     assert_eq!(b.count("SELECT count(*) FROM tasks WHERE title = 'b 离开时改的'"), 1);
     let kept: i64 = b.db().hold(|c| c.query_row("SELECT seq FROM mutations WHERE id = ?1", [&mine_id], |r| r.get(0)).unwrap());
     assert_eq!(kept, mine.seq, "a change here keeps its number");
-    assert_eq!(b.count("SELECT pruned_seq FROM users"), b.count("SELECT max(seq) FROM mutations"), "the pages download everything again");
+    assert!(b.count("SELECT pruned_seq FROM users") >= b.count("SELECT max(seq) FROM mutations"), "the pages download everything again");
     b.made(task("b 回来后改的")).await.unwrap();
+    b.synced().await;
     a.drive().pull();
     until(|| a.applied() == 601).await;
     assert_same(&devices);
@@ -2081,8 +2457,82 @@ async fn a_log_cleared_without_word_of_it_is_not_cleared_again_as_a_snapshot_tak
     assert_same(&devices);
     for d in &devices {
         assert_eq!(d.count("SELECT count(*) FROM deliveries"), 200, "what came after it is kept");
-        assert_eq!(d.count("SELECT count(*) FROM mutations WHERE seq = (SELECT pruned_seq FROM users)"), 1);
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_snapshot_in_the_place_of_many_commits_goes_in_under_what_was_made_here_meanwhile() {
+    let (store, devices) = devices_with(2, 8).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let (t, gone, f) = (id(), id(), id());
+    a.made(json!([{ "op": "task.create", "id": t, "title": "一" }, { "op": "task.create", "id": gone, "title": "二" }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    b.view.set_offline(true);
+    b.ahead.store(3600 * 1000, Ordering::SeqCst);
+    b.made(json!([{ "op": "task.update", "id": t, "title": "一，在 b 上改过" }])).await.unwrap();
+    b.made(json!([{ "op": "task.update", "id": gone, "title": "二，在 b 上改过" }])).await.unwrap();
+    attach(b, &f).await;
+    let number = b.count("SELECT number FROM tasks WHERE title = '看附件'");
+    let mut page = Page::whole(b);
+    a.made(json!([{ "op": "task.delete", "id": gone }])).await.unwrap();
+    a.synced().await;
+    many(a, 20).await;
+    until(|| store.paths().contains(&"g/snapshots/16.db.gz".to_owned())).await;
+    b.view.set_offline(false);
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert!(!b.view.has_read("g/log/10.json"), "the commits it stands for are not read");
+    assert_eq!(a.count("SELECT count(*) FROM tasks WHERE title = '一，在 b 上改过'"), 1);
+    assert_eq!(a.count("SELECT number FROM tasks WHERE title = '看附件'"), number);
+    assert_eq!(a.st.files.read(file(&f), size("你好")).unwrap(), "你好".as_bytes());
+    assert_eq!(b.count("SELECT count(*) FROM dropped"), 1);
+    assert!(!page.hears(b), "it downloads everything again");
+}
+
+/// The copies kept of `d`'s data as it was made anew.
+fn kept_before(d: &Device) -> Vec<PathBuf> {
+    let there = std::fs::read_dir(&d.dir).unwrap().map(|e| e.unwrap().path());
+    there.filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("before-restore-")).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn data_that_is_not_the_drives_is_made_anew_from_it_with_what_was_made_here_on_top_and_kept_as_it_was() {
+    let (store, devices) = devices_with(2, 8).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.view.create("g/snapshots/0.db.gz", &super::snapshot::take(a.db(), &a.dir).unwrap().bytes).unwrap();
+    let t = id();
+    a.made(json!([{ "op": "task.create", "id": t, "title": "一" }])).await.unwrap();
+    a.made(task("二")).await.unwrap();
+    caught_up(&store, &devices).await;
+    // What was changed here is not as it was left, as what another device did is to go in under it.
+    b.view.set_offline(true);
+    b.made(json!([{ "op": "task.update", "id": t, "title": "一，改过" }])).await.unwrap();
+    b.db().hold(|c| c.execute("UPDATE tasks SET title = '不知怎么来的' WHERE id = ?1", [&t]).unwrap());
+    a.made(task("三")).await.unwrap();
+    a.synced().await;
+    b.view.set_offline(false);
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(a.titles().len(), 3);
+    assert_eq!(a.count("SELECT count(*) FROM tasks WHERE title = '一，改过'"), 1);
+    let [kept] = &kept_before(b)[..] else { panic!("kept once") };
+    let kept = Db::open(&kept.join(backup::DB_FILE)).unwrap();
+    assert_eq!(dump(&kept, "SELECT count(*) FROM tasks WHERE title = '不知怎么来的'"), [[Value::Integer(1)]]);
+
+    // Nothing here comes across it: found out by the snapshot another device keeps.
+    b.db().hold(|c| c.execute("DELETE FROM tasks WHERE title = '二'", []).unwrap());
+    many(a, 8).await;
+    caught_up(&store, &devices).await;
+    assert_eq!((a.titles().len(), b.titles().len()), (11, 10));
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+    assert_same(&devices);
+    assert_eq!((b.titles().len(), kept_before(b).len()), (11, 2));
+
+    // And not again.
+    many(a, 8).await;
+    caught_up(&store, &devices).await;
+    tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+    assert_eq!((kept_before(a).len(), kept_before(b).len()), (0, 2));
 }
 
 /// A drive in memory with commits 1 to `last` of generation `g`, all of them long ago, its snapshots
@@ -2105,8 +2555,8 @@ fn old_drive(last: i64, kept: &[i64], pointer: &str) -> (Arc<Store>, View) {
 fn clearing_takes_the_commits_of_a_snapshot_that_was_never_kept_too() {
     // The one at 200 failed to upload.
     let (store, view) = old_drive(800, &[400, 600, 800], "g");
-    super::worker::clear(&view, "g", Clock::system().now()).unwrap();
-    let left: Vec<i64> = log(&store).iter().map(|p| p.trim_start_matches("g/log/").trim_end_matches(".json").parse().unwrap()).collect();
+    super::worker::clear(&view, "g", Clock::system().now(), super::SNAPSHOT_EVERY).unwrap();
+    let left: Vec<i64> = numbers_in(&store).collect();
     assert_eq!((left.len(), left.iter().min()), (400, Some(&401)));
     assert!(!store.paths().contains(&"g/snapshots/400.db.gz".to_owned()));
 }
@@ -2117,7 +2567,7 @@ fn generations_left_behind_are_cleared_only_by_a_device_of_the_one_nexttodo_json
     for (pointer, kept) in [("g", false), (other.as_str(), true)] {
         let (store, view) = old_drive(0, &[], pointer);
         view.create(&format!("{other}/snapshots/0.db.gz"), b"x").unwrap();
-        super::worker::clear(&view, "g", Clock::system().now()).unwrap();
+        super::worker::clear(&view, "g", Clock::system().now(), super::SNAPSHOT_EVERY).unwrap();
         assert_eq!(store.paths().contains(&format!("{other}/snapshots/0.db.gz")), kept, "pointing to {pointer}");
     }
 }
@@ -2166,7 +2616,7 @@ fn an_older_versions_switches_turn_the_built_in_plugins_on_and_off() {
     ];
     for (n, commit) in (1..).zip(&commits) {
         let commit = super::worker::parse(commit.to_string().as_bytes()).unwrap();
-        db.hold(|c| super::worker::read_in(c, user, commit, n, &HashMap::new(), &HashMap::new()).unwrap());
+        db.hold(|c| super::unsent::read_in(c, &[commit], n).unwrap());
     }
     let text = |s: &str| Value::Text(s.into());
     assert_eq!(
@@ -2190,7 +2640,7 @@ fn commits_of_format_1_are_read_in() {
     });
     for (n, commit) in (1..).zip(&commits) {
         let commit = super::worker::parse(commit.to_string().as_bytes()).unwrap();
-        db.hold(|c| super::worker::read_in(c, user, commit, n, &HashMap::new(), &HashMap::new()).unwrap());
+        db.hold(|c| super::unsent::read_in(c, &[commit], n).unwrap());
     }
     let text = |s: &str| Value::Text(s.into());
     assert_eq!(

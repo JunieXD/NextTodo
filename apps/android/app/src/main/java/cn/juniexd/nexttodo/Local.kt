@@ -33,10 +33,12 @@ object Local {
     /** Whether `kept`, Capacitor's preferences read at once, are of local mode. */
     fun on(kept: Map<String, *>) = kept[MODE] == LOCAL
 
-    /** What sending to the server needs: no network in local mode, but while it syncs through a drive
-     * (docs/local/drive.md#借网盘同步). */
-    fun network(context: Context) =
-        if (on(context) && !LocalServer.syncing()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
+    /** What reaching the server needs: no network in local mode. */
+    fun network(context: Context) = if (on(context)) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
+
+    /** What having the latest from it needs: the network in local mode too, while it syncs through a drive
+     * (docs/local/drive.md#运行). */
+    fun latest(context: Context) = if (on(context) && !LocalServer.syncing()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
 
     /** Has the server look at the drive now, when it syncs through one, waiting up to `waitMs` for
      * what is new there to be read in (docs/local/drive.md#运行): whether it was. */

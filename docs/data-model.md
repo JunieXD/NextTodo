@@ -344,11 +344,11 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | 列 | 类型 | 说明 |
 |---|---|---|
 | user_id | TEXT → users | 写说明的人 |
-| folder_id | TEXT，可空 | `NULL` 是根目录，即全局说明。不设外键：文件夹删除后说明留着，撤销删除时随文件夹回来 |
+| folder_id | TEXT | 空字符串是根目录，即全局说明。不设外键：文件夹删除后说明留着，撤销删除时随文件夹回来 |
 | text | TEXT | 1–2000 字 |
 | updated_at | INTEGER | |
 
-唯一索引 `(user_id, ifnull(folder_id, ''))`。
+主键 `(user_id, folder_id)`，不用可空的列：撤回改动时按主键找行。
 
 ### devices
 
@@ -521,6 +521,31 @@ agent 和 App 里的 AI 让插件运行的[动作](design/plugins/agent.md)：�
 | id | INTEGER PK | 固定为 1 |
 | generation | TEXT | 同步的这一代的代号 |
 | applied | INTEGER | 读到的提交的编号 |
+| device | TEXT | 这台设备在这一代里的代号，随机：[领编号](local/drive.md#编号)时用它认出是自己的 |
+| made | INTEGER | 0 或 1：这一代在网盘里建好了没有，没建好的下次启动接着建 |
+| aside | INTEGER | 0 或 1：没写进网盘的改动这时撤回去了，等着重新执行，见[先存本机](local/drive.md#先存本机) |
+
+### unsent
+
+[借网盘同步](local/drive.md#先存本机)时，在这台设备上做了、还没写进网盘的改动，按做的先后；写进网盘后删掉。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| n | INTEGER PK | 先后 |
+| item | BLOB | 写进网盘的那一项，JSON，zlib 压缩 |
+| made_from | TEXT | 重新执行还要的，JSON `{today, time?, settings?}`：当时的日期和时间；AI 配置照填的原样，没带密钥的重新执行时再取 |
+| token_id | TEXT | 改动时用的令牌 |
+| seq | INTEGER，可空 | 在改动日志里的序号；说明和 AI 配置没有 |
+| reply | TEXT，可空 | 工具接口的回复 |
+| undo | BLOB | 把它撤回去的 SQLite changeset |
+
+和它一起的几张表，也都是这台设备自己的：
+
+- `own_numbers`：领来的[编号](local/drive.md#编号)，一批一行，`until` 是主键，`next` 起、`until` 前的还没用。
+- `given_numbers`：重新执行期间，各事项（`task_id`）原来的编号 `number`，用完即清空。
+- `to_upload`：还没传到网盘的文件 `file_id`。
+- `renumbered`：重新执行后换掉的序号 `seq` 和那个改动的 `id`，改动不在日志里了就删掉。
+- `dropped`：[没能保留的改动](local/drive.md#没能保留的改动)：改动的 `id` 和最后的序号 `seq`（不在日志里的为空），`item` 同上，原因 `why`，时间 `dropped_at`，说过没有 `told`。保留时间同改动日志。
 
 ### sync_runs
 

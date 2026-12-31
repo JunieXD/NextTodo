@@ -77,7 +77,8 @@ use crate::ai::settings::Synced;
 /// 41: a plugin's badge may say something else of each time of a repeating task, `times`; its card, something else from some
 /// times on, `later`, and the tasks it is of, `tasks`; and the choices of its theme's options may give `empty`, `header` and `icons`.
 /// 42: the account's settings have `time_grid_hours` and `log_days`; a commit may clear the log, `clear_log`.
-pub(crate) const FORMAT: i64 = 42;
+/// 43: a commit may set numbers for tasks aside for a device, `numbers`, and comes before the files it attaches.
+pub(crate) const FORMAT: i64 = 43;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;
@@ -126,6 +127,17 @@ pub(crate) enum Item {
     Purge(Vec<Cleared>),
     /// The log there is by then is cleared (docs/design/history.md#保留和清理).
     ClearLog(LogCleared),
+    Numbers(Numbers),
+}
+
+/// Numbers for tasks set aside for a device, to give those made on it before they are in the drive: from `from`, the next one
+/// there was, up to `until` (docs/local/drive.md#编号).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Numbers {
+    /// The device's `sync_state.device`.
+    pub device: String,
+    pub from: i64,
+    pub until: i64,
 }
 
 /// A clearing of the log, which takes a number as a change does: its id, and when.
@@ -136,13 +148,26 @@ pub(crate) struct LogCleared {
 }
 
 impl Item {
-    /// The files it gives attachments and plugins' packages, which go into the drive before it.
+    /// What it did, as a change in the log; nothing for the others.
+    pub(crate) fn effects(&self) -> &[Effect] {
+        match self {
+            Item::Mutation(m) => &m.effects,
+            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::ClearLog(_) | Item::Numbers(_) => &[],
+        }
+    }
+
+    /// The change it is in the log, if it is one.
+    pub(crate) fn id(&self) -> Option<MutationId> {
+        match self {
+            Item::Mutation(m) => Some(m.id),
+            Item::ClearLog(l) => Some(l.id),
+            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::Numbers(_) => None,
+        }
+    }
+
+    /// The files it gives attachments and plugins' packages.
     pub(crate) fn attached(&self) -> impl Iterator<Item = FileId> + '_ {
-        let effects = match self {
-            Item::Mutation(m) => m.effects.as_slice(),
-            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::ClearLog(_) => &[],
-        };
-        effects.iter().flat_map(|e| match e {
+        self.effects().iter().flat_map(|e| match e {
             Effect::Attachment(Change::Created(a)) => vec![a.file],
             Effect::Attachment(Change::Updated { before, after }) if after.file != before.file => vec![after.file],
             Effect::Plugin(Change::Created(p)) => p.files().map(|(f, _)| f).collect(),
@@ -211,7 +236,7 @@ pub(crate) fn older_switches(effects: &[Value]) -> Vec<(BuiltIn, Enabled)> {
 }
 
 /// A note for AI organizing, put in place of the one for its folder (docs/ai.md#说明).
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Note {
     pub folder_id: Option<FolderId>,
     pub text: NoteText,

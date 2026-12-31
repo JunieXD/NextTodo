@@ -343,6 +343,7 @@ pub fn app(state: AppState) -> Router {
         .route("/import", post(transfer::import))
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
+        .route("/local/sync/dropped", post(drive::dropped::tell))
         .route("/plugins/listed", get(plugins::listed))
         .route("/plugins/screenshot", get(plugins::screenshot).layer(page_cors()))
         .route("/plugins/repository", get(plugins::repository))

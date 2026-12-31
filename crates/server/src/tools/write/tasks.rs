@@ -11,6 +11,7 @@ use nexttodo_core::tr;
 use rusqlite::{OptionalExtension, params};
 
 use super::{Write, WriteCx, folder_id};
+use crate::drive::dropped;
 use crate::error::ApiError;
 use crate::reminders::Local;
 use crate::tools::args::{
@@ -363,13 +364,19 @@ pub fn dep_remove(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {
 }
 
 pub fn undo(w: &WriteCx, a: UndoArgs) -> Result<Write, ApiError> {
-    let mutation: MutationId =
+    let batch = dropped::numbered_now(w.c, a.batch)?;
+    let found: Option<MutationId> =
         w.c.query_row(
             "SELECT m.id FROM deliveries d JOIN mutations m ON m.seq = d.seq WHERE d.seq = ?1 AND d.user_id = ?2",
-            params![a.batch, w.user],
+            params![batch, w.user],
             |r| r.get(0),
         )
-        .optional()?
-        .ok_or_else(|| ApiError::not_found(tr!("批次 {{batch}} 不存在或已过期", batch = a.batch)))?;
+        .optional()?;
+    let Some(mutation) = found else {
+        return Err(ApiError::not_found(match dropped::why(w.c, batch)? {
+            Some(why) => tr!("批次 {{batch}} 未能保留，无需撤销：{{why}}", batch = a.batch, why = why),
+            None => tr!("批次 {{batch}} 不存在或已过期", batch = a.batch),
+        }));
+    };
     Ok(vec![Op::Undo { mutation }].into())
 }

@@ -65,7 +65,7 @@ pub(super) fn completion_row(r: &Row) -> rusqlite::Result<Completion> {
 }
 
 pub fn subtree_tasks(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Task>> {
-    all(c, &format!("{SUBTREE} SELECT {} FROM tasks WHERE folder_id IN (SELECT id FROM sub)", task_columns()), [id], task_row)
+    all(c, &format!("{SUBTREE} SELECT {} FROM tasks WHERE folder_id IN (SELECT id FROM sub) ORDER BY id", task_columns()), [id], task_row)
 }
 
 pub fn subtree_dependencies(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<Dependency>> {
@@ -73,7 +73,7 @@ pub fn subtree_dependencies(c: &Connection, id: FolderId) -> rusqlite::Result<Ve
         c,
         &format!(
             "{SUBTREE}, t AS (SELECT id FROM tasks WHERE folder_id IN (SELECT id FROM sub))
-             SELECT before_id, after_id, created_at FROM dependencies WHERE before_id IN t OR after_id IN t"
+             SELECT before_id, after_id, created_at FROM dependencies WHERE before_id IN t OR after_id IN t ORDER BY before_id, after_id"
         ),
         [id],
         dep_row,
@@ -86,7 +86,6 @@ pub fn load_task(c: &Connection, id: TaskId) -> rusqlite::Result<Option<(Task, S
         .optional()
 }
 
-/// Whether `owner` has another task than `id` numbered `number`.
 /// Whether `owner` has given out `number` before and no task of theirs but `id` has it now.
 pub fn number_free(c: &Connection, owner: &str, number: i64, id: TaskId) -> rusqlite::Result<bool> {
     c.query_row(
@@ -146,7 +145,17 @@ pub fn last_task_key(c: &Connection, owner: &str, folder: Option<FolderId>) -> r
     c.query_row("SELECT max(sort_key) FROM tasks WHERE owner_id = ?1 AND folder_id IS ?2", params![owner, folder], |r| r.get(0))
 }
 
-pub fn take_task_number(c: &Connection, owner: &str) -> rusqlite::Result<i64> {
+/// The number of task `id`, new to `owner`: the next one. Syncing through a drive (docs/local/drive.md#编号), the one it had when it was
+/// made here before, or one of those set aside for this device while there are any.
+pub fn take_task_number(c: &Connection, owner: &str, id: TaskId) -> rusqlite::Result<i64> {
+    if let Some(given) = c.query_row("SELECT number FROM given_numbers WHERE task_id = ?1", [id], |r| r.get(0)).optional()? {
+        return Ok(given);
+    }
+    let own =
+        "UPDATE own_numbers SET next = next + 1 WHERE until = (SELECT min(until) FROM own_numbers WHERE next < until) RETURNING next - 1";
+    if let Some(own) = c.query_row(own, [], |r| r.get(0)).optional()? {
+        return Ok(own);
+    }
     c.query_row("UPDATE users SET next_task_number = next_task_number + 1 WHERE id = ?1 RETURNING next_task_number - 1", [owner], |r| {
         r.get(0)
     })
@@ -162,7 +171,8 @@ pub fn load_dependency(c: &Connection, before: TaskId, after: TaskId) -> rusqlit
 }
 
 pub fn task_dependencies(c: &Connection, id: TaskId) -> rusqlite::Result<Vec<Dependency>> {
-    all(c, "SELECT before_id, after_id, created_at FROM dependencies WHERE before_id = ?1 OR after_id = ?1", [id], dep_row)
+    let sql = "SELECT before_id, after_id, created_at FROM dependencies WHERE before_id = ?1 OR after_id = ?1 ORDER BY before_id, after_id";
+    all(c, sql, [id], dep_row)
 }
 
 pub fn dependency_edges(c: &Connection, owner: &str) -> rusqlite::Result<Vec<(TaskId, TaskId)>> {

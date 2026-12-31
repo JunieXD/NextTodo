@@ -20,6 +20,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -767,13 +768,12 @@ object Widget {
     /** Whether there is a widget of `receiver`'s on the home screen. */
     fun placed(context: Context, receiver: Class<*>) = ids(context, receiver).isNotEmpty()
 
-    /** Refreshes come while online, but in local mode not syncing, whose server is in the app. */
-    private fun online(context: Context) = Constraints.Builder().setRequiredNetworkType(Local.network(context)).build()
+    private fun needing(network: NetworkType) = Constraints.Builder().setRequiredNetworkType(network).build()
 
     /** Every 15 minutes, the shortest WorkManager allows, for both widgets. Updates the refreshes there
      * are to the mode now, keeping when they come. */
     fun schedule(context: Context) {
-        val request = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).setConstraints(online(context)).build()
+        val request = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).setConstraints(needing(Local.latest(context))).build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
@@ -817,7 +817,7 @@ object Widget {
     }
 
     /** Of the widgets `ids` the launcher has updated, those just put there have no list yet: theirs at once, as
-     * soon as online. Checked in WorkManager (`UpdatedWorker`): here on the main thread, reading their
+     * soon as the server can be reached. Checked in WorkManager (`UpdatedWorker`): here on the main thread, reading their
      * preferences, large, would hold up the app's page starting meanwhile, as after the app was stopped, when
      * every widget is updated; and a check of the receiver's own could end with the process. */
     fun updated(context: Context, ids: IntArray) {
@@ -829,9 +829,9 @@ object Widget {
     fun unlisted(context: Context, id: Int) = of(context, id).let { !it.contains(TASKS) && !Agenda.listed(it) }
 
     /** A task has started, by the alarm `refreshAt` set, or a widget is to list other tasks than its
-     * list has: the lists now, as soon as online. */
+     * list has: the lists now, as soon as the server can be reached. */
     fun started(context: Context) {
-        val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online(context)).build()
+        val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(needing(Local.network(context))).build()
         WorkManager.getInstance(context).enqueueUniqueWork(START, ExistingWorkPolicy.REPLACE, request)
     }
 

@@ -122,6 +122,7 @@ pub(crate) mod memory {
     }
 
     type TurnedAway = fn(String) -> Failed;
+    type Held = (String, mpsc::Sender<()>, mpsc::Receiver<()>);
 
     pub(crate) struct View {
         store: Arc<Store>,
@@ -142,7 +143,8 @@ pub(crate) mod memory {
         asked: Mutex<Vec<String>>,
         /// The paths read, in order.
         read: Mutex<Vec<String>>,
-        gate: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
+        /// The folder whose next write is held, and the gate it is held at.
+        gate: Mutex<Option<Held>>,
     }
 
     /// A write held at the gate: `arrived` once it is there, and it goes on once `open` is sent to.
@@ -171,6 +173,11 @@ pub(crate) mod memory {
         /// The next writes go so.
         pub(crate) fn fail_writes(&self, faults: impl IntoIterator<Item = Fault>) {
             self.writes.lock().unwrap().extend(faults);
+        }
+
+        /// No more of them do.
+        pub(crate) fn fail_no_more(&self) {
+            self.writes.lock().unwrap().clear();
         }
 
         /// The next read of `path` is lost on the way.
@@ -235,11 +242,24 @@ pub(crate) mod memory {
             self.read.lock().unwrap().iter().filter(|p| p.starts_with(&super::super::http::folder(dir))).count()
         }
 
+        pub(crate) fn has_read(&self, path: &str) -> bool {
+            self.read.lock().unwrap().iter().any(|p| p == path)
+        }
+
         /// Holds the next write until the gate is opened.
         pub(crate) fn gate_next_write(&self) -> Gate {
+            self.gate(String::new())
+        }
+
+        /// The same for the next into folder `dir`, whichever that is in.
+        pub(crate) fn gate_next_write_in(&self, dir: &str) -> Gate {
+            self.gate(super::super::http::folder(dir))
+        }
+
+        fn gate(&self, dir: String) -> Gate {
             let (arrived_tx, arrived) = mpsc::channel();
             let (open, open_rx) = mpsc::channel();
-            *self.gate.lock().unwrap() = Some((arrived_tx, open_rx));
+            *self.gate.lock().unwrap() = Some((dir, arrived_tx, open_rx));
             Gate { arrived, open }
         }
 
@@ -281,8 +301,8 @@ pub(crate) mod memory {
         fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
             self.arrive();
             self.asked.lock().unwrap().push(path.to_owned());
-            let gate = self.gate.lock().unwrap().take();
-            if let Some((arrived, open)) = gate {
+            let gate = self.gate.lock().unwrap().take_if(|(dir, ..)| path.contains(dir.as_str()));
+            if let Some((_, arrived, open)) = gate {
                 arrived.send(()).unwrap();
                 open.recv().unwrap();
             }

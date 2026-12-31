@@ -1,7 +1,6 @@
 //! Turning syncing through a drive on and off in the settings (docs/local/drive.md#开启, #停止), and
 //! resuming it as the app starts.
 
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -13,15 +12,16 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use super::commit::Commit;
 use super::remote::{Created, Failed, Remote};
 #[cfg(not(target_family = "wasm"))]
 use super::s3::S3;
 #[cfg(not(target_family = "wasm"))]
 use super::webdav::WebDav;
-use super::worker::{self, read_ahead, read_in};
-use super::{AHEAD, Drive, Status, Trouble, WAIT, snapshot};
+use super::worker::{self, read_ahead};
+use super::{AHEAD, Drive, Left, Status, Synced, Trouble, WAIT, dropped, snapshot, unsent};
 use crate::auth::Auth;
-use crate::error::{ApiError, Json, Said};
+use crate::error::{ApiError, Json};
 use crate::{AppState, Db, backup, store};
 use nexttodo_core::tr;
 
@@ -184,6 +184,12 @@ pub struct Shown {
     status: Option<Status>,
     /// Why syncing stopped by itself, if it did since the app started.
     stopped: Option<String>,
+    /// How many changes made here are not in the drive yet, and how many files of attachments and plugins.
+    unsent: usize,
+    uploads: usize,
+    /// How many changes made here came to nothing on what other devices changed, and the user was not told of yet: `POST /local/sync/dropped`
+    /// gives them.
+    dropped: usize,
 }
 
 pub async fn get(State(st): State<AppState>, auth: Auth) -> Result<Json<Shown>, ApiError> {
@@ -205,7 +211,8 @@ pub async fn sync_now(State(st): State<AppState>, auth: Auth) -> Result<Json<Sho
 async fn shown(st: &AppState, dir: &Path) -> Result<Shown, ApiError> {
     let status = st.drive.current().await.map(|d| d.status());
     let drive = if status.is_some() { load(dir)?.map(|c| c.view()) } else { None };
-    Ok(Shown { drive, status, stopped: st.drive.stopped() })
+    let (left, dropped) = st.db.call(|c| Ok((Left::load(c)?, dropped::untold(c)?))).await?;
+    Ok(Shown { drive, status, stopped: st.drive.stopped(), unsent: left.changes, uploads: left.files, dropped })
 }
 
 #[derive(Deserialize, TS)]
@@ -303,13 +310,13 @@ pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Ar
 
 #[derive(Deserialize)]
 pub struct Stop {
-    /// Stop even when files of attachments in use can't be downloaded now.
+    /// Stop even when what was made here can't be written into the drive now, or files of attachments in use can't be downloaded.
     #[serde(default)]
     force: bool,
 }
 
-/// Stops syncing: the data here stays, with the files of the attachments in use downloaded first,
-/// and the drive's as it is (docs/local/drive.md#停止). Until the sync task has ended and the drive is
+/// Stops syncing: the data here stays, with what was made here written into the drive and the files of the attachments in use
+/// downloaded first, and the drive's as it is (docs/local/drive.md#停止). Until the sync task has ended and the drive is
 /// forgotten, changes wait, so that none is made here as the task still writes, or kept here only
 /// while the next start syncs again.
 pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<Stop>, QueryRejection>) -> Result<StatusCode, ApiError> {
@@ -320,6 +327,12 @@ pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<
     if let Some(drive) = st.drive.current().await {
         // Offline, say, it says so before anything is stopped.
         if !force {
+            if !matches!(drive.sync(WAIT).await, Synced::Stopped) {
+                let left = st.db.call(|c| Ok(Left::load(c)?)).await?;
+                if !left.none() {
+                    return Err(ApiError::not_in_drive(&left.said()));
+                }
+            }
             download(&st).await?;
         }
         crate::ai::end_rounds(&st, &drive).await;
@@ -337,7 +350,7 @@ pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<
             return Err(e);
         }
     }
-    forget(&st.db, &dir).await?;
+    forget(&st.db, &dir, st.clock.now()).await?;
     st.files.set_origin(None);
     st.drive.turn_off(None).await;
     Ok(StatusCode::NO_CONTENT)
@@ -365,16 +378,20 @@ pub(crate) async fn resume(st: &AppState, dir: &Path) -> anyhow::Result<()> {
     if !synced {
         // Turned on, and stopped before its first generation was made; or forgotten, and stopped
         // before the settings went.
-        return Ok(forget(&st.db, dir).await?);
+        return Ok(forget(&st.db, dir, st.clock.now()).await?);
     }
     Drive::start(st, dir.to_owned(), config.remote()?).await
 }
 
 /// Forgets the drive: this device's place in its history, then its settings, which `resume` goes on
 /// with should it stop in between.
-pub(crate) async fn forget(db: &Db, dir: &Path) -> Result<(), ApiError> {
-    // The AI settings synced through it with them (docs/ai.md#保存位置和安全): the drive keeps them.
-    db.call(|c| Ok(c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs; DELETE FROM ai_configs;")?)).await?;
+pub(crate) async fn forget(db: &Db, dir: &Path, now: i64) -> Result<(), ApiError> {
+    db.call(move |c| {
+        unsent::out(c, now)?;
+        // The AI settings synced through it with them (docs/ai.md#保存位置和安全): the drive keeps them.
+        Ok(c.execute_batch("DELETE FROM ai_configs;")?)
+    })
+    .await?;
     match std::fs::remove_file(dir.join(CONFIG)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),
@@ -426,71 +443,94 @@ pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
     Pointer::read(&bytes).map(Some).map_err(|t| ApiError::invalid(t.message(), None))
 }
 
-/// Prepares the drive's data to replace this device's, as a restore does: its latest snapshot, with
-/// the commits after it read in, made the local user's with a new epoch. The app starts again with
-/// it, and syncs.
+/// Prepares the drive's data to replace this device's, as a restore does, made the local user's with a new epoch. The app starts again
+/// with it, and syncs.
 async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Config) -> Result<(), ApiError> {
     let generation = pointer.id;
     let g = generation.clone();
-    let (number, snapshot, commits) = crate::spawn_blocking(move || -> Result<_, ApiError> {
-        let incomplete = || ApiError::invalid(tr!("网盘中的数据不完整：缺少快照"), None);
-        let listed = remote.list(&format!("{g}/snapshots")).map_err(failed)?;
-        let mut number = *snapshot::numbers(&listed).last().ok_or_else(incomplete)?;
-        let mut file = format!("{number}.db.gz");
-        // One kept for a commit that can't be read is of use here just the same (docs/local/drive.md#坏了的提交).
-        if let Some(later) = snapshot::past(&listed, number + 1) {
-            (number, file) = later;
-        }
-        let snapshot = remote.get(&format!("{g}/snapshots/{file}")).map_err(failed)?.ok_or_else(incomplete)?;
-        let mut commits = Vec::new();
-        loop {
-            let next = number + 1 + i64::try_from(commits.len()).expect("few");
-            let read = read_ahead(remote.as_ref(), &g, next, AHEAD);
-            let read = read.into_iter().map_while(Result::transpose).collect::<Result<Vec<_>, _>>().map_err(failed)?;
-            let all = read.len() == AHEAD;
-            commits.extend(read);
-            if !all {
-                break;
-            }
-        }
-        // Another device has what the one that can't be read did (docs/local/drive.md#坏了的提交).
-        let unreadable = |body: &Vec<u8>| matches!(worker::parse(body), Err(Trouble::Unreadable(_)));
-        if let Some((n, _)) = (number + 1..).zip(&commits).find(|(_, body)| unreadable(body)) {
-            tracing::error!(number = n, "a commit in the drive can't be read, joining");
-            remote.create(&format!("{g}/snapshots/{}", snapshot::wanted(n)), b"{}").map_err(failed)?;
-            return Err(ApiError::unavailable(Trouble::Broken.message()));
-        }
-        Ok((number, snapshot, commits))
-    })
-    .await
-    .expect("downloading panicked")?;
-    let (to, read) = (dir.to_owned(), commits.len());
-    crate::spawn_blocking(move || {
+    let there = crate::spawn_blocking(move || read_all(remote.as_ref(), &g)).await.expect("downloading panicked").map_err(|t| match t {
+        Trouble::Drive(f) => failed(f),
+        Trouble::Broken => ApiError::unavailable(Trouble::Broken.message()),
+        t => ApiError::invalid(t.message(), None),
+    })?;
+    let to = dir.to_owned();
+    let number = crate::spawn_blocking(move || {
+        let mut number = 0;
         backup::prepared(&to, |part| {
-            let copy = part.join(backup::DB_FILE);
-            snapshot::unpack(&snapshot, &copy)?;
-            backup::convert(&copy, None)?;
-            let mut c = Connection::open(&copy)?;
-            c.pragma_update(None, "foreign_keys", true)?;
-            let user: String = c.query_row("SELECT id FROM users", [], |r| r.get(0))?;
-            // As each change was read in here, for the local user: the snapshot doesn't have it.
-            c.execute(
-                "INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE packed IS NOT NULL",
-                [],
-            )?;
-            c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, ?1, ?2)", params![generation, number])?;
-            for (n, body) in (number + 1..).zip(&commits) {
-                let commit = worker::parse(body).map_err(|t| Said::new(t.message()))?;
-                read_in(&mut c, &user, commit, n, &HashMap::new(), &HashMap::new())?;
-            }
+            number = put_together(&part.join(backup::DB_FILE), &generation, there)?;
             Ok(())
         })?;
         config.save(&to)?;
-        backup::commit(&to)
+        backup::commit(&to)?;
+        Ok::<_, anyhow::Error>(number)
     })
     .await
     .expect("joining panicked")
     .map_err(|e| ApiError::invalid(crate::error::for_user(&tr!("加入同步"), e.as_ref()), None))?;
-    tracing::info!(snapshot = number, commits = read, "joined a drive");
+    tracing::info!(number, "joined a drive");
+    Ok(())
+}
+
+/// The data in the drive: its latest snapshot, at commit `number`, and the commits after it.
+pub(super) struct There {
+    number: i64,
+    snapshot: Vec<u8>,
+    commits: Vec<Commit>,
+}
+
+/// Reads all the data of generation `g`.
+pub(super) fn read_all(r: &dyn Remote, g: &str) -> Result<There, Trouble> {
+    let incomplete = || Trouble::Unreadable(tr!("缺少快照"));
+    let listed = r.list(&format!("{g}/snapshots"))?;
+    let mut number = *snapshot::numbers(&listed).last().ok_or_else(incomplete)?;
+    let mut file = format!("{number}.db.gz");
+    // One kept for a commit that can't be read is of use here just the same (docs/local/drive.md#坏了的提交).
+    if let Some(later) = snapshot::past(&listed, number + 1) {
+        (number, file) = later;
+    }
+    let snapshot = r.get(&format!("{g}/snapshots/{file}"))?.ok_or_else(incomplete)?;
+    let mut commits = Vec::new();
+    loop {
+        let next = number + 1 + i64::try_from(commits.len()).expect("few");
+        let read = read_ahead(r, g, next, AHEAD).into_iter().map_while(Result::transpose).collect::<Result<Vec<_>, _>>()?;
+        let all = read.len() == AHEAD;
+        for (n, body) in (next..).zip(read) {
+            commits.push(match worker::parse(&body) {
+                // Another device has what the one that can't be read did (docs/local/drive.md#坏了的提交).
+                Err(Trouble::Unreadable(why)) => {
+                    tracing::error!(number = n, "a commit in the drive can't be read: {why}");
+                    r.create(&format!("{g}/snapshots/{}", snapshot::wanted(n)), b"{}")?;
+                    return Err(Trouble::Broken);
+                }
+                commit => commit?,
+            });
+        }
+        if !all {
+            return Ok(There { number, snapshot, commits });
+        }
+    }
+}
+
+/// Makes what is `there` a database at `path`, the local user's, in place in the history of `generation`: the number of its last commit.
+pub(super) fn put_together(path: &Path, generation: &str, there: There) -> anyhow::Result<i64> {
+    let There { number, snapshot, commits } = there;
+    snapshot::unpack(&snapshot, path)?;
+    backup::convert(path, None)?;
+    let mut c = Connection::open(path)?;
+    c.pragma_update(None, "foreign_keys", true)?;
+    // As each change was read in here, for the local user: the snapshot doesn't have it.
+    c.execute("INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE packed IS NOT NULL", [])?;
+    begin(&c, generation, number, true)?;
+    let last = number + i64::try_from(commits.len())?;
+    unsent::read_in(&mut c, &commits, last)?;
+    Ok(last)
+}
+
+/// This device's place in the history of `generation` is after commit `applied`; `made` once the generation is in the drive whole.
+pub(super) fn begin(c: &Connection, generation: &str, applied: i64, made: bool) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO sync_state (id, generation, applied, device, made) VALUES (1, ?1, ?2, ?3, ?4)",
+        params![generation, applied, Uuid::now_v7().to_string(), made],
+    )?;
     Ok(())
 }

@@ -1860,3 +1860,65 @@ table mutations:
         -- what the tool that made the change answered, given again when the same call is retried
         reply TEXT
     ) STRICT
+-- migration 104
+table ai_notes:
+    CREATE TABLE "ai_notes" (
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        -- '' the root's
+        folder_id TEXT NOT NULL,
+        text TEXT NOT NULL CHECK (length(text) BETWEEN 1 AND 2000),
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, folder_id)
+    ) STRICT, WITHOUT ROWID
+table dropped:
+    CREATE TABLE dropped (
+        n INTEGER PRIMARY KEY,
+        -- the change's id, and the last number it had in the log, if it was in it
+        id TEXT,
+        seq INTEGER,
+        item BLOB NOT NULL,
+        why TEXT NOT NULL,
+        dropped_at INTEGER NOT NULL,
+        -- whether the user was told
+        told INTEGER NOT NULL DEFAULT 0
+    ) STRICT
+table given_numbers:
+    CREATE TABLE given_numbers (
+        task_id TEXT PRIMARY KEY,
+        number INTEGER NOT NULL
+    ) STRICT, WITHOUT ROWID
+table own_numbers:
+    CREATE TABLE own_numbers (
+        until INTEGER PRIMARY KEY,
+        next INTEGER NOT NULL
+    ) STRICT
+table renumbered:
+    CREATE TABLE renumbered (
+        seq INTEGER PRIMARY KEY,
+        id TEXT NOT NULL
+    ) STRICT
+table sync_state:
+    CREATE TABLE sync_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        generation TEXT NOT NULL,
+        applied INTEGER NOT NULL
+    , device TEXT NOT NULL DEFAULT '', made INTEGER NOT NULL DEFAULT 1, aside INTEGER NOT NULL DEFAULT 0) STRICT
+table to_upload:
+    CREATE TABLE to_upload (
+        file_id TEXT PRIMARY KEY
+    ) STRICT, WITHOUT ROWID
+table unsent:
+    CREATE TABLE unsent (
+        n INTEGER PRIMARY KEY,
+        -- as it goes into a commit, packed
+        item BLOB NOT NULL,
+        -- what it was made from besides, for making it again, the day and time say: JSON
+        made_from TEXT NOT NULL,
+        token_id TEXT NOT NULL,
+        -- its number in the log, and what the tool that made it answered
+        seq INTEGER,
+        reply TEXT,
+        -- what takes it back: a changeset of SQLite's
+        undo BLOB NOT NULL
+    ) STRICT
+index ai_notes_folder: dropped

@@ -177,7 +177,7 @@ object Changes {
         context.getSystemService(NotificationManager::class.java).notify(tag, 0, notification)
     }
 
-    /** Sends what is kept once online: after those waiting, should some be. */
+    /** Sends what is kept once the server can be reached: after those waiting, should some be. */
     private fun retry(context: Context) {
         val request = OneTimeWorkRequestBuilder<SendWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(Local.network(context)).build())

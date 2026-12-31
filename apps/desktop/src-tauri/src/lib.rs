@@ -724,6 +724,7 @@ pub fn run() {
             RunEvent::ExitRequested { api, .. } => updates::finish(app, &api),
             // Unless something else has the server just then, which a goodbye is not worth waiting for.
             RunEvent::Exit => {
+                local::leaving(app);
                 if let Ok(mut running) = app.state::<local::Server>().0.try_lock()
                     && let Some(lan) = &mut running.lan
                 {

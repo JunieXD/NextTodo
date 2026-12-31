@@ -4,7 +4,7 @@ ARG UBUNTU
 FROM ubuntu:$UBUNTU
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      build-essential curl wget file ca-certificates pkg-config git xz-utils \
+      build-essential libclang-dev curl wget file ca-certificates pkg-config git xz-utils \
       libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev \
     && rm -rf /var/lib/apt/lists/*
 ARG TARGETARCH

@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use ts_rs::TS;
 
+use crate::files::NotThere;
+
 /// How errors look in responses and sync messages.
 #[derive(Debug, Serialize, TS)]
 #[ts(export)]
@@ -132,10 +134,21 @@ impl ApiError {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", tr!("服务器错误，请稍后重试"))
     }
 
+    pub fn is_internal(&self) -> bool {
+        self.code == "internal"
+    }
+
     /// The drive's folder has data: syncing with it replaces this device's, which is asked first
     /// (docs/local/drive.md#开启).
     pub fn drive_has_data() -> Self {
         Self::new(StatusCode::CONFLICT, "has_data", tr!("网盘的该文件夹中已有数据：开启后将用其替换这台设备上的全部数据"))
+    }
+
+    /// `left` can't be written into the drive now: stopping syncing anyway leaves it on this device alone, which is asked first
+    /// (docs/local/drive.md#停止).
+    pub fn not_in_drive(left: &str) -> Self {
+        let message = tr!("{{left}}尚未写入网盘，此时停止同步，其他设备上将没有这些内容", left = left);
+        Self::new(StatusCode::CONFLICT, "not_in_drive", message)
     }
 
     /// Files of attachments in use are in the drive only, and can't be downloaded now: stopping
@@ -280,6 +293,9 @@ impl From<rusqlite::Error> for ApiError {
 
 impl From<std::io::Error> for ApiError {
     fn from(e: std::io::Error) -> Self {
+        if e.get_ref().is_some_and(|e| e.is::<NotThere>()) {
+            return Self::unavailable(tr!("附件的文件正在从另一台设备上传，请稍后再试"));
+        }
         tracing::error!(error = %e, "file error");
         Self::internal()
     }

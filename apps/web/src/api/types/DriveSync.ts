@@ -13,4 +13,13 @@ drive: DriveConfigView | null, status: DriveStatus | null,
 /**
  * Why syncing stopped by itself, if it did since the app started.
  */
-stopped: string | null, };
+stopped: string | null, 
+/**
+ * How many changes made here are not in the drive yet, and how many files of attachments and plugins.
+ */
+unsent: number, uploads: number, 
+/**
+ * How many changes made here came to nothing on what other devices changed, and the user was not told of yet: `POST /local/sync/dropped`
+ * gives them.
+ */
+dropped: number, };

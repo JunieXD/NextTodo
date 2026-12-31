@@ -7,10 +7,10 @@ import { sentences, tr } from "../i18n";
 import { useConnection, useSession, useView } from "../session";
 
 /** How long changes may be on their way before it is told: usually they are there at once. */
-const ON_THE_WAY_MS = 5000;
+export const ON_THE_WAY_MS = 5000;
 
 /** Whether `on` has held for `ms`. */
-function useLasting(on: boolean, ms: number) {
+export function useLasting(on: boolean, ms: number) {
   const [lasted, setLasted] = useState(false);
   useEffect(() => {
     if (!on) return;

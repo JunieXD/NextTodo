@@ -87,7 +87,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         cx.create_folder(f, user)?;
     }
     for mut t in import.tasks {
-        t.number = store::take_task_number(&tx, user)?;
+        t.number = store::take_task_number(&tx, user, t.id)?;
         (t.created_by, t.updated_by) = (user.to_owned(), user.to_owned());
         (t.created_via, t.updated_via) = (cx.via.clone(), cx.via.clone());
         cx.create_task(t, user)?;

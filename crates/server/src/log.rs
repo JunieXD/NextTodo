@@ -54,7 +54,7 @@ fn line(x: &Context<'_>, n: usize) -> rusqlite::Result<Option<String>> {
 /// Has `c`, whose tables are this version's, read the log unpacked.
 pub(crate) fn view(c: &Connection) -> rusqlite::Result<()> {
     c.execute_batch(
-        "CREATE TEMP VIEW log AS
+        "CREATE TEMP VIEW IF NOT EXISTS log AS
          SELECT seq, id, owner_id, token_id, actor, plugin, created_at, hidden, ops_in(packed) AS ops, effects_in(packed) AS effects, reply
          FROM mutations",
     )
@@ -106,6 +106,11 @@ pub fn prune(c: &mut Connection, now: i64) -> rusqlite::Result<usize> {
             &format!("DELETE FROM deliveries WHERE user_id IN (SELECT id FROM users WHERE {KEEPS}) AND seq <= ?1"),
             params![cut, unset, days],
         )?;
+        // Only where the data syncs through a drive, with one user (drive/dropped.rs).
+        tx.execute(
+            &format!("DELETE FROM dropped WHERE dropped_at < ?1 AND EXISTS (SELECT 1 FROM users WHERE {KEEPS})"),
+            params![before, unset, days],
+        )?;
     }
     let cleared = forget(&tx)?;
     tx.commit()?;
@@ -116,6 +121,7 @@ pub fn prune(c: &mut Connection, now: i64) -> rusqlite::Result<usize> {
 /// for every copy of their data to be behind it: each downloads the data again, and is rid of what it had of the log.
 pub(crate) fn clear(c: &Connection, user: &str, id: MutationId, now: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM deliveries WHERE user_id = ?1", [user])?;
+    c.execute("DELETE FROM dropped", [])?;
     c.execute("INSERT INTO mutations (id, owner_id, token_id, created_at) VALUES (?1, ?2, '', ?3)", params![id, user, now])?;
     c.execute("UPDATE users SET pruned_seq = ?2 WHERE id = ?1", params![user, c.last_insert_rowid()])?;
     forget(c)?;
@@ -124,10 +130,15 @@ pub(crate) fn clear(c: &Connection, user: &str, id: MutationId, now: i64) -> rus
 
 /// Clears the changes no one keeps.
 fn forget(c: &Connection) -> rusqlite::Result<usize> {
-    c.execute(
+    let cleared = c.execute(
         "UPDATE mutations SET packed = NULL, reply = NULL, hidden = NULL WHERE packed IS NOT NULL AND seq NOT IN (SELECT seq FROM deliveries)",
         [],
-    )
+    )?;
+    c.execute(
+        "DELETE FROM renumbered WHERE id NOT IN (SELECT id FROM mutations WHERE packed IS NOT NULL UNION ALL SELECT id FROM dropped WHERE id IS NOT NULL)",
+        [],
+    )?;
+    Ok(cleared)
 }
 
 /// How much the user's log takes, in bytes.

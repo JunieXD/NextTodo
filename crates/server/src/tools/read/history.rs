@@ -1,5 +1,6 @@
 //! The changes made, newest first.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::model::{Attachment, Change, Effect, Holder, PluginId};
@@ -12,6 +13,7 @@ use serde_json::json;
 use ts_rs::TS;
 
 use super::{actor, for_agent, plugin_name, source};
+use crate::drive::dropped::{self, Made};
 use crate::error::ApiError;
 use crate::tools::args::LogArgs;
 use crate::tools::log::{self, LogItem, Names};
@@ -50,15 +52,16 @@ fn finds(query: &Query, effects: &[Effect], deleted: bool) -> bool {
 }
 
 pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
+    let batch = a.batch.map(|batch| dropped::numbered_now(c, batch)).transpose()?;
     // One batch in full, or a page of them, each kind of change listing a few items.
-    let (limit, before, deleted, items) = match a.batch {
+    let (limit, before, deleted, items) = match batch {
         Some(_) => (1, i64::MAX, false, usize::MAX),
         None => (a.limit.unwrap_or(10), a.before.unwrap_or(i64::MAX), a.deleted, 3),
     };
     if !(1..=100).contains(&limit) {
         return Err(ApiError::invalid(tr!("条数须在 1 到 100 之间"), Some("limit".into())));
     }
-    let query = a.query.as_deref().filter(|_| a.batch.is_none()).map(Query::new);
+    let query = a.query.as_deref().filter(|_| batch.is_none()).map(Query::new);
     if query.as_ref().is_some_and(Query::is_empty) {
         return Err(ApiError::invalid(tr!("关键词不能为空"), Some("query".into())));
     }
@@ -86,12 +89,14 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         ops: Vec<Op>,
         effects: Vec<Effect>,
         created_at: i64,
+        /// Why it came to nothing, if it did.
+        dropped: Option<String>,
     }
     let mut rows = Vec::new();
-    let only = if a.batch.is_some() { None } else { a.plugin };
+    let only = if batch.is_some() { None } else { a.plugin };
     // Looked through here, as far back as it takes to find that many.
     let most = if query.is_some() { -1 } else { i64::from(limit) };
-    for r in stmt.query_map(params![cx.user, most, before, deleted, a.batch, only], |r| {
+    for r in stmt.query_map(params![cx.user, most, before, deleted, batch, only], |r| {
         let kind: Option<String> = r.get(3)?;
         let name: Option<String> = r.get(4)?;
         Ok((
@@ -116,10 +121,25 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         if query.as_ref().is_some_and(|q| !finds(q, &effects, deleted)) {
             continue;
         }
-        rows.push(Row { id, seq, user, actor, plugin, device, ops: serde_json::from_str(&ops)?, effects, created_at });
+        rows.push(Row { id, seq, user, actor, plugin, device, ops: serde_json::from_str(&ops)?, effects, created_at, dropped: None });
         if rows.len() == limit as usize {
             break;
         }
+    }
+    // Those that came to nothing as other devices' changes went in under them, each where it was (docs/local/drive.md#没能保留的改动).
+    if !deleted {
+        for d in dropped::of_log(c, before, batch)? {
+            let Made { id, at, via, plugin, ops, effects, .. } = d.made;
+            let by = plugin.as_ref().map(PluginId::as_str);
+            if only.as_deref().is_some_and(|only| by != Some(only)) || query.as_ref().is_some_and(|q| !finds(q, &effects, false)) {
+                continue;
+            }
+            let user = cx.user.to_owned();
+            let (id, created_at) = (id.to_string(), at);
+            rows.push(Row { id, seq: d.seq, user, actor: via, plugin, device: None, ops, effects, created_at, dropped: Some(d.why) });
+        }
+        rows.sort_by_key(|r| Reverse(r.seq));
+        rows.truncate(limit as usize);
     }
     if rows.is_empty() {
         let text = match &a.query {
@@ -151,11 +171,14 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
                 names.undo(&e);
             }
         }
+        // One that came to nothing left no name as it had it.
+        let mut then = r.dropped.is_some().then(|| names.clone());
+        let names = then.as_mut().unwrap_or(&mut names);
         names.asked(&r.ops);
         // In full only for the one batch asked for; the names are stepped back over it once, below.
-        let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
+        let detail = batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
         let mut head = log::head(&r.effects, &mut names.clone());
-        let changes = log::changes(&r.effects, &mut names, items).0;
+        let changes = log::changes(&r.effects, names, items).0;
         let mut summary = if changes.is_empty() { tr!("无变化") } else { changes.join(&tr!("；")) };
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {
@@ -195,7 +218,11 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             (None, _, false) => source(&names.person(&r.user), r.actor.as_deref()),
         };
         let undone = is_undone(&r.id);
-        let marked = if undone { format!(" · {}", tr!("已撤销")) } else { String::new() };
+        let marked = match &r.dropped {
+            Some(why) => format!(" · {}", tr!("未能保留：{{why}}", why = why)),
+            None if undone => format!(" · {}", tr!("已撤销")),
+            None => String::new(),
+        };
         lines.push(format!("{} · {} · {source}{marked}", tr!("批次 {{batch}}", batch = r.seq), ago(cx.now, r.created_at)));
         match &detail {
             Some(detail) => {
@@ -220,6 +247,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             changes,
             undoes,
             undone,
+            dropped: r.dropped.clone(),
             only_deletes: !r.ops.is_empty()
                 && r.ops.iter().all(|op| matches!(op, Op::TaskDelete { .. } | Op::FolderDelete { .. } | Op::AttachmentDelete { .. })),
             items: detail,
@@ -247,6 +275,11 @@ pub struct LogBatch {
     changes: Vec<String>,
     undoes: Option<i64>,
     undone: bool,
+    /// Why it came to nothing on what other devices changed, if it did: what it changed is not there
+    /// (docs/local/drive.md#没能保留的改动).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    dropped: Option<String>,
     /// Whether deleting tasks, folders or attachments is all that was asked, which undoing it brings back.
     only_deletes: bool,
     /// Each thing it changed, in full, of the one batch asked for.

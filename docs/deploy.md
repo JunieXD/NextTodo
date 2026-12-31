@@ -204,6 +204,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 
 | 用途 | 工具 |
 |---|---|
+| 各端里的服务端 | libclang：SQLite 撤回改动用的 session 扩展（[借网盘同步](local/drive.md#先存本机)），绑定在编译时由 bindgen 生成。macOS 上 Xcode 的命令行工具自带，Linux 装 `libclang-dev`，Windows 装 LLVM |
 | 服务端和命令行（Linux amd64、arm64） | Rust，`rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`，`cargo-zigbuild` 和 Zig |
 | 网页端 | Node.js 和 pnpm |
 | 官网下的应用页 | `rustup target add wasm32-unknown-unknown`，LLVM（`brew install llvm`，编译 SQLite），和 `Cargo.lock` 同版本的 `wasm-bindgen-cli`，见[网页端的本机模式](local/web.md#做法) |

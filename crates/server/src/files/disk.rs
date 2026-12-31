@@ -13,7 +13,7 @@ use tokio::io::AsyncWriteExt;
 use tower_http::services::ServeFile;
 use uuid::Uuid;
 
-use super::{Origin, ReceiveError};
+use super::{NotThere, Origin, ReceiveError};
 
 /// What files being written are called until they are published.
 const PART: &str = ".part-";
@@ -153,7 +153,7 @@ impl Files {
                 Err(io::Error::other("the drive's copy of the attachment is not the size recorded"))
             }
             Some(bytes) => self.write(id, &bytes),
-            None => Ok(()),
+            None => Err(io::Error::new(ErrorKind::NotFound, NotThere)),
         }
     }
 

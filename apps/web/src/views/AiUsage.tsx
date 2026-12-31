@@ -2,7 +2,7 @@
 // page, and a plugin's own on its page; and the calls themselves, by time, kind, plugin and model, in a
 // dialog.
 
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../api/http";
 import type { AiCall } from "../api/types/AiCall";
 import type { AiUsage } from "../api/types/AiUsage";
@@ -52,15 +52,16 @@ const usage = (f: Filter, before?: number) => {
   return api<AiUsage>("GET", `/ai/usage?${q}`);
 };
 
-/** The group on the AI settings page; `here` when syncing through a drive, which each device keeps
- * its own of. `idle` once nothing on the page is being edited: what a test there took shows then. */
-export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
+/** The group on the AI settings page, before a model is `configured` only with calls made to one since taken away, any still kept;
+ * `here` when syncing through a drive, which each device keeps its own of. `idle` once nothing on the page is being edited: what a test
+ * there took shows then. */
+export function AiUsageGroup({ here, idle, configured }: { here: boolean; idle: boolean; configured: boolean }) {
+  const [total, row] = useUsageRow(tr("调用记录"), configured ? ALL : { ...ALL, days: "90" }, idle);
+  if (!configured && !total?.calls) return null;
   return (
     <>
       <h2 className="group-title">{tr("用量")}</h2>
-      <div className="group settings">
-        <UsageRow label={tr("调用记录")} of={ALL} idle={idle} />
-      </div>
+      <div className="group settings">{row}</div>
       {here && <p className="group-note">{tr("仅列出这台设备上的调用。")}</p>}
     </>
   );
@@ -68,44 +69,48 @@ export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
 
 /** On plugin `plugin`'s page, which may call the model. */
 export function PluginAiUsage({ plugin }: { plugin: PluginId }) {
-  return (
-    <div className="group settings">
-      <UsageRow label={tr("AI 调用记录")} of={{ ...ALL, kind: "plugin", plugin }} idle />
-    </div>
-  );
+  const [, row] = useUsageRow(tr("AI 调用记录"), { ...ALL, kind: "plugin", plugin }, true);
+  return <div className="group settings">{row}</div>;
 }
 
-/** The last 30 days' sum of the calls `of` asks for, read once `idle`, opened for the calls. */
-function UsageRow({ label, of, idle }: { label: string; of: Filter; idle: boolean }) {
+/** The sum of the calls `of` asks for, read once `idle`, and the row of it, opened for the calls. */
+function useUsageRow(label: string, of: Filter, idle: boolean): [total: AiUsageTotal | undefined, row: ReactNode] {
   const { snack } = useFeedback();
-  const [total, setTotal] = useState<AiUsageTotal>();
+  const [sum, setSum] = useState<{ days: Days; total: AiUsageTotal }>();
   const [open, setOpen] = useState(false);
-  const { kind, plugin } = of;
+  const { days, kind, plugin } = of;
   useEffect(() => {
     if (open || !idle) return;
     let live = true;
-    usage({ ...ALL, kind, plugin }).then(
-      (u) => live && setTotal(u.total),
+    usage({ ...ALL, days, kind, plugin }).then(
+      (u) => live && setSum({ days, total: u.total }),
       (e) => live && snack(forUser(tr("读取用量"), e)),
     );
     return () => {
       live = false;
     };
-  }, [open, idle, kind, plugin, snack]);
-  return (
+  }, [open, idle, days, kind, plugin, snack]);
+  return [
+    sum?.total,
     <>
       <button className="row" onClick={() => setOpen(true)}>
         <div className="row-inner">
           <span className="folder-main">
             <span>{label}</span>
-            {total && <span className="folder-sub">{total.calls ? tr("近 30 天 {{count}} 次 · 输入 {{v1}} · 输出 {{v2}}", { count: total.calls, v1: tokens(total.input_tokens), v2: tokens(total.output_tokens) }) : tr("近 30 天暂无调用")}</span>}
+            {sum && (
+              <span className="folder-sub">
+                {sum.total.calls
+                  ? tr("近 {{days}} 天 {{count}} 次 · 输入 {{v1}} · 输出 {{v2}}", { days: sum.days, count: sum.total.calls, v1: tokens(sum.total.input_tokens), v2: tokens(sum.total.output_tokens) })
+                  : tr("近 {{days}} 天暂无调用", { days: sum.days })}
+              </span>
+            )}
           </span>
           <Onward />
         </div>
       </button>
       {open && <Calls of={of} onClose={() => setOpen(false)} />}
-    </>
-  );
+    </>,
+  ];
 }
 
 /** The calls, latest first, a page at a time, each opened for all it took; at first those `of` asks for. */

@@ -117,14 +117,15 @@ function NoteEditor({ folder, notes, onSaved, onClose }: { folder: FolderId | nu
   );
 }
 
-/** The notes on the AI settings page: the global one, those of folders, and a row to add one. */
-export function AiNotes() {
+/** The notes on the AI settings page: the global one, those of folders, and a row to add one; before a model is `configured`, those written
+ * from the folders' menus. */
+export function AiNotes({ configured }: { configured: boolean }) {
   const { board } = useView();
   const { notes, load } = useNotes();
   const [editing, setEditing] = useState<FolderId | null>();
   const [picking, setPicking] = useState(false);
   useEffect(() => void load(), [load]);
-  if (!notes) return null;
+  if (!notes || (!configured && !notes.length)) return null;
   const row = (f: FolderId | null) => {
     const t = noteOf(notes, f);
     return (

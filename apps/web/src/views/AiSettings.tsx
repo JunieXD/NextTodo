@@ -97,8 +97,6 @@ export function AiPage() {
   const [providers, setProviders] = useState<AiProviders | null>(null);
   const [kept, setKept] = useState<AiSettings | null>(null);
   const [local, setLocal] = useState(() => localAiSettings(user.id));
-  /** Where the first config is to go. */
-  const [chosen, setChosen] = useState<Place>("local");
   const [editing, setEditing] = useState<Entry | "new" | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,7 +118,7 @@ export function AiPage() {
   }, []);
 
   if (!providers) return error ? <p className="form-error">{error}</p> : <p className="empty">{tr("正在读取…")}</p>;
-  const place: Place = local ? "local" : kept ? "synced" : chosen;
+  const place: Place = kept && !local ? "synced" : "local";
   // The configs wherever they are, and the one in use.
   const now = local ? { entries: local.configs.map(fromLocal), active: local.active } : kept && { entries: kept.configs.map(fromServer), active: kept.active };
   const entries = now?.entries ?? [];
@@ -169,10 +167,9 @@ export function AiPage() {
     run(async () => {
       if (to === place) return;
       if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥将以明文写入网盘，可读取该网盘文件夹的人均可看到。"), ok: tr("同步") }))) return;
-      if (!now) return setChosen(to);
       if (to === "synced") {
         if (entries.some((e) => !e.api_key)) return setError(tr("请先填写每套配置的 API 密钥"));
-        const saved = await api<AiSettings>("PUT", "/ai/settings", { configs: entries.map(toInput), active: now.active } satisfies AiSettingsInput);
+        const saved = await api<AiSettings>("PUT", "/ai/settings", { configs: entries.map(toInput), active: now!.active } satisfies AiSettingsInput);
         setKept(saved);
         keepServerAiModel(user.id, serverInUse(saved)?.model ?? null);
         keepAiSettings(user.id, null);
@@ -184,7 +181,7 @@ export function AiPage() {
         : tr("服务器上保存的 API 密钥无法取回，切换为仅本机后须在这台设备上重新填写每套配置的密钥。");
       if (!(await confirm({ title: tr("切换为仅本机？"), body, ok: tr("切换为仅本机") }))) return;
       await api("DELETE", "/ai/settings");
-      const moved: LocalSettings = { configs: entries.map(toLocal), active: now.active };
+      const moved: LocalSettings = { configs: entries.map(toLocal), active: now!.active };
       keepAiSettings(user.id, moved);
       setLocal(moved);
       setKept(null);
@@ -235,7 +232,7 @@ export function AiPage() {
       </div>
       {/* The local user's server, here or on the computer this device is paired to, has no key to seal
           settings with: they go through a drive as they are, when syncing through one (docs/local.md#界面). */}
-      {(!user.local || toDrive) && (
+      {now && (!user.local || toDrive) && (
         <>
           <h2 className="group-title">{tr("保存位置")}</h2>
           <div style={{ margin: "0 16px" }}>
@@ -268,7 +265,7 @@ export function AiPage() {
         </>
       )}
       {error && <p className="form-error">{error}</p>}
-      <PicturesKept />
+      {entries.some((e) => e.vision) && <PicturesKept />}
       {editing && (
         <ConfigEditor
           entry={editing === "new" ? undefined : editing}
@@ -294,8 +291,8 @@ export function AiPage() {
           onClose={() => setEditing(null)}
         />
       )}
-      <AiUsageGroup here={toDrive} idle={!editing} />
-      <AiNotes />
+      <AiUsageGroup here={toDrive} idle={!editing} configured={!!now} />
+      <AiNotes configured={!!now} />
     </>
   );
 }

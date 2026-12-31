@@ -49,7 +49,7 @@ Small models don't always answer in the format asked: click "Test" before using 
 
 You can add several setups, like a free one and a better one. Tap one in the list to switch to it; the one in use is ticked. Tap "›" at the end of a row to change or delete it.
 
-Below the list is "Storage", shared by all setups:
+Connected to a server or [syncing through a cloud drive](./local#drive), once there is one, "Storage" shows below the list, shared by all setups; the first is kept on this device:
 
 | Storage | Keys kept | When AI runs |
 |---|---|---|
@@ -57,7 +57,7 @@ Below the list is "Storage", shared by all setups:
 | Sync to the server (connected to a server) | On the server, encrypted | Once sent, the device can go offline; the server runs it |
 | Sync to the cloud drive (used on the device, [syncing through a cloud drive](./local#drive)) | On every device and the drive, not encrypted | On any device that's open |
 
-Used on the device without cloud drive sync, only "This device only" is possible. Choosing "Sync to the cloud drive" asks once to confirm: the device has no key to encrypt with, so API keys go to the drive unencrypted, and anyone who can read that folder on the drive can see them. When syncing stops, the setups on this device are deleted: fill them in again to use them.
+Used on the device without cloud drive sync, there is no such choice: setups are kept on this device only. Choosing "Sync to the cloud drive" asks once to confirm: the device has no key to encrypt with, so API keys go to the drive unencrypted, and anyone who can read that folder on the drive can see them. When syncing stops, the setups on this device are deleted: fill them in again to use them.
 
 "Sync to the server" needs the server to have an encryption key set, see [Deploy a server](./server#ai). Going back from syncing to "This device only", the API keys on the server or the drive can't come back: fill them in again for each setup on this device.
 
@@ -92,7 +92,7 @@ What's sent to the provider:
 
 Paste or drag images and files into the add box to send them with the text; with an image the model can see, no text is needed. When done, the attachments go on the tasks made. Whether the images the model read are kept is up to "Images AI read" in "Settings → AI": "Keep", "Drop", or "AI decides" (the default: photos, receipts and such go on the tasks, and screenshots of mere text are deleted once their text is in the tasks). Undoing the organizing brings the request back, images and all.
 
-- When the model can read images (provider docs usually say "vision" or "multimodal"), open the config in "Settings → AI", then "More options", and turn on "Read images": images go to the model with the text, and what's in them goes into the tasks too, like a meeting time in a screenshot or a list in a photo. "Test" sets this switch for you.
+- When the model can read images (provider docs usually say "vision" or "multimodal"), open the setup in "Settings → AI", then "More options", and turn on "Read images": images go to the model with the text, and what's in them goes into the tasks too, like a meeting time in a screenshot or a list in a photo. "Test" sets this switch for you.
 - Up to 10 images each time, up to 5 MB each, in PNG, JPEG, WebP or GIF. Images the model can't see (with "Read images" off, or beyond these limits) are marked "AI can't see it" in the add box, and only their names and types are sent.
 - Files that aren't images send only their names and types, not their contents.
 

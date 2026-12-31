@@ -36,6 +36,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - An agent reading your data has changes from other devices brought in first, when the app hasn't checked the drive for a while.
 - Adding a model setup lists only what has to be filled in, like the provider, API key and model; the rest is under "More options".
+- Before any model setup is added, "Settings → AI" shows only what it does and "Add setup"; the other options come with one.
 
 #### Accounts and sync
 

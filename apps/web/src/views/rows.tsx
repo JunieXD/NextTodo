@@ -24,9 +24,11 @@ import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
 import { type PagedFilter, pagedFilters, takesIn } from "../next-filter";
 import { useBuiltIn, useCommit, useCountdown, usePrefs, useSession, useUndo, useView } from "../session";
+import { More, ROWS_AT_ONCE } from "../ui/batches";
 import { Tip, useFeedback } from "../ui/feedback";
 import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
+import { useDrawn } from "../ui/places";
 import { Box, Check } from "../ui/controls";
 import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2, Undo2 } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
@@ -790,7 +792,8 @@ export function useTasksInto(tasks: Task[], actions: RowActions): Pick<Drag, "ca
 
 export function RailList({
   open: listed,
-  shown: tasks,
+  shown: all,
+  show,
   folding,
   chains,
   board,
@@ -802,6 +805,8 @@ export function RailList({
   /** The folder's, in order, and of them those shown, the others folded up. */
   open: Task[];
   shown: Task[];
+  /** One about to be scrolled to. */
+  show?: TaskId;
   /** Those folding away, completed or with their chain. */
   folding: Set<TaskId>;
   /** What comes next in each chain that can be folded up. */
@@ -815,9 +820,13 @@ export function RailList({
   unfolded?: { folder: FolderId; indent: number };
 }) {
   // With more lanes the titles get squeezed: the graph view shows them better.
-  const layout = railLayout(tasks, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"]);
+  const layout = railLayout(all, board, MAX_LANES[useWideWindow() ? "wide" : "narrow"]);
   const rail = layout ?? { ...plainRail, x: () => plainRail.x };
   const indent = unfolded?.indent ?? 0;
+  const [drawn, setDrawn] = useDrawn(ROWS_AT_ONCE, unfolded?.folder ?? "open");
+  const to = all.findIndex((t) => t.id === show);
+  if (to >= drawn) setDrawn(to + ROWS_AT_ONCE);
+  const tasks = all.slice(0, drawn);
   const [, setView] = useFolderView();
   const [, navigate] = useLocation();
   const commit = useCommit();
@@ -901,12 +910,13 @@ export function RailList({
             />
           );
         })}
+        {all.length > drawn && <More key={drawn} onNear={() => setDrawn(drawn + ROWS_AT_ONCE)} />}
       </div>
     </>
   );
 }
 
-/** The lines of `layout` beside the `rows` rows of the list it is in, through their checks as they are drawn: a title may
+/** The lines of `layout` beside the `rows` rows drawn of the list it is in, through their checks as they are: a title may
  * take one line or two. */
 function Rail({ layout, rows, indent }: { layout: NonNullable<ReturnType<typeof railLayout>>; rows: number; indent: number }) {
   const svg = useRef<SVGSVGElement>(null);
@@ -927,7 +937,7 @@ function Rail({ layout, rows, indent }: { layout: NonNullable<ReturnType<typeof 
   }, [measure]);
   return (
     <svg ref={svg} className="rail" width={layout.gutter} height={drawn.at(-1)?.bottom ?? 0} style={{ left: indent }}>
-      {drawn.length === rows && layout.paths((i) => drawn[i]).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)}
+      {drawn.length === rows && layout.paths(drawn).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)}
     </svg>
   );
 }

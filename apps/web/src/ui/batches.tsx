@@ -8,14 +8,14 @@ import { useDrawn } from "./places";
 export const ROWS_AT_ONCE = 100;
 
 /** The end of a list not drawn whole yet, `onNear` drawing more. Anew each time, by its key: still near after a short
- * batch, it goes on. */
+ * batch, it goes on. Marked as no row of the list, for drags (views/drag.ts). */
 export function More({ onNear }: { onNear(): void }) {
   const end = useRef<HTMLDivElement>(null);
   const near = useNear(end);
   useEffect(() => {
     if (near) onNear();
   }, [near, onNear]);
-  return <div ref={end} />;
+  return <div ref={end} data-more="" />;
 }
 
 /** `children`, a list's rows, each with its key: the first of them, at least down to the one at `to`, and more as

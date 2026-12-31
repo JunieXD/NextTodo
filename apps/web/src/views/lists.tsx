@@ -528,7 +528,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
           </h2>
           <div className="group tasks">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
-            {open.length > 0 && <RailList {...tasks} board={board} now={now} selected={selected} actions={actions} />}
+            {open.length > 0 && <RailList {...tasks} show={show} board={board} now={now} selected={selected} actions={actions} />}
             {done.length > 0 && (
               <RowFold label={tr("已完成 {{count}} 项", { count: done.length })} open={doneOpen} instant={showing !== null} onToggle={() => setDoneOpen(!doneOpen)}>
                 <Batches name="done" to={done.findIndex((t) => t.id === show)}>

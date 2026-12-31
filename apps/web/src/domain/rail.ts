@@ -24,7 +24,8 @@ const bend = (x0: number, x1: number, y0: number, y1: number) => `C${x0} ${y0 + 
  * second's, in at most `max` lanes; none when it can't be done. Dependencies may share a lane: those
  * of a task with several after it, branching off to each, and those into a task from tasks with one
  * after them, merging. Of sharing both ways, one, or neither, the layout with the fewest crossings
- * is taken, then the one with the fewest lanes. Its `paths` go through the rows as `row` has each. */
+ * is taken, then the one with the fewest lanes. Its `paths` go through `rows`, the list's first: those of a long one
+ * not drawn yet have none, and a line on to them runs to the last row's end. */
 export function railLayout(list: Task[], board: Board, max: number) {
   const index = new Map(list.map((t, i) => [t.id, i]));
   const edges = edgesAmong(board, list);
@@ -44,15 +45,17 @@ export function railLayout(list: Task[], board: Board, max: number) {
   if (!fits.length) return null;
   const best = fits.reduce((x, y) => (y.crossings < x.crossings || (y.crossings === x.crossings && y.lanes < x.lanes) ? y : x));
 
-  const paths = (row: (i: number) => RailRow) => edges
+  const paths = (rows: RailRow[]) => edges
+    .filter(([a]) => index.get(a)! < rows.length)
     .map(([a, b]) => {
       const [xu, xl, xv] = [laneX(best.col.get(a)!), laneX(best.lane([a, b])), laneX(best.col.get(b)!)];
-      const [u, v] = [row(index.get(a)!), row(index.get(b)!)];
+      const u = rows[index.get(a)!];
+      const v = rows.at(index.get(b)!);
       let d = `M${xu} ${u.mid}`;
       if (xl !== xu) d += ` L${xu} ${u.mid + u.clear} ${bend(xu, xl, u.mid + u.clear, u.bottom)}`;
-      d += ` L${xl} ${v.top}`;
-      if (xl !== xv) d += ` ${bend(xl, xv, v.top, v.mid - v.clear)}`;
-      d += ` L${xv} ${v.mid}`;
+      d += ` L${xl} ${v?.top ?? rows.at(-1)!.bottom}`;
+      if (v && xl !== xv) d += ` ${bend(xl, xv, v.top, v.mid - v.clear)}`;
+      if (v) d += ` L${xv} ${v.mid}`;
       return { key: `${a}>${b}`, d, live: board.status(board.task(a)!) === "ready" };
     })
     // Over the others where they share a lane.

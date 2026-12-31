@@ -2,7 +2,7 @@
 // folder tree. A finger long-presses a row first, so as not to take a scroll or a swipe for a drag; a
 // mouse just drags it.
 
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import { haptic } from "../ui/haptics";
 
@@ -239,13 +239,15 @@ export function rearranged(order: string[], shown: string[], now: string[]): str
  * comes in from another device. */
 export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string, drag: Drag) {
   const latest = useRef(drag);
-  useEffect(() => {
+  // Before the observer below hears of the rows drawn with it.
+  useLayoutEffect(() => {
     latest.current = drag;
   });
   useEffect(() => {
     const el = list.current!;
     const scroller = scrollerOf(el);
     const spring = springs();
+    const rowsNow = () => [...el.querySelectorAll<HTMLElement>(latest.current.deep ? rows : `:scope > ${rows}`)];
     let l: {
       row: HTMLElement;
       rows: HTMLElement[];
@@ -259,6 +261,8 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       /** Where a finger held it still to lift it, until it moves: the page doesn't scroll at its edges till then. */
       held: { x: number; y: number } | null;
       listTop: number;
+      /** How far down the list its first row is. */
+      inset: number;
       /** Where the row was, how wide, and how far into it the pointer took it. */
       left: number;
       width: number;
@@ -280,8 +284,6 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
       frame: number;
       /** The heights of the list and its rows as measured, which the places go by. */
       sizes: Map<Element, number>;
-      /** Whether rows were drawn after the last since: past the end of those it began with is no place in the list. */
-      appended: boolean;
     } | null = null;
 
     // The other rows make way where the row may go, or stay put while it is over a folder, out of the list, or
@@ -355,7 +357,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
     const drags = hearDrags(el, rows, {
       can: (row) => (latest.current.deep || row.parentElement === el) && !latest.current.off && !("fixed" in row.dataset),
       lift(row, x, y, held) {
-        const all = [...el.querySelectorAll<HTMLElement>(latest.current.deep ? rows : `:scope > ${rows}`)];
+        const all = rowsNow();
         const from = all.indexOf(row);
         const places = latest.current.places(from);
         const nests = all.some((r) => "into" in r.dataset);
@@ -384,6 +386,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
           startY: y + off,
           held: held ? { x, y } : null,
           listTop: el.getBoundingClientRect().top,
+          inset: boxes[0].top - el.getBoundingClientRect().top,
           left: box.left,
           width: box.width,
           grab: x - box.left,
@@ -397,7 +400,6 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
           ghost,
           frame: 0,
           sizes: new Map([el, ...all].map((r) => [r, r.getBoundingClientRect().height])),
-          appended: false,
         };
         for (const r of l.sizes.keys()) resized.observe(r, { box: "border-box" });
         row.dataset.lifted = "";
@@ -412,7 +414,7 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         layout();
       },
       end(drop) {
-        const { row, rows, from, target, into, ghost, frame, sizes, appended } = l!;
+        const { row, rows, from, target, into, ghost, frame, sizes } = l!;
         l = null;
         resized.disconnect();
         // Grown or shrunk just now, before the observer could tell: no drop either.
@@ -424,22 +426,37 @@ export function useRowDrag(list: RefObject<HTMLDivElement | null>, rows: string,
         light(into, null);
         el.classList.remove("reordering");
         for (const r of rows) r.style.transform = "";
-        if (!drop || grew || (appended && target === rows.length)) return;
+        if (!drop || grew) return;
         if (into?.dataset.page !== undefined) latest.current.onPage!.put(from, into.dataset.page);
         else if (into) latest.current.into(from, intoOf(into));
         else if (target !== from) latest.current.drop(from, target);
       },
     });
-    const rowsChanged = new MutationObserver((all) => {
-      // What changes in a row isn't the rows changing.
-      const changes = all.filter((c) => c.target === el || !(c.target as Element).closest(rows));
-      if (!changes.length) return;
-      // Rows drawn after the last, the next batch of a long list (lists.tsx): it goes on among those it began with.
-      if (l && changes.every((c) => !c.removedNodes.length && !c.nextSibling)) {
-        l.sizes.set(el, el.getBoundingClientRect().height);
-        l.appended = true;
-        return;
+    /** Takes in the rows drawn after the last since `s` was lifted, for it to go among them too; not where any came elsewhere,
+     * at the end of a group further down say. */
+    const drawnMore = (s: NonNullable<typeof l>): boolean => {
+      const now = rowsNow();
+      if (now.length === s.rows.length || s.rows.some((r, i) => r !== now[i])) return false;
+      const { top, height } = el.getBoundingClientRect();
+      s.sizes.set(el, height);
+      for (const r of now.slice(s.rows.length)) {
+        const box = r.getBoundingClientRect();
+        s.rows.push(r);
+        s.tops.push(box.top - top - s.inset);
+        s.heights.push(box.height);
+        s.sizes.set(r, box.height);
+        resized.observe(r, { box: "border-box" });
       }
+      s.places = latest.current.places(s.from);
+      return true;
+    };
+    const rowsChanged = new MutationObserver((all) => {
+      // What changes in a row isn't the rows changing, nor is the mark at a long list's end, made anew with each batch.
+      const mark = (n: Node) => n instanceof HTMLElement && "more" in n.dataset;
+      const changes = all.filter((c) => (c.target === el || !(c.target as Element).closest(rows)) && ![...c.addedNodes, ...c.removedNodes].every(mark));
+      if (!changes.length) return;
+      // Rows drawn after the last, that batch: it goes on, down among them too.
+      if (l && changes.every((c) => !c.removedNodes.length && !c.nextSibling) && drawnMore(l)) return;
       drags.cancel();
     });
     rowsChanged.observe(el, { childList: true, subtree: latest.current.deep });

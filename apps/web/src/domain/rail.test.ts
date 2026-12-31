@@ -97,7 +97,9 @@ describe("rail", () => {
       const { board: b, list } = board(n, deps);
       const rail = railLayout(list, b, Infinity)!;
       const row = new Map(list.map((t, i) => [t.id, i]));
-      for (const p of rail.paths(rows)) {
+      const all = list.map((_, i) => rows(i));
+      const whole = new Map(rail.paths(all).map((p) => [p.key, p.d]));
+      for (const p of rail.paths(all)) {
         const [from, to] = p.key.split(">");
         const [ra, rb] = [row.get(from)!, row.get(to)!];
         // The lane: where the line is just above its second task's row.
@@ -105,6 +107,14 @@ describe("rail", () => {
         expect(p.d.startsWith(`M${rail.x(list[ra])} ${ra * 64 + 32}`)).toBe(true);
         expect(p.d.endsWith(`L${rail.x(list[rb])} ${rb * 64 + 32}`)).toBe(true);
         for (let r = ra + 1; r < rb; r++) expect(rail.x(list[r]), `${p.key} through row ${r}`).not.toBe(lane);
+      }
+      // Drawn in part, the lines are the same as far as the rows go.
+      const drawn = 1 + Math.floor(random() * n);
+      const part = rail.paths(all.slice(0, drawn));
+      expect(part.map((p) => p.key).sort()).toEqual([...whole.keys()].filter((k) => row.get(k.split(">")[0])! < drawn).sort());
+      for (const { key, d } of part) {
+        if (row.get(key.split(">")[1])! < drawn) expect(d).toBe(whole.get(key));
+        else expect([d.endsWith(` ${drawn * 64}`), whole.get(key)!.startsWith(d.slice(0, d.lastIndexOf(" ")))]).toEqual([true, true]);
       }
     }
   });

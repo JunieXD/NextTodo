@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Folders and tags
+
+- A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
+
 #### AI and agents
 
 - An agent reading your data has changes from other devices brought in first, when the app hasn't checked the drive for a while.
@@ -28,6 +32,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed long titles on phones going off the screen as they were typed, which also moved the whole page up for good; the details now open to full height as a title is edited.
 - Fixed long web addresses in descriptions being cut off; they now wrap.
 - Fixed labels at the foot of the details being cut off, and buttons in confirmations and while going through overdue tasks running past the edge, with Android's largest text.
+- Fixed a task dragged down a long Next or search result being let go midway, or having nowhere to land.
 
 #### Folders and tags
 

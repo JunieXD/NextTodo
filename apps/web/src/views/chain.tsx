@@ -98,7 +98,7 @@ export function Chain({ task: t, board, now, selected, actions, off }: { task: T
     <div className="chain" inert={off} style={{ "--gutter": `${rail.gutter}px` }}>
       <svg className="rail" width={rail.gutter} height={top(shown.length)}>
         {layout ? (
-          layout.paths(row).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
+          layout.paths([t, ...shown].map((_, i) => row(i))).map((p) => <path key={p.key} d={p.d} className={p.live ? "live" : undefined} />)
         ) : (
           // Without the lines, still on from the row, ready as all in “接下来” are, to the first, which
           // always follows it directly.

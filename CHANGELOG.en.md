@@ -62,6 +62,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.
 
+#### Server
+
+- The sign-up page says that your account's content is kept on the server, where its administrator can see it.
+
 ### Fixes
 
 #### Plugins

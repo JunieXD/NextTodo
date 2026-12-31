@@ -490,7 +490,7 @@ function Invites() {
           </div>
         </button>
       </div>
-      <p className="group-note">{tr("每人一个账号，数据彼此独立。每个邀请码只能注册一个账号。")}</p>
+      <p className="group-note">{tr("每人一个账号，彼此看不到对方的内容；服务器的管理员能看到所有人的，注册页会写明。每个邀请码只能注册一个账号。")}</p>
     </>
   );
 }

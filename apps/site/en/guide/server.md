@@ -315,7 +315,7 @@ When someone forgets their password (the admin included), see [Manage accounts](
 
 NextTodo has no public sign-up: no one can register without an invite code, on a server on the public internet too. To keep others out, just create no codes.
 
-Each person has an account, with data of their own; to work on things together, [share folders](./share). The admin clicks "Create invite code" in the "Invites" group of "Settings → Server", and the invite link is copied: send it to them. They open the link, or choose "Invite code" on the sign-in page and enter the code, to register. Each invite code registers one account only.
+Each person has an account and can't see the others' content; to work on things together, [share folders](./share). The server's administrator can see everyone's, which the sign-up page says. The admin clicks "Create invite code" in the "Invites" group of "Settings → Server", and the invite link is copied: send it to them. They open the link, or choose "Invite code" on the sign-in page and enter the code, to register. Each invite code registers one account only.
 
 ## 5. Manage accounts {#accounts}
 

@@ -212,6 +212,7 @@ export function Login({
             onChange={(m) => (setMode(m), setError(null))}
           />
         )}
+        {mode === "register" && <p className="login-setup">{tr("账号中的内容存在服务器上，服务器的管理员能看到。")}</p>}
         {notice && !error && <p className="form-error">{notice}</p>}
         {native &&
           field(

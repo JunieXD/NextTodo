@@ -102,6 +102,7 @@ function useTaskField(field: "title" | "description") {
 export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [twice] = useEditTwice();
+  const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
   const keep = useKeepEdit(tr("标题"));
   const title = useTaskField("title");
@@ -152,6 +153,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
       value={draft.text}
       aria-label={tr("标题")}
       onChange={(e) => setDraft({ ...draft, text: oneLine(e.target.value) })}
+      onFocus={openFully}
       onBlur={() => {
         finish();
         setDraft(null);

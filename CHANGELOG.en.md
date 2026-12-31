@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Fixes
+
+#### Tasks
+
+- Fixed long titles on phones going off the screen as they were typed, which also moved the whole page up for good; the details now open to full height as a title is edited.
+
 ## 1.9.1528 · 2026-12-31
 
 ### New features

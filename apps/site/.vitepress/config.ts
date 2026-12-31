@@ -3,6 +3,7 @@
 
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitepress";
+import { foldAnswers } from "./fold-answers";
 
 const releases = "https://github.com/JunieXD/NextTodo/releases/latest";
 const qq = "https://qm.qq.com/q/yz6W1Q9NFS";
@@ -11,6 +12,7 @@ export default defineConfig({
   base: "/NextTodo/",
   cleanUrls: true,
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/NextTodo/icon.svg" }]],
+  markdown: { config: foldAnswers },
   vite: {
     // The sponsor page's payment code and avatars go in the page itself (docs/deploy.md#赞助页).
     build: { assetsInlineLimit: (file) => (file.includes("/sponsors/") ? true : undefined) },

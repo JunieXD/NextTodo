@@ -50,6 +50,57 @@ html.dark .light-only {
   border-radius: 12px;
 }
 
+/* As far under the bars at the top as VitePress scrolls to a section, for an address changed in the browser, which scrolls there itself. */
+.vp-doc :is(h2, h3) {
+  scroll-margin-top: 134px;
+}
+
+/* The FAQ's questions, an arrow after each, their answers folded under them (fold-answers.ts). */
+.vp-doc .faq {
+  margin: 0;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.vp-doc h2 + .faq {
+  margin-top: 8px;
+}
+.faq > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  list-style: none;
+  cursor: pointer;
+}
+.faq > summary::-webkit-details-marker {
+  display: none;
+}
+.vp-doc .faq > summary h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.faq > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 0;
+  border: solid var(--vp-c-text-3);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+.faq[open] > summary::after {
+  transform: rotate(135deg);
+}
+.faq[open] {
+  padding-bottom: 12px;
+}
+.faq > summary + p {
+  margin-top: 0;
+}
+
 /* A table's first column labels its rows: on a phone it would wrap a character a line. */
 .vp-doc td:first-child {
   white-space: nowrap;

@@ -79,6 +79,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - Fixed the whole Windows desktop taking no clicks while NextTodo was stuck, with a desktop widget on it.
+- Fixed the tick missing or in the wrong place, and some rows blank, after switching a widget's folder at its title a few times on Android.
 
 #### Plugins
 

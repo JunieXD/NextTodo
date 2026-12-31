@@ -3,7 +3,9 @@ package cn.juniexd.nexttodo.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
@@ -27,10 +29,12 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
-import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -100,34 +104,48 @@ internal fun Arrow(context: Context, picking: Boolean) {
 }
 
 /** In place of what the widget shows, all the rest of it: what it can be switched to, all it lists and each folder with a
- * dot in its colour, the one shown now ticked. Tapped beside them, they are put away. */
+ * dot in its colour, the one shown now ticked. Tapped beside them, they are put away.
+ *
+ * In a box of its own, for the launcher to make a list anew: Glance doesn't count a list's rows in how a widget is made up, so that the
+ * folders would come in the list the tasks were in, in rows of those (`FolderItem`). */
 @Composable
 internal fun ColumnScope.Folders(context: Context, switch: Switch, scale: Float) {
     Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
         Box(GlanceModifier.fillMaxSize().clickable(actionRunCallback<PickFolderAction>())) {}
-        LazyColumn(GlanceModifier.fillMaxWidth()) {
-            items(listOf(null) + switch.folders) { FolderItem(context, it, it == switch.shows, scale) }
+        Box(GlanceModifier.fillMaxSize()) {
+            LazyColumn(GlanceModifier.fillMaxWidth()) {
+                items(listOf(null) + switch.folders) { FolderItem(context, it, it == switch.shows, scale) }
+            }
         }
     }
 }
 
+/** Of the same parts in every row, those it doesn't show clear. Glance 1.2 gives a row made up in a way it hasn't seen the number of one it
+ * no longer needs, so that a launcher draws it in what it kept of that one, part by part, by numbers that are others' there: a tick came
+ * over a dot, and a row blank (12-31). */
 @Composable
 private fun FolderItem(context: Context, folder: Switch.Folder?, shown: Boolean, scale: Float) {
     val colors = LocalColors.current
     val to = folder?.let { actionParametersOf(FolderKey to it.id) } ?: actionParametersOf()
+    val name = folder?.name ?: context.getString(R.string.all_folders)
     Row(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 10.dp * scale).clickable(actionRunCallback<SwitchAction>(to)), verticalAlignment = Alignment.CenterVertically) {
-        Box(GlanceModifier.width(20.dp), contentAlignment = Alignment.CenterStart) {
-            folder?.let { Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(8.dp), colorFilter = ColorFilter.tint(colors.mark(it.path).first)) }
+        Box(GlanceModifier.size(20.dp, 22.dp), contentAlignment = Alignment.CenterStart) {
+            Mark(R.drawable.ic_widget_dot.takeIf { folder != null }, 8.dp, folder?.let { colors.mark(it.path).first } ?: colors.primary)
         }
         Text(
-            folder?.name ?: context.getString(R.string.all_folders),
-            GlanceModifier.defaultWeight(),
+            name,
+            GlanceModifier.defaultWeight().semantics { contentDescription = if (shown) "$name ${context.getString(R.string.shown_now)}" else name },
             style = TextStyle(color = if (shown) colors.primary else colors.text, fontSize = TITLE_SIZE.sp * scale, fontWeight = if (shown) colors.medium else FontWeight.Normal, fontFamily = colors.font),
             maxLines = 1,
         )
-        if (shown) Image(ImageProvider(R.drawable.ic_widget_tick), context.getString(R.string.shown_now), GlanceModifier.size(22.dp), colorFilter = ColorFilter.tint(colors.primary))
+        Mark(R.drawable.ic_widget_tick.takeIf { shown }, 22.dp, colors.primary)
     }
 }
+
+/** `picture` in `color`, clear where there is none. */
+@Composable
+private fun Mark(@DrawableRes picture: Int?, size: Dp, color: ColorProvider) =
+    Image(ImageProvider(picture ?: android.R.color.transparent), null, GlanceModifier.size(size), colorFilter = ColorFilter.tint(color))
 
 /** Puts a widget's folders away again with none picked for a while: whoever looks at it next is after what it shows. Not in
  * the composition, which Glance may end first. */

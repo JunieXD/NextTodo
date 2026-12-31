@@ -14,6 +14,8 @@
 :is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
 .row + .row::before, .rail-list + .row::before, .recap-note + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
+/* Of words that may have no place to break, as the sites a plugin connects to. */
+.row-inner.unbroken { overflow-wrap: anywhere; }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
 .row:active > .row-inner, .row.pressed > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 6%); }
 .row.selected > .row-inner { background: var(--secondary-container); }
@@ -575,7 +577,8 @@ label.row { cursor: pointer; }
 @keyframes source { 50% { box-shadow: 0 0 0 2px var(--surface), 0 0 0 6px color-mix(in srgb, var(--primary), transparent 40%); } }
 .n-title { font-size: 14px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .node.has-meta .n-title { -webkit-line-clamp: 1; }
-.n-meta, .n-folder { font-size: 12px; display: flex; align-items: center; gap: 3px; opacity: .85; white-space: nowrap; overflow: hidden; }
+.n-meta, .n-folder { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is(.n-meta, .n-folder) svg { display: inline; margin-right: 3px; vertical-align: -1.5px; }
 .n-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .n-line .people { margin-left: auto; }
 .node { --ring: var(--graph-waiting); }

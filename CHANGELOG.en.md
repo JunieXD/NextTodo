@@ -9,6 +9,20 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed long titles on phones going off the screen as they were typed, which also moved the whole page up for good; the details now open to full height as a title is edited.
+- Fixed long web addresses in descriptions being cut off; they now wrap.
+- Fixed labels at the foot of the details being cut off, and buttons in confirmations and while going through overdue tasks running past the edge, with Android's largest text.
+
+#### Folders and tags
+
+- Fixed due dates and folder names that don't fit in the graph being cut mid-word; they now end in an ellipsis.
+
+#### Plugins
+
+- Fixed screen readers not announcing a plugin's screenshots, and long web addresses among its permissions being cut off.
+
+#### Appearance
+
+- Fixed words on the buttons of notices running out of them with the largest text, or in English on narrow phones.
 
 ## 1.9.1528 · 2026-12-31
 

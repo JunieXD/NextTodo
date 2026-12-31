@@ -32,14 +32,14 @@
 @keyframes from-succ { from { transform: translateY(24px); opacity: 0; } }
 /* What is done with the task: on a phone at the panel's foot, over the end of what it scrolls; on a computer at the bottom
    of the pane, over what that scrolls, which has the pane's own room at the bottom above it. */
-.sheet-scroll > .detail.barred { padding-bottom: 60px; }
+.sheet-scroll > .detail.barred { padding-bottom: var(--d-bar-h); }
 .pane-inner > .detail { display: flex; flex-direction: column; min-height: calc(100% + var(--pad)); margin-bottom: calc(-1 * var(--pad)); padding-bottom: 0; }
 .pane-inner > .detail > .d-body { flex: 1 0 auto; padding-bottom: var(--pad); }
 /* Sticking, it would stay above the pane's room at the bottom. */
 .pane-inner .d-bar { position: sticky; z-index: 3; bottom: calc(-1 * var(--pad)); }
-.d-bar { display: flex; align-items: center; gap: 2px; min-height: 60px; padding: 6px 16px calc(6px + var(--safe-bottom)) 8px;
+.d-bar { display: flex; align-items: center; gap: 2px; min-height: var(--d-bar-h); padding: 6px 16px calc(6px + var(--safe-bottom)) 8px;
   background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 -.5px 0 var(--outline-variant); }
-.d-act { flex: 0 1 auto; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--on-surface-variant); }
+.d-act { flex: 0 1 auto; min-width: 56px; height: calc(var(--d-bar-h) - 12px); padding: 0 4px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; white-space: nowrap; color: var(--on-surface-variant); }
 .d-act:active, .d-act[data-state="open"] { background: var(--surface-highest); }
 @media (hover: hover) { .d-act:hover { background: var(--surface-highest); } }
 .d-bar > :is(.filled-btn, .tonal-btn) { flex: 1 1 auto; min-width: 0; height: 46px; margin-left: 8px; border-radius: 23px; font-size: 15px; }
@@ -107,7 +107,7 @@
 .d-sec { margin: 22px 32px 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--on-surface-faint); }
-.md { padding: 14px 16px; font-size: 15px; line-height: 1.65; cursor: text; }
+.md { padding: 14px 16px; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; cursor: text; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
 .md p { margin: 6px 0; }
@@ -148,7 +148,7 @@
    new task's, a folder's own). Their group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
 .writing:focus-within .md-tools { position: sticky; z-index: 1; bottom: 0; }
-.barred .writing:focus-within .md-tools { bottom: calc(60px + var(--safe-bottom) - var(--pad)); }
+.barred .writing:focus-within .md-tools { bottom: calc(var(--d-bar-h) + var(--safe-bottom) - var(--pad)); }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 10px; }
 /* Those that don't fit are scrolled to, faded out where there are more (ui/md-edit.ts); 撤销 and 完成 stay. */
@@ -302,7 +302,7 @@
 .late-days button { flex: 1 1 76px; flex-direction: column; gap: 0; height: auto; min-height: 52px; padding: 6px 4px; border-radius: 14px; text-align: center; white-space: normal; word-break: keep-all; }
 .late-days small { font-size: 11px; font-weight: 400; }
 .late-done { display: flex; width: calc(100% - 32px); height: 48px; margin: 8px 16px 0; border-radius: 24px; font-size: 15px; }
-.late-more { display: flex; margin: 4px 16px 0; }
+.late-more { display: flex; flex-wrap: wrap; margin: 4px 16px 0; }
 .late-more button { flex: 1; min-height: 44px; text-align: center; }
 .late-foot { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 16px; padding-left: 4px; font-size: 13px; color: var(--on-surface-variant); }
 .late-said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -321,7 +321,7 @@
 .token-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--surface-container); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
 /* Pairing a device (docs/local/lan.md#配对). */
 .qr { display: block; width: 200px; height: 200px; margin: 4px auto 16px; border-radius: 8px; }
-.dialog-scrim { position: absolute; z-index: 40; inset: 0; background: rgba(0, 0, 0, .4); display: grid; place-items: center; padding: 24px; }
+.dialog-scrim { position: absolute; z-index: 40; inset: 0; background: rgba(0, 0, 0, .4); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px; overflow-y: auto; }
 .dialog-scrim.enter { animation: fade var(--in-card); }
 .dialog { width: min(320px, 100%); background: var(--surface-high); border-radius: 28px; padding: 24px 24px 16px; }
 .dialog-scrim.enter .dialog { animation: dialog-in var(--in-card) var(--ease); }
@@ -331,8 +331,9 @@
 @keyframes dialog-out { to { transform: scale(.96); opacity: 0; } }
 .dialog h3 { margin: 0 0 12px; font-size: 22px; font-weight: 500; }
 .dialog p { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--on-surface-variant); }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 4px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .dialog-actions.stacked { flex-direction: column; align-items: flex-end; }
+.dialog-actions .text-btn { max-width: 100%; white-space: normal; text-align: end; }
 .dialog-detail { max-height: 240px; overflow: auto; margin: -8px 0 20px; padding: 10px 12px; border-radius: 12px; background: var(--surface-container);
   font: inherit; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--on-surface); }
 .text-btn { min-height: 40px; padding: 0 14px; border-radius: 20px; color: var(--primary); font-size: 14px; font-weight: 600; white-space: nowrap; }
@@ -354,8 +355,8 @@ a.text-btn { display: inline-flex; align-items: center; }
 .snackbar.enter { animation: snack-in var(--in-card) var(--ease); }
 .snackbar.leave { animation: fade-out var(--out-card) var(--ease-exit) forwards; pointer-events: none; }
 @keyframes snack-in { from { transform: translateY(16px); opacity: 0; } }
-.snackbar span { flex: 1; padding: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
-.snackbar button { height: 36px; padding: 0 12px; border-radius: 18px; color: var(--inverse-primary); font-weight: 600; }
+.snackbar span { flex: 1; max-height: calc(40 * var(--dvh)); overflow-y: auto; padding: 8px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.snackbar button { min-height: 36px; padding: 4px 12px; border-radius: 18px; color: var(--inverse-primary); font-weight: 600; }
 /* Two buttons and the × go under the text, at its end, only when they don't fit beside it. */
 .snackbar.two { flex-wrap: wrap; row-gap: 0; }
 .snackbar.two span { flex-basis: auto; }

@@ -45,6 +45,8 @@
      (docs/web.md#浏览器). */
   --dvh: 1dvh;
   --tabbar-h: calc(64px + 16px * (var(--text-scale) - 1) + var(--safe-bottom));
+  /* The details' row of actions, labelled as the tabs are. */
+  --d-bar-h: calc(60px + 16px * (var(--text-scale) - 1));
   --ease: cubic-bezier(.2, .9, .25, 1);
   /* Leaving: slow at first, then away. */
   --ease-exit: cubic-bezier(.3, 0, .8, .15);

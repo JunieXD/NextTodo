@@ -799,7 +799,7 @@ function Screenshots({ file, paths, name }: { file: FileId; paths: string[]; nam
       <div className="plugin-shots">
         <div ref={row} onScroll={measure}>
           {paths.map((path, n) => (
-            <Screenshot key={path} file={file} path={path} onLoad={measure} onOpen={() => setViewing(n)} />
+            <Screenshot key={path} file={file} path={path} label={tr("截图 {{n}}", { n: n + 1 })} onLoad={measure} onOpen={() => setViewing(n)} />
           ))}
         </div>
         {mouse && more.back && (
@@ -822,10 +822,10 @@ function Screenshots({ file, paths, name }: { file: FileId; paths: string[]; nam
  * scrolls to: scrolled to the end, as much as 1.3 px seemed left. */
 const beyond = (row: HTMLElement) => ({ back: row.scrollLeft > 2, on: row.scrollWidth - row.scrollLeft - row.clientWidth > 2 });
 
-function Screenshot({ file, path, onLoad, onOpen }: { file: FileId; path: string; onLoad(): void; onOpen(): void }) {
+function Screenshot({ file, path, label, onLoad, onOpen }: { file: FileId; path: string; label: string; onLoad(): void; onOpen(): void }) {
   const url = usePackageImage(file, path, "screenshot");
   return url ? (
-    <button type="button" onClick={onOpen}>
+    <button type="button" aria-label={label} onClick={onOpen}>
       <img src={url} alt="" onLoad={onLoad} />
     </button>
   ) : null;
@@ -921,7 +921,7 @@ function Listed({ title, items }: { title: string; items: string[] }) {
       <div className="group">
         {items.map((i) => (
           <div key={i} className="row">
-            <div className="row-inner">{i}</div>
+            <div className="row-inner unbroken">{i}</div>
           </div>
         ))}
       </div>

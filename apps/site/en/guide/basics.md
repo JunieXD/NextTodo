@@ -21,7 +21,7 @@ Next groups tasks by due time; tap a group's title to fold it, and again to unfo
 
 Tasks due at the same time (like several due today without an hour) can be put in the order you'll do them by dragging them in Next: long-press to pick one up on phones, press and drag on computers; they move only among the tasks due at the same time.
 
-To see how far each project has got, press the "Group" button (a folder icon) right of Next's title and pick "By folder": each folder with tasks ready gets a group, in the sidebar's order, its tasks still by due time. "By tag" and "Not grouped" are there too. Each device remembers its own choice, and each Next widget on a computer's desktop has a button of its own for it.
+To see how far each project has got, press the "Group" button (a folder icon, in "…" on phones) right of Next's title and pick "By folder": each folder with tasks ready gets a group, in the sidebar's order, its tasks still by due time. "By tag" and "Not grouped" are there too. Each device remembers its own choice, and each Next widget on a computer's desktop has a button of its own for it.
 
 ## Today, Inbox and other pages {#pages}
 
@@ -32,7 +32,7 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 - "More conditions" at the bottom of a custom page is folded until you need it: only what is ready or waiting, what is assigned to someone in a shared folder, or what was untouched for some days. With several tags picked, "Tags" also lets you ask for all of them.
 - They go in the sidebar, with how many tasks they have after the name. On computers you can drop tasks on them: on "Today" or "Tomorrow" a task becomes due that day, on "Starred" it gets a star, and on one for a folder or a tag it moves there or gets the tag. To have one on a phone's bottom bar, drag it to the top under "Bottom bar" in "Settings → Pages".
 - Besides what you can do now, they list tasks still waiting for prerequisites or not available yet, in the "Waiting" group at the end.
-- The "Group" button right of the title groups them by due date, folder or tag, or not at all.
+- The "Group" button right of the title (in "…" on phones) groups them by due date, folder or tag, or not at all.
 - A task added on such a page fits it: added on "Today", it is due today; added on the `#morning` page, it has that tag.
 - To change what it picks, rename it or delete it, tap the filter icon right of the title. The change shows on all your devices.
 
@@ -136,7 +136,7 @@ To hear a sound when you complete a task, pick one in "Sound when done" in "Sett
 
 Tasks whose prerequisites aren't done can be marked done too (in real life, steps get skipped), after confirming once.
 
-Done tasks are kept in "Done": at the top right of Next on phones, in the sidebar on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the very bottom of Next: open "Done today" there.
+Done tasks are kept in "Done": in "…" at the top right of Next on phones, in the sidebar on computers. Tap the circle to make one open again. A repeating task has a row for each time it was done, saying which time it was; tapping the circle of the latest undoes that completion. What you did today is also at the very bottom of Next: open "Done today" there.
 
 If you remember to tick something off later (the meeting was yesterday, you tick it today), change the done time to when it was really done: open the task, tap the chip with the done time (like "Done today 14:30"), and change the date and time; the calendar and "Done" go by the changed time. For dropped tasks, tap the chip with the dropped time the same way. For repeating tasks, tap a row in "Completions" near the bottom of the details to change the day of that completion.
 
@@ -157,7 +157,7 @@ For things that didn't happen and won't, tap "Drop" under "[Later](#later)". Unl
 
 To complete, reschedule, chain, move or delete several tasks at once:
 
-1. Choose "Batch actions" in the "…" menu at the top of a folder page, or tap the "Batch actions" button by the title of Next or the calendar (on phones, the calendar's is by the date picked). On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), in the calendar's days too.
+1. Choose "Batch actions" in the "…" menu at the top of a folder page, and of Next on phones; on computers, click the "Batch actions" button by the title of Next or the calendar, which on phones is by the date picked in the calendar. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), in the calendar's days too.
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 

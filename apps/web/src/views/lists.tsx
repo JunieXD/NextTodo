@@ -1,7 +1,7 @@
 // The bodies of the main pages: what is next, or what a saved filter picks, what is done, a folder (the root too),
 // search results.
 
-import { ChevronsDownUp, FolderPlus, Folders, type LucideIcon } from "lucide-react";
+import { ChevronsDownUp, FolderPlus, Folders, ListChecks, type LucideIcon } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
@@ -31,14 +31,14 @@ import { Fold, FoldTitle, GroupTitle, RowFold } from "../ui/fold";
 import { Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
-import { Clock, Folder as FolderIcon, Icon, List, Tag as TagIcon, Workflow } from "../ui/icons";
-import { MenuButton } from "../ui/menu";
+import { Clock, Done, Folder as FolderIcon, Icon, List, Tag as TagIcon, Workflow } from "../ui/icons";
+import { MenuButton, type MenuItem } from "../ui/menu";
 import { useWide } from "../ui/hooks";
 import { later } from "../ui/later";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
-import { BatchButton, GroupChoice, useChoice, useListed } from "./batch";
+import { BatchButton, GroupChoice, useBatch, useChoice, useListed } from "./batch";
 import { Chain, goesOn, useChains, useFoldedChains } from "./chain";
 import { type DueGroup, type FolderGroup, type PageGroup, type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
@@ -82,28 +82,55 @@ function useGrouping(page?: FilterPageId): [Grouping, (by: Grouping) => void] {
   return [kept === "on" ? "folder" : kept === "tag" || kept === "none" ? kept : "due", (to) => keep(to === "folder" ? "on" : to === "due" ? "off" : to)];
 }
 
+const GROUPINGS: [Grouping, LucideIcon, string][] = [
+  ["due", Clock, tr("按截止")],
+  ["folder", FolderIcon, tr("按文件夹")],
+  ["tag", TagIcon, tr("按标签")],
+  ["none", List, tr("不分组")],
+];
+
+/** What “接下来” or filter `of`'s page is grouped by, and the menu's items for picking it. */
+function useGroupings(of?: PagedFilter): [by: Grouping, items: MenuItem[]] {
+  const [by, set] = useGrouping(of?.page);
+  return [by, GROUPINGS.map(([to, icon, label]) => ({ icon, label, checked: by === to, onSelect: () => set(to) }))];
+}
+
 /** The button in the title row of “接下来” or of filter `of`'s page: what it is grouped by. */
 export function GroupingButton({ of }: { of?: PagedFilter }) {
-  const [by, set] = useGrouping(of?.page);
-  const items: [Grouping, LucideIcon, string][] = [
-    ["due", Clock, tr("按截止")],
-    ["folder", FolderIcon, tr("按文件夹")],
-    ["tag", TagIcon, tr("按标签")],
-    ["none", List, tr("不分组")],
-  ];
+  const [by, items] = useGroupings(of);
   return (
-    <MenuButton label={tr("分组")} className={`icon-btn${by === "due" ? "" : " on"}`} items={items.map(([to, icon, label]) => ({ icon, label, checked: by === to, onSelect: () => set(to) }))}>
+    <MenuButton label={tr("分组")} className={`icon-btn${by === "due" ? "" : " on"}`} items={items}>
       <Icon of={Folders} />
     </MenuButton>
   );
 }
 
-/** 批量操作 on “接下来” or on filter `of`'s page, when there is something to choose. */
-export function NextBatchButton({ of }: { of?: PagedFilter }) {
+/** Whether “接下来” or filter `of`'s page has a task to choose. */
+function useSome(of?: PagedFilter) {
   const { board } = useView();
   const filter = useListedBy(board, of);
-  return (readyIn(board, filter).length > 0 || (of && waitingIn(board, filter).length > 0)) && <BatchButton />;
+  return readyIn(board, filter).length > 0 || (!!of && waitingIn(board, filter).length > 0);
 }
+
+/** 批量操作 on “接下来” or on filter `of`'s page, when there is something to choose. */
+export const NextBatchButton = ({ of }: { of?: PagedFilter }) => useSome(of) && <BatchButton />;
+
+/** A phone's “…” in the title row of “接下来” or of filter `of`'s page, for what a computer has buttons of their own for. */
+export function NextMenu({ of }: { of?: PagedFilter }) {
+  const [by, groupings] = useGroupings(of);
+  const some = useSome(of);
+  const batch = useBatch();
+  const [, navigate] = useLocation();
+  const items: MenuItem[] = [
+    { icon: Folders, label: tr("分组"), hint: GROUPINGS.find(([g]) => g === by)![2], items: groupings },
+    ...(some ? [{ icon: ListChecks, label: tr("批量操作"), onSelect: batch.start }] : []),
+    ...(of ? [] : [doneItem(navigate)]),
+  ];
+  return <MenuButton label={tr("更多")} items={items} />;
+}
+
+/** The way to “已完成” in a phone's “…”. */
+export const doneItem = (navigate: (to: string) => void): MenuItem => ({ icon: Done, label: tr("已完成"), apart: true, onSelect: () => navigate("/done") });
 
 /** The day `n` days after `now`'s, as its group is titled: `明天`, `12月25日 周五`. */
 function dayAfter(now: Date, n: number) {

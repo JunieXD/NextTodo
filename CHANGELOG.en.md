@@ -14,6 +14,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Next
 
 - The groups in filters, such as tags and folders, are folded to begin with, their titles saying how many are picked; open one to pick.
+- On phones, Next's title has only search, the filter and "…" beside it, with grouping, batch actions and "Done" in "…".
 
 #### Folders and tags
 

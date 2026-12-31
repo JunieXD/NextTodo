@@ -325,8 +325,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
 
 /** The buttons of the folder shown, or of the root: tidying it, often wanted, on its own, and "…" with
  * the rest of what its right-click menu has and choosing its tasks for
- * [batch operations](docs/ui/batch.md). */
-export function FolderMenu({ folder }: { folder: FolderId | null }) {
+ * [batch operations](docs/ui/batch.md); `last` after those. */
+export function FolderMenu({ folder, last }: { folder: FolderId | null; last?: MenuItem }) {
   const actions = useFolderActions(folder);
   const { snack } = useFeedback();
   const { board } = useView();
@@ -338,7 +338,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const any = (f: FolderId | null): boolean =>
     board.contents(f).length > 0 || [...board.subfolders(f), ...(f === null ? board.sharedWithMe() : [])].some((s) => opened.has(s.id) && board.editable(s.id) && any(s.id));
   const choose = () => (any(folder) ? batch.start() : snack(tr("此处暂无事项")));
-  const items = actions.menu(editable ? { icon: ListChecks, label: tr("批量操作"), onSelect: choose } : undefined);
+  const items = [...actions.menu(editable ? { icon: ListChecks, label: tr("批量操作"), onSelect: choose } : undefined), ...(last ? [last] : [])];
   return (
     <>
       <SortButton folder={folder} editable={editable} />

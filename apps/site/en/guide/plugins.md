@@ -1003,7 +1003,7 @@ From API 1.3, a theme can also bring icons and decorative pictures:
 | `next` | Next: tab bar, sidebar |
 | `calendar` | Calendar: tab bar, sidebar; picking a date |
 | `folder` | Folders: tab bar; picking a folder |
-| `done` | Done: sidebar, top right of Next |
+| `done` | Done: sidebar, "…" at the top right of Next on phones |
 | `plugins` | Plugins |
 | `search` | Search |
 | `settings` | A plugin's settings |

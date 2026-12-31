@@ -14,7 +14,7 @@ import { useBack } from "../ui/back";
 import { useKeyboardUp } from "../ui/keyboard";
 import { RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Back as BackIcon, Done, Icon, Search } from "../ui/icons";
+import { Back as BackIcon, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
 import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
@@ -31,7 +31,7 @@ import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
 import { DoneViewSeg, RecapBody, useDoneView } from "./done-view";
-import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, GroupingButton, NextBatchButton, NextBody, SearchResults, useShownView } from "./lists";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, NextMenu, SearchResults, doneItem, useShownView } from "./lists";
 import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { type PagedFilter, pageLine, readyIn, takesNew, useFilter, useListedBy, waitingIn } from "../next-filter";
@@ -377,13 +377,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
             </button>
           </Tip>
           <FilterButton page="next" bare />
-          <GroupingButton />
-          <NextBatchButton />
-          <Tip label={tr("已完成")}>
-            <button className="icon-btn" onClick={() => navigate("/done")}>
-              <Icon of={Done} />
-            </button>
-          </Tip>
+          <NextMenu />
         </span>}
       </div>
       <p className="subtitle">
@@ -410,8 +404,7 @@ function FilterScreen({ of, anim, now }: { of: PagedFilter; anim: string; now: D
         {!batch.on && (
           <span className="hero-actions">
             <EditFilterButton of={of} />
-            <GroupingButton of={of} />
-            <NextBatchButton of={of} />
+            <NextMenu of={of} />
           </span>
         )}
       </div>
@@ -571,14 +564,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
         {!batch.on && (
           <span className="hero-actions">
             <SharedWith folder={folder} />
-            {stands && (
-              <Tip label={tr("已完成")}>
-                <button className="icon-btn" onClick={() => navigate("/done")}>
-                  <Icon of={Done} />
-                </button>
-              </Tip>
-            )}
-            <FolderMenu folder={folder} />
+            <FolderMenu folder={folder} last={stands ? doneItem(navigate) : undefined} />
           </span>
         )}
       </div>

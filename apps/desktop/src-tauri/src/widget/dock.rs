@@ -79,10 +79,9 @@ fn mark(set: &Mutex<Vec<String>>, label: &str, on: bool) {
     }
 }
 
-/// Over every window, again: on Windows the desktop, its owner, takes it back under them as the desktop
-/// is clicked, while Tao still counts it over them and would leave it.
+/// Over every window.
 fn on_top(window: &WebviewWindow) {
-    if let Err(e) = window.set_always_on_top(false).and_then(|()| super::layer(window, true)) {
+    if let Err(e) = super::layer(window, true) {
         tracing::warn!("docked widget not put over the windows: {e}");
     }
 }

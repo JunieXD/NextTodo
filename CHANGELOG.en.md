@@ -76,6 +76,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed due dates and folder names that don't fit in the graph being cut mid-word; they now end in an ellipsis.
 - Fixed tags with no room under a task being cut in half, or left as an empty block of colour; those that don't fit are now left out whole.
 
+#### Widgets and quick windows
+
+- Fixed the whole Windows desktop taking no clicks while NextTodo was stuck, with a desktop widget on it.
+
 #### Plugins
 
 - Fixed screen readers not announcing a plugin's screenshots, and long web addresses among its permissions being cut off.

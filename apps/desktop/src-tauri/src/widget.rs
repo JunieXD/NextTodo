@@ -15,6 +15,8 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 use crate::dirs;
 use crate::frame::{Frame, frame_of, on_screen, set_frame, settled};
 
+#[cfg(windows)]
+mod desktop;
 pub(crate) mod dock;
 
 const PREFIX: &str = "widget-";
@@ -139,8 +141,6 @@ pub fn start(app: &AppHandle) {
         Err(e) => tracing::warn!("desktop widgets not read: {e}"),
     }
     dock::watch(app.clone());
-    #[cfg(windows)]
-    watch(app.clone());
 }
 
 #[derive(Serialize)]
@@ -346,8 +346,6 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
         Some(page) => builder.initialization_script(format!("window.nexttodoFirstPage = {};", serde_json::to_string(page)?)),
         None => builder,
     };
-    #[cfg(windows)]
-    let builder = builder.owner_raw(desktop());
     let widget = crate::common(builder).build()?;
     #[cfg(windows)]
     crate::reveal::tell_dropped_paths(&widget)?;
@@ -360,9 +358,12 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
 }
 
 fn configure(_widget: &WebviewWindow, _frame: Frame) -> tauri::Result<()> {
-    // Tao may turn the logical position and size back into pixels at another screen's scale.
     #[cfg(windows)]
-    set_frame(_widget, _frame)?;
+    {
+        // Tao may turn the logical position and size back into pixels at another screen's scale.
+        set_frame(_widget, _frame)?;
+        desktop::attach(_widget)?;
+    }
     #[cfg(target_os = "macos")]
     stationary(_widget)?;
     Ok(())
@@ -430,52 +431,6 @@ fn stationary(widget: &tauri::WebviewWindow) -> tauri::Result<()> {
         let behavior = NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::IgnoresCycle;
         window.setCollectionBehavior(window.collectionBehavior() | behavior);
     })
-}
-
-/// Null while Explorer is not running.
-#[cfg(windows)]
-#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one takes nothing and only returns a handle")]
-fn desktop() -> windows::Win32::Foundation::HWND {
-    // SAFETY: no arguments, no memory; the handle is only compared and handed over as an owner.
-    unsafe { windows::Win32::UI::WindowsAndMessaging::GetShellWindow() }
-}
-
-/// Explorer restarted makes the desktop's window anew, and the widget loses its owner: it is handed to
-/// the new one. Looked at every 10 seconds; Windows tells no one but the taskbar's icons.
-#[cfg(windows)]
-fn watch(app: AppHandle) {
-    std::thread::spawn(move || {
-        loop {
-            std::thread::sleep(std::time::Duration::from_secs(10));
-            let desktop = desktop();
-            if desktop.is_invalid() {
-                continue;
-            }
-            for (label, widget) in app.webview_windows() {
-                if is_widget(&label) {
-                    match widget.hwnd() {
-                        Ok(hwnd) => restore_owner(hwnd, desktop),
-                        // Closed meanwhile; made again, it takes the new one.
-                        Err(e) => tracing::warn!("desktop widget's owner not checked: {e}"),
-                    }
-                }
-            }
-        }
-    });
-}
-
-/// Gives the widget to the new desktop, as `owner_raw` does when it is made.
-#[cfg(windows)]
-#[expect(unsafe_code, reason = "the windows crate marks every Win32 call unsafe; this one takes two handles and nothing else")]
-fn restore_owner(widget: windows::Win32::Foundation::HWND, desktop: windows::Win32::Foundation::HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GWLP_HWNDPARENT, GetWindow, SetWindowLongPtrW};
-    // SAFETY: both are window handles; for a top-level window GWLP_HWNDPARENT is its owner, and a handle
-    // gone meanwhile only makes the call fail.
-    unsafe {
-        if GetWindow(widget, GW_OWNER).ok() != Some(desktop) {
-            SetWindowLongPtrW(widget, GWLP_HWNDPARENT, desktop.0 as isize);
-        }
-    }
 }
 
 #[cfg(test)]

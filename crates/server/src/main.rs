@@ -12,7 +12,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, push, qq, settings, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, local, push, qq, settings, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The arguments stay as they are: a version downloaded from the settings is run with the ones the
@@ -63,7 +63,7 @@ async fn main() -> anyhow::Result<()> {
         .init();
     i18n::speak(i18n::system());
     let cli = Cli::parse();
-    std::fs::create_dir_all(&cli.data)?;
+    local::private_dir(&cli.data)?;
     // From the environment alone, not an argument, which anyone on the machine could read.
     // Compose passes an empty one when `.env` has none.
     let secret = std::env::var("NEXTTODO_SECRET_KEY").ok().filter(|s| !s.is_empty()).map(|s| SecretKey::from_base64(&s)).transpose()?;

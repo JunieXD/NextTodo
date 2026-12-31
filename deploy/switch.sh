@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$1"
 
 # The container runs as 65534; files restored or created by root would keep it from writing.
-mkdir -p data
+mkdir -p -m 700 data
 chown -R 65534:65534 data
 
 # The version and the port are the deploy's; whatever else is kept there, such as

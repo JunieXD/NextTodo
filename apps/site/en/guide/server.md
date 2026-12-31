@@ -22,11 +22,11 @@ The commands below all run in the server's terminal (sign in to it over SSH).
 ```sh
 mkdir nexttodo && cd nexttodo
 curl -fsSLO https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml
-mkdir data && sudo chown 65534:65534 data
+mkdir -m 700 data && sudo chown 65534:65534 data
 docker compose up -d
 ```
 
-These lines make a folder, download the config file, make the `data` folder for the data (NextTodo runs as user 65534 in the container, so the folder must be its), and start NextTodo. The database and the daily snapshots are all in `data`.
+These lines make a folder, download the config file, make the `data` folder for the data (NextTodo runs as user 65534 in the container, so the folder must be its; `-m 700` keeps other users of this machine out of it), and start NextTodo. The database and the daily snapshots are all in `data`.
 
 If pulling the image in the last step is very slow or times out, the server most likely can't reach GHCR (`ghcr.io`), where the image is; this is common in mainland China. You can pull from a GHCR mirror in China instead:
 
@@ -453,7 +453,7 @@ If `NEXTTODO_IMAGE` in `.env` pins a version, change its version number to the n
 They're on the same disk as the server; to make a real backup, keep them somewhere else:
 
 - **Upload to a cloud drive**: in "Settings → Server → Backup → Upload to a cloud drive", fill in a WebDAV or S3 drive as for [syncing through a cloud drive](./local#drive), with an empty or new folder. From then on, after each daily snapshot, the snapshot and new attachments go up; "Keep" sets how many snapshots the drive keeps (7, 30 or 90), and "Upload now" sends one of the data as it is now.
-- **Copy them yourself**: copy `data/snapshots/` and `data/files/` elsewhere regularly.
+- **Copy them yourself**: copy `data/snapshots/` and `data/files/` elsewhere regularly, with `sudo`: only root can get into `data`.
 
 How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese); to restore from the drive, first download the snapshot you want into `data/snapshots/`, and the drive's `files/` into `data/files/`.
 

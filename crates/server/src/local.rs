@@ -107,9 +107,9 @@ pub(crate) fn device(local_mode: bool, name: String) -> String {
     if local_mode && name == SESSION { tr!("主机") } else { name }
 }
 
-/// Makes `dir` and the directories above it that are missing, writable by the user alone: the
-/// address file in it says where agents send their token, and the data goes in and out by renames.
-pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
+/// Makes `dir`, a data directory, and the directories above it that are missing, for their user alone: others on the
+/// machine are to read none of the data, and the address file in it says where agents send their token.
+pub fn private_dir(dir: &Path) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

@@ -22,11 +22,11 @@
 ```sh
 mkdir nexttodo && cd nexttodo
 curl -fsSLO https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml
-mkdir data && sudo chown 65534:65534 data
+mkdir -m 700 data && sudo chown 65534:65534 data
 docker compose up -d
 ```
 
-这几行依次：建一个目录，下载配置文件，建好存放数据的 `data` 目录（NextTodo 在容器里以 65534 号用户运行，目录要归它），启动 NextTodo。数据库和每日快照都在 `data` 里。
+这几行依次：建一个目录，下载配置文件，建好存放数据的 `data` 目录（NextTodo 在容器里以 65534 号用户运行，目录要归它；`-m 700` 不让这台机器上的其他用户看里面的内容），启动 NextTodo。数据库和每日快照都在 `data` 里。
 
 最后一步拉取镜像很慢或者超时的，多半是服务器连不上镜像所在的 GHCR（`ghcr.io`），在中国大陆很常见。可以改从国内的 GHCR 镜像站拉取：
 
@@ -453,7 +453,7 @@ docker compose pull && docker compose up -d
 它们和服务器在同一块盘上，要真正算备份，得放到别处：
 
 - **上传到网盘**：在“设置 → 服务器 → 备份 → 上传到网盘”里填 WebDAV 或 S3 网盘，填法同[借网盘同步](./local#drive)，文件夹要是空的或新的。之后每天快照后，把快照和新增的附件传上去；“保留”选网盘里留几份快照（7、30 或 90 份），“立即上传”马上传一份现在的。
-- **自己复制**：把 `data/snapshots/` 和 `data/files/` 定期复制到别处。
+- **自己复制**：把 `data/snapshots/` 和 `data/files/` 定期复制到别处，`data` 只有 root 进得去，用 `sudo` 复制。
 
 从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)；从网盘恢复时，先把要用的快照下载到 `data/snapshots/`，网盘里 `files/` 的文件下载到 `data/files/`。
 

@@ -9,14 +9,14 @@ NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，
 ```sh
 mkdir nexttodo && cd nexttodo
 curl -fsSLO https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml
-mkdir data && sudo chown 65534:65534 data
+mkdir -m 700 data && sudo chown 65534:65534 data
 docker compose up -d
 docker compose logs nexttodo | grep "setup code"
 ```
 
 然后打开网页，创建第一个管理员，见下面的[第一个管理员](#第一个管理员)。
 
-- 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。
+- 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。里面有所有账号的内容，所以只让它（和 root）进：权限是 700，同一台机器上的其他用户、别人的服务端都读不到。
 - 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。[直接用 HTTP](#直接用-http) 时不能用[浏览器禁止连接的端口](design.md#连不上的端口)，如 6666；反向代理对外的端口也是。
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
 - Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。

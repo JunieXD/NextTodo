@@ -45,6 +45,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed one damaged change on the drive keeping the other devices from syncing for good.
 
+#### Server
+
+- Fixed other users of a shared machine being able to read the server's data; on a server already running, run sudo chmod 700 data once.
+
 ## 1.9.1528 · 2026-12-31
 
 ### New features

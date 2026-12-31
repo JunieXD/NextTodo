@@ -18,6 +18,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
 
+#### Plugins
+
+- In "Settings → Plugins", the plugins installed and "Add plugin" come first, and with any installed the built-in ones are folded to begin with.
+
 #### Appearance
 
 - In lists and settings, the switches, arrows and buttons at the ends of rows line up, buttons beside titles line up with the cards below, and the lines between rows start where the words do.

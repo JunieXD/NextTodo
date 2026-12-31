@@ -9,7 +9,7 @@ import { DEV_SERVER, serves, setDevServer, useDev, useDevServer } from "../plugi
 import { useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Help } from "../ui/help";
-import { setGroupClosed, useClosedGroups } from "./closed-groups";
+import { useGroupOpen } from "./closed-groups";
 import { Action, Switch } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
 import { BETWEEN, tr } from "../i18n";
@@ -56,27 +56,23 @@ export function PluginsPage() {
   const [, navigate] = useLocation();
   const { board } = useView();
   const builtIns = useBuiltIns();
-  const shown = !useClosedGroups(board.me).has("plugins-built-in");
+  const installed = board.snapshot.plugins.some((p) => p.package);
+  const [open, turn] = useGroupOpen(board.me, "plugins-built-in", !installed);
   return (
     <>
-      <FoldTitle
-        label={tr("内置")}
-        open={shown}
-        count={tr("{{count}} 个", { count: builtIns.length, context: "plugins" })}
-        onToggle={() => setGroupClosed(board.me, "plugins-built-in", shown)}
-      />
-      <Fold open={shown}>
+      <InstalledGroup />
+      <div className="group settings">
+        <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
+        {installed && <PauseSwitch />}
+      </div>
+      <FoldTitle label={tr("内置")} open={open} count={tr("{{count}} 个", { count: builtIns.length, context: "plugins" })} onToggle={turn} />
+      <Fold open={open}>
         <div className="group settings">
           {builtIns.map((p) =>
             p === "privacy_lock" ? <LockRow key={p} /> : p === "system_calendar" ? <CalendarRow key={p} /> : <PluginRow key={p} id={p} name={ABOUT[p][0]} about={ABOUT[p][1]} settings={SETTINGS[p]} />,
           )}
         </div>
       </Fold>
-      <InstalledGroup />
-      <div className="group settings">
-        <Action label={tr("添加插件")} onClick={() => navigate(addPluginUrl)} />
-        {board.snapshot.plugins.some((p) => p.package) && <PauseSwitch />}
-      </div>
       <PanelSettings />
       {!phoneApp && <DevGroup />}
     </>

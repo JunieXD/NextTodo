@@ -229,6 +229,8 @@
 /* The settings of the row above, as the repeat's: a step in, their text and the lines between them. */
 .group.settings > .fold { --sep-left: 32px; }
 .group.settings > .fold > div > .row > .row-inner { padding-left: 32px; }
+.group.settings > .fold .fold { --sep-left: 48px; }
+.group.settings > .fold .fold > div > .row > .row-inner { padding-left: 48px; }
 .settings .row-value { display: flex; align-items: center; gap: 8px; }
 /* Too wide beside their row's name, controls go under it, and onto lines of their own when too wide
    side by side too, rather than squeeze it, or the words on them, to a character a line. */

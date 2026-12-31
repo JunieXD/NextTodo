@@ -345,6 +345,24 @@ export const mondayOf = (date: string) => plus(date, -((new Date(utcDay(date)).g
 /** Which of the weeks in turn from the week of `first`, `every` of them, `date` is in. */
 export const turnOf = (first: string, date: string, every: number) => ((Math.floor(daysBefore(mondayOf(first), mondayOf(date)) / 7) % every) + every) % every;
 
+const weekdayNames = (days: number[]) => [...days].sort((a, b) => a - b).map((d) => nthWeekday(d - 1)).join(tr("、"));
+
+/** Which weeks of a month, -1 the last. */
+function nthNames(nth: number[]) {
+  const words = [tr("第一"), tr("第二"), tr("第三"), tr("第四"), tr("最后一")];
+  return [1, 2, 3, 4, -1].filter((n) => nth.includes(n)).map((n) => words[n === -1 ? 4 : n - 1]).join(tr("、"));
+}
+
+/** Which days of the month a repeat goes by: `1、15 号`, `15 号、最后一天`, `最后一个周五`, `农历初一、十五`. */
+export function monthDays({ days, nth, lunar }: { days: number[]; nth: number[] | null; lunar: boolean }): string {
+  if (lunar) return tr("农历{{days}}", { days: days.map(dayName).join(tr("、")) });
+  if (nth) return tr("{{nths}}个周{{days}}", { nths: nthNames(nth), days: weekdayNames(days) });
+  // The 31st is the last day of every month.
+  const dated = days.filter((d) => d !== 31).join(tr("、"));
+  if (!dated) return tr("最后一天");
+  return days.includes(31) ? tr("{{days}} 号、最后一天", { days: dated }) : tr("{{days}} 号", { days: dated });
+}
+
 /** `repeatLabel` but for the days off and the names by them. */
 export function periodLabel(r: Repeat, due: string): string {
   if (r.days && r.lunar) {
@@ -356,16 +374,14 @@ export function periodLabel(r: Repeat, due: string): string {
     if (r.every === 12) return tr("每年农历{{month}}{{days}}", { month, days });
     return r.every % 12 === 0 ? tr("每 {{count}} 年的农历{{month}}{{days}}", { count: r.every / 12, month, days }) : tr("农历每 {{count}} 个月的{{days}}", { count: r.every, days });
   }
-  const names = (days: number[]) => [...days].sort((a, b) => a - b).map((d) => nthWeekday(d - 1)).join(tr("、"));
   if (r.weeks) {
     const at = turnOf(r.cycle_from!, due, r.every);
-    const weeks = r.weeks.map((_, w) => r.weeks![(at + w) % r.every]).map((days) => (days.length ? tr("周{{names}}", { names: names(days) }) : tr("无")));
+    const weeks = r.weeks.map((_, w) => r.weeks![(at + w) % r.every]).map((days) => (days.length ? tr("周{{names}}", { names: weekdayNames(days) }) : tr("无")));
     return tr("每 {{count}} 周轮流：{{weeks}}", { count: r.every, weeks: weeks.join(tr("；")) });
   }
   if (r.nth) {
-    const words = [tr("第一"), tr("第二"), tr("第三"), tr("第四"), tr("最后一")];
-    const nths = [1, 2, 3, 4, -1].filter((n) => r.nth!.includes(n)).map((n) => words[n === -1 ? 4 : n - 1]).join(tr("、"));
-    const days = names(r.days!);
+    const nths = nthNames(r.nth);
+    const days = weekdayNames(r.days!);
     const month = monthOfYear(Number(due.slice(5, 7)));
     if (r.every === 1) return tr("每月{{nths}}个周{{days}}", { nths, days });
     if (r.every === 12) return tr("每年{{month}}的{{nths}}个周{{days}}", { month, nths, days });
@@ -376,7 +392,7 @@ export function periodLabel(r: Repeat, due: string): string {
   if (r.cycle_from) return tr("{{count}} 天一轮的第 {{days}} 天", { count: r.every, days: r.days!.join(tr("、")) });
   if (r.days && r.unit === "week") {
     if (r.every === 1 && sameDays(r.days, WORKDAYS)) return tr("每个工作日");
-    return r.every > 1 ? tr("每 {{count}} 周的周{{names}}", { count: r.every, names: names(r.days) }) : tr("每周{{names}}", { names: names(r.days) });
+    return r.every > 1 ? tr("每 {{count}} 周的周{{names}}", { count: r.every, names: weekdayNames(r.days) }) : tr("每周{{names}}", { names: weekdayNames(r.days) });
   }
   if (r.days) {
     // The 31st is the last day of every month.

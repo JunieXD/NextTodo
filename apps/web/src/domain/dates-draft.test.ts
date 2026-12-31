@@ -144,6 +144,11 @@ test("a shift loses the days past a shorter cycle", () => {
   expect(repeat(byEvery(onShift(shift, [3, 4], 4), 2, TODAY))).toMatchObject({ every: 2, days: [1] });
 });
 
+test("a plain month's rule goes by the due date's day, a month's last day by the last", () => {
+  const days = (date: string) => ruleOf(byMenu(rule(undefined, date), "month"), null, TODAY).days;
+  expect([days("2027-02-27"), days("2027-02-28"), days("2027-04-30"), days("2027-05-30")]).toEqual([[27], [31], [31], [30]]);
+});
+
 test("the menu names what the task has", () => {
   const menu = (was: Parameters<typeof repeatDraft>[0]) => ruleOf(rule(was), null, TODAY).menu;
   expect(menu({ every: 1, unit: "week", from: "due", days: [1, 2, 3, 4, 5] })).toBe("workdays");

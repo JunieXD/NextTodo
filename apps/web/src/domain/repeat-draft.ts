@@ -9,7 +9,7 @@ import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { tr } from "../i18n";
 import { day } from "./dates";
 import { type LunarDate, lunarDate } from "./lunar";
-import { SIX_DAYS, WEEKEND, WORKDAYS, firstInTurn, firstNth, firstOnShift, firstPicked, mondayOf, nthOf, repeatLabel, resized, rotated, sameRule, turnOf, usual } from "./repeat";
+import { SIX_DAYS, WEEKEND, WORKDAYS, firstInTurn, firstNth, firstOnShift, firstPicked, mondayOf, nthOf, plus, repeatLabel, resized, rotated, sameRule, turnOf, usual } from "./repeat";
 
 export interface RepeatDraft {
   /** The day picked on the calendar, or the due date as it was: the first day of a rule is looked for from here, not
@@ -47,6 +47,8 @@ export type RepeatMenu = RepeatDraft["kind"] | "workdays" | "days";
 /** Those of 轮班: every so many days with a day of its own to pick for each. */
 const cycles = (n: number) => n >= 2 && n <= 31;
 const weekday = (date: string) => ((day(date).getDay() + 6) % 7) + 1;
+/** The day of the month a plain repeat goes by from `date`: from a month's last day the last of each, the 31st (`nextDue`). */
+const monthday = (date: string) => (day(plus(date, 1)).getDate() === 1 ? 31 : day(date).getDate());
 
 /** The draft of repeat `was`, none for a task that doesn't, due on `date`. */
 export function repeatDraft(was: Repeat | undefined, date: string, today: string): RepeatDraft {
@@ -101,7 +103,7 @@ export function ruleOf(d: RepeatDraft, was: Due | null, today: string): Rule {
   const inTurn = on === "week" && n >= 2 && n <= 4;
   const cyclic = on === "day" && cycles(n);
   const lunarDay = lunarDate(date);
-  const dayOf = (date: string) => (d.lunar ? (lunarDate(date)?.day ?? 1) : on === "week" || d.nth ? weekday(date) : on === "day" ? 1 : day(date).getDate());
+  const dayOf = (date: string) => (d.lunar ? (lunarDate(date)?.day ?? 1) : on === "week" || d.nth ? weekday(date) : on === "day" ? 1 : monthday(date));
   // Days in weeks other than the due date's go by the weeks from this one; those of its week alone, every so many
   // weeks from it, as any days of the week do.
   const monday = mondayOf(today);

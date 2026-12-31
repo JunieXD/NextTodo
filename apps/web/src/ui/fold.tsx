@@ -24,13 +24,20 @@ export function Fold({ open, instant = false, children, ref }: { open: boolean; 
 }
 
 /** A row folding the rest of a list away, the tasks done say, `label` saying how many, and them under it while it is
- * `open`. */
-export function RowFold({ label, open, instant, onToggle, children }: { label: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
+ * `open`; or a setting's, `value` what it is set to, over what sets it. */
+export function RowFold({ label, value, open, instant, onToggle, children }: { label: string; value?: string; open: boolean; instant?: boolean; onToggle(): void; children: ReactNode }) {
   return (
     <>
-      <button className={`row fold-row${open ? " open" : ""}`} onClick={onToggle}>
+      <button className={`row fold-row${value === undefined ? "" : " pick"}${open ? " open" : ""}`} aria-expanded={open} onClick={onToggle}>
         <div className="row-inner">
-          {label}
+          {value === undefined ? (
+            label
+          ) : (
+            <>
+              <span className="row-name">{label}</span>
+              <span className="row-value long">{value}</span>
+            </>
+          )}
           <Onward />
         </div>
       </button>

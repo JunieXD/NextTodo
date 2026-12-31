@@ -8,6 +8,7 @@ import type { RepeatFrom } from "../api/types/RepeatFrom";
 import { formatDue, isoDate, nthWeekdayCircle, nthWeekdayLong, upperFirst } from "../domain/dates";
 import { regionName } from "../domain/holidays";
 import { dayName, lunarText } from "../domain/lunar";
+import { monthDays } from "../domain/repeat";
 import { type RepeatDraft, type RepeatMenu, type Rule, byEvery, byMenu, byUnit, inTurns, onDays, onMonthday, onNth, onShift, presets } from "../domain/repeat-draft";
 import { tr } from "../i18n";
 import { useBuiltIn } from "../session";
@@ -15,7 +16,7 @@ import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
 import { RootContext, SafeAreaContext } from "../ui/feedback";
 import { unlessTaken } from "../ui/focus";
-import { Fold } from "../ui/fold";
+import { Fold, RowFold } from "../ui/fold";
 import { useNow, usePicks } from "../ui/hooks";
 import { UpDown } from "../ui/icons";
 import { useReveal } from "../ui/reveal";
@@ -68,7 +69,7 @@ export function RepeatRows({ draft: d, rule, was, endedAs, onChange }: RowsProps
         {d.kind === "custom" && <CustomRows draft={d} rule={rule} onChange={onChange} onStart={start} />}
         {by === "cycle" && <CycleRows draft={d} rule={rule} onChange={onChange} />}
         {by === "week" && <WeekRows draft={d} rule={rule} onChange={onChange} />}
-        {by === "month" && <MonthRows draft={d} rule={rule} was={was} onChange={onChange} onStart={start} />}
+        {by === "month" && <MonthRows draft={d} rule={rule} was={was} onChange={onChange} onStart={start} onOpen={reveal} />}
         {repeat && (
           <>
             <Controls name={tr("下一次从")}>
@@ -179,12 +180,19 @@ function WeekRows({ draft: d, rule: { days, weeks }, onChange }: RowsProps) {
   );
 }
 
-/** Which days of the month: by its days or the lunar one's, or by the days of its weeks. */
-function MonthRows({ draft: { lunar, nth }, rule: { days, lunarDay }, was, onChange, onStart }: StartProps & { was: Repeat | undefined }) {
+/** Which days of the month, in a row saying them, over what sets them: by its days or the lunar one's, or by the days of its weeks. */
+function MonthRows({ draft: { from, lunar, nth }, rule: { repeat, days: goesBy, lunarDay }, was, onChange, onStart, onOpen }: StartProps & { was: Repeat | undefined; onOpen(): void }) {
   // By the lunar calendar where that is on, or kept as the task has it (docs/design/plugins.md#内置插件).
   const lunarOffered = useBuiltIn("lunar") || !!was?.lunar;
+  // Counted from the day done with none picked, it goes by that day, whichever it is.
+  const days = from === "done" && !repeat!.days ? [] : goesBy;
+  const [open, setOpen] = useState(false);
+  const turn = () => {
+    setOpen(!open);
+    if (!open) onOpen();
+  };
   return (
-    <>
+    <RowFold label={tr("哪天")} value={days.length ? monthDays({ days, nth, lunar }) : tr("完成那天")} open={open} onToggle={turn}>
       {lunarOffered && (
         <Switch
           label={tr("按农历")}
@@ -232,7 +240,7 @@ function MonthRows({ draft: { lunar, nth }, rule: { days, lunarDay }, was, onCha
           <Days label={tr("几号")} texts={[...MONTHDAYS, tr("最后一天")]} name={(t, i) => (i < 30 ? tr("{{t}} 号", { t }) : t)} value={days} onChange={(days) => onChange((d) => onDays(d, days, false))} />
         </Controls>
       )}
-    </>
+    </RowFold>
   );
 }
 

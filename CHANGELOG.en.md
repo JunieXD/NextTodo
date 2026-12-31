@@ -9,6 +9,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
+- Repeating every month or year goes by the due date's day, in one line, "On": open it for other days, the lunar calendar or an nth weekday.
 
 #### Next
 

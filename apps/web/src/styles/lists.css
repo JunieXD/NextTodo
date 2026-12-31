@@ -374,8 +374,9 @@
 .look-value { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .look-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--fc-accent); }
 .chev { color: var(--outline); }
-.fold-row .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
-.fold-row .chev { transition: transform .2s; margin-left: auto; }
+.fold-row:not(.pick) .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
+.fold-row .chev { transition: transform .2s; }
+.fold-row:not(.pick) .chev { margin-left: auto; }
 .fold-row.open .chev { transform: translateX(-2px) rotate(90deg); }
 /* Unfolding into place and folding away (ui/fold.tsx); clipped only meanwhile, so that a folder
    dragged out of its place in the tree still shows. */

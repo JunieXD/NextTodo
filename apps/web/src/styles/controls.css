@@ -143,6 +143,12 @@
 .dialog .field { margin: 0 0 20px; }
 .status-note { margin: 4px 16px 0; font-size: 13px; color: var(--on-surface-faint); }
 .status-note.warn { color: var(--warn); }
+/* What scrolls fades out at an end with more of it past that (ui/ends.ts). */
+.md-row, .menu-scroll { --before: #000; --after: #000; }
+[data-before] { --before: transparent; }
+[data-after] { --after: transparent; }
+.menu-scroll { min-height: 0; overflow-y: auto; }
+.menu-scroll:is([data-before], [data-after]) { -webkit-mask-image: linear-gradient(var(--before), #000 28px calc(100% - 28px), var(--after)); mask-image: linear-gradient(var(--before), #000 28px calc(100% - 28px), var(--after)); }
 /* No higher than the room the safe area leaves it (`.safe-area`), scrolling within. */
 .menu { min-width: 200px; max-width: calc(100vw - 16px); max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-popover-content-transform-origin)))); }
@@ -151,6 +157,9 @@
    mouse still down, letting go would choose what had come under it. */
 [data-radix-popper-content-wrapper]:has(> .menu.over, > .menu > .menu-back) { display: flex; flex-direction: column; justify-content: flex-end; max-height: var(--radix-popper-available-height); }
 [data-radix-popper-content-wrapper]:has(> .menu[data-side="top"]) { justify-content: flex-start; }
+.menu:has(> .menu-scroll) { display: flex; flex-direction: column; overflow: hidden; }
+/* Those that stay in sight beside what scrolls, as tall as the others with large text too. */
+.menu > .menu-item { flex: none; }
 .menu.over, .menu:has(> .menu-back) { flex: none; max-height: calc(100 * var(--dvh) - var(--safe-top) - var(--safe-bottom) - 16px); }
 .menu[data-state="open"] { animation: menu-in var(--in-menu) var(--ease); }
 .menu[data-state="closed"] { animation: menu-out var(--out-menu) var(--ease-exit) forwards; }
@@ -164,8 +173,7 @@
 /* A menu to choose from: the current one ticked, the rest scrolled to past its room. */
 .menu.choose { max-height: min(400px, var(--radix-select-content-available-height)); }
 .menu.choose:not(.multi) { max-width: var(--radix-select-content-available-width); }
-.menu.choose.multi { max-height: min(400px, var(--radix-dropdown-menu-content-available-height)); display: flex; flex-direction: column; }
-.menu.multi .menu-scroll { min-height: 0; overflow-y: auto; }
+.menu.choose.multi { max-height: min(480px, var(--radix-dropdown-menu-content-available-height)); display: flex; flex-direction: column; }
 .menu-item.noted { color: var(--on-surface-variant); }
 .menu-note { font-size: 12px; }
 .menu .tick { margin-left: auto; color: var(--primary); display: grid; }

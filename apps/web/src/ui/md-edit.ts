@@ -2,6 +2,7 @@
 // `nt-editor` have it: as tall as what is written in it, the line with the cursor in sight, and what the keys and the
 // buttons below it do. Of no framework: plugins' frames load it too.
 
+import { ends } from "./ends";
 import { type Edit, type ListKind, continueList, indentList, toggleList } from "./md-lists";
 
 /** Makes `box` as tall as what is written in it, measured on `copy`, as wide: the box itself, cut short to
@@ -52,24 +53,17 @@ export const keysOf = (what: Format | "undo") => {
 };
 
 /** The buttons below the box, `row`, scroll sideways where they don't all fit, by a wheel too, until the function given back is
- * called: with `data-before` or `data-after` while there are more on that side, to fade out there. */
+ * called, fading out on the side with more. */
 export function sideways(row: HTMLElement) {
-  const say = () => {
-    row.toggleAttribute("data-before", row.scrollLeft > 1);
-    row.toggleAttribute("data-after", row.scrollLeft < row.scrollWidth - row.clientWidth - 1);
-  };
   const wheel = (e: WheelEvent) => {
     const was = row.scrollLeft;
     if (!e.deltaX && !e.ctrlKey) row.scrollLeft += e.deltaY * (e.deltaMode ? 16 : 1);
     if (row.scrollLeft !== was) e.preventDefault();
   };
-  const sized = new ResizeObserver(say);
-  sized.observe(row);
-  row.addEventListener("scroll", say, { passive: true });
+  const stop = ends(row, true)!;
   row.addEventListener("wheel", wheel, { passive: false });
   return () => {
-    sized.disconnect();
-    row.removeEventListener("scroll", say);
+    stop();
     row.removeEventListener("wheel", wheel);
   };
 }

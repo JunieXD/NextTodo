@@ -78,9 +78,7 @@ export function Reminders({
   const at = have.at.map((r) => ({ value: atKey(r), text: remindAtLabel(r, now), r, ...(remindAtTime(r) < now && { note: tr("已过") }) }));
   const groups = [
     ...(later ? [{ label: tr("稍后提醒"), options: [{ value: LATER, text: later.when }] }] : []),
-    ...(timing ? [{ label: tr("截止"), options: due }] : []),
-    ...(span ? [{ label: tr("开始"), options: from }] : []),
-    ...(t.start ? [{ label: tr("可做时间"), options: start }] : []),
+    ...firstShown([...(timing ? [{ by: "due" as const, options: due }] : []), ...(span ? [{ by: "from" as const, options: from }] : []), ...(t.start ? [{ by: "start" as const, options: start }] : [])]),
     ...(at.length ? [{ label: tr("指定时间"), options: at }] : []),
   ];
   const save = (to: Picked) => {
@@ -142,6 +140,12 @@ export function Reminders({
 }
 
 const NAMES = { due: tr("截止时间"), from: tr("开始"), start: tr("可做时间"), at: tr("指定时间") };
+
+/** The menu's lists of reminders by a due date, a start or when it can be done from: the first there is on it, the others, as long, each
+ * on a page of its own. */
+const firstShown = <O,>(lists: ({ by: RemindBy } & O)[]) => lists.map(({ by, ...list }, i) => (i ? { ...list, page: PAGES[by] } : { ...list, label: GROUPS[by] }));
+const GROUPS = { due: tr("截止"), from: tr("开始"), start: tr("可做时间") };
+const PAGES = { due: tr("按截止时间"), from: tr("按开始时间"), start: tr("按可做时间") };
 
 /** “自定义提醒”: one reminder by what the task has of `kinds`, with a time or not, or at a time of its own. */
 function CustomReminder({
@@ -212,12 +216,11 @@ function CustomReminder({
   );
 }
 
-/** What reminders go by, but for those at a time of their own, as the menus of several tasks' group them, and the way one by it is
- * written. */
+/** What reminders go by, but for those at a time of their own, and the way one by it is written. */
 const KINDS = [
-  { by: "due", group: tr("截止"), label: remindLabel },
-  { by: "from", group: tr("开始"), label: fromRemindLabel },
-  { by: "start", group: tr("可做时间"), label: startRemindLabel },
+  { by: "due", label: remindLabel },
+  { by: "from", label: fromRemindLabel },
+  { by: "start", label: startRemindLabel },
 ] as const;
 
 /** A row choosing the reminders of more tasks than one, by what is at a time in them or by what is on a day alone: the menu of
@@ -253,11 +256,10 @@ export function RemindPick<R extends Remind>(p: {
       <MultiSelect
         label={p.label}
         text={mixed ? tr("各不相同") : remindersLabel(kinds.flatMap((k) => have(k.by).map(k.label)))}
-        groups={kinds.map((k) => ({ label: k.group, options: listed(k.by).map((r) => ({ value: key(k.by, r), text: k.label(r) })) }))}
+        groups={firstShown(kinds.map((k) => ({ by: k.by, mixed: p.have[k.by] === null, options: listed(k.by).map((r) => ({ value: key(k.by, r), text: k.label(r) })) })))}
         value={kinds.flatMap((k) => have(k.by).map((r) => key(k.by, r)))}
         onChange={pick}
         none={tr("不提醒")}
-        mixed={mixed}
         more={[tr("自定义…"), () => setAdding(true)]}
       />
       {adding && (

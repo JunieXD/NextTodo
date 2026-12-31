@@ -6,6 +6,7 @@ import { DropdownMenu, Slot } from "radix-ui";
 import { Fragment, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBack } from "./back";
+import { ends } from "./ends";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { unlessTaken, useFocusBack } from "./focus";
 import { Back, Ellipsis, Icon, Onward } from "./icons";
@@ -66,41 +67,43 @@ function Items({ items }: { items: MenuItem[] }) {
           <Separator className="menu-line" />
         </>
       )}
-      {row.length > 0 && (
-        <>
-          <Group className="menu-row">
-            {row.map((item) => (
-              <Item key={item.label} {...props(item, "menu-tile")}>
-                <Icon of={item.icon} />
-                <span>{item.label}</span>
+      <div className="menu-scroll" ref={ends}>
+        {row.length > 0 && (
+          <>
+            <Group className="menu-row">
+              {row.map((item) => (
+                <Item key={item.label} {...props(item, "menu-tile")}>
+                  <Icon of={item.icon} />
+                  <span>{item.label}</span>
+                </Item>
+              ))}
+            </Group>
+            <Separator className="menu-line" />
+          </>
+        )}
+        {shown
+          .filter((item) => !item.row)
+          .map((item, n) => (
+            <Fragment key={n}>
+              {item.apart && <Separator className="menu-line" />}
+              <Item {...props(item, "menu-item")}>
+                {item.picture ?? <Icon of={item.icon} />}
+                {item.label}
+                {item.hint && <span className="menu-hint">{item.hint}</span>}
+                {item.checked && (
+                  <span className="tick">
+                    <Icon of={Check} size={18} />
+                  </span>
+                )}
+                {item.items && (
+                  <span className="tick more">
+                    <Onward />
+                  </span>
+                )}
               </Item>
-            ))}
-          </Group>
-          <Separator className="menu-line" />
-        </>
-      )}
-      {shown
-        .filter((item) => !item.row)
-        .map((item, n) => (
-          <Fragment key={n}>
-            {item.apart && <Separator className="menu-line" />}
-            <Item {...props(item, "menu-item")}>
-              {item.picture ?? <Icon of={item.icon} />}
-              {item.label}
-              {item.hint && <span className="menu-hint">{item.hint}</span>}
-              {item.checked && (
-                <span className="tick">
-                  <Icon of={Check} size={18} />
-                </span>
-              )}
-              {item.items && (
-                <span className="tick more">
-                  <Onward />
-                </span>
-              )}
-            </Item>
-          </Fragment>
-        ))}
+            </Fragment>
+          ))}
+      </div>
     </Fragment>
   );
 }

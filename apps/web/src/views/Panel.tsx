@@ -12,6 +12,7 @@ import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { type PagedFilter, pagedFilters, takesNew, useListedBy } from "../next-filter";
 import { useBuiltIn, usePrefs, useSession, useView } from "../session";
+import { ends } from "../ui/ends";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Icon, List, Puzzle, X } from "../ui/icons";
@@ -355,32 +356,34 @@ function Pages({ path }: { path: string }) {
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
-          {PAGES.filter((p) => available(p.path) === p.path).map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
-          {pages.map((f) => item(filterUrl(f.page), <PageIcon p={f} size={18} />, pageTitle(f)))}
-          <DropdownMenu.Separator className="menu-sep" />
-          {tree(null, 0)}
-          {theirs.length > 0 && (
-            <>
-              <DropdownMenu.Label className="menu-label">{tr("共享给我")}</DropdownMenu.Label>
-              {theirs.flatMap((f) => tree(f.id, 0))}
-            </>
-          )}
-          {widgetLabel && (
-            <>
-              <DropdownMenu.Separator className="menu-sep" />
-              <DropdownMenu.CheckboxItem className="menu-item" checked={pinned} onCheckedChange={pin}>
-                <Icon of={Pin} />
-                {tr("置顶")}
-                <DropdownMenu.ItemIndicator className="tick">
-                  <Icon of={Check} size={18} />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.CheckboxItem>
-              <DropdownMenu.Item className="menu-item danger-text" onSelect={remove}>
-                <Icon of={X} />
-                {tr("移除该小组件")}
-              </DropdownMenu.Item>
-            </>
-          )}
+          <div className="menu-scroll" ref={ends}>
+            {PAGES.filter((p) => available(p.path) === p.path).map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
+            {pages.map((f) => item(filterUrl(f.page), <PageIcon p={f} size={18} />, pageTitle(f)))}
+            <DropdownMenu.Separator className="menu-sep" />
+            {tree(null, 0)}
+            {theirs.length > 0 && (
+              <>
+                <DropdownMenu.Label className="menu-label">{tr("共享给我")}</DropdownMenu.Label>
+                {theirs.flatMap((f) => tree(f.id, 0))}
+              </>
+            )}
+            {widgetLabel && (
+              <>
+                <DropdownMenu.Separator className="menu-sep" />
+                <DropdownMenu.CheckboxItem className="menu-item" checked={pinned} onCheckedChange={pin}>
+                  <Icon of={Pin} />
+                  {tr("置顶")}
+                  <DropdownMenu.ItemIndicator className="tick">
+                    <Icon of={Check} size={18} />
+                  </DropdownMenu.ItemIndicator>
+                </DropdownMenu.CheckboxItem>
+                <DropdownMenu.Item className="menu-item danger-text" onSelect={remove}>
+                  <Icon of={X} />
+                  {tr("移除该小组件")}
+                </DropdownMenu.Item>
+              </>
+            )}
+          </div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

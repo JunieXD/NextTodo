@@ -22,6 +22,7 @@ import { useCountdown, useView, useWeekStart } from "../session";
 import { useDark, useNativeLook } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Select, Switch } from "../ui/controls";
+import { ends } from "../ui/ends";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon, Onward, Plus, X } from "../ui/icons";
@@ -161,7 +162,9 @@ function AddWidget({ className, disabled, children }: { className: string; disab
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
-          {children}
+          <div className="menu-scroll" ref={ends}>
+            {children}
+          </div>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

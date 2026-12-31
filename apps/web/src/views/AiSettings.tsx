@@ -23,6 +23,7 @@ import { checkConfigName } from "../domain/text";
 import { usePrefs, useSession, useSetPrefs } from "../session";
 import { useBack } from "../ui/back";
 import { Password, Seg, Select } from "../ui/controls";
+import { ends } from "../ui/ends";
 import { Modal, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon, Onward, Plus } from "../ui/icons";
@@ -541,7 +542,6 @@ function Suggest({ label, value, options, onChange }: { label: string; value: st
   const safe = useContext(SafeAreaContext);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   // Typed since the field was focused; null for all the options.
   const [query, setQuery] = useState<string | null>(null);
@@ -572,7 +572,7 @@ function Suggest({ label, value, options, onChange }: { label: string; value: st
       const n = shown.length;
       const i = e.key === "ArrowDown" ? (active + 1) % n : active <= 0 ? n - 1 : active - 1;
       setActive(i);
-      list.current!.children[i].scrollIntoView({ block: "nearest" });
+      document.getElementById(`${id}-${i}`)!.scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter" && active >= 0) {
       e.preventDefault();
       choose(shown[active]);
@@ -599,7 +599,6 @@ function Suggest({ label, value, options, onChange }: { label: string; value: st
       </Popover.Anchor>
       {/* Not in a portal: inside the panel, the list scrolls, which the panel stops outside it. */}
       <Popover.Content
-        ref={list}
         id={id}
         role="listbox"
         className="menu suggest"
@@ -610,21 +609,23 @@ function Suggest({ label, value, options, onChange }: { label: string; value: st
         onCloseAutoFocus={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.target === input.current && e.preventDefault()}
       >
-        {shown.map((o, i) => (
-          <div
-            key={o}
-            id={`${id}-${i}`}
-            role="option"
-            aria-selected={i === active}
-            className="menu-item"
-            data-highlighted={i === active ? "" : undefined}
-            onMouseMove={() => setActive(i)}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => choose(o)}
-          >
-            {o}
-          </div>
-        ))}
+        <div className="menu-scroll" ref={ends}>
+          {shown.map((o, i) => (
+            <div
+              key={o}
+              id={`${id}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="menu-item"
+              data-highlighted={i === active ? "" : undefined}
+              onMouseMove={() => setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(o)}
+            >
+              {o}
+            </div>
+          ))}
+        </div>
       </Popover.Content>
     </Popover.Root>
   );

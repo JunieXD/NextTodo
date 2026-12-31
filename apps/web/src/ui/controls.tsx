@@ -1,13 +1,14 @@
 import { Check as CheckIcon, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
-import { type CSSProperties, type ComponentProps, type ReactNode, useContext, useId, useState } from "react";
+import { type CSSProperties, type ComponentProps, Fragment, type ReactNode, useContext, useId, useState } from "react";
 import type { Status } from "../domain/board";
 import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
+import { ends } from "./ends";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { unlessTaken } from "./focus";
-import { Downward, Dropped, Icon, Increment, Onward, UpDown } from "./icons";
+import { Back, Downward, Dropped, Icon, Increment, Onward, UpDown } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
@@ -257,7 +258,7 @@ export function SelectMenu({ items, align, onCloseAutoFocus = unlessTaken }: { i
   return (
     <Choice.Portal container={root}>
       <Choice.Content className="menu choose" position="popper" align={align} sideOffset={4} collisionBoundary={safe} onCloseAutoFocus={onCloseAutoFocus}>
-        <Choice.Viewport>
+        <Choice.Viewport className="menu-scroll" ref={ends}>
           {items.map((i, n) =>
             i ? (
               // What is on its right read out after its name.
@@ -290,44 +291,115 @@ export interface Option<T> {
   note?: string;
 }
 
+/** Options that go together, under `label`; or on a page of their own, which a row called `page` leads to. `mixed` where what is
+ * ticked of them isn't the same for all it is for. */
+type Options<T> = { options: Option<T>[]; mixed?: boolean } & ({ label: string; page?: never } | { page: string; label?: never });
+
+type Ticks<T> = {
+  groups: Options<T>[];
+  value: T[];
+  onChange(v: T[]): void;
+  none: string;
+  more?: [string, () => void];
+};
+
+/** What the menu of a `MultiSelect` holds, or a page of it, the way back above. */
+function TickItems<T extends string>({ groups, value, onChange, none, more }: Ticks<T>) {
+  const [at, setAt] = useState<string | null>(null);
+  const pages = groups.filter((g) => g.page !== undefined);
+  const page = pages.find((g) => g.page === at);
+  // Left open.
+  const turn = (to: string | null) => (e: Event) => (e.preventDefault(), setAt(to));
+  const tick = (
+    <DropdownMenu.ItemIndicator className="tick">
+      <Icon of={CheckIcon} size={18} />
+    </DropdownMenu.ItemIndicator>
+  );
+  const items = (g: Options<T>) =>
+    g.options.map((o) => (
+      <DropdownMenu.CheckboxItem
+        key={o.value}
+        className={o.note ? "menu-item noted" : "menu-item"}
+        checked={value.includes(o.value)}
+        onSelect={(e) => e.preventDefault()}
+        onCheckedChange={(on) => onChange(on ? [...value, o.value] : value.filter((x) => x !== o.value))}
+      >
+        {o.text}
+        {o.note && <span className="menu-note">{o.note}</span>}
+        {tick}
+      </DropdownMenu.CheckboxItem>
+    ));
+  if (page)
+    return (
+      <Fragment key={at}>
+        <DropdownMenu.Item className="menu-item menu-back" onSelect={turn(null)}>
+          <Icon of={Back} />
+          {page.page}
+        </DropdownMenu.Item>
+        <DropdownMenu.Separator className="menu-line" />
+        <div className="menu-scroll" ref={ends}>
+          {items(page)}
+        </div>
+      </Fragment>
+    );
+  return (
+    <Fragment key="">
+      <div className="menu-scroll" ref={ends}>
+        <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0 && !groups.some((g) => g.mixed)} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
+          {none}
+          {tick}
+        </DropdownMenu.CheckboxItem>
+        {groups.map(
+          (g) =>
+            g.label !== undefined && (
+              <DropdownMenu.Group key={g.label}>
+                <DropdownMenu.Label className="menu-label">{g.label}</DropdownMenu.Label>
+                {items(g)}
+              </DropdownMenu.Group>
+            ),
+        )}
+      </div>
+      {(pages.length > 0 || more) && <DropdownMenu.Separator className="menu-sep" />}
+      {pages.map((g) => (
+        <DropdownMenu.Item key={g.page} className="menu-item" onSelect={turn(g.page!)}>
+          {g.page}
+          <span className="menu-hint">{g.mixed ? tr("各不相同") : g.options.filter((o) => value.includes(o.value)).map((o) => o.text).join(tr("、")) || none}</span>
+          <span className="tick more">
+            <Onward />
+          </span>
+        </DropdownMenu.Item>
+      ))}
+      {more && (
+        <DropdownMenu.Item className="menu-item" onSelect={more[1]}>
+          {more[0]}
+        </DropdownMenu.Item>
+      )}
+    </Fragment>
+  );
+}
+
 /** A row whose menu ticks any number of options, in `groups`, and stays open meanwhile; `text` says what
- * is ticked. First is `none`, ticked while nothing else is, unless what is ticked is `mixed` among those it is for, which takes
- * the rest off; last may be `more`,
- * an action of its own that closes the menu, such as adding one not listed, which stays in view while
- * the rest scroll. A `chip` is one of those of a task in its details instead (docs/ui.md#详情), saying
- * `label` while nothing is ticked; its menu opens from elsewhere too, so `open` holds whether it is. */
+ * is ticked. First is `none`, ticked while nothing else is nor any group is mixed, which takes the rest off; last, in view while those
+ * scroll, the groups with pages of their own, and `more`, an action of its own that closes the menu, such as adding one not listed. A
+ * `chip` is one of those of a task in its details instead (docs/ui.md#详情), saying `label` while nothing is ticked; its menu opens from
+ * elsewhere too, so `open` holds whether it is. */
 export function MultiSelect<T extends string>({
   label,
   chip,
   text,
-  groups,
-  value,
-  onChange,
-  none,
-  mixed = false,
-  more,
+  ...ticks
 }: {
   label: string;
   chip?: { icon: LucideIcon; open: boolean; onOpenChange(open: boolean): void };
   text: string;
-  groups: { label?: string; options: Option<T>[] }[];
-  value: T[];
-  onChange(v: T[]): void;
-  none: string;
-  mixed?: boolean;
-  more?: [string, () => void];
-}) {
+} & Ticks<T>) {
+  const { value } = ticks;
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const [own, setOwn] = useState(false);
   const [open, setOpen] = chip ? [chip.open, chip.onOpenChange] : [own, setOwn];
   const tap = useTapOpens(() => setOpen(true));
   useBack("dialog", open ? () => setOpen(false) : null);
-  const tick = (
-    <DropdownMenu.ItemIndicator className="tick">
-      <Icon of={CheckIcon} size={18} />
-    </DropdownMenu.ItemIndicator>
-  );
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
       <DropdownMenu.Trigger
@@ -352,38 +424,7 @@ export function MultiSelect<T extends string>({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} collisionBoundary={safe} {...tap.content}>
-          <div className="menu-scroll">
-            <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0 && !mixed} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
-              {none}
-              {tick}
-            </DropdownMenu.CheckboxItem>
-            {groups.map((g, i) => (
-              <DropdownMenu.Group key={g.label ?? i}>
-                {g.label && <DropdownMenu.Label className="menu-label">{g.label}</DropdownMenu.Label>}
-                {g.options.map((o) => (
-                  <DropdownMenu.CheckboxItem
-                    key={o.value}
-                    className={o.note ? "menu-item noted" : "menu-item"}
-                    checked={value.includes(o.value)}
-                    onSelect={(e) => e.preventDefault()}
-                    onCheckedChange={(on) => onChange(on ? [...value, o.value] : value.filter((x) => x !== o.value))}
-                  >
-                    {o.text}
-                    {o.note && <span className="menu-note">{o.note}</span>}
-                    {tick}
-                  </DropdownMenu.CheckboxItem>
-                ))}
-              </DropdownMenu.Group>
-            ))}
-          </div>
-          {more && (
-            <>
-              <DropdownMenu.Separator className="menu-sep" />
-              <DropdownMenu.Item className="menu-item" onSelect={more[1]}>
-                {more[0]}
-              </DropdownMenu.Item>
-            </>
-          )}
+          <TickItems {...ticks} />
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

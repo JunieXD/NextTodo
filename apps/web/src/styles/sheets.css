@@ -155,11 +155,9 @@
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 10px; }
 /* Those that don't fit are scrolled to, faded out where there are more (ui/md-edit.ts); 撤销 and 完成 stay. */
-.md-row { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --before: #000; --after: #000;
+.md-row { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); mask-image: linear-gradient(to right, var(--before), #000 28px calc(100% - 28px), var(--after)); }
 .md-row::-webkit-scrollbar { display: none; }
-.md-row[data-before] { --before: transparent; }
-.md-row[data-after] { --after: transparent; }
 .md-end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .md-tools .text-btn { min-height: 44px; padding: 0 12px; border-radius: 10px; }
 .md-tools .icon-btn:disabled { opacity: .38; }

@@ -18,6 +18,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
 
+#### Reminders
+
+- A shorter menu for picking reminders: those by the start and by the available-from time are a line each, to open and pick from.
+
 #### Plugins
 
 - In "Settings → Plugins", the plugins installed and "Add plugin" come first, and with any installed the built-in ones are folded to begin with.
@@ -25,6 +29,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - In lists and settings, the switches, arrows and buttons at the ends of rows line up, buttons beside titles line up with the cards below, and the lines between rows start where the words do.
+- Menus too long to show whole fade out at the end where there is more to scroll to.
 
 #### AI and agents
 

@@ -19,6 +19,7 @@ import { appended } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { RowFold } from "../ui/fold";
 import { useWide } from "../ui/hooks";
 import { Icon, X } from "../ui/icons";
 import { useKeyboardUp } from "../ui/keyboard";
@@ -378,11 +379,15 @@ function DoneAtEditor({ at, dropped, now, onSave, onClose }: { at: number; dropp
   );
 }
 
+/** How many of the times a repeating task was done are listed, the rest folded away under them: a daily one has hundreds in a year. */
+const LATEST = 20;
+
 /** The times a repeating task was done, the latest first, `count` in all: those done before there were
  * records are only counted. */
 function Completions({ records, count, now, onClose, onSave }: { records: Completion[]; count: number; now: Date; onClose(): void; onSave(record: Completion, date: string): void }) {
   const [editing, setEditing] = useState<Completion | null>(null);
   const [date, setDate] = useState("");
+  const [all, setAll] = useState(false);
   if (editing) {
     return (
       <Modal title={tr("完成日期")} onClose={() => setEditing(null)}>
@@ -394,19 +399,26 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
     );
   }
   const unrecorded = count - records.length;
+  const row = (c: Completion) => (
+    <button key={`${c.due} ${c.again}`} className="row prop" onClick={() => { setEditing(c); setDate(c.done); }}>
+      <div className="row-inner controls">
+        <span className="row-name">{upperFirst(formatDay(day(c.done).getTime(), now))}</span>
+        <span className="row-value">
+          {tr("截止{{v1}} · {{v2}}", { v1: formatDue({ date: c.due }, now), v2: lateness(c) })}
+        </span>
+      </div>
+    </button>
+  );
+  const earlier = records.slice(LATEST);
   return (
     <Modal title={tr("完成记录")} onClose={onClose}>
       <div className="group">
-        {records.map((c) => (
-          <button key={`${c.due} ${c.again}`} className="row prop" onClick={() => { setEditing(c); setDate(c.done); }}>
-            <div className="row-inner controls">
-              <span className="row-name">{upperFirst(formatDay(day(c.done).getTime(), now))}</span>
-              <span className="row-value">
-                {tr("截止{{v1}} · {{v2}}", { v1: formatDue({ date: c.due }, now), v2: lateness(c) })}
-              </span>
-            </div>
-          </button>
-        ))}
+        {records.slice(0, LATEST).map(row)}
+        {earlier.length > 0 && (
+          <RowFold label={tr("更早的 {{count}} 次", { count: earlier.length })} open={all} onToggle={() => setAll(!all)}>
+            {earlier.map(row)}
+          </RowFold>
+        )}
       </div>
       {unrecorded > 0 && <p className="group-note">{tr("更早的 {{count}} 次无记录", { count: unrecorded })}</p>}
     </Modal>

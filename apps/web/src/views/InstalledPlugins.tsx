@@ -491,6 +491,7 @@ export function InstalledPage({ id }: { id: PluginId }) {
   const failure = useCheckFailure(id);
   const counted = useCounted(id);
   const [notes, setNotes] = useState(false);
+  const [aboutOpen, turnAbout] = useGroupOpen(board.me, "plugin-about", false);
   const installed = board.snapshot.plugins.find((p) => p.id === id);
   const k = installed?.package;
   if (!k) return null;
@@ -575,20 +576,6 @@ export function InstalledPage({ id }: { id: PluginId }) {
       {m.permissions?.includes("ai") && <PluginAiUsage plugin={id} />}
       <ScopeGroup m={m} folders={installed.scope ?? null} onChange={(folders) => store.commit([{ op: "plugin.scope", plugin: id, folders }])} />
       {acts(m) && <AiUseGroup m={m} use={installed.ai ?? "confirm"} onChange={(use) => store.commit([{ op: "plugin.ai", plugin: id, use }])} />}
-      <h2 className="group-title">{tr("关于")}</h2>
-      <div className="group">
-        <Info label={tr("适配")} value={kinds(m)} />
-        {github ? (
-          <Link href={`https://github.com/${id}`} label={tr("来源")} value={tr("GitHub · {{repo}}", { repo: repository?.name ?? id })} />
-        ) : (
-          <Info label={tr("来源")} value={tr("本地文件")} />
-        )}
-        {k.release?.published_at !== undefined && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
-        <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
-        {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
-        <Info label={tr("大小")} value={sizeLabel(k.size)} />
-        {license && <Info label={tr("许可证")} value={license} />}
-      </div>
       <div className="group settings">
         {k.release?.notes && <Action label={tr("更新说明")} onClick={() => setNotes(true)} />}
         {homepage && <Link href={homepage} label={tr("主页")} />}
@@ -611,6 +598,22 @@ export function InstalledPage({ id }: { id: PluginId }) {
           <div className="row-inner">{tr("删除插件")}</div>
         </button>
       </div>
+      <FoldTitle label={tr("关于")} open={aboutOpen} folded={[tr("来源"), tr("安装时间"), tr("大小"), ...(license ? [tr("许可证")] : [])].join(tr("、"))} onToggle={turnAbout} />
+      <Fold open={aboutOpen}>
+        <div className="group">
+          <Info label={tr("适配")} value={kinds(m)} />
+          {github ? (
+            <Link href={`https://github.com/${id}`} label={tr("来源")} value={tr("GitHub · {{repo}}", { repo: repository?.name ?? id })} />
+          ) : (
+            <Info label={tr("来源")} value={tr("本地文件")} />
+          )}
+          {k.release?.published_at !== undefined && <Info label={tr("发布日期")} value={dateOf(new Date(k.release.published_at), now)} />}
+          <Info label={tr("安装时间")} value={dateOf(new Date(k.installed_at), now)} />
+          {k.updated_at !== k.installed_at && <Info label={tr("更新时间")} value={dateOf(new Date(k.updated_at), now)} />}
+          <Info label={tr("大小")} value={sizeLabel(k.size)} />
+          {license && <Info label={tr("许可证")} value={license} />}
+        </div>
+      </Fold>
       {errors.length > 0 && (
         <>
           <h2 className="group-title">{tr("出错记录")}</h2>

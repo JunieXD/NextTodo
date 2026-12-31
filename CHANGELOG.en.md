@@ -10,6 +10,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
 - Repeating every month or year goes by the due date's day, in one line, "On": open it for other days, the lunar calendar or an nth weekday.
+- A repeating task's completion records list the latest 20, with the earlier ones a tap away.
 
 #### Next
 
@@ -27,6 +28,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - In "Settings → Plugins", the plugins installed and "Add plugin" come first, and with any installed the built-in ones are folded to begin with.
+- In a plugin's details, updating, feedback and deleting come first, with its source, dates, size and license folded under "About".
 
 #### Appearance
 

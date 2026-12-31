@@ -29,8 +29,8 @@ export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
 /** A group of the user's tags in the settings, by its name, none for those in none; on a filter's page by tag, a tag. */
 export type TagsGroup = `tag:${string}`;
 
-/** A group of the plugins in the settings (docs/ui/settings.md#插件). */
-export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-panels";
+/** A group of the plugins in the settings (docs/ui/settings.md#插件), and of the page of one, whichever. */
+export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-panels" | "plugin-about";
 
 /** The plugins' pages in the sidebar (docs/ui/plugins.md#页面); what one of them has under its item there, by the page. */
 export type SidebarGroup = "sidebar-more" | `sidebar:${string}`;

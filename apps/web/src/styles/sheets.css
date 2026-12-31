@@ -85,7 +85,7 @@
 .d-check { flex: none; width: 30px; display: grid; justify-items: center; align-items: start; }
 .d-check .check { translate: 0 calc(22px * 1.3 / 2 * var(--text-scale) - 50%); }
 .d-title-wrap { flex: 1; min-width: 0; }
-.d-title { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; }
+.d-title { margin: 0; font-size: 22px; line-height: 1.3; font-weight: 600; overflow-wrap: anywhere; }
 /* All of the line, also past its last word. */
 .d-title button { display: block; width: 100%; text-align: left; }
 /* In a narrow column the parts go on to another line whole; a long `@alice#42` breaks anywhere. */

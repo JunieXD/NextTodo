@@ -68,6 +68,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed long web addresses in descriptions being cut off; they now wrap.
 - Fixed labels at the foot of the details being cut off, and buttons in confirmations and while going through overdue tasks running past the edge, with Android's largest text.
 - Fixed a task dragged down a long Next or search result being let go midway, or having nowhere to land.
+- Fixed a long web address or word in a task's title running off the screen in its details; it now wraps.
 
 #### Folders and tags
 

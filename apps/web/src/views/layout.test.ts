@@ -119,7 +119,7 @@ async function fill(name: string, theme: Theme) {
   const { plugin, manifest, file: packed, size } = await call<Extract<Op, { op: "plugin.install" }>>("POST", "/plugins/check", secret, { file: await file("application/zip", readFileSync(PLUGIN!)) });
   await change([{ op: "plugin.install", plugin, manifest, file: packed, size, on: "none" }]);
 
-  const settings = ["account", "log", "lock", "appearance", "pages", "lists", "sounds", "tags", "reminders", "plugins", "plugins/add", `plugins/${plugin}/details`, "ai", "agent", "server", "system", "about", ...["email", "qq", "feishu", "dingtalk", "wecom", "webhook"].map((c) => `reminders/${c}`)];
+  const settings = ["account", "log", "lock", "appearance", "pages", "lists", "sounds", "tags", "reminders", "plugins", "plugins/add", "plugins/next/details", `plugins/${plugin}/details`, "ai", "agent", "server", "system", "about", ...["email", "qq", "feishu", "dingtalk", "wecom", "webhook"].map((c) => `reminders/${c}`)];
   const places: Place[] = [
     { at: "/" },
     { at: `/filters/${page}` },
@@ -131,6 +131,7 @@ async function fill(name: string, theme: Theme) {
     ...[work, site, deep, life, shared, old].map((id) => ({ at: `/folders/${id}` })),
     { at: `/folders/${site}`, kept: { "nexttodo.folderView": "graph" } },
     { at: "/attachments" },
+    { at: `/folders/${site}/attachments` },
     ...[[site, long], [site, order], [deep, steps], [shared, tiles]].map(([f, t]) => ({ at: `/folders/${f}?t=${t}` })),
     { at: `/?t=${rent}` },
     { at: "/settings" },

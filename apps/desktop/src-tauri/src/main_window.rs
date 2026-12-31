@@ -4,17 +4,13 @@
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::LazyLock;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Duration;
+use std::sync::mpsc::{self, Sender};
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, LogicalSize, Manager, WebviewWindow, Window};
 
 use crate::dirs;
 use crate::frame::{self, Frame};
-
-/// How long it stays put before it is kept.
-const SETTLE: Duration = Duration::from_secs(1);
 
 #[derive(Default, Serialize, Deserialize)]
 struct Kept {
@@ -46,28 +42,18 @@ pub fn restore(window: &WebviewWindow) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-static MOVES: LazyLock<Sender<Window>> = LazyLock::new(|| {
-    let (moves, settled) = mpsc::channel();
-    std::thread::spawn(move || settle(settled));
-    moves
-});
-
-/// Kept once it has stayed put for `SETTLE`: on Windows and Linux it is told moved before it is told
-/// maximized, and a drag moves it many times.
-pub fn moved(window: &Window) {
-    // An error only means the thread panicked, which said so.
-    let _ = MOVES.send(window.clone());
-}
-
-fn settle(moves: Receiver<Window>) {
-    while let Ok(mut window) = moves.recv() {
-        while let Ok(later) = moves.recv_timeout(SETTLE) {
-            window = later;
-        }
+static MOVES: LazyLock<Sender<(String, Window)>> = LazyLock::new(|| {
+    frame::settled(|_, window| {
         if let Err(e) = keep(&window) {
             tracing::warn!("main window's place not kept: {e}");
         }
-    }
+    })
+});
+
+/// Kept as it is once it stays put: on Windows and Linux it is told moved before it is told maximized.
+pub fn moved(window: &Window) {
+    // An error only means the thread panicked, which said so.
+    let _ = MOVES.send((window.label().to_owned(), window.clone()));
 }
 
 fn keep(window: &Window) -> Result<(), Box<dyn Error>> {

@@ -3,7 +3,8 @@
 //! was left. See docs/desktop.md#桌面小组件.
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::mpsc::Sender;
+use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nexttodo_core::tr;
@@ -12,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 
 use crate::dirs;
-use crate::frame::{Frame, frame_of, on_screen, set_frame};
+use crate::frame::{Frame, frame_of, on_screen, set_frame, settled};
 
 pub(crate) mod dock;
 
@@ -99,9 +100,9 @@ impl From<OnDisk> for Kept {
     }
 }
 
-// Commands at once would otherwise open or remove the same window. Moved events take only FILE:
-// Tauri can wait for the main thread while a command holds TURN.
+// Commands at once would otherwise open or remove the same window.
 static TURN: Mutex<()> = Mutex::new(());
+// Read and written again in one go: where the widgets are is kept meanwhile, on a thread of its own.
 static FILE: Mutex<()> = Mutex::new(());
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -292,12 +293,16 @@ fn changed(app: &AppHandle, removed: Option<&str>) -> Result<(), String> {
     app.emit_to("main", CHANGED, removed).map_err(|e| for_user(&tr!("通知主窗口小组件有变动"), &e))
 }
 
+static MOVES: LazyLock<Sender<(String, (AppHandle, Frame))>> = LazyLock::new(|| settled(|label, (app, frame)| keep(&app, label, frame)));
+
+/// Where it is now, as it may have slid into an edge by the time it is kept.
 pub fn moved(window: &Window) {
     if dock::slid(window.label()) {
         return;
     }
     if let Some(frame) = frame_of(window) {
-        keep(window.app_handle(), window.label(), frame);
+        // An error only means the thread panicked, which said so.
+        let _ = MOVES.send((window.label().to_owned(), (window.app_handle().clone(), frame)));
     }
 }
 

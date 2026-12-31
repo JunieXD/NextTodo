@@ -1,11 +1,18 @@
 //! Where a window is and how large, kept for the next start: the main window's and the desktop widgets'
 //! (docs/desktop.md#窗口和图标, #桌面小组件).
 
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Sender};
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, LogicalPosition, WebviewWindow, Window};
 
 /// How far below the top of a window the row it is moved by is.
 const GRIP: f64 = 22.0;
+
+/// How long the windows stay put before where they are is kept: sooner than the app can be quit after one was moved.
+const SETTLE: Duration = Duration::from_millis(300);
 
 /// Logical pixels at the scale of the screen it was on: on Windows the scale gives back its pixels.
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -22,6 +29,24 @@ pub fn frame_of(window: &Window) -> Option<Frame> {
     let (at, size, scale) = (window.outer_position().ok()?, window.inner_size().ok()?, window.scale_factor().ok()?);
     let (at, size) = (at.to_logical::<f64>(scale), size.to_logical::<f64>(scale));
     Some(Frame { x: at.x, y: at.y, width: size.width, height: size.height, scale })
+}
+
+/// Takes what is to be kept of a window, by its label, each time it moves, and has `keep` keep the last of each once none has moved
+/// for `SETTLE`, on a thread of its own: a drag moves a window many times.
+pub fn settled<T: Send + 'static>(keep: impl Fn(&str, T) + Send + 'static) -> Sender<(String, T)> {
+    let (tell, told) = mpsc::channel::<(String, T)>();
+    std::thread::spawn(move || {
+        while let Ok(first) = told.recv() {
+            let mut last = HashMap::from([first]);
+            while let Ok(later) = told.recv_timeout(SETTLE) {
+                last.extend([later]);
+            }
+            for (label, moved) in last {
+                keep(&label, moved);
+            }
+        }
+    });
+    tell
 }
 
 /// Moves it to `frame` and makes it that size: in pixels at the frame's scale on Windows, where the

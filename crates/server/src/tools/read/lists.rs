@@ -166,7 +166,7 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     if a.undated && (a.within.is_none() && a.due.is_none() || a.due == Some(FilterDue::Never)) {
         return Err(ApiError::invalid(tr!("undated 须与 within 或 due（none 除外）同时提供"), Some("undated".into())));
     }
-    let snap = store::shown(c, cx.user)?;
+    let snap = store::open(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let steps = b.steps();
     let by = b.due_by();

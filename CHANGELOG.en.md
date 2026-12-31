@@ -17,6 +17,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Other changes no longer wait for an attachment to finish uploading before they sync.
 - When you change the drive's account and the folder holds other data, the message now says how to switch to it.
 
+#### Server
+
+- With many tasks in an account, the server uses less memory, and agents get Next and the agenda faster.
+
 ### Fixes
 
 #### Tasks

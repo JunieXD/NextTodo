@@ -46,7 +46,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         n @ 1..=140 => n,
         _ => return Err(ApiError::invalid(tr!("days 须在 1 到 140 之间"), Some("days".into()))),
     };
-    let snap = store::shown(c, cx.user)?;
+    let snap = if a.done { store::shown(c, cx.user)? } else { store::open(c, cx.user)? };
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let badges = title_badges(&snap, &a.plugins);
     let picks = asked_of_days(&snap, &b, a.asked())?;

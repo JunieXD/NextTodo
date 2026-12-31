@@ -7,7 +7,7 @@ use nexttodo_core::model::{
 use rusqlite::{Connection, OptionalExtension, Params, Row, Statement, ToSql, params};
 
 use super::columns::{Bind, Columns, columns, invalid, names, one, put, row};
-use super::{SHARED, SUBTREE, all};
+use super::{SHARED, SUBTREE, all, sees};
 
 pub trait Own: Columns + Clone + PartialEq {
     const TABLE: &'static str;
@@ -100,7 +100,8 @@ pub(super) fn owned_on_seen<T: OnTask>(c: &Connection, user: &str) -> rusqlite::
     let (columns, table, key) = (names::<T>(), T::TABLE, T::KEY.join(", "));
     let sql = format!(
         "{SHARED} SELECT {columns} FROM {table}
-         WHERE owner_id = ?1 AND task_id IN (SELECT id FROM tasks WHERE owner_id = ?1 OR folder_id IN shared) ORDER BY {key}"
+         WHERE owner_id = ?1 AND {} ORDER BY {key}",
+        sees("task_id")
     );
     all(c, &sql, [user], row)
 }

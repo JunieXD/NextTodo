@@ -207,7 +207,7 @@ fn turned_on(c: &Connection, now: i64, mails: bool, bot: bool) -> rusqlite::Resu
 /// What `user` is to be sent by `ch` now, in their language: the reminders as many as the day has room for.
 fn due(c: &Connection, user: &str, ch: &Channel, digested: Option<&str>, zone: &Local, now: i64) -> Result<Due, ApiError> {
     let kind = ch.kind.as_str();
-    let snap = store::shown(c, user)?;
+    let snap = store::open(c, user)?;
     let board = Board::new(&snap, zone.now(now).unwrap_or_else(|| Now::utc(now)), user);
     // A day back, as far as quiet hours may hold one.
     let sent: HashSet<(TaskId, i64)> = c

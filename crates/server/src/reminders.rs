@@ -125,7 +125,7 @@ pub async fn device(State(st): State<AppState>, auth: Auth, Json(asked): Json<As
             // One read: the `delete-user` command may write between two (docs/design.md#账号).
             let c = c.transaction()?;
             let seq = store::latest_seq(&c, &auth.user_id)?;
-            let snap = store::shown(&c, &auth.user_id)?;
+            let snap = store::open(&c, &auth.user_id)?;
             // The zone fixed since the device last heard of it, too (docs/design/dates.md#时区).
             let zone = snap.prefs.fixed_time_zone.as_ref().and_then(|z| Local::named(z.as_str())).unwrap_or(there);
             let now = zone.now(asked.now).ok_or_else(|| ApiError::invalid(tr!("时间超出范围"), Some("now".into())))?;

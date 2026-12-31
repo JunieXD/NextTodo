@@ -7,8 +7,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::http::StatusCode;
-use nexttodo_core::dag;
-use nexttodo_core::model::Date;
+use nexttodo_core::board::{Board, Now, Snapshot};
+use nexttodo_core::model::{Date, Task, Time};
+use nexttodo_core::reminders::{Telling, Zone, device_digests, device_reminders};
+use nexttodo_core::{calendar, dag};
+use nexttodo_server::store;
 use rand::rngs::ChaCha8Rng;
 use rand::seq::{IndexedRandom, SliceRandom};
 use rand::{RngExt, SeedableRng};
@@ -182,7 +185,57 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
         before.push((seen, went));
         snapshot = after;
     }
+    for user in w.secrets.keys() {
+        let id = w.ids[user].clone();
+        let read = w.t.state.db.call(move |c| Ok([store::shown(c, &id)?, store::open(c, &id)?].map(|s| to_do(&s, &id)))).await;
+        let [all, open] = read.unwrap();
+        broken.extend(
+            all.keys().filter(|k| all[*k] != open[*k]).map(|k| format!("{name}: of what is not ended only, another {k} for {user}")),
+        );
+    }
     (json!({ "name": name, "batches": results }), broken)
+}
+
+/// What there is to do as `snap` has it, which `store::open` is read for: at noon on 2026-11-20.
+fn to_do(snap: &Snapshot, me: &str) -> Map<String, Value> {
+    const NOW: i64 = 1_795_176_000_000;
+    struct Utc;
+    impl Zone for Utc {
+        fn moment(&self, date: &Date, time: &Time) -> Option<i64> {
+            let at: jiff::civil::DateTime = format!("{}T{}", date.as_str(), time.as_str()).parse().unwrap();
+            Some(jiff::tz::TimeZone::UTC.to_timestamp(at).unwrap().as_millisecond())
+        }
+        fn now(&self, ms: i64) -> Option<Now> {
+            Some(Now::utc(ms))
+        }
+    }
+    let b = Board::new(snap, Now::utc(NOW), me);
+    let ids = |tasks: Vec<&Task>| -> Value { tasks.iter().map(|t| json!(t.id)).collect() };
+    let (steps, by) = (b.steps(), b.due_by());
+    let mut each: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none()).collect();
+    each.sort_by_key(|t| t.id);
+    let each = each.into_iter().map(|t| {
+        let by = by.get(&t.id).map(|(by, due)| (by.id, &due.date));
+        json!([t.id, steps.get(&t.id), by, b.waiting_on(t, b.now()), ids(b.unlocks(t)), ids(b.before(t)), ids(b.after(t))])
+    });
+    let from = b.now().today.minus(30);
+    let agenda = calendar::agenda(&b, &from, 90);
+    let days: Value = agenda.days.values().flatten().map(|d| json!([d.task.id, d.due, d.later])).collect();
+    let time = Time::try_from("08:00".to_owned()).unwrap();
+    let Value::Object(to_do) = json!({
+        "next": ids(b.next()),
+        "waiting": ids(b.waiting()),
+        "paused": ids(b.paused()),
+        "each": each.collect::<Value>(),
+        "next_start": b.next_start(),
+        "overdue": ids(agenda.overdue),
+        "days": days,
+        "reminders": device_reminders(&b, &Utc, Telling::Described, NOW),
+        "digests": device_digests(&b, &Utc, Some(&time), false),
+    }) else {
+        unreachable!()
+    };
+    to_do
 }
 
 /// What no change may leave (docs/design.md#依赖, docs/design/sharing.md): folders in a cycle, and

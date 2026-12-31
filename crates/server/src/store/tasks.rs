@@ -3,7 +3,7 @@
 use nexttodo_core::model::{Completion, Completions, Date, Dependency, Due, FolderId, SortKey, Tag, Task, TaskId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
-use super::columns::{columns, insert, invalid, names, row, update};
+use super::columns::{Columns, columns, insert, invalid, names, one, update};
 use super::{SHARED, SUBTREE, all};
 
 /// Who is to do a task, beside its columns, from `tasks`.
@@ -49,9 +49,10 @@ columns!(Task {
 columns!(Completions { count as "completion_count", last as "last_completed" });
 
 pub(super) fn task_row(r: &Row) -> rusqlite::Result<Task> {
-    let mut task: Task = row(r)?;
-    let assignees: String = r.get("assignees")?;
-    task.assignees = serde_json::from_str(&assignees).map_err(|e| invalid(r.as_ref().column_index("assignees").unwrap_or_default(), e))?;
+    let mut i = 0;
+    let mut task = Task::read(r, &mut i)?;
+    // By its place: looking a name up among the columns took a tenth of the time of reading a task.
+    task.assignees = serde_json::from_str(&one::<String>(r, &mut i)?).map_err(|e| invalid(i - 1, e))?;
     Ok(task)
 }
 

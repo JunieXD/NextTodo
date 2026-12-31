@@ -60,7 +60,7 @@ NAS 的 Docker 里搜索 `juniexd/nexttodo` 能找到 NextTodo 的镜像；只�
    拉取很慢的，把 `image:` 和 `NEXTTODO_IMAGE:` 两行里的 `ghcr.io/juniexd/nexttodo:latest` 都换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`；在设置里升级时也从那里下载。
 3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
 4. 群晖上，把配置末尾 `logging:` 那一行和它下面的 4 行删掉：Container Manager 只显示它自己那种日志，留着这几行，“日志”里什么都没有。
-5. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
+5. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。NAS 上还有别的用户的，再把外面的 `docker` 文件夹设成只有管理员能进，不然他们也看得到里面所有账号的内容。
 
 之后在容器的“日志”里找设置码，见[第 3 步](#account)。
 

@@ -60,7 +60,7 @@ Searching a NAS's Docker app for `juniexd/nexttodo` finds NextTodo's image; sear
    If pulling is very slow, replace `ghcr.io/juniexd/nexttodo:latest` on both the `image:` and the `NEXTTODO_IMAGE:` lines with `juniexd/nexttodo:latest` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`; upgrading in the settings then downloads from there too.
 3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
 4. On Synology, delete the `logging:` line at the end and the 4 lines under it: Container Manager shows only its own kind of logs, and with those lines in, its "Log" is empty.
-5. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
+5. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project. If the NAS has other users, also let only administrators into the outer `docker` folder; otherwise they can read what is in every account too.
 
 Then find the setup code in the container's log, see [step 3](#account).
 

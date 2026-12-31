@@ -34,7 +34,7 @@
 /* With a mouse, what lights up under it, hovered, pressed or on, is a circle of 32 round its icon; it is still
    40 to hit and to lay out. The smaller ones keep theirs. */
 @media (pointer: fine) { .icon-btn:not(.sm, .sb-fold, .fold-all, .md-tools *) { border: 4px solid transparent; background-clip: padding-box; } }
-:is(.cal-bar, .tg-corner, .head-actions, .hero-actions, .widget-list) .icon-btn:is([aria-pressed="true"], .on) { background-color: var(--secondary-container); color: var(--on-secondary-container); }
+:is(.cal-bar, .tg-corner, .head-actions, .hero-actions) .icon-btn:is([aria-pressed="true"], .on) { background-color: var(--secondary-container); color: var(--on-secondary-container); }
 
 /* `--under`: the room at its end, the quick add bar's too where there is one. */
 .scroll { --under: calc(var(--tabbar-h) + 24px); flex: 1; overflow-y: auto; padding-top: calc(var(--over) + var(--safe-top)); padding-bottom: var(--under); scroll-padding: calc(var(--nav-h) + var(--safe-top)) 0 calc(var(--under) + 45px); }

@@ -44,7 +44,7 @@ In the app's "Settings → Widgets", tap "Add widget", choose one and follow the
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 
-Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
+Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, and, under "More options", the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Count down for every task" in "Appearance"), and whether Week starts today or on the first day of the week.
 
 Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter, or show only starred tasks. When several of one kind are hard to tell apart, give one a name (up to 20 characters) in "Name" at the top: the settings' list shows it, and so does the widget's title (Month's title stays the month, and Plugin cards' stays the card's title). Without a name, with just one folder picked and no tags, the widget's title is that folder's name.
 
@@ -181,10 +181,10 @@ To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Se
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.
 - To keep one above other windows, tick "Always on top" in its view menu.
-- Their look is set in "Settings → Widgets": the background color, opacity, text color and size, whether tasks name their folder, and whether due dates are dates or days left.
+- Their look is set in "Settings → Widgets": the background color, opacity, text color and size, and, under "More options", whether tasks name their folder and whether due dates are dates or days left.
 - To show only some folders, tags or starred tasks, click the filter icon at its top, or its row in the settings. Each widget has its own, apart from Next in the main window; one showing a folder needs none. Its row in the settings also has "Name" at the top, to give it a name its top row then shows.
-- So it isn't dragged away by accident: click "Lock in place" (the lock icon) on its row in the settings; locked, it can't be dragged or resized, and ticking and adding work as usual.
-- Just for looking: turn off "Quick add bar" in "Settings → Widgets", and click the + at the top when you want to add; click the "Click-through" button on the widget's row, and the mouse passes through it to the desktop and windows beneath; there's no + then, so turn click-through off in the settings to add.
+- So it isn't dragged away by accident: click its row in the settings and turn on "Lock in place"; locked, it can't be dragged or resized, and ticking and adding work as usual.
+- Just for looking: turn off "Quick add bar" in "Settings → Widgets", and click the + at the top when you want to add; click the widget's row and turn on "Click-through", and the mouse passes through it to the desktop and windows beneath; there's no + then, so turn click-through off in the settings to add.
 - To remove one, click the remove button on its row in the settings, or choose "Remove this widget" at the end of its view menu.
 
 ## Windows

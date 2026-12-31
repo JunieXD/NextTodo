@@ -25,6 +25,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A shorter menu for picking reminders: those by the start and by the available-from time are a line each, to open and pick from.
 
+#### Widgets and quick windows
+
+- In "Settings → Widgets", the title bar, folders, due dates and the like are under "More options"; on computers, "Lock in place" and "Click-through" are switches that say what they do, in what opens from a widget's row.
+
 #### Plugins
 
 - In "Settings → Plugins", the plugins installed and "Add plugin" come first, and with any installed the built-in ones are folded to begin with.

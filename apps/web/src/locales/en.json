@@ -1984,6 +1984,7 @@
   "无法复制{{what}}，请重试": "{{what}}: couldn't copy. Please try again",
   "无法安装“{{name}}”": "Can't install “{{name}}”",
   "无法打开此链接：应为网址，或其他应用的链接": "This link can't be opened: it must be a web address or another app's link",
+  "无法拖动和改变大小": "Can't be dragged or resized",
   "无法播放 {{file}}": "Can't play {{file}}",
   "无法查询最新版本": "Can't check for the latest version",
   "无法解密已保存的密钥，请重新填写": "The saved key can't be decrypted; enter it again",
@@ -3001,7 +3002,6 @@
   "链接电脑上的文件": "Link files on this computer",
   "锁定": "Lock",
   "锁定位置": "Lock in place",
-  "锁定位置后，小组件无法拖动或改变大小。开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。": "Locked in place, a widget can't be dragged or resized. With click-through on, the mouse passes through a widget to the desktop under it; the widget is only for viewing.",
   "错误详情": "Error details",
   "长按拖动可调整顺序，在左栏里也能直接拖。仅对这台设备生效": "Press and hold a page to drag it to another place, here or in the sidebar itself. Applies to this device only.",
   "长按拖动可调整顺序，拖到上面就放进底部栏。仅对这台设备生效": "Press and hold a page to drag it to another place; those at the top are on the bottom bar. Applies to this device only.",
@@ -3080,5 +3080,6 @@
   "黄": "Yellow",
   "黑白": "Black and white",
   "黑色": "Black",
-  "默认": "Default"
+  "默认": "Default",
+  "鼠标穿过小组件，操作其下方的桌面；小组件仅供查看": "The mouse passes through to the desktop under it; the widget is only for viewing"
 }

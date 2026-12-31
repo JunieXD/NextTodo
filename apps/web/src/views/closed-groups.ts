@@ -1,5 +1,5 @@
 // Which groups are folded away, of “接下来” by when due or by folder (docs/design.md#接下来), of each page of a filter apart
-// (docs/ui/pages.md#筛选页面), of the panel its filter is picked in (docs/ui/next.md#接下来的筛选), the calendar's overdue ones (docs/ui/calendar.md), of the change log, of the tags and the plugins in the settings and of the plugins' pages in
+// (docs/ui/pages.md#筛选页面), of the panel its filter is picked in (docs/ui/next.md#接下来的筛选), the calendar's overdue ones (docs/ui/calendar.md), of the change log, of the tags, the plugins and the widgets in the settings and of the plugins' pages in
 // the sidebar, kept on this device for each user. The menu bar panel and other tabs hear changes by `storage`.
 
 import { useSyncExternalStore } from "react";
@@ -32,10 +32,13 @@ export type TagsGroup = `tag:${string}`;
 /** A group of the plugins in the settings (docs/ui/settings.md#插件), and of the page of one, whichever. */
 export type PluginsGroup = "plugins-built-in" | "plugins-installed" | "plugins-panels" | "plugin-about";
 
+/** What few change of the widgets' look (docs/android/widgets.md#小组件的设置). */
+export type WidgetGroup = "widget-more";
+
 /** The plugins' pages in the sidebar (docs/ui/plugins.md#页面); what one of them has under its item there, by the page. */
 export type SidebarGroup = "sidebar-more" | `sidebar:${string}`;
 
-type Named = DueGroup | PageGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | SidebarGroup;
+type Named = DueGroup | PageGroup | FolderGroup | FilterGroup | CalendarGroup | LogGroup | TagsGroup | PluginsGroup | WidgetGroup | SidebarGroup;
 /** A group folded away; or, of those `useGroupOpen` is for, one opened. */
 type Group = Named | `open:${Named}`;
 

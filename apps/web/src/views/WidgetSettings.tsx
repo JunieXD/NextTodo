@@ -2,9 +2,9 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { Check, ChevronDown, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { app, harmonyComputer } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
@@ -24,12 +24,14 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Select, Switch } from "../ui/controls";
 import { ends } from "../ui/ends";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
+import { Fold, FoldTitle } from "../ui/fold";
 import { useMedia } from "../ui/hooks";
 import { Icon, Onward, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "../prefs";
+import { useGroupOpen } from "./closed-groups";
 import { FilterPanel, calendarShows } from "./filter";
 import { NameField } from "./name-field";
 import { useTaskColor } from "./folder-look";
@@ -133,7 +135,6 @@ function DesktopWidget() {
           ))}
         </AddWidget>
       </div>
-      <p className="group-note">{tr("锁定位置后，小组件无法拖动或改变大小。开启点击穿透后，鼠标将穿过小组件，可操作其下方的桌面；小组件仅供查看。")}</p>
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
         <Switch label={tr("快速添加栏")} sub={tr("关闭后点按顶部的 + 添加事项")} on={look.quickAdd} onChange={(quickAdd) => setDesktopLook({ ...look, quickAdd })} />
@@ -141,7 +142,23 @@ function DesktopWidget() {
       <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} desktop />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
       <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
-      <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
+      <MoreLook has={ROWS}>
+        <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
+      </MoreLook>
+    </>
+  );
+}
+
+const ROWS = [tr("文件夹"), tr("截止时间")];
+
+/** What few change of the widgets' look, folded away under a title saying what it `has`. */
+function MoreLook({ has, children }: { has: string[]; children: ReactNode }) {
+  const { board } = useView();
+  const [open, turn] = useGroupOpen(board.me, "widget-more", false);
+  return (
+    <>
+      <FoldTitle label={tr("更多选项")} open={open} folded={has.join(tr("、"))} onToggle={turn} />
+      <Fold open={open}>{children}</Fold>
     </>
   );
 }
@@ -191,56 +208,55 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
   const filtered = PAGES.some((p) => p.path === path) && path !== CARDS_PAGE;
   const title = usePageTitle();
-  const nameField = <NameField name={named ?? ""} placeholder={title(path)} check={checkWidgetName} onName={(to) => rename(to || undefined)} />;
+  const head = (
+    <>
+      <NameField name={named ?? ""} placeholder={title(path)} check={checkWidgetName} onName={(to) => rename(to || undefined)} />
+      <div className="group settings filter-titled">
+        <Switch label={tr("锁定位置")} sub={tr("无法拖动和改变大小")} on={locked} onChange={setLocked} />
+        <Switch label={tr("点击穿透")} sub={tr("鼠标穿过小组件，操作其下方的桌面；小组件仅供查看")} on={through} onChange={setThrough} />
+      </div>
+    </>
+  );
   return (
-    <div className="row">
+    <div className="row prop-split">
       <div className="row-inner">
-        <PanelPageIcon path={path} />
-        <button type="button" className="folder-main" onClick={() => setPicking(true)}>
-          <span>{named ?? <PanelPageName path={path} />}</span>
-          {filtered ? (
-            <span className="folder-sub">
-              {filterText(board, filter, leftOut({ later, ended }))}
-              {marks && ` · ${marks}`}
-            </span>
-          ) : (
-            marks && <span className="folder-sub">{marks}</span>
-          )}
+        <button type="button" className="prop-main" onClick={() => setPicking(true)}>
+          <PanelPageIcon path={path} />
+          <span className="folder-main">
+            <span>{named ?? <PanelPageName path={path} />}</span>
+            {filtered ? (
+              <span className="folder-sub">
+                {filterText(board, filter, leftOut({ later, ended }))}
+                {marks && ` · ${marks}`}
+              </span>
+            ) : (
+              marks && <span className="folder-sub">{marks}</span>
+            )}
+          </span>
         </button>
-        <span className="row-value">
-          <Tip label={tr("锁定位置")}>
-            <button type="button" className="icon-btn sm" aria-pressed={locked} onClick={() => setLocked(!locked)}>
-              <Icon of={Lock} size={18} />
-            </button>
-          </Tip>
-          <Tip label={tr("点击穿透")}>
-            <button type="button" className="icon-btn sm" aria-pressed={through} onClick={() => setThrough(!through)}>
-              <Icon of={MousePointer2Off} size={18} />
-            </button>
-          </Tip>
-          <Tip label={tr("移除小组件")}>
-            <button type="button" className="icon-btn sm" onClick={remove}>
-              <Icon of={X} size={18} />
-            </button>
-          </Tip>
-        </span>
+        <Tip label={tr("移除小组件")}>
+          <button type="button" className="icon-btn sm" onClick={remove}>
+            <Icon of={X} size={18} />
+          </button>
+        </Tip>
       </div>
       {picking &&
         (filtered ? (
           <FilterPanel
+            title={tr("小组件")}
             filter={filter}
             set={(to) => setFilter(board.me, listing ? "next" : "calendar", to, label)}
             due={listing}
             besides={listing ? undefined : { parts: calendarShows({ later, ended }), set: (part, on) => setShown(board.me, part, on, label) }}
             kept="pick"
-            head={nameField}
+            head={head}
             onClose={() => setPicking(false)}
           />
         ) : path === CARDS_PAGE ? (
-          <CardPicks label={label} head={nameField} onClose={() => setPicking(false)} />
+          <CardPicks label={label} head={head} onClose={() => setPicking(false)} />
         ) : (
           <Modal title={tr("小组件")} onClose={() => setPicking(false)}>
-            {nameField}
+            {head}
           </Modal>
         ))}
     </div>
@@ -257,6 +273,8 @@ function AndroidWidgets() {
   const [look, setLook] = useState(chosen);
   const dark = useMedia("(prefers-color-scheme: dark)");
   const weekStart = useWeekStart();
+  /** Whether a widget of a week's days is on the home screen, `week` being theirs alone. */
+  const [weeks, setWeeks] = useState(false);
   useEffect(() => {
     if (!chosen) NextTodo.widgetLook().then(setLook, (e: unknown) => snack(forUser(tr("读取小组件的外观"), e)));
   }, [snack]);
@@ -279,29 +297,35 @@ function AndroidWidgets() {
   };
   return (
     <>
-      <PlacedWidgets />
+      <PlacedWidgets onRead={(widgets) => setWeeks(widgets.some((w) => w.kind === "week" || w.kind === "timeline"))} />
       <Preview look={look} dark={dark} size={look.size} head={look} folders={look.folders === "show"} due={look.due} />
       <Colors look={look} change={change} />
-      <h2 className="group-title">{tr("标题栏")}</h2>
-      <div className="group settings">
-        <Switch label={tr("标题")} sub={tr("点按切换文件夹，点右侧空白处打开 App")} on={look.title} onChange={(title) => change({ title })} />
-        <Switch label={tr("刷新按钮")} sub={tr("关闭后仍将定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
-        <Switch label={tr("添加按钮")} sub={tr("“日程”无添加按钮")} on={look.add} onChange={(add) => change({ add })} />
-      </div>
       <TextSize value={look.size} onChange={(size) => change({ size })} />
-      <Rows folders={look.folders} items={FOLDERS} due={look.due} change={change} />
-      <h2 className="group-title">{tr("“一周”的日子")}</h2>
-      <div style={{ margin: "0 16px 16px" }}>
-        <Seg<WidgetWeek>
-          label={tr("“一周”的日子")}
-          items={[
-            ["today", tr("从今天起 7 天")],
-            ["week", weekStart === "sunday" ? tr("本周日到周六") : tr("本周一到周日")],
-          ]}
-          value={look.week}
-          onChange={(week) => change({ week })}
-        />
-      </div>
+      <MoreLook has={[tr("标题栏"), ...ROWS, ...(weeks ? [tr("“一周”的日子")] : [])]}>
+        <h2 className="group-title">{tr("标题栏")}</h2>
+        <div className="group settings">
+          <Switch label={tr("标题")} sub={tr("点按切换文件夹，点右侧空白处打开 App")} on={look.title} onChange={(title) => change({ title })} />
+          <Switch label={tr("刷新按钮")} sub={tr("关闭后仍将定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
+          <Switch label={tr("添加按钮")} sub={tr("“日程”无添加按钮")} on={look.add} onChange={(add) => change({ add })} />
+        </div>
+        <Rows folders={look.folders} items={FOLDERS} due={look.due} change={change} />
+        {weeks && (
+          <>
+            <h2 className="group-title">{tr("“一周”的日子")}</h2>
+            <div style={{ margin: "0 16px 16px" }}>
+              <Seg<WidgetWeek>
+                label={tr("“一周”的日子")}
+                items={[
+                  ["today", tr("从今天起 7 天")],
+                  ["week", weekStart === "sunday" ? tr("本周日到周六") : tr("本周一到周日")],
+                ]}
+                value={look.week}
+                onChange={(week) => change({ week })}
+              />
+            </div>
+          </>
+        )}
+      </MoreLook>
     </>
   );
 }
@@ -314,8 +338,8 @@ const KINDS: WidgetKind[] = ["next", "agenda", "week", "timeline", "month", "car
 const kindName = (kind: WidgetKind) => (kind === "card" ? tr("插件卡片", { context: "widget" }) : PAGE_OF[kind].name);
 
 /** The widgets on the home screen, a row each saying what it lists, tapped to pick that
- * (docs/android/widgets.md#小组件的设置); those of a kind numbered as they were put there. */
-function PlacedWidgets() {
+ * (docs/android/widgets.md#小组件的设置); those of a kind numbered as they were put there. `onRead` hears which they are. */
+function PlacedWidgets({ onRead }: { onRead(widgets: PlacedWidget[]): void }) {
   const { board } = useView();
   const { snack, confirm } = useFeedback();
   const [widgets, setWidgets] = useState<PlacedWidget[] | null>(null);
@@ -331,12 +355,14 @@ function PlacedWidgets() {
   const { pages } = useFilterPages();
   // Read again as the app comes back, a widget put on the home screen or taken off meanwhile.
   const [round, setRound] = useState(0);
+  const read = useEffectEvent(onRead);
   useEffect(() => {
     let active = true;
     NextTodo.widgets().then(
       ({ widgets, adds = false }) => {
         if (!active) return;
         setWidgets(widgets);
+        read(widgets);
         setAdds(adds);
         const added = had.current && widgets.find((w) => w.kind === "card" && !w.card && !had.current!.includes(w.id));
         if (!added) return;
@@ -500,6 +526,7 @@ function PlacedWidgets() {
       ) : (
         chosen && (
           <FilterPanel
+            title={tr("小组件")}
             filter={widgetFilter(board, chosen.filter)}
             set={(to) => pick(chosen, to)}
             due={chosen.kind === "next"}

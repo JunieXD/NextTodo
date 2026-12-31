@@ -1,7 +1,6 @@
 // How a task repeats, in the dialog of its dates (due.tsx): a row with the menu of repeats, and under it what the rule
 // picked has to set.
 
-import { ChevronsUpDown } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useContext, useRef, useState } from "react";
 import type { Repeat } from "../api/types/Repeat";
@@ -18,7 +17,7 @@ import { RootContext, SafeAreaContext } from "../ui/feedback";
 import { unlessTaken } from "../ui/focus";
 import { Fold } from "../ui/fold";
 import { useNow, usePicks } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { UpDown } from "../ui/icons";
 import { useReveal } from "../ui/reveal";
 import { Calendar, Controls } from "./day-time";
 import { useMarkedRegion } from "./daynote";
@@ -257,7 +256,7 @@ function DateRow<T extends string | null>({ name, value, min, none, onChange }: 
         <div className="row-inner">
           {name}
           <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : none}</span>
-          <Icon of={ChevronsUpDown} size={16} />
+          <UpDown />
         </div>
       </Popover.Trigger>
       <Popover.Portal container={root}>

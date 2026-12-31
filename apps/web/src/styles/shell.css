@@ -8,7 +8,7 @@
    there, the bar over it with nothing else in it till scrolled. On a Mac the window's buttons are in the bar, and a theme's
    picture is over the title: the bar has its row to itself, `--over` the title. `--start`: where the title starts. */
 .screen { --nav-h: calc(44px * var(--text-scale)); --over: var(--nav-h); }
-.screen.first { --over: 0px; --start: 52px; }
+.screen.first { --over: 0px; --start: 48px; }
 .macos .phone .screen.first, .screen.first.arted { --over: var(--nav-h); --start: 16px; }
 /* Under the bar for what is chosen, the title's row steps back; the calendar's, whose month turns meanwhile, goes under it. */
 .screen.first.choosing:not(.pinned, .arted) .hero { visibility: hidden; }
@@ -16,7 +16,7 @@
 .screen.pinned.choosing { --over: var(--nav-h); --start: 16px; }
 .screen.first:not(.scrolled, .choosing) .nav { pointer-events: none; }
 .screen.first .nav button { pointer-events: auto; }
-.nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 8px 0;
+.nav { position: absolute; z-index: 5; top: 0; left: 0; right: 0; height: calc(var(--nav-h) + var(--safe-top)); padding: var(--safe-top) 4px 0;
   display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; transition: background .2s, box-shadow .2s; }
 .screen.under .nav { background: var(--bar-bg); -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); box-shadow: 0 .5px 0 var(--outline-variant); }
 /* What opens the sidebar, its icon where the page's text starts, and the way back, no narrower than its arrow. */
@@ -25,7 +25,7 @@
 .nav-start > .back-btn { min-width: 32px; }
 .nav-title { font-size: 18px; font-weight: 600; opacity: 0; transition: opacity .2s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 56vw; }
 .screen.scrolled .nav-title { opacity: 1; }
-.back-btn { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 8px 0 2px; color: var(--primary); font-size: 17px; justify-self: start; }
+.back-btn { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 8px 0 5px; color: var(--primary); font-size: 17px; justify-self: start; }
 /* One line in the bar's height: a long name of the folder above is cut short. */
 .back-btn span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .icon-btn { width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center; color: var(--on-surface-variant); transition: background-color .15s, box-shadow .15s; }
@@ -48,9 +48,14 @@
 .scroll.fill .large-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 16px 0; }
 /* The buttons go on a line of their own where the title would have no room for a word beside them. */
-.screen.first .hero { flex-wrap: wrap; align-items: center; min-height: calc(44px * var(--text-scale)); padding: 0 8px 0 var(--start); }
+.screen.first .hero { flex-wrap: wrap; align-items: center; min-height: calc(44px * var(--text-scale)); padding: 0 16px 0 var(--start); }
 .screen.first .hero > .hero-actions { margin-left: auto; }
 .screen.first .large-title { --size: 28px; flex: 1 1 0; min-width: min(100%, 3.1em * var(--text-scale)); }
+/* The icon of the last button of a title row, on a phone or a computer, stands where the cards under it end, the room around it going
+   past that; an arrow's point, narrower than the rest, too. */
+:is(.hero, .hero-actions, .add-slot, .head-actions:has(+ .add-slot:empty)) > .icon-btn:last-child { margin-right: -12px; }
+.recap .cal-tools > .icon-btn:last-child { margin-right: -13px; }
+.cal-hero .select-text:last-child { margin-right: -6px; }
 /* A group right under the title, as the settings' first is. */
 .hero + .group { margin-top: 12px; }
 /* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. The buttons stay
@@ -70,7 +75,7 @@
 .sync-line.warn { align-items: flex-start; color: var(--warn); }
 .sync-line.warn > span { white-space: normal; }
 .sync-line.warn svg { margin-top: calc((13px * var(--leading) - 14px) / 2); }
-.avatar { width: 36px; height: 36px; border-radius: 18px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 15px; display: grid; place-items: center; margin-bottom: 4px; }
+.avatar { width: 36px; height: 36px; border-radius: 18px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 15px; display: grid; place-items: center; flex: none; }
 
 /* ---------- tab bar ---------- */
 .tabbar { --side: 0px; position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; min-height: var(--tabbar-h); padding: 0 var(--side) var(--safe-bottom);
@@ -92,7 +97,7 @@
 .batch-bar .tab.danger { color: var(--error); }
 .batch-bar .tab:disabled { opacity: .38; }
 .nav .batch-title { font-size: 18px; font-weight: 600; white-space: nowrap; }
-.nav .batch-all { justify-self: end; }
+.nav .batch-all { justify-self: end; margin-right: -2px; }
 
 /* ---------- the sidebar on a phone ---------- */
 /* In from the left over the page and the tab bar (docs/ui/pages.md#手机上的左栏), as a sheet from below, its rows a
@@ -111,7 +116,7 @@
 :is(.drawer, .phone > .drag-ghost) .sb-item { height: auto; min-height: 44px; margin-bottom: 0; font-size: 16px; }
 :is(.drawer, .phone > .drag-ghost) .sb-item .count { font-size: 14px; }
 .drawer .sb-label { height: 28px; margin-block: 12px 0; font-size: 13px; }
-.drawer .sb-label .sb-fold { width: 40px; height: 40px; border-radius: 20px; margin-right: -10px; }
+.drawer .sb-label .sb-fold { width: 40px; height: 40px; border-radius: 20px; margin-right: -16px; }
 .drawer .sb-foot { padding-bottom: calc(8px + var(--safe-bottom)); }
 /* The arrow that unfolds a folder, a finger's width on either side of it. */
 .drawer .sb-item .tw { position: relative; align-self: stretch; }
@@ -161,7 +166,7 @@
 .banners > .banner:first-child { padding-top: calc(4px + var(--system-top)); }
 .banner[data-over] { z-index: 45; pointer-events: auto; }
 .banner > span { flex: 1; }
-.banner.warn { padding-right: 12px; background: var(--warn); color: var(--on-warn); font-weight: 600; }
+.banner.warn { padding-right: 16px; background: var(--warn); color: var(--on-warn); font-weight: 600; }
 .banner.warn:active { opacity: .9; }
 .banner.remind { background: var(--secondary-container); color: var(--on-surface); }
 .banner .text-btn { min-height: 32px; padding: 0 10px; }

@@ -184,7 +184,7 @@ export function NewTaskPage(p: {
               onRemove={(o) => onSet({ ...set, before: set.before?.filter((id) => id !== o.id), made: set.made?.filter((m) => m.id !== o.id) })}
             />
             <div className="d-head">
-              <span className="new-check">
+              <span className="d-check new-check">
                 <Check picture status="ready" color={null} large />
               </span>
               <div className="d-title-wrap">

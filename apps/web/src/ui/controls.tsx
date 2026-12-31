@@ -1,13 +1,13 @@
-import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause } from "lucide-react";
+import { Check as CheckIcon, Copy, Eye, EyeOff, type LucideIcon, Minus, Pause } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
-import { type ComponentProps, type ReactNode, useContext, useId, useState } from "react";
+import { type CSSProperties, type ComponentProps, type ReactNode, useContext, useId, useState } from "react";
 import type { Status } from "../domain/board";
 import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { unlessTaken } from "./focus";
-import { Dropped, Icon, Increment } from "./icons";
+import { Downward, Dropped, Icon, Increment, Onward, UpDown } from "./icons";
 import { lens } from "./lens";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
@@ -101,30 +101,29 @@ export function Box({ checked }: { checked: boolean | "mixed" }) {
 
 /** A row of a list of choices, its box at the end `ticked`, which `onTick` turns. With `only`, that is the box's alone
  * and the rest of the row picks it by itself, or, picked so already, all of them again. */
-export function CheckRow({ ticked, onTick, only, name, indent, className = "", children }: {
+export function CheckRow({ ticked, onTick, only, name, style, className = "", children }: {
   ticked: boolean | "mixed";
   onTick(): void;
   only?: { on: boolean; pick(): void };
   /** What the box alone is of, for screen readers. */
   name: string;
-  indent?: number;
+  style?: CSSProperties;
   className?: string;
   children: ReactNode;
 }) {
-  const style = indent === undefined ? undefined : { paddingLeft: indent };
   if (!only)
     return (
-      <button className={`row ${className}`} role="checkbox" aria-checked={ticked} onClick={onTick}>
-        <div className="row-inner" style={style}>
+      <button className={`row ${className}`} style={style} role="checkbox" aria-checked={ticked} onClick={onTick}>
+        <div className="row-inner">
           {children}
           <Box checked={ticked} />
         </div>
       </button>
     );
   return (
-    <div className={`row prop-split ${className}`}>
+    <div className={`row prop-split ${className}`} style={style}>
       <div className="row-inner">
-        <button className="prop-main" style={style} aria-pressed={only.on} onClick={only.pick}>
+        <button className="prop-main" aria-pressed={only.on} onClick={only.pick}>
           {children}
         </button>
         <button className="check-end" role="checkbox" aria-checked={ticked} aria-label={name} onClick={onTick}>
@@ -215,7 +214,7 @@ export function Select<T extends string>({
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
   const text = items.find((i) => i?.[0] === value)![1];
-  const chevron = <Icon of={ChevronsUpDown} size={16} />;
+  const chevron = <UpDown />;
   return (
     <Choice.Root value={value} onValueChange={(v) => onChange(v as T)} open={open} onOpenChange={setOpen} disabled={disabled}>
       {look === "row" ? (
@@ -237,7 +236,7 @@ export function Select<T extends string>({
       ) : look === "text" ? (
         <Choice.Trigger className="text-btn select-text" aria-label={label}>
           {text}
-          <Icon of={ChevronDown} size={16} />
+          <Downward />
         </Choice.Trigger>
       ) : (
         <Choice.Trigger className="select" aria-label={label}>
@@ -347,7 +346,7 @@ export function MultiSelect<T extends string>({
               {label}
             </span>
             <span className="row-value long">{text}</span>
-            <Icon of={ChevronsUpDown} size={16} />
+            <UpDown />
           </div>
         )}
       </DropdownMenu.Trigger>
@@ -489,9 +488,7 @@ export function Action({ label, sub, value, onClick }: { label: string; sub?: st
           <span className="row-name">{label}</span>
         )}
         <span className="row-value long">{value}</span>
-        <span className="chev">
-          <Icon of={ChevronRight} size={18} />
-        </span>
+        <Onward />
       </div>
     </button>
   );

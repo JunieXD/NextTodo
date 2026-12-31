@@ -1,19 +1,49 @@
-.group-title { margin: 22px 32px 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); display: flex; justify-content: space-between; }
+.group-title { margin: 22px 32px 8px; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); display: flex; gap: 6px; }
+/* A long path breaks anywhere, before how many. */
+.group-title > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .group-title.overdue { color: var(--error); }
 .group-title.today { color: var(--warn); }
 .group-title.day { color: var(--primary); }
 /* “接下来”'s groups fold away by their titles (docs/design.md#接下来): taller than the text to take a tap. */
 /* A long folder's path, as “接下来” by folder has, breaks anywhere, leaving the count and the arrow. */
 .fold-title { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0; margin: -6px 0; overflow-wrap: anywhere; }
-.fold-title .chev { display: inline-flex; flex-shrink: 0; margin-left: auto; transition: transform .2s, color .15s; }
-.fold-title[aria-expanded="false"] .chev { transform: rotate(-90deg); }
 .fold-count { flex-shrink: 0; white-space: nowrap; font-weight: var(--text-weight); }
-@media (hover: hover) { .fold-title:hover .chev { color: var(--on-surface-variant); } }
+/* The arrow, last, and before it what is done with the group; the title is pressed all along the line, but for that. */
+.group-title.folds { position: relative; align-items: center; }
+.group-title.folds > .fold-title { flex: 1; min-width: 0; width: auto; }
+.group-title.folds > .fold-title::after { content: ""; position: absolute; inset: -6px 0; }
+.fold-end { flex: none; display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+.fold-end > button { position: relative; z-index: 1; }
+/* Turned, its point is where its side was: on the line at the end. */
+.fold-title .chev { margin-left: auto; }
+:is(.fold-title, .fold-end) > .chev { transition: transform .2s, color .15s; }
+.fold-title[aria-expanded="false"] > .chev, .fold-title[aria-expanded="false"] + .fold-end > .chev { transform: translateX(2px) rotate(-90deg); }
+@media (hover: hover) { .fold-title:hover > .chev, .fold-title:hover + .fold-end > .chev { color: var(--on-surface-variant); } }
 .group { margin: 0 16px; background: var(--group-bg); border-radius: var(--r-card); overflow: hidden; position: relative; }
 /* Two cards one after the other, with no title between them, apart all the same. */
 :is(.group, section, .empty) + .group { margin-top: 22px; }
 .row { position: relative; display: block; width: 100%; }
-.row + .row::before, .rail-list + .row::before, .recap-note + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 52px)); height: .5px; background: var(--outline-variant); }
+.row + .row::before, .rail-list + .row::before, .recap-note + .row::before, .rail-note + .rail-list > .row:first-child::before, .row + .fold > div > .row:first-child::before, .fold + .row::before, .unfolded > .row:first-child::before, .unfolded > .reorderable + .row::before, .unfolded > .reorderable > .row:first-child::before, .unfolded > .rail-list > .row:first-of-type::before { content: ""; position: absolute; z-index: 3; top: 0; right: 0; left: var(--sep-across, var(--sep-left, 16px)); height: .5px; background: var(--outline-variant); }
+/* What a row starts with is centred in a column of its own: an icon, a tick or a dot in 24, a tile or a face in 32. Its words then start at
+   52 or 60, or at 16 with nothing before them. */
+:is(.row-inner, .prop-main) > :is(svg, .folder-glyph, .look-dot-box):first-child:not(.chev, .adders *) { width: 24px; justify-content: center; }
+.row-inner > .box:first-child { margin-inline: 3px; }
+:is(.row-inner, .prop-main) > .avatar:first-child { margin: 0 -2px; }
+/* The line over it starts where its words do, `--in` further for a folder in others; after a row with nothing before its words, where those
+   do. */
+:not(.rail-list) > .row:is(.task, .occurrence, .job) { --sep-left: 52px; }
+.row:where(:has(> .row-inner > :is(svg:not(.chev), .folder-glyph, .look-dot-box, .plugin-icon, .tag-dot, .dot, .box):first-child, > .row-inner > .prop-main > :is(svg, .folder-glyph, .plugin-icon, .tag-dot):first-child)) { --sep-left: calc(52px + var(--in, 0px)); }
+.row:where(:has(> .row-inner > :is(.token-ic, .avatar, .person):first-child, > .row-inner > .prop-main > :is(.token-ic, .avatar, .person):first-child)) { --sep-left: 60px; }
+.row:where(:has(> .row-inner > :is(.folder-main, .row-name, .config-pick):first-child, > .row-inner > .prop-main > .folder-main:first-child)) + .row, .fold-row + .fold > div > .row:first-child { --sep-left: inherit; }
+/* A row adding one more to those with tiles is in line with them. */
+.group:where(:has(> .row > .row-inner > .token-ic:first-child)) > .add-row { --sep-left: 60px; }
+.group:where(:has(> .row > .row-inner > .token-ic:first-child)) > .add-row > .row-inner > svg:first-child { width: 32px; }
+/* What ends a row stands on one line, 16 from the card's edge: of a button there its words or its icon, the room around them going past it. */
+.row-inner > .text-btn:last-child, .row-inner > .row-value:last-child > .text-btn:last-child:not(.select-text) { margin-right: -14px; }
+.row-inner .select-text:last-child { margin-right: -6px; }
+.row-inner > .icon-btn:last-child, .row-inner > .row-value:last-child > .icon-btn:last-child { margin-right: -12px; }
+.row-inner > .icon-btn.sm:last-child, .row-inner > .row-value:last-child > .icon-btn.sm:last-child { margin-right: -8px; }
+.row-inner > .icon-btn.chev:last-child { margin-right: -17px; }
 /* Of words that may have no place to break, as the sites a plugin connects to. */
 .row-inner.unbroken { overflow-wrap: anywhere; }
 .row-inner { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: var(--row-pad-y, 10px) 16px; background: var(--group-bg); transition: transform .25s var(--ease), background-color .15s; }
@@ -134,14 +164,13 @@
 .tag-dot.fc { background: var(--fc-accent); box-shadow: none; }
 .tag-rows .row-inner { min-height: 48px; }
 .tag-rows .row-inner .tag-dot { margin: 0 6px; }
-/* A group's "…" in its title, before the arrow; the calendar icon of a tag marked on it. */
-.group-title:has(> .fold-menu) { position: relative; }
-.fold-menu { position: absolute; top: 50%; right: 22px; translate: 0 -50%; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border-radius: 6px; color: var(--on-surface-variant); }
+/* A group's "…" in its title; the calendar icon of a tag marked on it. */
+.fold-menu { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; margin-block: -3px; border-radius: 6px; color: var(--on-surface-variant); }
 @media (hover: hover) { .fold-menu:hover { color: var(--on-surface); } }
-/* What is done with a group's tasks, at the end of its title, or below it where large text leaves no room beside it. */
-.group-title > .group-act { flex: none; height: 32px; margin: -7px -8px -7px 0; padding: 0 10px; font-size: 13px; }
-.group-title:has(> .group-act) { flex-wrap: wrap; justify-content: flex-end; row-gap: 14px; }
-.group-title:has(> .group-act) > .fold-title { flex: 1 1 auto; width: auto; }
+/* What is done with a group's tasks, below its title where large text leaves no room beside it. */
+.fold-end > .group-act { min-height: 32px; margin-block: -7px; padding: 0 10px; font-size: 13px; }
+.group-title.folds:has(.group-act) { flex-wrap: wrap; justify-content: flex-end; row-gap: 14px; }
+.group-title.folds:has(.group-act) > .fold-title { flex: 1 1 auto; }
 .tag-marked { display: inline-flex; margin-right: 6px; vertical-align: -2px; color: var(--primary); }
 /* A group's name among the filter's tags, ticking all of it. */
 .tag-rows .tag-group-row > .row-inner { min-height: 36px; font-size: 13px; color: var(--on-surface-variant); }
@@ -191,7 +220,9 @@
 .row.live-in { --in: color-mix(in srgb, var(--primary), transparent 35%); }
 .row.live-out { --out: color-mix(in srgb, var(--primary), transparent 35%); }
 /* What follows a task in “接下来” (docs/ui/next.md#接下来里的后续): the rail goes on from there. */
-.chain-btn { position: relative; flex: none; margin-right: -6px; }
+/* Its arrow on the line at the rows' end; lit, a circle of 24 about that, apart from the card's edge. */
+.chain-btn { position: relative; flex: none; border: 4px solid transparent; background-clip: padding-box; }
+.row-inner > .icon-btn.chain-btn:last-child { margin-right: -11px; }
 .chain-btn::before { content: ""; position: absolute; inset: -6px; }
 .chain-btn svg { transition: transform .2s; }
 .chain-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -230,7 +261,7 @@
 /* What a folder holds, unfolded under it: its AI jobs and tasks `--indent` further in. */
 .unfolded > :is(.row.job, .rail-note) { --sep-left: calc(52px + var(--indent)); }
 .unfolded > :is(.row.job, .rail-note) > .row-inner { padding-left: calc(16px + var(--indent)); }
-.group-title .fold-all { position: relative; width: 28px; height: 24px; margin: -3px -6px -3px 0; border-radius: 6px; }
+.group-title .fold-all { position: relative; width: 28px; height: 24px; margin: -3px -10px -3px auto; border-radius: 6px; }
 .group-title .fold-all::before { content: ""; position: absolute; inset: -8px; }
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
    on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
@@ -274,7 +305,7 @@
 .color-fields input:focus { border-color: var(--primary); }
 .folder-glyph { display: inline-flex; flex: none; color: var(--fc-accent, currentColor); }
 /* In a list, where a task's tick is, so that the names start alike. */
-:is(.folder-row, .add-row, .picker) .folder-glyph { width: 24px; justify-content: center; }
+:is(.folder-row, .add-row) .folder-glyph { width: 24px; justify-content: center; }
 /* Centred on the title's characters, whose middle is about .36em above the baseline (Chinese ones, in PingFang
    and Noto Sans CJK alike); the icon stands on its bottom edge, half its height below its middle. */
 .title-ic { vertical-align: calc(.36em - 14px); margin-right: 8px; }
@@ -303,9 +334,7 @@
 .log-more { margin: 4px 8px; }
 /* The calls to the AI models: what each took on the right; opened, all of it under the row. */
 .usage-filter { margin: 0 16px 12px; }
-.usage-filter + .group { --sep-left: 16px; }
 .usage-total { margin: 12px 32px 8px; font-size: 13px; color: var(--on-surface-variant); }
-.usage-call { --sep-left: 16px; }
 .usage-call > .row-inner { width: 100%; }
 .usage-numbers { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; }
 .usage-call .failed { color: var(--error); }
@@ -346,7 +375,7 @@
 .chev { color: var(--outline); }
 .fold-row .row-inner { color: var(--on-surface-variant); font-size: 15px; min-height: 48px; }
 .fold-row .chev { transition: transform .2s; margin-left: auto; }
-.fold-row.open .chev { transform: rotate(90deg); }
+.fold-row.open .chev { transform: translateX(-2px) rotate(90deg); }
 /* Unfolding into place and folding away (ui/fold.tsx); clipped only meanwhile, so that a folder
    dragged out of its place in the tree still shows. */
 .fold { display: grid; grid-template-rows: 1fr; }
@@ -489,7 +518,7 @@ label.row { cursor: pointer; }
 .job.running .job-ic svg { animation: spin 1s linear infinite; }
 .job.failed .job-ic, .job.failed .job-status { color: var(--error); }
 .job.ready .job-status { color: var(--primary); }
-.suggestion-place { flex-shrink: 0; max-width: 45%; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--text-weight); }
+.suggestion-place { flex-shrink: 0; max-width: 45%; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--text-weight); }
 .suggestion-reason { margin: -2px 32px 8px; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
 .suggestion-part .row-inner { align-items: flex-start; cursor: pointer; }
 .suggestion-part .box { margin-top: 2px; }

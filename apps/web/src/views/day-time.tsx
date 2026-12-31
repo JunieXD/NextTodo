@@ -1,7 +1,7 @@
 // The parts of picking a day and a time that dialogs share: a month to pick the day in, a row and menu for the
 // time, and a row naming its controls (docs/ui/dialogs.md).
 
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { Popover } from "radix-ui";
 import { type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -12,7 +12,7 @@ import { RootContext, SafeAreaContext, Tip } from "../ui/feedback";
 import { unlessTaken } from "../ui/focus";
 import { haptic } from "../ui/haptics";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, UpDown } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { still } from "../ui/motion";
 import { useSwipeTurn } from "../ui/swipe";
@@ -219,7 +219,7 @@ export function TimeRow({
         <div className="row-inner">
           {label}
           <span className="row-value">{value || none}</span>
-          <Icon of={ChevronsUpDown} size={16} />
+          <UpDown />
         </div>
       </Popover.Trigger>
     </TimeMenu>

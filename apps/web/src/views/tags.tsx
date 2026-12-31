@@ -182,7 +182,9 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
                     <Fragment key={group ?? ""}>
                       {groups.length > 1 && (
                         <div className="row tag-group-row">
-                          <div className="row-inner">{group ?? tr("未分组")}</div>
+                          <div className="row-inner">
+                            <span className="folder-main">{group ?? tr("未分组")}</span>
+                          </div>
                         </div>
                       )}
                       {names.map(row)}

@@ -199,14 +199,16 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
       </div>
       <Links dir="pred" task={t} list={before} board={board} now={now} onOpen={(o) => onGo(o, "pred")} onRemove={viewing ? undefined : (o) => actions.unlink(o.id, t.id)} />
       <div className={["d-head", after.length && "to", status === "ready" && "live"].filter(Boolean).join(" ")} data-drag>
-        <Check
-          status={t.paused ? "paused" : shown}
-          color={color(t)}
-          large
-          pop={pop.has(t.id)}
-          label={ghost ? tr("撤销上一次完成") : undefined}
-          onToggle={toggle}
-        />
+        <span className="d-check">
+          <Check
+            status={t.paused ? "paused" : shown}
+            color={color(t)}
+            large
+            pop={pop.has(t.id)}
+            label={ghost ? tr("撤销上一次完成") : undefined}
+            onToggle={toggle}
+          />
+        </span>
         <div className="d-title-wrap">
           {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
           <div className="d-status">

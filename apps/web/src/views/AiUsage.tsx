@@ -2,7 +2,6 @@
 // page, and a plugin's own on its page; and the calls themselves, by time, kind, plugin and model, in a
 // dialog.
 
-import { ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/http";
 import type { AiCall } from "../api/types/AiCall";
@@ -14,7 +13,7 @@ import { formatMoment } from "../domain/dates";
 import { Seg, Select } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Onward } from "../ui/icons";
 import { language, tr } from "../i18n";
 import { useView } from "../session";
 import { said } from "./plugin-switches";
@@ -101,9 +100,7 @@ function UsageRow({ label, of, idle }: { label: string; of: Filter; idle: boolea
             <span>{label}</span>
             {total && <span className="folder-sub">{total.calls ? tr("近 30 天 {{count}} 次 · 输入 {{v1}} · 输出 {{v2}}", { count: total.calls, v1: tokens(total.input_tokens), v2: tokens(total.output_tokens) }) : tr("近 30 天暂无调用")}</span>}
           </span>
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
+          <Onward />
         </div>
       </button>
       {open && <Calls of={of} onClose={() => setOpen(false)} />}

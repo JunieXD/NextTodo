@@ -1,7 +1,7 @@
 // A folder's attachments, of its tasks and those in the folders in it, done and given up too: where to find
 // a file again (docs/ui/attachments.md#附件页). By month, the pictures as thumbnails, other files as rows.
 
-import { ArrowUpRight, ChevronRight, PanelRightOpen } from "lucide-react";
+import { ArrowUpRight, PanelRightOpen } from "lucide-react";
 import { useState } from "react";
 import type { Attachment } from "../api/types/Attachment";
 import type { FolderId } from "../api/types/FolderId";
@@ -10,7 +10,8 @@ import { isPicture } from "../attach";
 import { monthTitle } from "../domain/dates";
 import { useSession, useView } from "../session";
 import { Seg } from "../ui/controls";
-import { Icon } from "../ui/icons";
+import { GroupTitle } from "../ui/fold";
+import { Onward } from "../ui/icons";
 import type { MenuItem } from "../ui/menu";
 import { tr } from "../i18n";
 import { useTaskActions } from "./actions";
@@ -80,10 +81,7 @@ export function AttachmentsBody({ folder, kind }: { folder: FolderId | null; kin
         const shown = m.items.filter((l) => isPicture(l.attachment.type));
         return (
           <section key={m.key}>
-            <h2 className="group-title">
-              <span>{m.title}</span>
-              <span>{tr("{{count}} 个", { count: m.items.length, context: "attachments" })}</span>
-            </h2>
+            <GroupTitle label={m.title} count={tr("{{count}} 个", { count: m.items.length, context: "attachments" })} />
             <div className="group attachments">
               {shown.length > 0 && (
                 <div className="att-grid">
@@ -124,7 +122,7 @@ export function AttachmentsBody({ folder, kind }: { folder: FolderId | null; kin
               }}
             >
               <span>{taskLine(pictures[at].task)}</span>
-              <Icon of={ChevronRight} />
+              <Onward />
             </button>
           )}
           onClose={() => setViewing(null)}

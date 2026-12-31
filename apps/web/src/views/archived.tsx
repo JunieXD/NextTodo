@@ -1,13 +1,12 @@
 // The archived folders (docs/ui.md#已归档的文件夹): their list, folded away, and the note on the page of one.
 
-import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import { tr } from "../i18n";
 import { useKeptOn } from "../kept";
 import { useView } from "../session";
 import { Fold, FoldTitle } from "../ui/fold";
-import { Icon } from "../ui/icons";
+import { Downward } from "../ui/icons";
 import { mayArchive, useArchive } from "./archive";
 import { folderUrl } from "./nav";
 import { FolderRow } from "./rows";
@@ -46,9 +45,7 @@ export function ArchivedTree({ item }: { item(f: FolderId): ReactNode }) {
       <div className="sb-label">
         <button className="fold-title" aria-expanded={open} onClick={() => setOpen(!open)}>
           {tr("已归档")}
-          <span className="chev">
-            <Icon of={ChevronDown} size={16} />
-          </span>
+          <Downward />
         </button>
       </div>
       <Fold open={open}>{folders.map((f) => item(f.id))}</Fold>

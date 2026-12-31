@@ -2,7 +2,7 @@
 // another place or group; each one's group, colour and whether its tasks are marked on the month
 // calendar, renaming and deleting it; making one before any task has it, and a group of some.
 
-import { ChevronRight, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useRef, useState } from "react";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { Tag } from "../api/types/Tag";
@@ -21,7 +21,7 @@ import { ColorPicker } from "../ui/color-picker";
 import { Box, Select, Swatch, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
-import { CalendarDays, Ellipsis, Icon, Plus, Search, Trash2 } from "../ui/icons";
+import { CalendarDays, Ellipsis, Icon, Onward, Plus, Search, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, useRowDrag } from "./drag";
@@ -228,9 +228,7 @@ function TagRow({ use, onOpen }: { use: TagUse; onOpen(): void }) {
           )}
           {tr("{{count}} 项", { count: use.open })}
         </span>
-        <span className="chev">
-          <Icon of={ChevronRight} size={18} />
-        </span>
+        <Onward />
       </div>
     </button>
   );
@@ -382,9 +380,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
           <div className="row-inner">
             <span className="row-name">{tr("名称")}</span>
             <span className="row-value long">{name}</span>
-            <span className="chev">
-              <Icon of={ChevronRight} size={18} />
-            </span>
+            <Onward />
           </div>
         </button>
         <Select

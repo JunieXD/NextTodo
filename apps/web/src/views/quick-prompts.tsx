@@ -1,7 +1,7 @@
 // Quick instructions for tidying and for a recap's report: requests kept in the account, put in by their
 // names, and the pages that change them (docs/ai.md#整理文件夹, docs/ai.md#回顾总结).
 
-import { ChevronRight, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import type { QuickPrompt } from "../api/types/QuickPrompt";
 import tidy from "../../../../crates/core/src/model/tidy-prompts.json";
@@ -10,7 +10,7 @@ import { MAX_QUICK_PROMPTS, checkPromptName, checkPromptText } from "../domain/t
 import { usePrefs, useSetPrefs } from "../session";
 import { Modal } from "../ui/feedback";
 import { type Editing, editing } from "../ui/md-edit";
-import { Icon, Plus } from "../ui/icons";
+import { Icon, Onward, Plus } from "../ui/icons";
 import { language, tr } from "../i18n";
 
 /** Which of the account's settings has the quick instructions. */
@@ -96,9 +96,7 @@ export function PromptList({ kind, onBack, onClose }: { kind: PromptKind; onBack
                 <span>{p.name}</span>
                 <span className="folder-sub">{p.text}</span>
               </span>
-              <span className="chev">
-                <Icon of={ChevronRight} size={18} />
-              </span>
+              <Onward />
             </div>
           </button>
         ))}

@@ -42,15 +42,13 @@ export function Agent() {
       {/* Made in the dialog above, by an agent with its code or by hand (docs/design/agent-setup.md#那句话). */}
       {!!tokens?.length && (
         <>
-          <h2 className="group-title">
-            <span>{tr("令牌")}</span>
-            <span>{tr("供 agent 和命令行使用")}</span>
-          </h2>
+          <h2 className="group-title">{tr("令牌")}</h2>
           <div className="group">
             {tokens.map((t) => (
               <TokenRow key={t.id} icon={KeyRound} title={t.name} sub={tr("{{v1}}，{{v2}}", { v1: t.scope === "write" ? tr("读写") : tr("只读"), v2: used(t, now) })} action={[tr("删除"), () => revoke(t)]} />
             ))}
           </div>
+          <p className="group-note">{tr("供 agent 和命令行使用")}</p>
         </>
       )}
       {app === "desktop" && <CommandLine {...commandLine} />}
@@ -93,10 +91,7 @@ function CommandLine({ status, install }: ReturnType<typeof useCommandLine>) {
   const sub = { installed: tr("已安装，在终端中运行 nexttodo"), missing: tr("未安装"), taken: tr("已有另一个 nexttodo") };
   return (
     <>
-      <h2 className="group-title">
-        <span>{tr("命令行")}</span>
-        <span>{tr("供 agent 在终端使用")}</span>
-      </h2>
+      <h2 className="group-title">{tr("命令行")}</h2>
       <div className="group">
         <div className="row">
           <div className="row-inner">
@@ -115,6 +110,7 @@ function CommandLine({ status, install }: ReturnType<typeof useCommandLine>) {
           </div>
         </div>
       </div>
+      <p className="group-note">{tr("供 agent 在终端使用")}</p>
     </>
   );
 }

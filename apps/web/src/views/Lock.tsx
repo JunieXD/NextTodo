@@ -1,6 +1,6 @@
 // The privacy lock's screen, and its page of the settings (docs/ui/lock.md).
 
-import { ChevronRight, Globe, Monitor, Pencil } from "lucide-react";
+import { Globe, Monitor, Pencil } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api, app, phoneApp } from "../api/http";
 import type { Device } from "../api/types/Device";
@@ -29,7 +29,7 @@ import {
   usePrivacyLock,
   useWrongTries,
 } from "../lock";
-import { Copyable, Password, Select, Switch } from "../ui/controls";
+import { Action, Copyable, Password, Select, Switch } from "../ui/controls";
 import { focusAtOnce } from "../ui/focus";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon, Trash2 } from "../ui/icons";
@@ -375,8 +375,8 @@ export function LockPage() {
           <div className="group">
             <IdleRow lock={lock} />
             {app === "desktop" && <Switch label={tr("打开时锁定")} sub={tr("启动 App、关掉窗口后再打开时均锁定，不论闲置多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
-            <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
-            <Entry onClick={() => setOpen("code")}>{tr("更换恢复码")}</Entry>
+            <Action label={tr("修改 PIN")} onClick={() => setOpen("pin")} />
+            <Action label={tr("更换恢复码")} onClick={() => setOpen("code")} />
           </div>
           {lock.idle === null && (
             <p className="group-note">{app === "desktop" && lock.start ? tr("仅在立即锁定、远程锁定和打开 App 时锁定") : tr("仅在立即锁定和远程锁定时锁定")}</p>
@@ -474,20 +474,6 @@ function OtherDevices() {
       </div>
       {others.some((d) => d.pin === false) && <p className="group-note">{tr("未设隐私锁的设备锁定后，可用账号密码解锁，或在其他设备上远程解锁。")}</p>}
     </>
-  );
-}
-
-/** A row that opens a dialog. */
-function Entry({ onClick, children }: { onClick(): void; children: ReactNode }) {
-  return (
-    <button className="row" onClick={onClick}>
-      <div className="row-inner">
-        <span>{children}</span>
-        <span className="chev" style={{ marginLeft: "auto" }}>
-          <Icon of={ChevronRight} size={18} />
-        </span>
-      </div>
-    </button>
   );
 }
 

@@ -25,14 +25,12 @@ export function IcalSettings({ base }: { base: string | null }) {
   return (
     <>
       {error && <p className="form-error">{error}</p>}
-      <h2 className="group-title">
-        <span>{tr("日历订阅")}</span>
-        <span>{tr("在其他日历 App 中查看截止日期")}</span>
-      </h2>
+      <h2 className="group-title">{tr("日历订阅")}</h2>
       <div className="group">
         {base && <Links base={base} failed={failed} />}
         <SaveCalendar />
       </div>
+      <p className="group-note">{tr("在其他日历 App 中查看截止日期")}</p>
     </>
   );
 }

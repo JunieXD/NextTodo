@@ -1,6 +1,6 @@
 // The versions running, and updates: see docs/design/updates.md.
 
-import { ChevronRight, Copy, RefreshCw } from "lucide-react";
+import { Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { app, portable } from "../api/http";
@@ -16,7 +16,7 @@ import { useCopy } from "../ui/clipboard";
 import { Info, Switch } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
-import { Icon } from "../ui/icons";
+import { Icon, Onward } from "../ui/icons";
 import { AUTO_UPDATE, appVersion, check, failureText, install, newer, progressText, restart, useChecked, useChecking, usePending, useProgress, useWorker } from "../updates";
 import { Changelog } from "./Changelog";
 import { settingsUrl } from "./nav";
@@ -132,9 +132,7 @@ export function About() {
             <span className="folder-main">
               <span>{tr("更新日志")}</span>
             </span>
-            <span className="chev">
-              <Icon of={ChevronRight} size={18} />
-            </span>
+            <Onward />
           </div>
         </button>
         {app !== null && (

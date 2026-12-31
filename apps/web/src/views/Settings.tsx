@@ -1,6 +1,6 @@
 // What is on the settings' pages: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { ArrowLeftRight, ChevronRight } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
@@ -9,7 +9,7 @@ import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
 import { useSession, useView } from "../session";
-import { Icon } from "../ui/icons";
+import { Icon, Onward } from "../ui/icons";
 import { newer, usePending } from "../updates";
 import { About } from "./About";
 import { AiPage, useAiSummary } from "./AiSettings";
@@ -70,7 +70,7 @@ function SettingsHome() {
               <Entry onClick={open(s)}>
                 {s === "account" ? (
                   <>
-                    <span className="avatar" style={{ margin: 0 }}>
+                    <span className="avatar">
                       {[...card.name][0]}
                     </span>
                     <span className="folder-main">
@@ -118,9 +118,7 @@ function Entry({ onClick, children }: { onClick(): void; children: ReactNode }) 
     <button className="row" onClick={onClick}>
       <div className="row-inner">
         {children}
-        <span className="chev">
-          <Icon of={ChevronRight} size={18} />
-        </span>
+        <Onward />
       </div>
     </button>
   );

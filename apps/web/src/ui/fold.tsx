@@ -1,10 +1,10 @@
 // What unfolds into place and folds away: the completed tasks at the bottom of a folder, the folders
 // in the tree (docs/ui.md#交互细节); Markdown cut short till unfolded.
 
-import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { type HTMLAttributes, type ReactNode, type Ref, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../i18n";
-import { Icon } from "./icons";
+import { Downward, Icon, Onward } from "./icons";
 
 type State = "open" | "opening" | "closing" | "closed";
 
@@ -30,9 +30,7 @@ export function RowFold({ label, open, instant, onToggle, children }: { label: s
       <button className={`row fold-row${open ? " open" : ""}`} onClick={onToggle}>
         <div className="row-inner">
           {label}
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
+          <Onward />
         </div>
       </button>
       <Fold open={open} instant={instant}>
@@ -42,9 +40,21 @@ export function RowFold({ label, open, instant, onToggle, children }: { label: s
   );
 }
 
+/** A group's title, after it `count`, how many it holds, as those that fold away have it; `children`, a button say, at its end. */
+export function GroupTitle({ as: Heading = "h2", label, count, className = "", children }: { as?: "h2" | "h3"; label: string; count?: string; className?: string; children?: ReactNode }) {
+  return (
+    <Heading className={`group-title ${className}`}>
+      <span>{label}</span>
+      {count && <span className="fold-count">{count}</span>}
+      {children}
+    </Heading>
+  );
+}
+
 /** A group's title that folds it away and back, as “接下来”'s groups: after it `count`, how many it holds,
  * folded or not, or `folded`, what it holds, only when folded (what is ticked in a filter's group, seen
- * when open); a `menu` before the arrow. An `h2`, or `as` a heading a level down. */
+ * when open); before the arrow, which stays at the end, in line with the others', a `menu` or a button. An `h2`, or `as` a
+ * heading a level down. */
 export function FoldTitle({
   as: Heading = "h2",
   label,
@@ -58,15 +68,16 @@ export function FoldTitle({
 }: { as?: "h2" | "h3"; label: string; open: boolean; count?: string; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
   const after = count ?? (open ? undefined : folded);
   return (
-    <Heading className={`group-title ${className}`} {...rest}>
+    <Heading className={`group-title folds ${className}`} {...rest}>
       <button className="fold-title" aria-expanded={open} onClick={onToggle}>
         {label}
         {after && <span className="fold-count">{after}</span>}
-        <span className="chev">
-          <Icon of={ChevronDown} size={16} />
-        </span>
       </button>
-      {menu}
+      {/* The title is pressed here too, but for the button. */}
+      <span className="fold-end">
+        {menu}
+        <Downward />
+      </span>
     </Heading>
   );
 }

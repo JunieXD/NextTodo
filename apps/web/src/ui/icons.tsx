@@ -11,6 +11,20 @@ export function Icon({ of: I, size = 20, width = 1.8 }: { of: LucideIcon; size?:
   return <I size={size} strokeWidth={width} aria-hidden />;
 }
 
+/** An arrow in a box as wide and high as it is drawn, the part `x y width height` of Lucide's 24: theirs leave a quarter blank on either
+ * side, which kept those that end a row off the line its switches and values end on (docs/ui.md#圆角间距阴影). */
+const arrow = (Drawn: LucideIcon, [x, y, width, height]: [number, number, number, number], scale: number) =>
+  function Arrow() {
+    return <Drawn className="chev" viewBox={`${x} ${y} ${width} ${height}`} width={width * scale} height={height * scale} strokeWidth={1.8} aria-hidden />;
+  };
+
+/** On a row that opens a page or a dialog. */
+export const Onward = arrow(lucide.ChevronRight, [8, 5, 8, 14], 3 / 4);
+/** On a row that opens a menu to pick from. */
+export const UpDown = arrow(lucide.ChevronsUpDown, [6, 3, 12, 18], 2 / 3);
+/** On a title that folds away what is under it, or a button of words that opens a menu. */
+export const Downward = arrow(lucide.ChevronDown, [5, 8, 14, 8], 2 / 3);
+
 /** The icons of the plugin's theme in use, by name: the addresses of their SVGs. */
 let themeIcons: ReadonlyMap<IconName, string> = new Map();
 const heard = new Set<() => void>();

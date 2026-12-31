@@ -1,7 +1,7 @@
 // The sidebar (docs/ui.md#布局): the pages as this device arranges them, the tree of folders and, at the foot, the user. On
 // a computer beside the page; on a phone it slides in over it (docs/ui/pages.md#手机上的左栏).
 
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, RefreshCw } from "lucide-react";
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Lock, RefreshCw } from "lucide-react";
 import { type ReactNode, type RefObject, useMemo, useRef } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import type { FilterPageId } from "../api/types/FilterPageId";
@@ -13,7 +13,7 @@ import { pageCounts, pagedFilters, readyIn, useFilter } from "../next-filter";
 import { useBuiltIn, usePrefs, useSession, useView } from "../session";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
-import { Icon } from "../ui/icons";
+import { Downward, Icon } from "../ui/icons";
 import type { PluginPageOf } from "../plugins/here";
 import { sidebarContents } from "../plugins/sidebar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
@@ -121,9 +121,7 @@ export function Sidebar({ search, searching = false, go }: { search: ReactNode; 
                   <div className="sb-label">
                     <button className="fold-title" aria-expanded={moreOpen} onClick={() => setGroupClosed(board.me, "sidebar-more", moreOpen)}>
                       {tr("更多")}
-                      <span className="chev">
-                        <Icon of={ChevronDown} size={16} />
-                      </span>
+                      <Downward />
                     </button>
                   </div>
                 </div>

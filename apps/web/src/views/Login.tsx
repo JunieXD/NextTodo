@@ -1,4 +1,4 @@
-import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
+import { Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { endReplaced, useAccounts } from "../accounts";
 import { NextTodo } from "../native";
@@ -14,7 +14,7 @@ import type { Session } from "../signed-in";
 import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";
-import { Icon } from "../ui/icons";
+import { Icon, Onward } from "../ui/icons";
 import { AccountsSheet } from "./accounts";
 import { UserError, sentences, tr } from "../i18n";
 
@@ -291,7 +291,7 @@ function Way({ icon, title, sub, disabled, onClick }: { icon: typeof Cloud; titl
         <b>{title}</b>
         <span>{sub}</span>
       </span>
-      <Icon of={ChevronRight} size={18} />
+      <Onward />
     </button>
   );
 }

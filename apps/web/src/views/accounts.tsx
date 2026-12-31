@@ -112,7 +112,7 @@ export function AccountsSheet({ session, onAdd, onClose }: { session: Session | 
             <div key={a.user.id} className="row prop-split">
               <div className="row-inner">
                 <button className="prop-main" disabled={busy} onClick={() => (here ? onClose() : run(tr("切换账号"), () => switchTo(a, session)))}>
-                  <span className="avatar" style={{ margin: 0 }}>
+                  <span className="avatar">
                     {[...name][0]}
                   </span>
                   <span className="folder-main">

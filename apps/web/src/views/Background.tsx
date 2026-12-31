@@ -1,7 +1,6 @@
 // In the phone apps: what reminders, and on Android the widget and the calendar, need from the system,
 // and where to grant it.
 
-import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import type { CalendarTarget, ReminderSettings } from "../mobile";
 import { calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile/calendar";
@@ -15,7 +14,7 @@ import { useSession, useView } from "../session";
 import { Select, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { openHelp } from "../ui/help";
-import { Icon } from "../ui/icons";
+import { Onward } from "../ui/icons";
 import { FolderChecks } from "./pickers";
 import { sentences, tr } from "../i18n";
 
@@ -322,7 +321,7 @@ function CalendarFolders() {
         <div className="row-inner">
           <span className="row-name">{tr("写入的文件夹")}</span>
           <span className="row-value long">{names}</span>
-          <Icon of={ChevronRight} size={16} />
+          <Onward />
         </div>
       </button>
       {picking && <FolderChecks title={tr("写入的文件夹")} picks={live} onChange={change} onClose={() => setPicking(false)} />}

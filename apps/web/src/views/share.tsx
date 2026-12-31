@@ -2,7 +2,7 @@
 // task. Adding and taking off people go to the server straight away rather than through the local
 // copy: who a username is, is only known there.
 
-import { ChevronDown, Eye, Pencil, UserMinus } from "lucide-react";
+import { Eye, Pencil, UserMinus } from "lucide-react";
 import { type CSSProperties, type FormEvent, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
@@ -17,7 +17,7 @@ import type { Board } from "../domain/board";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
-import { Icon } from "../ui/icons";
+import { Downward } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { besideGlyph } from "./folder-look";
 import { folderPageAt, folderUrl } from "./nav";
@@ -293,7 +293,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
                   ]}
                 >
                   {ROLES[roleOf(id)]}
-                  <Icon of={ChevronDown} size={16} />
+                  <Downward />
                 </MenuButton>
               ) : (
                 <span className="share-role">{ROLES[roleOf(id)]}</span>

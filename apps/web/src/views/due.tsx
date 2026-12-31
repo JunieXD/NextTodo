@@ -2,7 +2,6 @@
 // start of its span, and when it can be done from, each with a month to pick the day in and a row for the time
 // (day-time.tsx). What each change comes to is worked out in domain/dates-draft.ts.
 
-import { ChevronRight } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Repeat } from "../api/types/Repeat";
 import type { TaskFields } from "../domain/apply";
@@ -43,7 +42,7 @@ import { useView } from "../session";
 import { Seg, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { useNow, usePicks } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Icon, Onward } from "../ui/icons";
 import { Calendar, Controls, TimeRow } from "./day-time";
 import { Reminders } from "./remind";
 import { RepeatRows } from "./repeat-rows";
@@ -274,7 +273,7 @@ function FromRow({ d, t, now, elsewhere, onChange, onFrom }: Pick<PaneProps, "d"
       <div className="row-inner">
         {tr("开始")}
         <span className="row-value">{from.on ? formatDue({ date: plus(d.repeat.date, -from.days), ...(from.time && { time: from.time }) }, now) : none}</span>
-        <Icon of={ChevronRight} size={16} />
+        <Onward />
       </div>
     </button>
   );

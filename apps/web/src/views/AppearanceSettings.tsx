@@ -8,7 +8,6 @@ import type { WeekStart } from "../api/types/WeekStart";
 import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
 import { useBuiltIn, usePrefs, useSession, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
 import { app, desktopOs } from "../api/http";
 import { baseOf, changeIcon, currentIcon, follow, following, iconChanges } from "../app-icon";
 import { keepPicture } from "../backdrop";
@@ -46,7 +45,7 @@ import { REGIONS, regionName } from "../domain/holidays";
 import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
-import { Icon } from "../ui/icons";
+import { Onward } from "../ui/icons";
 import { later } from "../ui/later";
 import { deviceZone } from "../time-zone";
 import { zoneName } from "./zone-name";
@@ -227,9 +226,7 @@ export function Appearance() {
               {zone !== undefined && zoneName(zone) !== here && <span className="folder-sub">{tr("这台设备是{{zone}}", { zone: here })}</span>}
             </span>
             <span className="row-value long">{zone === undefined ? tr("跟随设备") : zoneName(zone)}</span>
-            <span className="chev">
-              <Icon of={ChevronRight} size={18} />
-            </span>
+            <Onward />
           </div>
         </button>
         {holidays && (

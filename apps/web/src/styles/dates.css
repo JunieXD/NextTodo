@@ -42,6 +42,7 @@
 /* The month with titles and the time grid as wide as the quick add above them: its 28 in from the column's
    edges, less the 12 the column scrolls in by. */
 .desk .cal-page:is(.time, .titles) { margin-inline: 16px; }
+.desk .cal-page.titles > .cal-day { margin-inline: -16px; }
 /* Sideways is the page's own, to turn it; up and down scroll. */
 .cal-swipe { touch-action: pan-y pinch-zoom; }
 .cal-bar { display: flex; align-items: center; gap: 4px; min-height: 40px; margin: 14px 16px 6px; scroll-margin-top: 14px; }
@@ -129,7 +130,7 @@
 .cal-mini .heat-3::before { opacity: .7; }
 .cal-mini .heat-4::before { opacity: 1; }
 .cal-mini [aria-current="date"], :where([data-keys]) .cal-mini button:focus-visible { box-shadow: 0 0 0 1.5px var(--primary); }
-.cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 20px 0 32px; }
+.cal-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 24px 0 32px; }
 .cal-day-head .icon-btn { margin: -10px 0; }
 .cal-date { margin: 0; font-size: 16px; font-weight: 600; }
 .cal-lunar { margin-left: 8px; font-size: 14px; font-weight: var(--text-weight); color: var(--on-surface-variant); }

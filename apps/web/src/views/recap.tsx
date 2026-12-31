@@ -16,7 +16,7 @@ import { useBuiltIn, useView, useWeekStart } from "../session";
 import { copyText } from "../ui/clipboard";
 import { Seg } from "../ui/controls";
 import { Tip, useFeedback } from "../ui/feedback";
-import { Cut } from "../ui/fold";
+import { Cut, GroupTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
 import { Description } from "../ui/lazy-markdown";
 import { useTaskActions } from "./actions";
@@ -192,21 +192,13 @@ export function RecapBody({ now }: { now: Date }) {
       )}
     </Fragment>
   );
-  const part = (name: string, count: number, look = "") => (
-    <h2 className={`group-title recap-part${look}`}>
-      <span>{name}</span>
-      <span>{tr("{{count}} 项", { count })}</span>
-    </h2>
-  );
+  const part = (name: string, count: number, look = "") => <GroupTitle className={`recap-part${look}`} label={name} count={tr("{{count}} 项", { count })} />;
   const folders = <T extends { task: Task }>(list: T[], item: (x: T) => ReactNode) =>
     byFolder(list).map((group) => {
       const folder = group[0].task.folder_id;
       return (
         <section key={folder ?? "root"}>
-          <h3 className="group-title">
-            <span>{board.place(folder)}</span>
-            <span>{tr("{{count}} 项", { count: group.length })}</span>
-          </h3>
+          <GroupTitle as="h3" label={board.place(folder)} count={tr("{{count}} 项", { count: group.length })} />
           <div className="group">{group.map(item)}</div>
         </section>
       );

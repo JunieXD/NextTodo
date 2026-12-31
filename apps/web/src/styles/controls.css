@@ -38,6 +38,8 @@
    on the left: one that removes something, or goes another way. */
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 22px 16px 0; }
 .actions :is(.danger-text, .apart) { margin-right: auto; }
+/* Its words where the title over it starts. */
+.actions > .text-btn:first-child { margin-left: -14px; }
 /* Its own height, not more, to scroll within `.app`: with the keyboard up, the form's end too. */
 .login { height: calc(100 * var(--dvh)); display: grid; place-items: center; padding: calc(24px + var(--safe-top)) 0 calc(24px + var(--safe-bottom)); overflow-y: auto; }
 .login-card { width: min(420px, 100%); }
@@ -196,7 +198,7 @@
 @media (pointer: fine) {
   .menu { min-width: 180px; padding: 4px; border-radius: 12px; }
   .menu-item { min-height: 32px; gap: 10px; padding: 5px 10px; border-radius: 8px; font-size: 14px; }
-  .menu-item :is(svg, .plugin-icon) { width: 16px; height: 16px; }
+  .menu-item :is(svg:not(.chev), .plugin-icon) { width: 16px; height: 16px; }
   .menu-line { margin: 4px 10px; }
   .menu-tile { height: 48px; gap: 3px; border-radius: 8px; }
   .menu-tile svg { width: 18px; height: 18px; }
@@ -210,7 +212,6 @@
 .box:is([data-checked="true"], [data-checked="mixed"]) { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 /* Rows of settings in a panel, the value of each on the right; those that open a menu with a chevron. */
-.group.settings { --sep-left: 16px; }
 /* The parts of the 页面 list, headings among its rows (views/pages.tsx). */
 .group.settings > .row.part { padding: 14px 16px 4px; background: var(--group-bg); font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .group.settings > .row.part::before, .group.settings > .row.part + .row::before { display: none; }
@@ -233,7 +234,6 @@
 .keys.none { color: var(--on-surface-variant); }
 .keys.taking, :where([data-keys]) .keys:focus-visible { border-color: var(--primary); outline: none; }
 .keys.taking { color: var(--primary); }
-.row.pick > .row-inner > svg { margin-left: -4px; color: var(--outline); flex: none; }
 /* The name keeps its width, but for a long one or in large text, which takes more lines; a long value, such as the names of folders,
    is cut short instead. */
 .row-name { flex: none; max-width: 70%; }
@@ -256,13 +256,13 @@ label.row.off > .row-inner { opacity: .5; }
 .tip { max-height: var(--radix-popper-available-height); overflow: hidden; z-index: 70; max-width: var(--radix-tooltip-content-available-width); overflow-wrap: anywhere; padding: 6px 10px; border-radius: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 13px; line-height: 1.3; box-shadow: var(--shadow-1); pointer-events: none; }
 .tip[data-state$="open"] { animation: fade .12s; }
 .tip kbd { margin-left: 8px; font: inherit; opacity: .7; }
-.group.record { margin: 22px 16px 0; --sep-left: 16px; }
+.group.record { margin: 22px 16px 0; }
 
 /* Tips at the top of “接下来”: the Android app's first-start one, the start time one. */
 .tip-card { margin: 8px 16px 4px; padding: 14px 16px 6px; border-radius: 14px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; line-height: 1.5; }
-.tip-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-top: 4px; }
+.tip-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin: 4px -14px 0 0; }
 /* On an archived folder's page, with the way back beside what it says (docs/ui.md#已归档的文件夹). */
-.tip-card.archived { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 6px 6px 16px; }
+.tip-card.archived { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 6px 2px 6px 16px; }
 .tip-card.archived .text-btn { flex: none; }
 .desk .tip-card.archived { margin: -2px 28px 8px; }
 

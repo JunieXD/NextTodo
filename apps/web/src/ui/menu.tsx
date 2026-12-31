@@ -1,14 +1,14 @@
 // Menus of actions, alike whether a "…" button or a right click opens them; and the browser's own menu
 // only where it helps, on text.
 
-import { Check, ChevronRight, type LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { DropdownMenu, Slot } from "radix-ui";
 import { Fragment, type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useBack } from "./back";
 import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { unlessTaken, useFocusBack } from "./focus";
-import { Back, Ellipsis, Icon } from "./icons";
+import { Back, Ellipsis, Icon, Onward } from "./icons";
 
 /** Something to do, or a page of more: choosing it shows `items` in the menu's place, under a way back
  * (docs/ui.md#其他). */
@@ -95,7 +95,7 @@ function Items({ items }: { items: MenuItem[] }) {
               )}
               {item.items && (
                 <span className="tick more">
-                  <Icon of={ChevronRight} size={18} />
+                  <Onward />
                 </span>
               )}
             </Item>

@@ -35,9 +35,9 @@
 :root[data-theme="plain"] .group-note { margin-inline: 16px; }
 :root[data-theme="plain"] .large-title { --size: 34px; font-weight: 800; letter-spacing: -.03em; }
 :root[data-theme="plain"] .screen.first .large-title { --size: 30px; }
-:root[data-controls="plain"] .check { width: 22px; height: 22px; border-width: 1.5px; }
+:root[data-controls="plain"] .check { width: 22px; height: 22px; margin-inline: 1px; border-width: 1.5px; }
 :root[data-controls="plain"] .check.ready:not(.fc) { border-color: var(--outline); }
-:root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); margin-left: 1px; }
+:root[data-controls="plain"] .rail-list .check { top: calc(50% - 11px); }
 :root[data-theme="plain"] .tabbar { background: var(--bar-bg); box-shadow: 0 -.5px 0 var(--outline-variant); }
 :root[data-controls="plain"] .tab { gap: 1px; font-size: 11px; }
 :root[data-theme="plain"] .quick-add { border-radius: 14px; background: var(--surface-container); box-shadow: none; }
@@ -97,7 +97,7 @@
    widget, which is in its own colour. */
 :root[data-theme="paper"]:not(.in-widget) :is(.cal-page:is(.time, .titles:not(.fill)) .cal-bar, .cal-page.titles:not(.fill) .cal-week, .cal-page[data-stuck] .cal-row.on, .tg-head, .settings-page > .widget-stage) { background-image: var(--grain); }
 :root[data-theme="paper"] .large-title, :root[data-theme="paper"] .main-title { font-weight: 700; letter-spacing: .04em; }
-:root[data-theme="paper"] .group-title { margin: 24px 30px 8px; font-size: 14px; letter-spacing: .1em; }
+:root[data-theme="paper"] .group-title { margin-top: 24px; font-size: 14px; letter-spacing: .1em; }
 /* A card of paper, its lines across it. */
 :root[data-theme="paper"] .group { --sep-across: 0px; border-radius: var(--r-card); box-shadow: var(--paper-edge); }
 /* The margin of a page, between the boxes and the titles, as far in as the rail goes. */
@@ -176,7 +176,6 @@
 :root[data-theme="glass"] :is(.group, .modal, .sheet-pane, .drawer, .editor, .dialog, .menu) { box-shadow: var(--glass-edge), var(--glass-shadow); }
 :root[data-theme="glass"] .menu { -webkit-backdrop-filter: var(--glass); backdrop-filter: var(--glass); }
 :root[data-theme="glass"] .group { border-radius: var(--r-card); -webkit-backdrop-filter: var(--card-glass); backdrop-filter: var(--card-glass); }
-:root[data-theme="glass"] .group-title { margin-inline: 30px; }
 /* What opens over the page is glass as thick as to be solid, tinted as the background is (`--pane-backdrop`, theme.ts): frosted,
    it would have to be so anew each frame as it slides, which took a third of the frames on phones, or change its colour
    as it stops (docs/ui/themes.md#玻璃). */

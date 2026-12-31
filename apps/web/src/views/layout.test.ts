@@ -411,6 +411,11 @@ describe.skipIf(!SERVER || !WEB)("everything has room", () => {
     const browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
     const line = "width: 80px; margin: 0; overflow: hidden; white-space: nowrap";
+    const row = (end = 16, icon = '<svg width="24" height="24"></svg>', last = '<i role="switch" style="margin-left: auto; width: 40px"></i>') =>
+      `<div class="row" style="position: relative; display: flex; padding: 0 ${end}px 0 16px">${icon}行${last}</div>`;
+    const lines = (from: number) => `<style>.row + .row::before { content: ""; position: absolute; left: ${from}px; right: 0; height: .5px }</style>`;
+    /** Two rows of a list, their words at 40, with the line between them at `from` and the second's switch ending `end` from the edge. */
+    const list = (from: number, end: number) => `${lines(from)}${row()}${row(end)}`;
     const pages: [string, RegExp | null][] = [
       ['<div style="width: 400px">宽</div>', /^the page is wider than the window: 4\d\d > 320 by div/],
       ['<div class="scroll" style="width: 200px; overflow: auto"><p style="width: 240px">宽</p></div>', /^scroll scrolls sideways: 240 > 200 by p/],
@@ -426,6 +431,13 @@ describe.skipIf(!SERVER || !WEB)("everything has room", () => {
       ['<div role="alertdialog" style="position: fixed; top: 600px; height: 60px">低</div>', /^alertdialog out of the window/],
       ['<div style="position: fixed; inset: 0; overflow: auto"><div role="dialog" style="height: 900px; transform: translateY(-40px)"></div></div>', /^dialog out of the window/],
       ['<b style="position: absolute">上面</b><b style="position: absolute">下面</b>', /^text over text/],
+      [list(16, 16), /^the line over div.row “行” starts at 16, the words at 40/],
+      [list(40, 24), /^div.row “行” ends 24 from the edge/],
+      [list(40, 16), null],
+      // Its words by those of the row over it in its own group, and none by a theme's icon, whose shape isn't known.
+      [`${lines(16)}<div class="group">${row(16, "")}${row()}</div>`, null],
+      [`${lines(40)}<div class="group">${row(16, "")}</div><div class="group"><div class="row" style="display: flex; justify-content: center">中</div>${row()}</div>`, null],
+      [row(22, "", '<b class="icon-btn" style="margin-left: auto"><svg class="theme-icon" width="24" height="24"></svg></b>'), null],
       // Ended with a “…”, left out by whole lines, to be scrolled to, and under a bar.
       [`<p style="${line}; text-overflow: ellipsis">一行放不下的很多字</p>`, null],
       ['<p style="width: 80px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2">两行也放不下的很多很多很多字</p>', null],

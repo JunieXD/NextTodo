@@ -3,7 +3,7 @@
 // that delete something, to restore it; or those a search finds. As the `log` tool gives them, fetched from the
 // top again as changes come in, and undone by the `undo` tool: the local log has only the latest.
 
-import { Archive, ArchiveRestore, ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, Ban, Check, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "wouter";
 import { api } from "../api/http";
@@ -16,7 +16,7 @@ import { Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useNow } from "../ui/hooks";
-import { Icon, Plus, Repeat, Search, Trash2, Undo2 } from "../ui/icons";
+import { Downward, Icon, Plus, Repeat, Search, Trash2, Undo2 } from "../ui/icons";
 import { type LogGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { LookValue } from "./folder-look";
 import { tr } from "../i18n";
@@ -395,7 +395,7 @@ function Burst({ run, open, onToggle, when, row }: { run: LogBatch[]; open: bool
           </span>
           <span className="log-time">
             {when}
-            <Icon of={ChevronDown} size={14} />
+            <Downward />
           </span>
         </button>
       </div>

@@ -1,7 +1,7 @@
 // Local mode on the app page (docs/local/web.md): the page before the data is first used, the banners
 // over the app while the data may be lost and when a backup is due, and the settings card.
 
-import { ChevronRight, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import * as backups from "../browser/backup";
 import * as browser from "../browser/link";
@@ -14,7 +14,7 @@ import { Action, Select } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { useCopy } from "../ui/clipboard";
 import { Help } from "../ui/help";
-import { Icon } from "../ui/icons";
+import { Icon, Onward } from "../ui/icons";
 import { Brand } from "./Login";
 import { BETWEEN, tr } from "../i18n";
 
@@ -260,7 +260,7 @@ export function WebBanners() {
             <button className="banner warn" onClick={() => setExplaining(true)}>
               <Icon of={TriangleAlert} size={18} />
               <span>{tr("数据可能丢失，仅供体验")}</span>
-              <Icon of={ChevronRight} size={18} />
+              <Onward />
             </button>
           )}
           {suggest && (

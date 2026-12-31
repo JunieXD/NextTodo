@@ -2,7 +2,7 @@
 // (docs/ui/next.md#接下来的筛选, docs/design/tags.md#星标, docs/design/tags.md#筛选, docs/design/plugins/runtime.md): the button in their
 // title rows, its panel, and the filters kept to switch to, which may be pages too (docs/ui/pages.md#筛选页面).
 
-import { ChevronRight, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import type { Filter } from "../api/types/Filter";
@@ -59,7 +59,7 @@ import { CheckRow, Seg, Select, Stepper, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useReveal } from "../ui/reveal";
-import { Icon, ListFilter, Plus, Search, X } from "../ui/icons";
+import { Icon, ListFilter, Onward, Plus, Search, X } from "../ui/icons";
 import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { BadgeTag } from "./badges";
 import { NameField, NameInput } from "./name-field";
@@ -560,9 +560,7 @@ function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
                     <span>{f.name}</span>
                     {sub && <span className="folder-sub">{sub}</span>}
                   </span>
-                  <span className="chev">
-                    <Icon of={ChevronRight} size={18} />
-                  </span>
+                  <Onward />
                 </div>
               </button>
             );

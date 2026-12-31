@@ -1,7 +1,7 @@
 // The account's settings (docs/ui/settings.md): the display name, the password, the devices signed in, signing out, and backups;
 // connected to a desktop in local mode, the devices and signing out (docs/local/lan.md#和别的功能).
 
-import { ChevronRight, Monitor } from "lucide-react";
+import { Monitor } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, OFFLINE, api, fetchExport, native } from "../api/http";
@@ -14,7 +14,7 @@ import { isoDate } from "../domain/dates";
 import { checkDisplayName, checkUsername } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
-import { Icon, Plus } from "../ui/icons";
+import { Icon, Onward, Plus } from "../ui/icons";
 import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
@@ -107,7 +107,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const now = new Date();
   const identity = (
     <>
-      <span className="avatar" style={{ margin: 0 }}>
+      <span className="avatar">
         {[...user.display_name][0]}
       </span>
       <span className="folder-main">
@@ -129,27 +129,11 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
             <button className="row" onClick={rename}>
               <div className="row-inner">
                 {identity}
-                <span className="chev">
-                  <Icon of={ChevronRight} size={18} />
-                </span>
+                <Onward />
               </div>
             </button>
-            <button className="row" onClick={changeUsername}>
-              <div className="row-inner">
-                <span>{tr("修改用户名")}</span>
-                <span className="chev" style={{ marginLeft: "auto" }}>
-                  <Icon of={ChevronRight} size={18} />
-                </span>
-              </div>
-            </button>
-            <button className="row" onClick={() => setPassword(true)}>
-              <div className="row-inner">
-                <span>{tr("修改密码")}</span>
-                <span className="chev" style={{ marginLeft: "auto" }}>
-                  <Icon of={ChevronRight} size={18} />
-                </span>
-              </div>
-            </button>
+            <Action label={tr("修改用户名")} onClick={changeUsername} />
+            <Action label={tr("修改密码")} onClick={() => setPassword(true)} />
           </>
         )}
       </div>

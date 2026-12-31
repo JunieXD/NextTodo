@@ -27,7 +27,7 @@ import { useKept, useKeptOn } from "../kept";
 import { NO_FILTER, type NextFilter, type PagedFilter, doneIn, endedIn, foldersGone, narrows, narrowsWithin, readyIn, setFilter, useListedBy, waitingIn } from "../next-filter";
 import { Batches, More, ROWS_AT_ONCE } from "../ui/batches";
 import { useDrawn } from "../ui/places";
-import { Fold, FoldTitle, RowFold } from "../ui/fold";
+import { Fold, FoldTitle, GroupTitle, RowFold } from "../ui/fold";
 import { Select, Seg } from "../ui/controls";
 import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
@@ -497,8 +497,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
       <PluginPanels at="folder" folder={folder} />
       {(subs.length > 0 || folder === null) && (
         <>
-          <h2 className="group-title">
-            <span>{tr("文件夹")}</span>
+          <GroupTitle label={tr("文件夹")}>
             {unfolded && (
               <Tip label={tr("全部收起")}>
                 <button className="icon-btn fold-all" onClick={() => foldAway(board.me, under(listed))}>
@@ -506,7 +505,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
                 </button>
               </Tip>
             )}
-          </h2>
+          </GroupTitle>
           <FolderList folder={folder} folders={subs} depth={0} now={now} unfolding={unfolding} />
         </>
       )}
@@ -522,10 +521,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
       )}
       {open.length + done.length + jobs.length > 0 ? (
         <>
-          <h2 className="group-title">
-            <span>{tr("事项")}</span>
-            {!board.archived(folder) && <span>{tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })}</span>}
-          </h2>
+          <GroupTitle label={tr("事项")} count={board.archived(folder) ? undefined : tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })} />
           <div className="group tasks">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
             {open.length > 0 && <RailList {...tasks} show={show} board={board} now={now} selected={selected} actions={actions} />}
@@ -774,10 +770,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
     <>
       {folders.length > 0 && (
         <>
-          <h2 className="group-title">
-            <span>{tr("文件夹")}</span>
-            <span>{tr("{{count}} 个", { count: folders.length, context: "folders" })}</span>
-          </h2>
+          <GroupTitle label={tr("文件夹")} count={tr("{{count}} 个", { count: folders.length, context: "folders" })} />
           <div className="group">
             {folders.slice(0, few).map(folderRow)}
             {folders.length > few && (
@@ -790,10 +783,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
       )}
       {hits.length > 0 && (
         <>
-          <h2 className="group-title">
-            <span>{tr("事项")}</span>
-            <span>{tr("{{count}} 项", { count: hits.length })}</span>
-          </h2>
+          <GroupTitle label={tr("事项")} count={tr("{{count}} 项", { count: hits.length })} />
           <IntoGroup tasks={hits}>
             <Batches name="found">
               {hits.map((t) => (

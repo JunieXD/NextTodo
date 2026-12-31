@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { Check, ChevronDown, ChevronRight, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Lock, MousePointer2Off, RefreshCw } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "wouter";
@@ -24,7 +24,7 @@ import { ColorPicker } from "../ui/color-picker";
 import { Seg, Select, Switch } from "../ui/controls";
 import { forUser, Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
-import { Icon, Plus, X } from "../ui/icons";
+import { Icon, Onward, Plus, X } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook, useLockedInPlace, useThrough, useWidgetName } from "../widget";
 import { setZoom, useZoom } from "../zoom";
@@ -441,7 +441,7 @@ function PlacedWidgets() {
                 <Icon of={PAGE_OF[w.kind].icon} size={18} />
                 <span className="row-name">{w.name ?? kindOf(w)}</span>
                 <span className="row-value long">{w.kind !== "card" ? lists(w) : w.card ? cardName(w.card) : tr("未选择")}</span>
-                <Icon of={ChevronRight} size={16} />
+                <Onward />
               </div>
             </button>
           ))

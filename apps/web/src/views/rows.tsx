@@ -30,7 +30,7 @@ import { haptic } from "../ui/haptics";
 import { useWideWindow } from "../ui/hooks";
 import { useDrawn } from "../ui/places";
 import { Box, Check } from "../ui/controls";
-import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2, Undo2 } from "../ui/icons";
+import { Hourglass, Clock, Ellipsis, Icon, Inbound, Outbound, Paperclip, Repeat, Trash2, Undo2, Onward } from "../ui/icons";
 import { AttachmentChip } from "../ui/attachment-chip";
 import { type MenuItem, OpenMenu, type Rect, useRightClick } from "../ui/menu";
 import type { SwipeAction } from "../plugins/api";
@@ -753,9 +753,7 @@ export function FolderRow({
             </span>
             <span className="folder-sub">{sub}</span>
           </span>
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
+          <Onward />
         </div>
       </button>
     </FolderContextMenu>

@@ -469,7 +469,7 @@ function Page(p: {
     <AddSlotContext value={slot}>
       <header className={`main-head${p.narrow ? " narrow" : ""}${p.narrow === "calendar" ? " cal-narrow" : ""}`} data-tauri-drag-region="deep">
         {title !== undefined && (
-          <div>
+          <div className="head-title">
             <div className="crumbs">{crumbs}</div>
             <h1 className="main-title">
               {icon}

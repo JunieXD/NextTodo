@@ -1,6 +1,5 @@
 // Notes for AI organizing: what it keeps to, folder by folder from the root down (docs/ai.md#说明).
 
-import { ChevronRight } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { api } from "../api/http";
 import type { AiNote } from "../api/types/AiNote";
@@ -9,7 +8,7 @@ import type { Board } from "../domain/board";
 import { checkNoteText } from "../domain/text";
 import { useView } from "../session";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
-import { Icon, Plus } from "../ui/icons";
+import { Icon, Onward, Plus } from "../ui/icons";
 import { FolderPicker } from "./pickers";
 import { tr } from "../i18n";
 
@@ -135,9 +134,7 @@ export function AiNotes() {
             <span>{place(board, f)}</span>
             <span className="folder-sub">{t ?? tr("未设置")}</span>
           </span>
-          <span className="chev">
-            <Icon of={ChevronRight} size={18} />
-          </span>
+          <Onward />
         </div>
       </button>
     );

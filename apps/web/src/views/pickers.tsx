@@ -1,7 +1,7 @@
 // Panels for choosing: a folder or several, a task to link.
 
-import { Check, ChevronRight } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
+import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { Board, FolderPicks } from "../domain/board";
@@ -14,13 +14,16 @@ import { CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { Batches } from "../ui/batches";
 import { RowFold } from "../ui/fold";
-import { Back, Icon, Plus, Search } from "../ui/icons";
+import { Back, Icon, Onward, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
 import { Calendar } from "./day-time";
 import { FolderGlyph, besideGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
 import { tr } from "../i18n";
+
+/** A row `depth` folders in (styles/sheets.css). */
+const stepIn = (depth: number): CSSProperties => ({ "--in": `${depth * 16}px` });
 
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
@@ -49,8 +52,8 @@ export function FolderPicker({
   const row = (f: FolderId | null) => {
     const disabled = (mode === "move" && f === current) || (exclude !== undefined && !board.canMove(exclude, f));
     return (
-      <button key={f ?? "root"} className="row" disabled={disabled} onClick={() => (onPick(f), onClose())}>
-        <div className="row-inner" style={{ paddingLeft: 16 + depth(f) * 22 }}>
+      <button key={f ?? "root"} className="row" style={stepIn(depth(f))} disabled={disabled} onClick={() => (onPick(f), onClose())}>
+        <div className="row-inner">
           <FolderGlyph board={board} id={f} size={22} />
           <span className="folder-main">
             <span>
@@ -123,7 +126,7 @@ export function FolderCheckRows({ folders, picks, only = false, onChange }: { fo
         onTick={() => onChange(tickFolder(board, picks, f, ticked !== true))}
         only={only ? { on: alone(f), pick: () => onChange({ folders: [alone(f) ? null : f], except_folders: [] }) } : undefined}
         name={board.folderName(f)}
-        indent={16 + Math.max(0, board.depth(f) - 1) * 22}
+        style={stepIn(Math.max(0, board.depth(f) - 1))}
       >
         <FolderGlyph board={board} id={f} size={22} />
         <span className="folder-main">
@@ -245,9 +248,7 @@ export function TaskPicker({
           {at !== null && at !== top && (
             <button className="row" onClick={() => go(board.parent(at), "back")}>
               <div className="row-inner">
-                <span className="chev">
-                  <Icon of={Back} size={18} />
-                </span>
+                <Icon of={Back} />
                 <span className="folder-main">{tr("上一级")}</span>
               </div>
             </button>
@@ -260,9 +261,7 @@ export function TaskPicker({
                   <span>{besideGlyph(board, f.id)}</span>
                   <span className="folder-sub">{open(inside).length ? tr("{{count}} 项可选", { count: open(inside).length }) : tr("已完成 {{count}} 项", { count: inside.length })}</span>
                 </span>
-                <span className="chev">
-                  <Icon of={ChevronRight} size={18} />
-                </span>
+                <Onward />
               </div>
             </button>
           ))}

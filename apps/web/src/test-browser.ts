@@ -220,6 +220,42 @@ export function misplaced(page: Page, text: number) {
         if (upper >= 0 && !there.slice(upper, lower).some(painted)) found.push(`text over text: ${short(a.parent)} and ${short(b.parent)}`);
       }
     });
+
+    // Down a list (docs/ui.md#圆角间距阴影), but in a browser too old for the rules that see to it: the line over a row starts where its words
+    // do, or those over it with nothing before them; and what a row ends with is drawn up to 16 from the card's edge.
+    if (!CSS.supports("selector(:has(a))")) return found;
+    const starts = new Map<Element, number>();
+    for (const { parent, lines } of said) {
+      const row = parent.closest(".row");
+      const centred = row && [row, row.firstElementChild ?? row].some((e) => getComputedStyle(e).justifyContent === "center");
+      if (row && lines.length && !starts.has(row) && !centred && !parent.closest(".avatar, .person, .plugin-icon, .folder-glyph")) starts.set(row, lines[0].left - row.getBoundingClientRect().left);
+    }
+    /** Where what is drawn of `el` ends: less the blank Lucide leaves around an icon, and what a button of words has around them. */
+    const drawnTo = (el: Element) => {
+      const { left, width, right } = el.getBoundingClientRect();
+      if (el instanceof SVGSVGElement) {
+        const [at, box] = [el.getBBox(), el.viewBox.baseVal];
+        return left + ((at.x + at.width - box.x + parseFloat(getComputedStyle(el).strokeWidth) / 2) * width) / box.width;
+      }
+      return right - (el.matches(".text-btn, .select-text") ? parseFloat(getComputedStyle(el).paddingRight) : 0);
+    };
+    const rows = [...document.querySelectorAll(".row")].filter((row) => row.getClientRects().length);
+    rows.forEach((row, i) => {
+      const start = starts.get(row);
+      if (start === undefined) return;
+      const line = getComputedStyle(row, "::before");
+      // None over the first of a group, nor over one whose words don't start in line: centred ones.
+      const over = rows[i - 1]?.closest(".group") === row.closest(".group") ? starts.get(rows[i - 1]) : undefined;
+      // Without an icon or the like before them, words further in are those of a row that belongs to the one over it.
+      const led = [...row.querySelectorAll("svg, .check, .avatar, .person, .plugin-icon, .folder-glyph, .tag-dot, .dot")].some((e) => e.getBoundingClientRect().left - row.getBoundingClientRect().left < start);
+      const words = led && over !== undefined && over < 20 ? over : start;
+      const drawn = line.content !== "none" && line.display !== "none" && line.opacity !== "0" && parseFloat(line.height) < 2 && getComputedStyle(row).getPropertyValue("--sep-across") === "";
+      if (drawn && Math.abs(parseFloat(line.left) - words) > 2) found.push(`the line over ${short(row)} starts at ${Math.round(parseFloat(line.left))}, the words at ${Math.round(words)}`);
+      // A theme's own icon is a mask, its blank not known.
+      const ends = [...row.querySelectorAll('.icon-btn > svg:not(.theme-icon), svg.chev, [role="switch"], .seg, .stepper, .box, .text-btn, .select-text')].filter((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+      const end = Math.round(row.getBoundingClientRect().right - Math.max(...ends.map(drawnTo)));
+      if (end < 40 && Math.abs(end - 16) > 2) found.push(`${short(row)} ends ${end} from the edge, not 16`);
+    });
     return found;
   }, { large: text >= 2, LAYERS });
 }

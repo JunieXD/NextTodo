@@ -1,1 +1,0 @@
-import{Sd as e,vd as t}from"./app-BPVsIUGt.js";var n=(e,n,r=Date.now())=>new Intl.DateTimeFormat(t,{timeZone:e,timeZoneName:n}).formatToParts(r).find(e=>e.type===`timeZoneName`).value,r=t=>e(t)===null?t:n(t,t===`UTC`?`long`:`longGeneric`);export{n,r as t};

@@ -1,0 +1,1 @@
+export{t as Description}from"./Markdown-D8fa2Wb3.js";

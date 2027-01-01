@@ -1,0 +1,1 @@
+import{Ld as e,Md as t}from"./app-CrqbPOcw.js";var n=(e,n,r=Date.now())=>new Intl.DateTimeFormat(t,{timeZone:e,timeZoneName:n}).formatToParts(r).find(e=>e.type===`timeZoneName`).value,r=t=>e(t)===null?t:n(t,t===`UTC`?`long`:`longGeneric`);export{n,r as t};

@@ -239,6 +239,7 @@ App 里的文字和手机上别的 App 用同一个字体：用户在主题商�
 ## 测试
 
 - 网页端的逻辑（提醒时间计算、小组件列表）用 Vitest 测。
+- 提醒和小组件在手机上按的规则在核心库里，用 `cargo test` 测（`crates/core/tests/reminding.rs`、`widgets.rs`）；小组件在各种大小和字号下放不放得下，由[版面检查](android/widgets.md#版面检查)查。
 - 原生部分由 Android Lint 检查，`check.sh` 运行，有错误就不通过，警告不拦；要 JDK 21，见[构建和签名](#构建和签名)。
 - 原生部分在模拟器上实际操作验证：登录、同步、离线修改、提醒到点弹出、小组件显示和勾选、写入系统日历（用 `adb shell content query --uri content://com.android.calendar/events` 看写进去的日程）。
 - 小组件的点击还要在澎湃 OS 真机上验证：桌面处理列表点击的方式和原生不同，模拟器上测不出来。真机上装测试版（调试版的包名临时加后缀，和正式版并存），用 `adb reverse` 连本机的开发服务器，不碰正式数据。

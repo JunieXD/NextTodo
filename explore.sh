@@ -96,8 +96,10 @@ EOF
 cat > "$dir/pw" <<EOF
 #!/bin/sh
 # pw <device> <command> [args]: Playwright's agent CLI, one browser session a device.
+# A profile of its own: without one WebKit stores no files, as in a private window.
 device=\$1
 shift
+[ "\$1" != open ] || set -- "\$@" "--profile=$dir/profiles/\$device"
 cd '$dir' && PLAYWRIGHT_BROWSERS_PATH='${PLAYWRIGHT_BROWSERS_PATH:-}' exec '$repo/apps/web/node_modules/.bin/playwright' cli -s="$run-\$device" "\$@"
 EOF
 cat > "$dir/net" <<EOF

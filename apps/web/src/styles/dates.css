@@ -303,7 +303,7 @@
 .tg-ring { position: relative; flex: none; width: calc(12px * var(--text-scale)); height: calc(12px * var(--text-scale)); margin-top: calc(.5px * var(--text-scale)); border: 1.5px solid; border-radius: 50%; }
 .tg-ring::before { content: ""; position: absolute; inset: -8px; background: radial-gradient(circle, currentColor 9px, transparent 9.5px); opacity: 0; }
 @media (hover: hover) { .tg-ring:hover::before { opacity: .2; } }
-.tg-block.waiting .tg-ring { border-style: dashed; }
+.tg-ring.waits { border-style: dashed; }
 .tg-block:is(.done, .dropped) .tg-ring { background: currentColor; opacity: .55; }
 :is(.tg-block, .tg-label).merged { font-weight: 700; }
 /* On into hours folded away. */

@@ -505,6 +505,8 @@ function BlockButton({ block, label, timed, room, onOpen, onToggle, ...rest }: {
   const time = timed && (block.start ?? block.time);
   const look = useBlockLook()(block, time ? "tg-label timed" : label ? "tg-label" : room?.flat ? "tg-block flat" : "tg-block");
   const ringed = room?.ring && !choice.on && !block.later && !block.record && board.editable(block.task.folder_id);
+  // Of one overdue too, whose colours are those of that.
+  const waits = board.status(block.task) === "waiting";
   const press = (e: React.MouseEvent) => {
     e.stopPropagation();
     const can = choosable(board, [block]).length > 0;
@@ -528,7 +530,7 @@ function BlockButton({ block, label, timed, room, onOpen, onToggle, ...rest }: {
       aria-pressed={choice.on ? choice.has(id) : undefined}
       onClick={press}
     >
-      {ringed && <i ref={ring} className="tg-ring" />}
+      {ringed && <i ref={ring} className={waits ? "tg-ring waits" : "tg-ring"} />}
       {room ? <Said title={block.task.title} from={block.start} to={block.time!} part={block.part} room={room} /> : <span>{block.task.title}</span>}
       {time && <time>{time}</time>}
       {edges && block.part !== "tail" && <span className="tg-edge" data-edge="top" aria-hidden />}

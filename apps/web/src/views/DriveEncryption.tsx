@@ -38,7 +38,7 @@ export const dataWords = (about?: ReactNode): Words => ({
   title: tr("加密网盘中的数据"),
   about: (
     <>
-      {tr("加密后，网盘服务商也无法查看其中的内容；其他设备须输入密码后继续同步。")}
+      {tr("加密后，网盘服务商也无法查看其中的内容。只需在一台设备上开启，其他设备输入该密码即可同步。")}
       {about}
     </>
   ),
@@ -72,16 +72,24 @@ const Failure = ({ error }: { error: string }) =>
     </p>
   );
 
-/** One password typed in, given to `onDone` with the button that says `ok`. */
-function PasswordPanel({ title, label, about, ok, long, onDone, onBack, onClose }: { title: string; label: string; about: ReactNode; ok: string; long?: boolean; onDone(password: string): Promise<unknown> } & Way) {
+/** One password typed in, given to `onDone` with the button that says `ok`: one that `sets` it typed twice, as a slip would keep the data shut. */
+function PasswordPanel({ title, label, about, ok, sets, onDone, onBack, onClose }: { title: string; label: string; about: ReactNode; ok: string; sets?: boolean; onDone(password: string): Promise<unknown> } & Way) {
   const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
   const { busy, error, setError, run } = useAct(title);
   const form = useId();
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (long && [...password].length < SHORTEST) return setError(tr("密码至少 {{count}} 位", { count: SHORTEST }));
+    if (sets && [...password].length < SHORTEST) return setError(tr("密码至少 {{count}} 位", { count: SHORTEST }));
+    if (sets && again !== password) return setError(tr("两次输入不一致，请重新输入"));
     void run(() => onDone(password));
   };
+  const typed = (value: string, set: (value: string) => void) => ({
+    autoComplete: sets ? "new-password" : "off",
+    value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => (set(e.target.value), setError("")),
+    "aria-invalid": !!error,
+  });
   return (
     <Modal
       title={title}
@@ -93,7 +101,7 @@ function PasswordPanel({ title, label, about, ok, long, onDone, onBack, onClose 
           <button type="button" className="text-btn" onClick={onBack}>
             {tr("取消")}
           </button>
-          <button className="filled-btn" form={form} disabled={busy || !password}>
+          <button className="filled-btn" form={form} disabled={busy || !password || (sets && !again)}>
             {busy ? tr("正在连接网盘…") : ok}
           </button>
         </>
@@ -103,14 +111,23 @@ function PasswordPanel({ title, label, about, ok, long, onDone, onBack, onClose 
         <p className="empty">{about}</p>
         <label className={`field${error ? " error" : ""}`}>
           <span>
-            {label} {long && <span className="hint">{tr("至少 {{count}} 位", { count: SHORTEST })}</span>}
+            {label} {sets && <span className="hint">{tr("至少 {{count}} 位", { count: SHORTEST })}</span>}
           </span>
-          <Password autoComplete={long ? "new-password" : "off"} value={password} onChange={(e) => (setPassword(e.target.value), setError(""))} aria-invalid={!!error} />
+          <Password {...typed(password, setPassword)} />
         </label>
+        {sets && (
+          <label className={`field${error ? " error" : ""}`}>
+            <span>{tr("再次输入密码")}</span>
+            <Password {...typed(again, setAgain)} />
+          </label>
+        )}
       </form>
     </Modal>
   );
 }
+
+/** Where another device encrypted the data just before this one: what was set here opens nothing. */
+export const beaten = () => tr("其他设备先完成了加密，这台设备上设置的密码和恢复码未生效。请输入先完成加密的设备上设置的密码，或恢复码。");
 
 /** What opens the encrypted data, asked for where this device has no key to it. */
 export const OpenPanel = (p: { about: string; ok: string; onDone(password: string): Promise<unknown> } & Way) => (
@@ -147,7 +164,7 @@ export function EncryptPanels({ words, onDone, onBack, onClose }: { words: Words
   const [password, setPassword] = useState<string | null>(null);
   if (password !== null)
     return <CodePanel about={words.code} risk={words.risk} onKept={(recovery) => onDone({ password, recovery })} onBack={() => setPassword(null)} onClose={onClose} />;
-  return <PasswordPanel title={words.title} label={tr("密码")} about={words.about} ok={tr("下一步")} long onDone={async (p) => setPassword(p)} onBack={onBack} onClose={onClose} />;
+  return <PasswordPanel title={words.title} label={tr("密码")} about={words.about} ok={tr("下一步")} sets onDone={async (p) => setPassword(p)} onBack={onBack} onClose={onClose} />;
 }
 
 /** The rows that change what opens what is encrypted, and the panel one of them opens, to show in place of the one they are in. */
@@ -167,7 +184,7 @@ export function useSecrets(words: Words, change: (to: DriveSecrets) => Promise<u
     </>
   );
   if (open === "password")
-    return { rows, panel: <PasswordPanel title={tr("修改密码")} label={tr("新密码")} about={words.changed} ok={tr("保存")} long onDone={(password) => changed({ password }, tr("密码已修改"))} {...way} /> };
+    return { rows, panel: <PasswordPanel title={tr("修改密码")} label={tr("新密码")} about={words.changed} ok={tr("保存")} sets onDone={(password) => changed({ password }, tr("密码已修改"))} {...way} /> };
   if (open === "code")
     return { rows, panel: <CodePanel about={tr("点按“我已保存”后，旧的恢复码随即失效")} risk={words.risk} onKept={(recovery) => changed({ recovery }, tr("恢复码已更换"))} {...way} /> };
   return { rows, panel: null };

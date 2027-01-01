@@ -15,7 +15,6 @@ pub(crate) enum Created {
 #[derive(Debug)]
 pub(crate) enum Failed {
     /// It never reached the drive: nothing was done.
-    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "the browser reaches no drive"))]
     Unsent(String),
     /// Turned away, not done either, for asking too often: to be asked less.
     #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "the browser reaches no drive"))]
@@ -132,6 +131,8 @@ pub(crate) mod memory {
         Refused,
         /// No answer comes, and the write is done much later (`Store::late_ones_come`).
         Late,
+        /// The answer says it is done, and it is not.
+        NotKept,
     }
 
     #[derive(Clone, Copy)]
@@ -348,6 +349,7 @@ pub(crate) mod memory {
                     f(&mut files);
                     Err(Failed::Unknown("no answer".into()))
                 }
+                (Some(Fault::NotKept), _) => Ok(f(&mut files.clone())),
                 (None, Some(turned_away)) => {
                     self.refused.fetch_add(1, Ordering::SeqCst);
                     Err(turned_away("offline".into()))

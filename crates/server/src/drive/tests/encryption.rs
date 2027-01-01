@@ -13,7 +13,16 @@ fn by(password: &str) -> Encryption {
 
 impl Device {
     pub(super) async fn encrypt(&self, password: &str) -> Result<StatusCode, ApiError> {
-        encryption::put(State(self.st.clone()), self.session(), Json(by(password))).await
+        self.encrypt_by(by(password)).await
+    }
+
+    async fn encrypt_by(&self, by: Encryption) -> Result<StatusCode, ApiError> {
+        encryption::put(State(self.st.clone()), self.session(), Json(by)).await
+    }
+
+    /// Has something else open the data: `to` as the page sends it.
+    async fn opens_by(&self, to: serde_json::Value) -> Result<StatusCode, ApiError> {
+        encryption::patch(State(self.st.clone()), self.session(), Json(serde_json::from_value(to).unwrap())).await
     }
 
     pub(super) async fn decrypt(&self) -> Result<StatusCode, ApiError> {
@@ -198,7 +207,7 @@ async fn a_folder_is_looked_at_before_a_password_is_thought_of_for_it() {
 fn encrypting_goes_on_wherever_it_was_cut_short() {
     // Each on a thread of its own, being one after another a while.
     let through = std::thread::scope(|s| {
-        let cases = (1..=17).flat_map(|n| [(n, false), (n, true)]);
+        let cases = (1..=21).flat_map(|n| [(n, false), (n, true)]);
         let run = |n, lost| {
             let alone = tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap();
             alone.block_on(cut_short_after(n, lost))
@@ -306,14 +315,20 @@ async fn of_two_devices_encrypting_at_once_the_first_does_and_what_the_other_put
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     let gate = a.view.gate_next_write_in("snapshots");
-    a.encrypt("the first one's").await.unwrap();
+    let late = "AAAA-BBBB-CCCC-DDDD";
+    a.encrypt_by(Encryption { password: "the late one's".into(), recovery: late.into() }).await.unwrap();
     arrived(gate.arrived).await;
-    b.encrypt("the other one's").await.unwrap();
+    b.encrypt("the first one's").await.unwrap();
     b.there().await;
     gate.open.send(()).unwrap();
     a.locked().await;
-    assert_eq!(a.unlock("the first one's").await.unwrap_err().code(), "invalid");
-    a.unlock("the other one's").await.unwrap();
+    // For its page to say so: what was set here opens nothing.
+    let shown = async || serde_json::to_value(setup::get(State(a.st.clone()), a.session()).await.unwrap().0).unwrap();
+    assert_eq!(shown().await["moving"]["encrypted"], true);
+    for its_own in ["the late one's", late] {
+        assert_eq!(a.unlock(its_own).await.unwrap_err().code(), "invalid");
+    }
+    a.unlock("the first one's").await.unwrap();
     all_same(&devices).await;
     assert_eq!(a.generation(), b.generation());
     for d in [a, b] {
@@ -522,21 +537,94 @@ async fn an_encrypted_history_goes_on_in_plain_only_where_someone_with_its_key_h
 async fn a_new_password_or_recovery_code_takes_the_place_of_the_one_before_alone() {
     let (store, devices) = devices(1).await;
     let a = &devices[0];
-    let changed =
-        async |to: serde_json::Value| encryption::patch(State(a.st.clone()), a.session(), Json(serde_json::from_value(to).unwrap())).await;
-    assert_eq!(changed(json!({ "password": "another one" })).await.unwrap_err().code(), "conflict");
+    assert_eq!(a.opens_by(json!({ "password": "another one" })).await.unwrap_err().code(), "conflict");
     a.encrypt(PASSWORD).await.unwrap();
     a.there().await;
     let opens = async |secret: &str| {
         let r = alone(&store).joined(&store, with(Some(secret))).await;
         r.map_err(|e| assert_eq!(e.code(), "invalid")).is_ok()
     };
-    changed(json!({ "password": "another one" })).await.unwrap();
+    a.opens_by(json!({ "password": "another one" })).await.unwrap();
     assert_eq!([opens(PASSWORD).await, opens("another one").await, opens(CODE).await], [false, true, true]);
-    changed(json!({ "recovery": "AAAA-BBBB-CCCC-DDDD" })).await.unwrap();
+    a.opens_by(json!({ "recovery": "AAAA-BBBB-CCCC-DDDD" })).await.unwrap();
     assert_eq!([opens(CODE).await, opens("another one").await, opens("aaaabbbbccccdddd").await], [false, true, true]);
     for not_one in [json!({ "password": "short" }), json!({ "recovery": "AAAA-BBBB" })] {
-        assert_eq!(changed(not_one).await.unwrap_err().code(), "invalid");
+        assert_eq!(a.opens_by(not_one).await.unwrap_err().code(), "invalid");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_password_is_for_the_data_there_is_in_the_drive_now_or_for_none() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.encrypt(PASSWORD).await.unwrap();
+    a.there().await;
+    b.locked().await;
+    b.unlock(PASSWORD).await.unwrap();
+    all_same(&devices).await;
+    // It is encrypted anew while the other is away.
+    b.view.set_offline(true);
+    a.decrypt().await.unwrap();
+    a.there().await;
+    a.encrypt("the one from now on").await.unwrap();
+    a.there().await;
+    b.view.set_offline(false);
+    assert_eq!(b.opens_by(json!({ "password": "another one" })).await.unwrap_err().code(), "conflict");
+    b.locked().await;
+    assert_eq!(b.unlock("another one").await.unwrap_err().code(), "invalid");
+    b.unlock("the one from now on").await.unwrap();
+    all_same(&devices).await;
+    b.opens_by(json!({ "password": "another one" })).await.unwrap();
+    assert!(alone(&store).joined(&store, with(Some("another one"))).await.is_ok());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_password_changed_before_the_app_noted_that_the_first_generation_is_there_stays() {
+    let store = Arc::new(Store::default());
+    let a = alone(&store);
+    let gate = a.view.gate_next_write_in("snapshots");
+    setup::turn_on(&a.st, &a.dir, setup::TurnOn { encryption: Some(by(PASSWORD)), ..on(false) }, a.view.clone()).await.unwrap();
+    arrived(gate.arrived).await;
+    let settings = std::fs::read(a.dir.join("sync.json")).unwrap();
+    gate.open.send(()).unwrap();
+    until(|| !a.drive().status().enabling).await;
+    a.opens_by(json!({ "password": "another one" })).await.unwrap();
+    // As if it had stopped in between.
+    a.drive().stop().await;
+    std::fs::write(a.dir.join("sync.json"), settings).unwrap();
+    a.db().hold(|c| c.execute("UPDATE sync_state SET made = 0", [])).unwrap();
+    a.start().await;
+    until(|| !a.drive().status().enabling).await;
+    a.made(task("再次打开后加的")).await.unwrap();
+    a.synced().await;
+    assert_eq!(alone(&store).joined(&store, with(Some("another one"))).await.unwrap().titles(), a.titles());
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_is_encrypted_with_a_key_the_drive_did_not_keep() {
+    let (store, devices) = devices(1).await;
+    let a = &devices[0];
+    a.made(task("一")).await.unwrap();
+    a.synced().await;
+    // Of the two it is wrapped in, one at a time.
+    for nth in 0..2 {
+        let mut gate = a.view.gate_next_write_in("keys");
+        a.encrypt(PASSWORD).await.unwrap();
+        arrived(gate.arrived).await;
+        for _ in 0..nth {
+            let next = a.view.gate_next_write_in("keys");
+            gate.open.send(()).unwrap();
+            gate = next;
+            arrived(gate.arrived).await;
+        }
+        a.view.fail_writes([Fault::NotKept]);
+        gate.open.send(()).unwrap();
+        a.there().await;
+        for secret in [PASSWORD, CODE] {
+            assert!(alone(&store).joined(&store, with(Some(secret))).await.is_ok(), "{nth}");
+        }
+        a.decrypt().await.unwrap();
+        a.there().await;
     }
 }
 

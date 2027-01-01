@@ -114,13 +114,14 @@ With encryption on, all the drive holds is ciphertext: neither its provider nor 
 2. Keep the recovery code it shows in a password manager, or write it down, then tap "I've saved it". It's shown only this once.
 3. Attachments are encrypted and uploaded again, which takes a while if there are many; on Nutstore's free plan, mind the traffic. You can go on using the app meanwhile; how far it is shows under "Encryption", where you can stop it too.
 
-Your other devices say "The data on the drive is encrypted; enter the password": enter it once in "Sync through a cloud drive" and they go on syncing. A new phone can join by QR code: tap "Add a device" on a device that syncs, then "Join by QR code" in "Sync through a cloud drive" on the phone, and scan it. The QR code holds the drive's password and the key, so don't take a screenshot of it or send it to anyone.
+Turn it on on one device only. The others say "The data on the drive is encrypted; enter the password": enter it once in "Sync through a cloud drive" and they go on syncing. A new phone can join by QR code: tap "Add a device" on a device that syncs, then "Join by QR code" in "Sync through a cloud drive" on the phone, and scan it. The QR code holds the drive's password and the key, so don't take a screenshot of it or send it to anyone.
 
 ::: warning Keep the password and the recovery code safe
 The password, the recovery code or any device still syncing: one of the three is enough to open the data on the drive. With every device lost, the password forgotten and the recovery code gone, no one can open it, and neither can we. If only one device syncs, take special care of the recovery code.
 :::
 
 - Forgot the password, with a device still syncing: tap "Change password" or "New recovery code" under "Encryption" there; the old one isn't asked for. The data on your devices isn't affected and works as usual.
+- If you set passwords on several devices, only the password and recovery code of the one that encrypted first work; the others say so. Not sure whose recovery code you saved? Tap "New recovery code" under "Encryption" and save that one.
 - What was uploaded before encryption may still be in the drive's own recycle bin and version history; clear it there if you need to.
 - Lost a device: change the drive's password (on Nutstore, delete that app password) and it can't reach the drive any more; then tap "Edit" in "Sync through a cloud drive" on your other devices and fill in the new one.
 - All devices need a version of the app that knows encryption; an older one stops when it comes to encrypted data and asks for an update first.

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -44,12 +45,20 @@ impl Keyring {
     pub(crate) fn put(&self, r: &dyn Remote, root: &str) -> Result<(), Failed> {
         let dir = format!("{root}{KEYS}");
         r.mkdir(&dir)?;
-        let there = r.list(&dir)?;
-        for (name, wrapped) in self.wrapped.iter().filter(|(name, _)| !there.contains(name)) {
-            r.create(&format!("{dir}/{name}"), &serde_json::to_vec(wrapped).expect("plain data"))?;
-        }
-        there.iter().filter(|name| !self.has(name)).try_for_each(|name| r.delete(&format!("{dir}/{name}")))
+        self.wrapped.iter().try_for_each(|(name, wrapped)| keep(r, &format!("{dir}/{name}"), wrapped))?;
+        r.list(&dir)?.iter().filter(|name| !self.has(name)).try_for_each(|name| r.delete(&format!("{dir}/{name}")))
     }
+}
+
+/// Has the drive keep `wrapped` at `path`, and sees that it does: with the key gone, all that is encrypted with it is.
+pub(super) fn keep(r: &dyn Remote, path: &str, wrapped: &Wrapped) -> Result<(), Failed> {
+    let body = serde_json::to_vec(wrapped).expect("plain data");
+    let kept = || Ok(r.get(path)?.is_some_and(|there| there == body));
+    if kept()? {
+        return Ok(());
+    }
+    r.replace(path, &body)?;
+    if kept()? { Ok(()) } else { Err(Failed::Unsent(tr!("网盘未能保存密钥文件"))) }
 }
 
 /// The drive with what is in folder `root`, which ends in `/`, encrypted with `key`, but for the keys there: each file as what is at its

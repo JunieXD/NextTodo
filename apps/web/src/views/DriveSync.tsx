@@ -6,6 +6,7 @@ import { useLocation } from "wouter";
 import { ApiError, api, harmonyComputer, inCard, phoneApp, webLocal } from "../api/http";
 import type { DriveConfig } from "../api/types/DriveConfig";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
+import type { DriveEncryption } from "../api/types/DriveEncryption";
 import type { DriveSync } from "../api/types/DriveSync";
 import type { Dropped } from "../api/types/Dropped";
 import type { LogBatch } from "../api/types/LogBatch";
@@ -17,7 +18,7 @@ import { useSession, useView } from "../session";
 import { Act, Action, Password, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
-import { EncryptPanels, EncryptionPanel, InvitePanel, OpenPanel, dataWords } from "./DriveEncryption";
+import { EncryptPanels, EncryptionPanel, InvitePanel, OpenPanel, beaten, dataWords } from "./DriveEncryption";
 import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Icon } from "../ui/icons";
 import { BETWEEN, sentences, tr } from "../i18n";
@@ -211,21 +212,27 @@ export function useSyncLine(sync: DriveSync | null): { text: string; warn: boole
 /** Turning syncing on, or how it goes, changing how to reach the drive and stopping it while it is on. */
 export function DriveSyncDialog({ onClose }: { onClose(): void }) {
   const [sync, load, now] = useDriveSync(true);
+  const { snack } = useFeedback();
   const [open, setOpen] = useState<"drive" | "encryption" | "invite" | null>(null);
   // Encrypted by another device meanwhile, it waits for what opens it: the others say what no longer holds.
   if (sync?.status?.locked && (open === "encryption" || open === "invite")) setOpen(null);
   if (!sync) return null;
   const back = () => setOpen(null);
+  const show = (what: typeof open) => {
+    setOpen(what);
+    // Another device may just have encrypted it: no other password is to be set here then.
+    if (what === "encryption") now(true).catch((e: unknown) => snack(forUser(tr("同步"), e)));
+  };
   // Each a panel of its own, its buttons in the footer.
   if (!sync.drive) return <DriveForm key={`${!!sync.saved}`} saved={sync.saved} stopped={sync.stopped} onForgotten={load} onCancel={onClose} onDone={onClose} />;
   if (open === "drive") return <DriveForm shown={sync.drive} onCancel={back} onDone={() => (back(), void load())} />;
   if (open === "encryption") return <EncryptionPanel sync={sync} load={load} onBack={back} onClose={onClose} />;
   if (open === "invite") return <InvitePanel encrypted={sync.encrypted !== null} onBack={back} onClose={onClose} />;
-  return <Syncing sync={sync} now={now} onOpen={setOpen} onChanged={load} onClose={onClose} />;
+  return <Syncing sync={sync} now={now} onOpen={show} onChanged={load} onClose={onClose} />;
 }
 
-/** What opens the drive's data, asked for by a device it was encrypted without. */
-function Unlock({ onDone }: { onDone(): void }) {
+/** What opens the drive's data, asked for by a device it was encrypted without; `late` where this one was to encrypt it itself. */
+function Unlock({ late, onDone }: { late: boolean; onDone(): void }) {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -244,6 +251,7 @@ function Unlock({ onDone }: { onDone(): void }) {
   };
   return (
     <form onSubmit={submit}>
+      <p className="empty">{late ? beaten() : tr("请输入开启加密的设备上设置的密码，或恢复码。")}</p>
       <label className={`field${error ? " error" : ""}`}>
         <span>{tr("密码或恢复码")}</span>
         <Password autoComplete="off" value={password} onChange={(e) => (setPassword(e.target.value), setError(""))} aria-invalid={!!error} />
@@ -304,7 +312,7 @@ function Syncing({ sync, now, onOpen, onChanged, onClose }: { sync: DriveSync; n
     >
       <p className={warn ? "form-error" : "empty"}>{text}</p>
       {sync.status?.locked ? (
-        <Unlock onDone={() => void onChanged()} />
+        <Unlock late={sync.moving?.encrypted === true} onDone={() => void onChanged()} />
       ) : (
         !sync.status?.enabling && (
           <div className="group">
@@ -370,8 +378,8 @@ function DriveForm({
   );
   const drive = useDriveFields(shown ?? saved ?? undefined, "NextTodo", error, () => setError(null), clears);
   const [encrypts, setEncrypts] = useState(false);
-  // What is asked next: what is to open the data, or what does.
-  const [next, setNext] = useState<"encrypt" | "open" | null>(null);
+  // What is asked next: what is to open the data, or what does, set on another device, `late` just before this one.
+  const [next, setNext] = useState<"encrypt" | "open" | "late" | null>(null);
   const join = async (config: DriveConfig, opens?: local.DriveOpens) => {
     const replace = (body: string) => {
       const plain = encrypts && !opens?.password ? `${body}${tr("网盘中的数据未加密，加入后可开启。")}` : body;
@@ -382,6 +390,11 @@ function DriveForm({
       onDone();
     }
   };
+  const encrypt = (encryption: DriveEncryption) =>
+    join(drive.config, { encryption }).catch((e: unknown) => {
+      if (!(e instanceof ApiError && e.code === "encrypted")) throw e;
+      setNext("late");
+    });
   const run = async (act: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -425,9 +438,9 @@ function DriveForm({
   };
   const form = useId();
   const back = () => setNext(null);
-  if (next === "encrypt") return <EncryptPanels words={dataWords()} onDone={(encryption) => join(drive.config, { encryption })} onBack={back} onClose={onCancel} />;
-  if (next === "open") {
-    const about = tr("先开启同步的设备已加密该文件夹中的数据，请输入在该设备上设置的密码，或恢复码。");
+  if (next === "encrypt") return <EncryptPanels words={dataWords()} onDone={encrypt} onBack={back} onClose={onCancel} />;
+  if (next) {
+    const about = next === "late" ? beaten() : tr("先开启同步的设备已加密该文件夹中的数据，请输入在该设备上设置的密码，或恢复码。");
     return <OpenPanel about={about} ok={tr("继续")} onDone={(password) => join(drive.config, { password })} onBack={back} onClose={onCancel} />;
   }
   return (

@@ -13,7 +13,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use super::Drive;
-use super::encrypted::{KEYS, Keyring};
+use super::encrypted::{KEYS, Keyring, keep};
 use super::place::{POINTER, Place};
 use super::remote::Remote;
 use super::setup::{Kept, Making, UNNEEDED_MS, amend, data_dir, failed, internal, kept, not_on};
@@ -60,9 +60,7 @@ fn recovery(code: &str) -> Result<(By, String), ApiError> {
 }
 
 fn wrap(r: &dyn Remote, generation: &str, key: &DataKey, (by, secret): (By, String)) -> Result<(), ApiError> {
-    let path = format!("{generation}/{KEYS}/{}.json", Uuid::now_v7());
-    r.create(&path, &serde_json::to_vec(&Wrapped::new(key, by, &secret)).expect("plain data")).map_err(failed)?;
-    Ok(())
+    keep(r, &format!("{generation}/{KEYS}/{}.json", Uuid::now_v7()), &Wrapped::new(key, by, &secret)).map_err(failed)
 }
 
 /// The key of `generation` as it is wrapped in the drive, by the paths of these files.
@@ -84,8 +82,13 @@ pub(super) fn opened(r: &dyn Remote, generation: &str, key: Option<String>, secr
         return DataKey::try_from(key).map_err(|_| ApiError::invalid(tr!("二维码无效，请重新生成"), None));
     }
     let secret = secret.ok_or_else(ApiError::drive_encrypted)?;
-    let wrong = || ApiError::invalid(tr!("密码或恢复码错误"), Some("password".into()));
-    Wrapped::any(wrapped(r, generation)?.into_iter().map(|(_, w)| w), &secret).ok_or_else(wrong)
+    let wrapped: Vec<Wrapped> = wrapped(r, generation)?.into_iter().map(|(_, w)| w).collect();
+    let wrong = if wrapped.iter().any(|w| w.by == By::Password) {
+        tr!("密码或恢复码错误")
+    } else {
+        tr!("网盘中的密钥文件缺失或已损坏，密码无法使用。请输入恢复码，或先在仍在同步的设备上修改密码")
+    };
+    Wrapped::any(wrapped, &secret).ok_or_else(|| ApiError::invalid(wrong, Some("password".into())))
 }
 
 /// The data directory and the drive it syncs through, for a page of the user's to change how.
@@ -210,13 +213,21 @@ pub async fn patch(State(st): State<AppState>, auth: Auth, Json(to): Json<Secret
         for (by, secret) in to.secrets()? {
             let before = wrapped(r, generation)?;
             wrap(r, generation, &key, (by, secret))?;
+            // Another device had the history go on, which this one has yet to hear of: there, this opens nothing.
+            if pointed(r)?.id != *generation {
+                return Err(ApiError::conflict(tr!("其他设备刚更改了网盘中数据的加密，请稍后重试")));
+            }
             for (path, _) in before.iter().filter(|(_, w)| w.by == by) {
                 r.delete(path).map_err(failed)?;
             }
         }
         Ok(StatusCode::NO_CONTENT)
     });
-    changed.await.expect("wrapping the key panicked")
+    let changed = changed.await.expect("wrapping the key panicked");
+    if changed.is_err() {
+        drive.ask();
+    }
+    changed
 }
 
 /// What another device needs to sync through the same folder, as it turns syncing on (`TurnOn`): the drive's password in it, and what the

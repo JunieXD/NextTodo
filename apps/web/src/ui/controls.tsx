@@ -497,7 +497,7 @@ export function Password(props: Omit<ComponentProps<"input">, "type">) {
   const [shown, setShown] = useState(false);
   return (
     <span className="password">
-      <input {...props} type={shown ? "text" : "password"} autoCapitalize="off" spellCheck={false} />
+      <input {...props} type={shown ? "text" : "password"} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
       <Tip label={shown ? tr("隐藏密码") : tr("显示密码")}>
         <button type="button" className="icon-btn sm" onClick={() => setShown(!shown)}>
           <Icon of={shown ? EyeOff : Eye} size={18} />

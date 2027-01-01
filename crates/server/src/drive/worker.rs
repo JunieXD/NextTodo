@@ -1166,10 +1166,22 @@ impl Worker {
         }
     }
 
-    /// Makes the first generation from the data here: its folders, snapshot 0, and last `nexttodo.json`, which makes it the one
+    /// Makes the first generation from the data here, unless it is there, the app having stopped before that was noted: other devices may
+    /// be in it by now, have its key wrapped by another password, or have had the history go on in another.
+    async fn enable(&mut self) -> Result<(), Trouble> {
+        match self.get(POINTER.into()).await?.map(|b| Place::read(&b)).transpose()? {
+            None => self.make().await?,
+            Some(there) if there.id == self.place.id || there.from.contains(&self.place.id) => {}
+            Some(_) => return Err(Trouble::Taken),
+        }
+        self.db.call(|c| Ok(c.execute("UPDATE sync_state SET made = 1", [])?)).await?;
+        Ok(setup::amend(&self.dir, |kept| kept.making = None).map_err(setup::internal)?)
+    }
+
+    /// The first generation of the data here: its folders, snapshot 0, and last `nexttodo.json`, which makes it the one
     /// (docs/local/drive.md#开启). From the start of it this is this device's place in the drive's history, and the changes coming meanwhile
     /// and the files of the attachments go into it after; cut short, it goes on as the app starts again.
-    async fn enable(&mut self) -> Result<(), Trouble> {
+    async fn make(&mut self) -> Result<(), Trouble> {
         let g = self.place.id.clone();
         for dir in [String::new(), "tmp".into(), g.clone(), format!("{g}/log"), format!("{g}/files"), format!("{g}/snapshots")] {
             self.call(move |r| r.mkdir(&dir)).await?;
@@ -1213,8 +1225,6 @@ impl Worker {
                 Err(trouble) => return Err(trouble),
             }
         }
-        self.db.call(|c| Ok(c.execute("UPDATE sync_state SET made = 1", [])?)).await?;
-        setup::amend(&self.dir, |kept| kept.making = None).map_err(setup::internal)?;
         (self.checked, self.sure) = (Some(self.clock.now()), true);
         Ok(())
     }

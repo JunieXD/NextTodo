@@ -39,6 +39,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
 - Syncing through a cloud drive uses less data: looking for new changes no longer connects to the drive anew each time.
 - After you stop syncing through a cloud drive, its account and password stay on this device, so turning it on again doesn't ask for them; changing the drive's settings, a password that stays the same can be left empty. The same goes for a server's "Upload to a cloud drive".
+- Encrypting the data on a cloud drive asks for the password twice, and when several devices turn it on, it says which one's password and recovery code work.
 
 ### Fixes
 
@@ -71,6 +72,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed a false "Drive authentication failed (HTTP 401)" that stopped syncing through the remote access address of an fnOS NAS.
 - Fixed someone's exported account data failing to import when they share a folder with you as view only.
+- Fixed a password changed on a device that hadn't synced since another one encrypted the drive anew not working; it now asks to try again in a moment.
 
 #### Apps
 

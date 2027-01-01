@@ -14,10 +14,10 @@ use quick_xml::Reader;
 use quick_xml::events::Event;
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
-use ureq::http::{Request, Response};
+use ureq::http::Request;
 use uuid::Uuid;
 
-use super::http::{self, Client, Refusal, encode};
+use super::http::{self, Answer, Client, Refusal, encode};
 use super::remote::{Created, Failed, Remote};
 
 /// What a bucket turning a request down means: a wrong region is a 400 at some (AWS), a wrong key a 401 at some (Qiniu).
@@ -106,12 +106,12 @@ impl S3 {
     }
 
     /// Sends a request that comes to the same done twice, as `request` makes it.
-    fn ask(&self, method: &str, path: Option<&str>, query: &str) -> Result<Response<ureq::Body>, Failed> {
+    fn ask(&self, method: &str, path: Option<&str>, query: &str) -> Result<Answer, Failed> {
         self.client.ask(|| self.request(method, path, query, &[], &[]))
     }
 
     /// Writes with `req`, whose body is `size` bytes: once, what is there already being told by its answer alone.
-    fn write(&self, req: Request<impl ureq::AsSendBody>, size: usize) -> Result<Response<ureq::Body>, Failed> {
+    fn write(&self, req: Request<impl ureq::AsSendBody>, size: usize) -> Result<Answer, Failed> {
         if size <= http::SMALL { self.client.once(req) } else { self.client.send(req) }
     }
 

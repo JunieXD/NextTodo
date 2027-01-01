@@ -21,7 +21,9 @@ const MAX_READ: u64 = 512 * 1024 * 1024;
 const ANSWER: u64 = 60;
 /// How long it may the first time, for one that may be sent again: it may have gone out on a connection that is no
 /// more, unknown here, the computer having slept or changed networks since.
-const QUICK: Duration = if cfg!(test) { Duration::from_millis(300) } else { Duration::from_secs(10) };
+const QUICK: Duration = if cfg!(test) { Duration::from_secs(1) } else { Duration::from_secs(10) };
+/// How long an answer that has begun may stop before the rest of it.
+const STOPPED: Duration = if cfg!(test) { QUICK } else { Duration::from_secs(ANSWER) };
 /// A file up to this size is through in no time: with no answer soon, it is not still on its way.
 pub(crate) const SMALL: usize = 64 * 1024;
 /// How long a connection is kept for the next request, where the drive does too: longer than from one look at the drive to
@@ -30,6 +32,10 @@ const KEPT: Duration = Duration::from_secs(75);
 
 /// A connection that broke off: the network, a proxy, or a gateway before the drive.
 const CUT: [ErrorKind; 4] = [ErrorKind::ConnectionReset, ErrorKind::ConnectionAborted, ErrorKind::BrokenPipe, ErrorKind::UnexpectedEof];
+
+/// What a drive answered, its body read to the end: only then is the connection kept for the next request, and the one it came
+/// on free. That the body can't be read matters to who needs it alone (`body`).
+pub(crate) type Answer = Response<Result<Vec<u8>, ureq::Error>>;
 
 /// The HTTP client of a drive, with the connections it keeps.
 pub(crate) struct Client {
@@ -51,13 +57,13 @@ impl Client {
     }
 
     /// Sends `req`, once.
-    pub(crate) fn send(&self, req: Request<impl ureq::AsSendBody>) -> Result<Response<ureq::Body>, Failed> {
-        self.agent().run(req).map_err(transport)
+    pub(crate) fn send(&self, req: Request<impl ureq::AsSendBody>) -> Result<Answer, Failed> {
+        self.agent().run(req).map(read).map_err(transport)
     }
 
     /// Sends the request `make` makes, and once more on a new connection when the one it went out on broke off or
     /// brings no answer soon: only for what comes to the same done twice.
-    pub(crate) fn ask<B: ureq::AsSendBody>(&self, make: impl Fn() -> Result<Request<B>, Failed>) -> Result<Response<ureq::Body>, Failed> {
+    pub(crate) fn ask<B: ureq::AsSendBody>(&self, make: impl Fn() -> Result<Request<B>, Failed>) -> Result<Answer, Failed> {
         let agent = self.agent();
         match agent.run(agent.configure_request(make()?).timeout_recv_response(Some(QUICK)).build()) {
             Err(e) if gone(&e) => {
@@ -65,14 +71,14 @@ impl Client {
                 self.renew();
                 self.send(make()?)
             }
-            answered => answered.map_err(transport),
+            answered => answered.map(read).map_err(transport),
         }
     }
 
     /// Sends `req`, a small one, once: with no answer soon, whether it was done is to be found out.
-    pub(crate) fn once(&self, req: Request<impl ureq::AsSendBody>) -> Result<Response<ureq::Body>, Failed> {
+    pub(crate) fn once(&self, req: Request<impl ureq::AsSendBody>) -> Result<Answer, Failed> {
         let agent = self.agent();
-        agent.run(agent.configure_request(req).timeout_recv_response(Some(QUICK)).build()).map_err(|e| {
+        agent.run(agent.configure_request(req).timeout_recv_response(Some(QUICK)).build()).map(read).map_err(|e| {
             if gone(&e) {
                 self.renew();
             }
@@ -89,6 +95,12 @@ impl Client {
     }
 }
 
+fn read(res: Response<ureq::Body>) -> Answer {
+    // A refusal's says why, and in few words.
+    let most = if res.status().is_success() { MAX_READ } else { 64 * 1024 };
+    res.map(|mut body| body.with_config().limit(most).read_to_vec())
+}
+
 /// Whether the connection a request went out on broke off, or may have.
 fn gone(e: &ureq::Error) -> bool {
     match e {
@@ -103,7 +115,12 @@ fn silent(seconds: u64) -> Failed {
 }
 
 fn agent() -> ureq::Agent {
+    through(ureq::Proxy::try_from_env())
+}
+
+fn through(proxy: Option<ureq::Proxy>) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
+        .proxy(proxy)
         .tls_config(crate::tls::ureq())
         .middleware(crate::proxy::by_system)
         .http_status_as_error(false)
@@ -116,6 +133,7 @@ fn agent() -> ureq::Agent {
         .max_idle_age(KEPT)
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(ANSWER)))
+        .timeout_per_read(Some(STOPPED))
         .timeout_global(Some(Duration::from_secs(600)))
         .build();
     ureq::Agent::with_parts(config, Reach::default(), DefaultResolver::default())
@@ -168,10 +186,10 @@ pub(crate) struct Refusal {
 }
 
 impl Refusal {
-    pub(crate) fn of(res: Response<ureq::Body>) -> Refusal {
+    pub(crate) fn of(res: Answer) -> Refusal {
         let status = res.status().as_u16();
         // The status says enough where the body can't be read.
-        let code = res.into_body().with_config().limit(64 * 1024).read_to_vec().ok().and_then(|xml| code(&xml));
+        let code = res.into_body().ok().and_then(|xml| code(&xml));
         // The code alone: the rest of the body may name the user's folders.
         tracing::warn!(status, code, "the drive turned a request down");
         Refusal { status, code }
@@ -236,8 +254,8 @@ pub(crate) fn folder(dir: &str) -> String {
 }
 
 /// The whole body of `res`.
-pub(crate) fn body(res: Response<ureq::Body>) -> Result<Vec<u8>, Failed> {
-    res.into_body().with_config().limit(MAX_READ).read_to_vec().map_err(transport)
+pub(crate) fn body(res: Answer) -> Result<Vec<u8>, Failed> {
+    res.into_body().map_err(transport)
 }
 
 /// What a reference in XML text stands for: `&amp;` and the like, or a character by number. The text
@@ -263,7 +281,7 @@ pub(crate) fn encode(s: &str) -> String {
 /// An agent straight to a server on this computer, whatever proxy the environment names.
 #[cfg(test)]
 pub(super) fn direct() -> ureq::Agent {
-    ureq::Agent::config_builder().proxy(None).http_status_as_error(false).allow_non_standard_methods(true).max_idle_age(KEPT).build().into()
+    through(None)
 }
 
 #[cfg(test)]
@@ -274,9 +292,9 @@ mod tests {
 
     use super::*;
 
-    /// A server answering the first request of its first connection, and all of the others; what it does with the second of
-    /// the first, `then` says. The requests heard, by connection.
-    fn server(then: fn(TcpStream)) -> (String, mpsc::Receiver<usize>) {
+    /// A server answering every request as a drive does for a commit not there yet, but for the second of its first connection where
+    /// `then` says what it does with that. The requests heard, by connection.
+    fn server(then: Option<fn(TcpStream)>) -> (String, mpsc::Receiver<usize>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/a", listener.local_addr().unwrap());
         let (heard, requests) = mpsc::channel();
@@ -291,10 +309,10 @@ mod tests {
                             return;
                         }
                         let _ = heard.send(n);
-                        if (n, request) == (0, 1) {
+                        if let (0, 1, Some(then)) = (n, request, then) {
                             return then(out);
                         }
-                        write!(out, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                        write!(out, "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\nno").unwrap();
                     }
                 });
             }
@@ -314,19 +332,42 @@ mod tests {
     #[test]
     fn what_may_be_asked_twice_is_asked_again_on_a_new_connection_when_the_one_kept_is_gone() {
         for then in [silent_for_long as fn(TcpStream), drop] {
-            let (url, requests) = server(then);
+            let (url, requests) = server(Some(then));
             let client = Client::of(direct);
             for _ in 0..3 {
                 let answer = client.ask(|| get(&url)).unwrap();
-                assert_eq!(body(answer).unwrap(), b"ok");
+                assert_eq!(body(answer).unwrap(), b"no");
             }
             assert_eq!(requests.try_iter().collect::<Vec<_>>(), [0, 0, 1, 1], "one connection at a time, kept in between");
         }
     }
 
     #[test]
+    fn a_connection_is_kept_whether_or_not_anyone_reads_the_answer() {
+        let (url, requests) = server(None);
+        let client = Client::of(direct);
+        for _ in 0..3 {
+            drop(client.ask(|| get(&url)).unwrap());
+        }
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), [0, 0, 0]);
+    }
+
+    #[test]
+    fn an_answer_that_stops_halfway_is_not_waited_for_long() {
+        let (url, requests) = server(Some(|mut out| {
+            write!(out, "HTTP/1.1 404 Not Found\r\nContent-Length: 2\r\n\r\n").unwrap();
+            silent_for_long(out);
+        }));
+        let client = Client::of(direct);
+        let bodies: Vec<_> = (0..3).map(|_| client.ask(|| get(&url)).unwrap().into_body()).collect();
+        assert!(matches!(bodies[..], [Ok(_), Err(ureq::Error::Timeout(Timeout::PerRead)), Ok(_)]), "{bodies:?}");
+        // What comes after goes on a new connection.
+        assert_eq!(requests.try_iter().collect::<Vec<_>>(), [0, 0, 1]);
+    }
+
+    #[test]
     fn what_is_to_be_done_once_is_sent_once_and_not_waited_for_long() {
-        let (url, requests) = server(silent_for_long);
+        let (url, requests) = server(Some(silent_for_long));
         let client = Client::of(direct);
         body(client.once(get(&url).unwrap()).unwrap()).unwrap();
         assert!(matches!(client.once(get(&url).unwrap()), Err(Failed::Unknown(_))));
@@ -338,10 +379,7 @@ mod tests {
 
     #[test]
     fn a_drive_saying_why_it_turns_a_request_down_is_heard() {
-        let told = |status: u16, body: &str| {
-            let res = Response::builder().status(status).body(ureq::Body::builder().data(body.to_owned())).unwrap();
-            refused(Refusal::of(res))
-        };
+        let told = |status: u16, body: &str| refused(Refusal::of(Response::builder().status(status).body(Ok(body.into())).unwrap()));
         let jianguoyun = |exception: &str| {
             format!(
                 r#"<?xml version="1.0" encoding="utf-8" standalone="no"?><d:error xmlns:d="DAV:" xmlns:s="http://ns.jianguoyun.com"><s:exception>{exception}</s:exception><s:message>/dav/同步 …</s:message></d:error>"#
@@ -359,8 +397,7 @@ mod tests {
     #[test]
     fn a_drive_never_reached_is_known_to_have_done_nothing() {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let agent = ureq::Agent::with_parts(direct().config().clone(), Reach::default(), DefaultResolver::default());
-        let failed = transport(agent.get(format!("http://{closed}/")).call().unwrap_err());
+        let failed = transport(direct().get(format!("http://{closed}/")).call().unwrap_err());
         assert!(matches!(failed, Failed::Unsent(_)), "{failed:?}");
     }
 }

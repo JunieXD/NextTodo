@@ -2,6 +2,8 @@
 //! among them, overwrite whatever a PUT's conditions say, so a file is written where none is by
 //! uploading it to `tmp/` and moving it in place with `Overwrite: F`.
 
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{PoisonError, RwLock};
 use std::time::Duration;
 
 use base64::Engine;
@@ -9,13 +11,17 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::tr;
 use quick_xml::Reader;
 use quick_xml::events::Event;
-use ureq::http::{Request, Response};
+use ureq::http::Request;
 use uuid::Uuid;
 
-use super::http::{self, Client, Refusal, encode};
+use super::http::{self, Answer, Client, Refusal, encode};
 use super::remote::{Created, Failed, Remote};
 
-fn refused(res: Response<ureq::Body>) -> Failed {
+/// The waits before a request refused goes again, alone, and the password is taken to be wrong: the first for any drive, all of them for
+/// one known to refuse what comes at once, where another device's requests may be under way for a while.
+const AGAIN: [Duration; 4] = [Duration::ZERO, Duration::from_millis(300), Duration::from_secs(1), Duration::from_secs(3)];
+
+fn refused(res: Answer) -> Failed {
     http::refused(Refusal::of(res))
 }
 
@@ -25,6 +31,21 @@ pub(crate) struct WebDav {
     root: String,
     /// None for a drive anyone may use, with no user nor password given.
     authorization: Option<String>,
+    turns: Turns,
+}
+
+/// Which requests may be under way at once (`WebDav::in_turn`).
+#[derive(Default)]
+struct Turns {
+    /// Held by each request until its answer is read: with others, or alone.
+    turn: RwLock<()>,
+    /// How many go alone, or wait to.
+    in_line: AtomicUsize,
+    /// The drive took a request alone that it had refused with others under way: each goes alone from then on.
+    singly: AtomicBool,
+    /// It refused the last one sent again alone, and took none since: the password is wrong. It is not tried twice each time then, as
+    /// some shut out who fails too often, such as Synology's.
+    wrong: AtomicBool,
 }
 
 impl WebDav {
@@ -38,7 +59,7 @@ impl WebDav {
         root.push('/');
         let authorization =
             (!user.is_empty() || !password.is_empty()).then(|| format!("Basic {}", BASE64.encode(format!("{user}:{password}"))));
-        WebDav { client: Client::new(), root, authorization }
+        WebDav { client: Client::new(), root, authorization, turns: Turns::default() }
     }
 
     fn url(&self, path: &str) -> String {
@@ -57,14 +78,69 @@ impl WebDav {
     }
 
     /// Sends a request that comes to the same done twice.
-    fn ask(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Response<ureq::Body>, Failed> {
-        self.client.ask(|| self.request(method, path, headers, body))
+    fn ask(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Answer, Failed> {
+        self.in_turn(|| self.client.ask(|| self.request(method, path, headers, body)))
+    }
+
+    /// Sends one that doesn't, or is long on its way.
+    fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Answer, Failed> {
+        self.in_turn(|| self.client.send(self.request(method, path, headers, body)?))
+    }
+
+    /// The drive's answer to what `send` sends. fnOS's, reached through its relay, refuses some of the requests under way at once as if
+    /// their password was wrong (docs/local/drive.md#同时问就拒绝的网盘): one refused, and so not done, is sent again with no other
+    /// under way, and that answer counts.
+    fn in_turn(&self, send: impl Fn() -> Result<Answer, Failed>) -> Result<Answer, Failed> {
+        let Turns { turn, singly, wrong, .. } = &self.turns;
+        let refused = |answer: &Answer| answer.status().as_u16() == 401;
+        let answer = if singly.load(Ordering::SeqCst) {
+            self.alone(&send)?
+        } else {
+            let _with_others = turn.read().unwrap_or_else(PoisonError::into_inner);
+            send()?
+        };
+        if !refused(&answer) {
+            wrong.store(false, Ordering::SeqCst);
+            return Ok(answer);
+        }
+        self.alone(|| {
+            if wrong.load(Ordering::SeqCst) {
+                return Ok(answer);
+            }
+            let mut answer = answer;
+            for wait in if singly.load(Ordering::SeqCst) { &AGAIN[..] } else { &AGAIN[..1] } {
+                std::thread::sleep(*wait);
+                // Not on the connection it was refused on, nor with one kept beside its own: they may count as well.
+                self.client.renew();
+                answer = send()?;
+                if !refused(&answer) {
+                    if !singly.swap(true, Ordering::SeqCst) {
+                        tracing::info!("the drive refuses requests under way at once: one at a time from now on");
+                    }
+                    return Ok(answer);
+                }
+            }
+            wrong.store(true, Ordering::SeqCst);
+            Ok(answer)
+        })
+    }
+
+    /// Does `f` with no other request under way. The connection it leaves is for those in line alone: kept longer, it would be there as
+    /// another device's requests come.
+    fn alone<T>(&self, f: impl FnOnce() -> T) -> T {
+        let Turns { turn, in_line, .. } = &self.turns;
+        in_line.fetch_add(1, Ordering::SeqCst);
+        let _alone = turn.write().unwrap_or_else(PoisonError::into_inner);
+        let done = f();
+        if in_line.fetch_sub(1, Ordering::SeqCst) == 1 {
+            self.client.renew();
+        }
+        done
     }
 
     /// Writes `body` at `path`, over what is there.
     fn put(&self, path: &str, body: &[u8]) -> Result<(), Failed> {
-        let small = body.len() <= http::SMALL;
-        let res = if small { self.ask("PUT", path, &[], body)? } else { self.client.send(self.request("PUT", path, &[], body)?)? };
+        let res = if body.len() <= http::SMALL { self.ask("PUT", path, &[], body)? } else { self.send("PUT", path, &[], body)? };
         match res.status().as_u16() {
             200 | 201 | 204 => Ok(()),
             _ => Err(refused(res)),
@@ -86,7 +162,7 @@ impl Remote for WebDav {
         let tmp = format!("tmp/{}", Uuid::now_v7());
         // Nothing is in place until the move: a failure here leaves at most a file in `tmp/`.
         self.put(&tmp, body).map_err(Failed::not_done)?;
-        let res = self.client.send(self.request("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?)?;
+        let res = self.send("MOVE", &tmp, &[("Destination", &self.url(path)), ("Overwrite", "F")], &[])?;
         match res.status().as_u16() {
             201 | 204 => Ok(Created::Written),
             // 412 as WebDAV has it, 409 from Jianguoyun. The folders it goes in are made beforehand, so
@@ -200,7 +276,98 @@ fn hrefs(xml: &[u8]) -> Result<Vec<String>, Failed> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::sync::{Arc, Barrier, mpsc};
+
     use super::*;
+
+    /// How many requests go at once in the tests of that.
+    const AT_ONCE: usize = 4;
+
+    /// What happened on one of a drive's connections, by its number: a request came, or it was closed.
+    type Event = (usize, bool);
+
+    /// A drive that answers each request with the status `answer` gives for how many came before, and whether it came with no other
+    /// under way; the first `AT_ONCE` once they are all there.
+    fn drive(answer: fn(before: usize, alone: bool) -> &'static str) -> (WebDav, mpsc::Receiver<Event>) {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/dav/", server.local_addr().unwrap());
+        let (happened, events) = mpsc::channel();
+        let shared = Arc::new((AtomicUsize::new(0), AtomicUsize::new(0), Barrier::new(AT_ONCE)));
+        std::thread::spawn(move || {
+            for (on, stream) in server.incoming().map(Result::unwrap).enumerate() {
+                let (happened, shared) = (happened.clone(), shared.clone());
+                std::thread::spawn(move || {
+                    let (came, under_way, all_there) = &*shared;
+                    let (mut lines, mut out) = (BufReader::new(stream.try_clone().unwrap()).lines(), stream);
+                    // Its head; none has a body.
+                    while lines.by_ref().map_while(Result::ok).take_while(|l| !l.is_empty()).count() > 0 {
+                        let alone = under_way.fetch_add(1, Ordering::SeqCst) == 0;
+                        let before = came.fetch_add(1, Ordering::SeqCst);
+                        let _ = happened.send((on, true));
+                        if before < AT_ONCE {
+                            all_there.wait();
+                        } else {
+                            // For another to come meanwhile, should one.
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
+                        // Over before the answer is out: one sent on that answer doesn't come with this one.
+                        under_way.fetch_sub(1, Ordering::SeqCst);
+                        write!(out, "HTTP/1.1 {}\r\nContent-Length: 2\r\n\r\nno", answer(before, alone)).unwrap();
+                    }
+                    let _ = happened.send((on, false));
+                });
+            }
+        });
+        (WebDav { client: Client::of(http::direct), ..WebDav::new(&url, "u", "p", "NextTodo") }, events)
+    }
+
+    /// Reads a file that isn't there `AT_ONCE` times at once: whether the drive said so each time.
+    fn reads_at_once(dav: &WebDav) -> bool {
+        std::thread::scope(|s| {
+            let reads: Vec<_> = (0..AT_ONCE).map(|_| s.spawn(|| dav.get("a"))).collect();
+            reads.into_iter().map(|read| read.join().unwrap()).filter(|read| matches!(read, Ok(None))).count() == AT_ONCE
+        })
+    }
+
+    #[test]
+    fn a_drive_that_refuses_what_comes_at_once_is_asked_one_at_a_time() {
+        // The three refused at first go again, and what comes then one after another.
+        const THEN: usize = AT_ONCE + (AT_ONCE - 1) + AT_ONCE;
+        // And the next meets with another device's, twice.
+        let (dav, events) =
+            drive(|before, alone| if alone && !(THEN..THEN + 2).contains(&before) { "404 Not Found" } else { "401 Unauthorized" });
+        assert!(reads_at_once(&dav) && reads_at_once(&dav));
+        assert!(matches!(dav.get("a"), Ok(None)));
+        let (mut heard, mut open) = (Vec::new(), BTreeSet::new());
+        let mut hear = |(on, request): Event| {
+            if request {
+                heard.push(on);
+                open.insert(on);
+            } else {
+                open.remove(&on);
+            }
+            open.len()
+        };
+        let mut left = events.try_iter().map(&mut hear).last().unwrap();
+        while left > 0 {
+            left = hear(events.recv_timeout(Duration::from_secs(10)).expect("no connection is kept with nothing to ask"));
+        }
+        assert_eq!(heard.len(), THEN + 3);
+        assert!(heard[AT_ONCE..].iter().all(|on| *on >= AT_ONCE), "none of the connections from before is used: {heard:?}");
+    }
+
+    #[test]
+    fn a_wrong_password_is_tried_once_more_and_not_each_time() {
+        let (dav, events) = drive(|_, _| "401 Unauthorized");
+        let heard = || events.try_iter().filter(|(_, request)| *request).count();
+        assert!(!reads_at_once(&dav));
+        assert_eq!(heard(), AT_ONCE + 1);
+        assert!(dav.get("a").is_err());
+        assert_eq!(heard(), 1);
+    }
 
     #[test]
     fn lists_what_is_in_a_folder_not_the_folder() {
@@ -224,8 +391,8 @@ mod tests {
 
     #[test]
     fn a_folder_listed_in_pages_is_listed_whole() {
-        use std::io::{BufRead, BufReader, Read, Write};
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        use std::io::Read;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/dav/", server.local_addr().unwrap());
         // As Jianguoyun does: the path in the link encoded once more, the folder itself on the first page alone.
         let link = format!("<{url}%25E5%2590%258C%25E6%25AD%25A5/g/files/?mk=a%2Bb>; rel=\"next\"");
@@ -256,9 +423,8 @@ mod tests {
 
     #[test]
     fn with_no_user_nor_password_it_asks_as_anyone() {
-        use std::io::{BufRead, BufReader, Write};
         // Like IIS letting anyone in: credentials it doesn't know are refused.
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/dav/", server.local_addr().unwrap());
         std::thread::spawn(move || {
             for stream in server.incoming() {

@@ -14,6 +14,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Accounts and sync
 
 - With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
+- Syncing through a cloud drive uses less data: looking for new changes no longer connects to the drive anew each time.
 
 ### Fixes
 
@@ -21,6 +22,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed text cut off or overlapping in small Android widgets, or with a large system font.
 - Fixed the Month widget on iPhone not showing a day's other tasks when tasks spanning several days filled it.
+
+#### Accounts and sync
+
+- Fixed a false "Drive authentication failed (HTTP 401)" that stopped syncing through the remote access address of an fnOS NAS.
 
 ## 1.10.1596 · 2027-01-01
 

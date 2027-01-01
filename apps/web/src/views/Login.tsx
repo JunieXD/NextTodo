@@ -9,6 +9,7 @@ import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
 import * as local from "../local";
+import { useOffered } from "../offered-folders";
 import { MIN_SERVER, heardFrom, tooOld, tooOldText } from "../server-update";
 import type { Session } from "../signed-in";
 import { Password, Seg } from "../ui/controls";
@@ -52,6 +53,9 @@ export function Login({
       {switching && <AccountsSheet session={null} onClose={() => setSwitching(false)} />}
     </>
   );
+  // Opened with a folder's file (docs/design/folder-file.md#直接打开文件), which is asked about once there is somewhere to put it.
+  const offered = useOffered();
+  const opening = offered?.name && <p className="login-setup">{tr("开始使用后即可导入“{{name}}”", { name: offered.name })}</p>;
   // A server with no account yet makes its first administrator (docs/deploy.md#第一个管理员); a desktop
   // that other devices connect to signs them in with a code (docs/local/lan.md#配对). The apps hear of
   // either as they sign in, the server's address typed in.
@@ -186,6 +190,7 @@ export function Login({
       <div key="choosing" className="login" data-tauri-drag-region="deep">
         <div className="login-card">
           <Brand />
+          {opening}
           <Way icon={MonitorSmartphone} title={tr("在本机使用")} sub={tr("无须服务器和账号，可借网盘在多台设备间同步")} disabled={busy} onClick={enterLocal} />
           <Way icon={Cloud} title={tr("连接服务器")} sub={tr("连接自行部署的服务端，实时同步，可共享文件夹")} disabled={busy} onClick={() => setChoosing(false)} />
           {error && <p className="form-error">{error.message}</p>}
@@ -200,6 +205,7 @@ export function Login({
     <div key="form" className="login" data-tauri-drag-region="deep">
       <form className="login-card" onSubmit={submit}>
         <Brand />
+        {opening}
         {mode === "setup" ? (
           <p className="login-setup">{tr("服务器尚无账号，请先创建管理员。")}</p>
         ) : paired ? (

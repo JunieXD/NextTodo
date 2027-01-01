@@ -11,6 +11,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = MainViewController()
         window?.makeKeyAndVisible()
 
+        OpenedFiles.keep(connectionOptions.urlContexts)
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         connectionOptions.shortcutItem.map(open)
     }
@@ -26,6 +27,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        OpenedFiles.keep(URLContexts)
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }
 
@@ -67,4 +69,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
         }
     }
+}
+
+/// The files the app was opened with, till the page asks for each by its address (`NextTodoPlugin.openedFile`): only by the very URL the
+/// system gave may the app read one where it is. On the main thread.
+enum OpenedFiles {
+    private static var given: [String: UIOpenURLContext] = [:]
+
+    static func keep(_ contexts: Set<UIOpenURLContext>) {
+        for context in contexts where context.url.isFileURL { given[context.url.absoluteString] = context }
+    }
+
+    static func take(_ address: String) -> UIOpenURLContext? { given.removeValue(forKey: address) }
 }

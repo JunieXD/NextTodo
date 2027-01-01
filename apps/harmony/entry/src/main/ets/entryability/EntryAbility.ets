@@ -116,15 +116,19 @@ export default class EntryAbility extends UIAbility {
   }
 
   /** A link the app was opened at, `nexttodo://…`, by another app or a card; or another app's share, which
-   * the page takes into the add box (docs/harmonyos.md#分享到-nexttodo). */
+   * the page takes into the add box (docs/harmonyos.md#分享到-nexttodo); or a folder's file (docs/harmonyos.md#打开导出的文件夹). */
   private opened(want: Want): void {
-    const card = want.parameters?.['params'];
-    const url = card === undefined ? want.uri : (JSON.parse(card as string) as CardParams).url;
+    const uri = want.uri ?? '';
     if (want.action === 'ohos.want.action.sendData') {
-      keepShared(want);
-      Shell.keep('appUrlOpen', new Opened('nexttodo://shared'));
-    } else if (url?.startsWith('nexttodo://')) {
-      Shell.keep('appUrlOpen', new Opened(url));
+      keepShared(want).then((link: string) => Shell.keep('appUrlOpen', new Opened(link)));
+    } else if (uri.startsWith('nexttodo://') || (want.action === 'ohos.want.action.viewData' && uri.startsWith('file://'))) {
+      // First: picked among the apps that open it, it comes with `params` of the system's, which a card has too.
+      Shell.keep('appUrlOpen', new Opened(uri));
+    } else if (want.parameters?.['params'] !== undefined) {
+      const url = (JSON.parse(want.parameters['params'] as string) as CardParams).url;
+      if (url?.startsWith('nexttodo://')) {
+        Shell.keep('appUrlOpen', new Opened(url));
+      }
     }
   }
 }

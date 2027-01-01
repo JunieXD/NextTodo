@@ -1,8 +1,10 @@
+import { type DBSchema, openDB } from "idb";
 import { navigate } from "wouter/use-browser-location";
 import { app, beside, inCard } from "../api/http";
-import { App } from "../capacitor";
+import { App, convertFileSrc, webFetch } from "../capacitor";
 import { day as parseDay, isoDate } from "../domain/dates";
 import { NextTodo } from "../native";
+import { offerFolder } from "../offered-folders";
 import { signedIn } from "../plugins/auth";
 import { tooOld } from "../server-update";
 import { back } from "../ui/back";
@@ -17,8 +19,9 @@ import { session } from "./session";
  * `nexttodo://calendar/time/2026-11-26?add&at=09:00`; or
  * the quick add card, `nexttodo://page/<path>`, another page; or in the HarmonyOS app, another app's
  * share, `nexttodo://shared`, into what is next's add box; or a plugin's sign-in on another site coming
- * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站). */
+ * back, `nexttodo://oauth?…` (docs/design/plugins/runtime.md#登录别的网站); or, at an address of the system's, a folder's file. */
 function open(url: string) {
+  if (/^(content|file):/.test(url)) return next(() => openedFile(url));
   const [, kind, id] = /^nexttodo:\/\/(task|plugin|shortcut|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
   else if (kind === "task") navigate(`/?open=${id}`);
@@ -37,9 +40,45 @@ function open(url: string) {
   } else if (kind === "page") navigate(`/${id}`);
 }
 
+/** The folders' files the app was opened with, each until the user has answered (docs/design/folder-file.md#直接打开文件): the app may start
+ * again before, as it does to enter local mode. In a database of their own, apart from the accounts' copies (sync/persist.ts). */
+interface Opened extends DBSchema {
+  files: { key: number; value: { name: string; file: Blob } };
+}
+
+const openedFiles = () => openDB<Opened>("nexttodo-opened", 1, { upgrade: (d) => void d.createObjectStore("files", { autoIncrement: true }) });
+
+/** Has the page ask about what is kept as `key`. */
+const offer = (key: number, { name, file }: Opened["files"]["value"]) =>
+  offerFolder({ name, read: () => Promise.resolve(file), over: () => void openedFiles().then((d) => d.delete("files", key)) });
+
+let opening = Promise.resolve();
+
+/** Has `find` offer files once those before have: one after another, as each takes the place in the app's cache of the one before. Why it
+ * can't is said as the page would ask. */
+function next(find: () => Promise<void>) {
+  opening = opening.then(find).catch((e: unknown) => offerFolder({ name: "", read: () => Promise.reject(e as Error) }));
+}
+
+/** The app was opened with the file at `url`. */
+async function openedFile(url: string) {
+  const { path, name } = await NextTodo.openedFile({ url });
+  const res = await webFetch(convertFileSrc(path));
+  if (!res.ok) throw new Error(`${res.status}`);
+  const opened = { name, file: await res.blob() };
+  offer(await (await openedFiles()).add("files", opened), opened);
+}
+
+/** Those left unanswered as the app last ran. */
+async function stillOpened() {
+  const tx = (await openedFiles()).transaction("files");
+  for await (const c of tx.store.iterate()) offer(c.key, c.value);
+}
+
 /** Listens for taps on notifications and the widget, and for Android's back button. The plugin keeps
  * the tap that started the app until there is a listener. */
 export async function listen() {
+  if (!beside) next(stillOpened);
   await Promise.all([
     App.addListener("appUrlOpen", (e) => open(e.url)),
     App.addListener("backButton", () => {

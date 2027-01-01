@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The files folders are exported as (docs/design/folder-file.md), for the system to know by their names. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-nexttodo">
+    <comment>NextTodo folder</comment>
+    <comment xml:lang="zh_CN">NextTodo 文件夹</comment>
+    <glob pattern="*.nexttodo"/>
+  </mime-type>
+</mime-info>

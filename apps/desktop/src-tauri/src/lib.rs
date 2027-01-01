@@ -14,6 +14,7 @@ mod cli;
 #[cfg(not(target_os = "linux"))]
 mod clipboard;
 mod dirs;
+mod folder_files;
 mod frame;
 mod lan;
 mod language;
@@ -409,7 +410,8 @@ pub fn run() {
     nexttodo_server::proxy::follow(proxy::find);
     // Making the windows as the app starts pumps messages, which can bring the app started anew before the
     // main window is there; the app shows it once made, unless started at login.
-    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        folder_files::open(app, folder_files::among(args, cwd.as_ref()));
         if app.get_webview_window("main").is_some() {
             show(app);
         }
@@ -455,6 +457,7 @@ pub fn run() {
         .manage(panel::Hidden::default())
         .manage(plugin_shortcuts::Listed::default())
         .manage(attachments::Watching::default())
+        .manage(folder_files::Opened::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
             run_id,
@@ -516,6 +519,8 @@ pub fn run() {
             attachments::reveal_opened,
             attachments::listening_for_opened,
             attachments::save_attachment,
+            folder_files::opened_folders,
+            folder_files::read_folder,
             reveal::pick_paths,
             reveal::reveal,
             log::show_log,
@@ -564,6 +569,7 @@ pub fn run() {
                 portable::watch(app.handle().clone(), data);
             }
             attachments::start(app.handle());
+            folder_files::open(app.handle(), folder_files::among(std::env::args_os(), &std::env::current_dir().unwrap_or_default()));
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
             if app.env().appimage.is_some() {
@@ -641,7 +647,7 @@ pub fn run() {
             });
             shortcut::register(app.handle());
             reminders::start(app.handle().clone());
-            if std::env::args().any(|a| a == HIDDEN) {
+            if std::env::args_os().any(|a| a == HIDDEN) {
                 #[cfg(target_os = "macos")]
                 app.set_activation_policy(ActivationPolicy::Accessory);
                 // Not on this thread, every window's: right after signing in, Windows may take its time
@@ -721,6 +727,17 @@ pub fn run() {
             // Clicking the Dock icon brings the window back.
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show(app),
+            // A folder's file double-clicked, say; the app started by that may hear of it before the main window is there.
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                let files = folder_files::among(urls.iter().map(|url| url.as_str()), std::path::Path::new("/"));
+                if !files.is_empty() {
+                    folder_files::open(app, files);
+                    if app.get_webview_window("main").is_some() {
+                        show(app);
+                    }
+                }
+            }
             RunEvent::ExitRequested { api, .. } => updates::finish(app, &api),
             // Unless something else has the server just then, which a goodbye is not worth waiting for.
             RunEvent::Exit => {

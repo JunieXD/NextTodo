@@ -784,11 +784,17 @@ Section Install
   {{/each}}
 
   ; Create file associations
+  ; NextTodo: of types of its own alone, so that there is none to keep aside as Tauri's macros do: updating, they
+  ; would keep this very one, and uninstalling put it back. Another app the user picked for them stays: it is kept elsewhere.
   {{#each file_associations as |association| ~}}
     {{#each association.ext as |ext| ~}}
-       !insertmacro APP_ASSOCIATE "{{ext}}" "{{or association.name ext}}" "{{association-description association.description ext}}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0" "Open with ${PRODUCTNAME}" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+      WriteRegStr SHCTX "Software\Classes\.{{ext}}" "" "{{association.name}}"
+      WriteRegStr SHCTX "Software\Classes\\{{association.name}}" "" "{{association.description}}"
+      WriteRegStr SHCTX "Software\Classes\\{{association.name}}\DefaultIcon" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\",0"
+      WriteRegStr SHCTX "Software\Classes\\{{association.name}}\shell\open\command" "" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
     {{/each}}
   {{/each}}
+  !insertmacro UPDATEFILEASSOC
 
   ; Register deep links
   {{#each deep_link_protocols as |protocol| ~}}
@@ -920,11 +926,20 @@ Section Uninstall
   {{/each}}
 
   ; Delete app associations
+  ; NextTodo: unless they open with one installed elsewhere since, or another app has taken them.
   {{#each file_associations as |association| ~}}
-    {{#each association.ext as |ext| ~}}
-      !insertmacro APP_UNASSOCIATE "{{ext}}" "{{or association.name ext}}"
-    {{/each}}
+    ReadRegStr $R7 SHCTX "Software\Classes\\{{association.name}}\shell\open\command" ""
+    ${If} $R7 == "$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""
+      DeleteRegKey SHCTX "Software\Classes\\{{association.name}}"
+      {{#each association.ext as |ext| ~}}
+        ReadRegStr $R7 SHCTX "Software\Classes\.{{ext}}" ""
+        ${If} $R7 == "{{association.name}}"
+          DeleteRegKey SHCTX "Software\Classes\.{{ext}}"
+        ${EndIf}
+      {{/each}}
+    ${EndIf}
   {{/each}}
+  !insertmacro UPDATEFILEASSOC
 
   ; Delete deep links
   {{#each deep_link_protocols as |protocol| ~}}

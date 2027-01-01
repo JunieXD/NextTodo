@@ -77,6 +77,10 @@
       "value": "Reading what was shared"
     },
     {
+      "name": "reading_file",
+      "value": "Reading the file"
+    },
+    {
       "name": "reading_shared_file",
       "value": "Reading shared file %d"
     },

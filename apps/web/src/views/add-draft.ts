@@ -3,17 +3,28 @@
 
 import { type ClipboardEvent, useCallback, useEffect, useState } from "react";
 import { setAiMode, aiSetUp } from "../ai";
-import { app } from "../api/http";
+import { app, beside } from "../api/http";
+import { inPanel } from "../desktop";
 import { type Dropped, filesPasted, plan } from "../attach";
+import { isFolderFile } from "../folder-file";
 import { appended, linesIn, oneLine } from "../domain/text";
 import { tr } from "../i18n";
 import { takeShared } from "../mobile/shared";
+import { offerFolder } from "../offered-folders";
 import { useSession } from "../session";
 import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useFeedback } from "../ui/feedback";
 import { useKeepFiles, useLinkDropped } from "./attachments";
 import { takeAgreed } from "./clipboard-offers";
+
+/** `files` without the folders' files among them, which are offered to be imported instead (docs/design/folder-file.md#直接打开文件):
+ * where the page can ask, in the main window. */
+function notFolders(files: File[]): File[] {
+  if (inPanel || beside) return files;
+  for (const f of files) if (isFolderFile(f)) offerFolder({ name: f.name, read: () => Promise.resolve(f) });
+  return files.filter((f) => !isFolderFile(f));
+}
 
 /** Puts what another app shared (`takeShared`), or on the desktop what the user agreed to add from the
  * clipboard (docs/desktop.md#剪贴板里的事项), into the add box at `place`: the text after what it has, and
@@ -22,11 +33,12 @@ import { takeAgreed } from "./clipboard-offers";
 export async function takeSharedInto(user: string, place: string, aiOn: boolean, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
   const { text, files, errors } = app === "desktop" ? { text: takeAgreed(), files: [], errors: [] } : await takeShared();
   for (const e of errors) snack(e);
-  if (!text && !files.length) return;
+  const attached = notFolders(files);
+  if (!text && !attached.length) return;
   const ai = aiOn && (await aiSetUp(user));
   await setAiMode(ai);
   if (text) keepDraft(user, place, [draft(user, place), ai ? text : oneLine(text)].filter(Boolean).join(ai ? "\n" : " "));
-  const kept = await keepFiles(plan(files, stagedFiles(user, place).map((f) => f.name), snack));
+  const kept = await keepFiles(plan(attached, stagedFiles(user, place).map((f) => f.name), snack));
   if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
 }
 
@@ -64,7 +76,8 @@ export function useAddDraft(place: string, start: string) {
     setStaged(files);
     keepStaged(me, place, files);
   };
-  const addFiles = async (files: File[]) => {
+  const addFiles = async (given: File[]) => {
+    const files = notFolders(given);
     if (!files.length) return;
     const kept = await keepFiles(plan(files, staged.map((f) => f.name), snack));
     // As they are now: more may have come meanwhile. None once signed out, when the drafts are gone.

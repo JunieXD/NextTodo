@@ -268,6 +268,9 @@ export interface NextTodoPlugin {
     text?: string;
     files?: ({ path: string; name: string; type: string } | { name: string; tooLarge: true } | { error: string })[];
   }>;
+  /** The folder's file the app was opened with at `url`, as `appUrlOpen` gives it, in the app's cache for the page to fetch
+   * (docs/design/folder-file.md#直接打开文件). */
+  openedFile(o: { url: string }): Promise<{ path: string; name: string }>;
   /** Takes the quick add card from sight, back to the app it was opened over, saying `toast` there; its page goes on
    * behind until `closeCard`. */
   hideCard(o: { toast?: string }): Promise<void>;

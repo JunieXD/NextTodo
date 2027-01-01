@@ -1,11 +1,9 @@
 package cn.juniexd.nexttodo
 
-import android.content.ContentResolver
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
 import android.webkit.WebView
 import androidx.core.content.IntentCompat
 import com.getcapacitor.BridgeActivity
@@ -36,6 +34,7 @@ class QuickAddActivity : BridgeActivity() {
         super.onCreate(savedInstanceState)
         // Without a WebView, Capacitor shows its error page and makes no bridge.
         if (bridge == null) return
+        if (handOver(intent)) return
         OldWebView.version(this)?.let { return OldWebView.show(this, it) }
         bridge.webView.setBackgroundColor(Color.TRANSPARENT)
         // Capacitor's first page, the app's, may be drawn before the card's replaces it: over the app the card
@@ -58,10 +57,27 @@ class QuickAddActivity : BridgeActivity() {
         super.onNewIntent(intent)
         // Capacitor hands the intent it started with here too, as it starts.
         if (bridge == null || intent === getIntent()) return
+        if (handOver(intent)) return
         if (shortcut != null && intent.data == shortcut) return
         setIntent(intent)
         standIn()
         open()
+    }
+
+    /** A folder's file shared is not to be attached but imported, which the app asks about (docs/android.md#打开导出的文件夹): opened with
+     * it instead, this card closed. */
+    private fun handOver(intent: Intent): Boolean {
+        if (intent.action != Intent.ACTION_SEND) return false
+        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.takeIf { lent(it) } ?: return false
+        try {
+            if (!namesFolder(nameOf(uri))) return false
+        } catch (e: RuntimeException) {
+            // Not to be read, which the card says of it.
+            return false
+        }
+        startActivity(Intent(Intent.ACTION_VIEW, uri, this, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        finishAndRemoveTask()
+        return true
     }
 
     private fun standIn() {
@@ -151,9 +167,7 @@ class QuickAddActivity : BridgeActivity() {
             }
             // Another app's file, gone or not to be read: the rest, and the text, still come.
             try {
-                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                    if (it.moveToFirst()) it.getString(0) else null
-                } ?: uri.lastPathSegment ?: "file"
+                val name = nameOf(uri)
                 val type = contentResolver.getType(uri) ?: ""
                 // A folder each: two shared files may have the same name.
                 val file = File(dir, "$i/${File(name).name}").apply { parentFile!!.mkdirs() }
@@ -171,16 +185,6 @@ class QuickAddActivity : BridgeActivity() {
             }
         }
         return JSObject().put("text", text).put("files", files)
-    }
-
-    /** Whether `uri` is what the sharing app lets this one read: not a file, nor content of this app's
-     * own, which it could read anyway, whatever the sharing app may. */
-    private fun lent(uri: Uri): Boolean {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
-        // Without the user it may start with, `0@`, which the content resolver takes off too.
-        val authority = uri.authority?.substringAfterLast('@') ?: return false
-        @Suppress("DEPRECATION") // From Android 13 the flags may also come as a long.
-        return packageManager.resolveContentProvider(authority, 0)?.packageName != packageName
     }
 
     /** Copies `input` to `out`, up to `limit` bytes: false, having stopped there, when there is more. */

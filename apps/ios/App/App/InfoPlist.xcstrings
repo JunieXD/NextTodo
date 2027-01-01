@@ -102,6 +102,23 @@
           }
         }
       }
+    },
+    "NextTodo Folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NextTodo Folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NextTodo 文件夹"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

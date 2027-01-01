@@ -180,6 +180,7 @@
     <string name="updating_calendar">Updating the system calendar</string>
     <string name="clearing_calendar">Deleting the events written to the calendar</string>
     <string name="reading_shared">Reading what was shared</string>
+    <string name="reading_file">Reading the file</string>
     <string name="downloading_version">Downloading the new version</string>
     <string name="opening_local">Opening local mode</string>
     <string name="starting_local">Starting local mode</string>

@@ -33,7 +33,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "systemCalendars", "systemEvents",
         "settleChanges", "updateLists", "clearWidgets", "updateDays", "updateColors", "updateCountdown",
-        "log", "shareLog", "share",
+        "log", "shareLog", "share", "openedFile",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -452,6 +452,37 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.midX, y: page.view.bounds.midY, width: 0, height: 0)
         sheet.popoverPresentationController?.permittedArrowDirections = []
         page.present(sheet, animated: true)
+    }
+
+    /// The folder's file at `url` the app was opened with, for the page to fetch: its `path`, and what it is called, `name`
+    /// (docs/ios.md#打开导出的文件夹).
+    @objc func openedFile(_ call: CAPPluginCall) {
+        work(call, tr("reading_file"), on: files) {
+            let address = call.getString("url")!
+            guard let opened = DispatchQueue.main.sync(execute: { OpenedFiles.take(address) }) else { throw CocoaError(.fileNoSuchFile) }
+            // The page has fetched the one before.
+            let (from, file) = (opened.url, FileManager.default.temporaryDirectory.appendingPathComponent("opened.nexttodo"))
+            try? FileManager.default.removeItem(at: file)
+            if opened.options.openInPlace {
+                try Self.copy(from, to: file)
+            } else {
+                // A copy for this app, in its inbox, where nothing is to stay.
+                try FileManager.default.moveItem(at: from, to: file)
+            }
+            return ["path": file.path, "name": from.lastPathComponent]
+        }
+    }
+
+    /// Copies the file at `from`, another app's or in iCloud, to `to`, once it is all there.
+    private static func copy(_ from: URL, to: URL) throws {
+        let scoped = from.startAccessingSecurityScopedResource()
+        defer { if scoped { from.stopAccessingSecurityScopedResource() } }
+        var (held, copied): (NSError?, Result<Void, Error>?)
+        NSFileCoordinator().coordinate(readingItemAt: from, options: .withoutChanges, error: &held) { at in
+            copied = Result { try FileManager.default.copyItem(at: at, to: to) }
+        }
+        if let held { throw held }
+        try copied?.get()
     }
 
     /// A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.

@@ -8,7 +8,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Folders and tags
 
-- Export a folder, or a few tasks you pick, as a file to send to someone: they import a separate copy to tick off, attachments and dependencies included. You don't need to be on the same server, and it works in local mode too.
+- Export a folder, or a few tasks you pick, as a file to send to someone: they double-click it, or open it with NextTodo on a phone, and import a separate copy to tick off, attachments and dependencies included. You don't need to be on the same server, and it works in local mode too.
 
 #### AI and agents
 

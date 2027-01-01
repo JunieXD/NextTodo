@@ -65,6 +65,10 @@
       "value": "读取分享的内容"
     },
     {
+      "name": "reading_file",
+      "value": "读取文件"
+    },
+    {
       "name": "reading_shared_file",
       "value": "读取分享的第 %d 个文件"
     },

@@ -124,6 +124,14 @@ App 不在运行时，系统每隔一阵叫起一个单独的进程，取[最新
 
 在别的 App 里分享文字、图片、文件给 NextTodo：`module.json5` 里声明接收 `ohos.want.action.sendData`（任何类型，一次最多 9 个文件），App 打开“接下来”，展开快速添加栏，把内容放进去：文字接在栏里已有的后面，文件复制进缓存后添加进栏里，同 Android 的快速添加小窗（`takeShared`，网页端共用 `takeSharedInto`）。配置了 AI 整理的交给 AI 添加，同 Android。
 
+## 打开导出的文件夹
+
+在文件管理里对[导出的文件夹](design/folder-file.md#直接打开文件)（`.nexttodo`）选用 NextTodo 打开，或者分享给 NextTodo，都问要不要导入。
+
+- 登记自己的类型 `cn.juniexd.nexttodo.folder`（`resources/rawfile/arkdata/utd/utd.json5`，按扩展名认），`module.json5` 里声明接收它的 `ohos.want.action.viewData`（`linkFeature` 为 `FileOpen`）。类型归在 `general.object` 下：归在 `general.file` 下的，分享面板里就没有 NextTodo，我们声明接收的是 `general.object`。
+- 收到的地址作为 `appUrlOpen` 交给页面，页面调 `openedFile`，复制进缓存的 `opened.nexttodo` 再读。从系统的“选择打开方式”里选的，`want` 里另有系统放的 `params`，和[卡片](#小组件)的同名，所以先认 `uri`。
+- 分享：只有一个 `.nexttodo` 文件的，不放进快速添加栏，同样作为地址交给页面；几个文件一起分享的，页面从里面挑出来问。
+
 ## 写入系统日历
 
 同 [Android](android.md#写入系统日历)，用 Calendar Kit（`calendarManager`）在系统日历里建一个“NextTodo”日历，写进带截止时间的事项：写哪些、哪些文件夹、写什么、何时更新都一样。不同在于：

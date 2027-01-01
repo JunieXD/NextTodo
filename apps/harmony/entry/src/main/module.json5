@@ -48,6 +48,12 @@
             "uris": [
               { "scheme": "file", "utd": "general.object", "maxFileSupported": 9 }
             ]
+          },
+          {
+            // A folder's file, picked to open with the app (docs/harmonyos.md#打开导出的文件夹): of the app's own type, by its
+            // name (rawfile/arkdata/utd/utd.json5).
+            "actions": ["ohos.want.action.viewData"],
+            "uris": [{ "scheme": "file", "type": "cn.juniexd.nexttodo.folder", "linkFeature": "FileOpen" }]
           }
         ]
       }

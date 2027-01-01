@@ -21,6 +21,7 @@ import { digestTime } from "./builtins";
 import { cardShown, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
+import { offerFolder } from "./offered-folders";
 import { anew } from "./opened";
 import { busy } from "./reload";
 import { back } from "./ui/back";
@@ -416,10 +417,16 @@ async function quit() {
   await invoke("quit_closed");
 }
 
+/** Has the page ask about the folders' files opened with the app since it last did (`src-tauri/src/folder_files.rs`). */
+async function askOpened() {
+  for (const { at, name } of await invoke<{ at: number; name: string }[]>("opened_folders"))
+    offerFolder({ name, read: async () => new Blob([await invoke<ArrayBuffer>("read_folder", { at })]) });
+}
+
 /** Listens, each window only to what is sent to it: the panel for being opened, to quick add; the main
  * window for what to show, from the panel, a click on a reminder or a plugin's notification come, for a
- * plugin's sign-in on another site coming back, for the menu's 锁定, which with no lock set opens its
- * settings, and for having been closed; a widget for being removed. */
+ * plugin's sign-in on another site coming back, for folders' files opened with the app, for the menu's 锁定, which with no lock
+ * set opens its settings, and for having been closed; a widget for being removed. */
 export async function listen() {
   const here = getCurrentWindow();
   if (inWidget) return void (await here.listen("widget-remove", async () => (await settle()) && (await invoke("close_widget"))));
@@ -434,6 +441,8 @@ export async function listen() {
   await here.listen<string>("oauth", (e) => signedIn(new URLSearchParams(e.payload)));
   // Come up for a plugin's notification, it stays where something is typed or asked, the notification on the card.
   await here.listen<string>("bring", (e) => busy() || open(e.payload));
+  await here.listen("folders-opened", askOpened);
+  await askOpened();
   await here.listen("lock", () => (privacyLock() ? lockNow() : void openMain("/settings/lock")));
   await here.listen("closed", () => {
     if (quitsClosed) void quit();

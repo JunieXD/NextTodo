@@ -16,7 +16,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
 import android.view.HapticFeedbackConstants
@@ -731,6 +730,26 @@ open class NextTodoPlugin : Plugin() {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
+    /** The folder's file at `url` the app was opened with, copied into the cache for the page to fetch: its `path`, and what it is
+     * called, `name` (docs/android.md#打开导出的文件夹). */
+    @PluginMethod
+    fun openedFile(call: PluginCall) = work(call, R.string.reading_file) {
+        val uri = Uri.parse(call.getString("url")!!)
+        if (!context.lent(uri)) throw SecurityException("not another app's: $uri")
+        // The page has fetched the one before.
+        val file = File(context.cacheDir, "opened.nexttodo")
+        context.contentResolver.openInputStream(uri)!!.buffered().use { from ->
+            file.outputStream().use { to ->
+                // It may come a few bytes at a time, from the cloud say.
+                val head = List(FOLDER_JSON.length) { from.read() }.takeWhile { it >= 0 }.map { it.toByte() }.toByteArray()
+                to.write(head)
+                // Anything else, of whatever size, the page will say is no such file.
+                if (String(head) == FOLDER_JSON) from.copyTo(to)
+            }
+        }
+        JSObject().put("path", file.path).put("name", context.nameOf(uri))
+    }
+
     /** Says `text` as the system does, over whichever app is in front. */
     @PluginMethod
     fun toast(call: PluginCall) {
@@ -959,7 +978,7 @@ open class NextTodoPlugin : Plugin() {
             } finally {
                 file.delete()
             }
-            JSObject().put("saved", name(uri))
+            JSObject().put("saved", context.nameOf(uri))
         }
     }
 
@@ -1161,16 +1180,9 @@ open class NextTodoPlugin : Plugin() {
         work(call, R.string.saving_attachment) {
             val file = attachment(call.getString("id")!!, call.getString("name")!!)
             context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
-            JSObject().put("saved", name(uri))
+            JSObject().put("saved", context.nameOf(uri))
         }
     }
-
-    /** What the user sees a document called. */
-    private fun name(uri: Uri): String =
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)!!.use {
-            it.moveToFirst()
-            it.getString(0)
-        }
 
     /** Offers what a plugin shares (docs/design/plugins/runtime.md#这台设备), its `title`, `text` and the files written (`files`,
      * each `{id, name, type}`), to the apps that take them, in the system's sheet: WebView has no Web Share. Answers as

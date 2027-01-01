@@ -1,0 +1,14 @@
+{
+  // The files folders are exported as (docs/harmonyos.md#打开导出的文件夹), for the system to know by their names.
+  "UniformDataTypeDeclarations": [
+    {
+      "TypeId": "cn.juniexd.nexttodo.folder",
+      // Of contents, not `general.file`, which is not among what other apps share with this one (module.json5).
+      "BelongingToTypes": ["general.object"],
+      "FilenameExtensions": [".nexttodo"],
+      "MIMETypes": ["application/x-nexttodo"],
+      "Description": "NextTodo folder",
+      "ReferenceURL": ""
+    }
+  ]
+}

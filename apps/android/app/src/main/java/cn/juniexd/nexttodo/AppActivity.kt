@@ -1,5 +1,6 @@
 package cn.juniexd.nexttodo
 
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -46,6 +47,11 @@ class AppActivity : BridgeActivity() {
         }
         upright(resources.configuration)
         registerPlugin(NextTodoPlugin::class.java)
+        // Started again from the recent apps, or as it was before the system took it: the file it was opened with has been asked about,
+        // and may no longer be read.
+        if (intent.data?.scheme == ContentResolver.SCHEME_CONTENT && (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)) {
+            intent = Intent(Intent.ACTION_MAIN)
+        }
         // An old WebView can't run any build: the one downloaded waits to be tried until it is updated.
         val old = OldWebView.version(this)
         if (old == null) WebUpdate.start(this)

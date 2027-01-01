@@ -1660,6 +1660,7 @@
   "开始": "Start",
   "开始 AI 整理": "Organize with AI",
   "开始使用": "Get started",
+  "开始使用后即可导入“{{name}}”": "Once set up, you can import “{{name}}”",
   "开始前 {{amount}}": "{{amount}} before start",
   "开始前 {{count}} 天 {{time}}_one": "{{count}} day before start {{time}}",
   "开始前 {{count}} 天 {{time}}_other": "{{count}} days before start {{time}}",

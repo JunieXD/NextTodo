@@ -165,6 +165,15 @@ App 退到后台约一分钟后，WebView 停住它的页面（Android 17、WebV
 - 复制（App 里的和社区插件的）由原生用 `ClipboardManager` 写：Chromium 118 以前的 WebView 不让网页写，点按时也不让。社区插件读剪贴板（`paste`）同样由原生读，只取文字：WebView 不让网页读。插件的震动用 WebView 的 `navigator.vibrate`，为此声明 `VIBRATE` 权限。插件取位置（`location`）用 WebView 的 `navigator.geolocation`，由 Capacitor 第一次用时请求系统的定位权限；清单里声明大致的，精确的只声明到 Android 11：Capacitor 两个一起要，Android 12 以前只给了大致的也不让网页用；Android 12 起再要精确的，每次打开 App 都会问要不要改成精确位置。用户选“大致位置”就够，NextTodo 交给插件的只到小数点后两位。插件[录音](design/plugins/runtime.md#录音)用 WebView 的 `getUserMedia`，同样由 Capacitor 第一次用时请求系统的录音权限，它连 `MODIFY_AUDIO_SETTINGS` 一起要，清单里两个都声明。 插件读[系统日历](design/plugins/runtime.md#系统日历)由原生查系统的 `Instances`（重复的已经展开，`SystemCalendars.kt`），权限同[写入系统日历](#写入系统日历)的；自己写进去的按 `CUSTOM_APP_PACKAGE` 认出来，不给插件。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，由 Capacitor 的 WebView 打开系统相机。清单里要在 `<queries>` 里声明相机的 `IMAGE_CAPTURE`：Android 11 起不声明就找不到相机 App，Capacitor 会改为打开照片选择器。
 
+## 打开导出的文件夹
+
+在文件管理、微信里对[导出的文件夹](design/folder-file.md#直接打开文件)（`.nexttodo`）选“用其他应用打开”，或者分享给 NextTodo，都打开 App，问要不要导入。
+
+- 打开：`AppActivity` 接收 `ACTION_VIEW`，`content://` 的、类型是 `application/octet-stream` 或 `application/x-nexttodo` 的。别的 App 不认识这种扩展名，只说是一串字节，所以打开别的不认识的文件时，可选的 App 里也有 NextTodo；选了的提示不是导出的文件夹。Capacitor 的 `appUrlOpen` 把地址交给页面，页面调 `openedFile`：只收别的 App 授权读取的（同[分享](#快速添加小窗)），复制进缓存的 `opened.nexttodo` 给页面读，不是这种文件的只复制开头。
+- 分享：快速添加小窗收到的是一个 `.nexttodo` 文件时，不放进快速添加栏，转给 `AppActivity` 打开，自己关掉；几个文件一起分享的照常加为附件。
+- App 被系统结束后从最近任务里重新打开，不再读原来的地址：授权已经没有了。答过的不再问，还没答的页面存着，接着问。
+- 导出用[附件](#附件)的 `saveAttachment` 和 `share`。
+
 ## 更新
 
 总体见[总体设计](design/updates.md)。

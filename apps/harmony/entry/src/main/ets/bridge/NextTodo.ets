@@ -16,7 +16,7 @@ import { prefs } from './Preferences';
 import { clearReminders, Lists, setReminders } from './Reminders';
 import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
-import { takeShared } from './Shared';
+import { openedFile, takeShared } from './Shared';
 import {
   addWidget, clearWidgets, goBy, setWidgetCard, setWidgetFilter, setWidgetLook, setWidgetName, setWidgetShows, speak, takeChanges, updateColors, updateCountdown, updateDays, updateWidgets, widgetLook, widgets,
 } from './Widgets';
@@ -191,6 +191,7 @@ export const nextTodoPlugin: Plugin = {
   }),
   'location': work($r('app.string.locating'), location),
   'takeShared': work($r('app.string.reading_shared'), takeShared),
+  'openedFile': work($r('app.string.reading_file'), openedFile),
   'allowNotifications': work($r('app.string.asking_calendar'), async () => new Allowed(await ask())),
   'calendar': work($r('app.string.reading_calendar_settings'), calendarTarget),
   'calendars': deviceCalendars,

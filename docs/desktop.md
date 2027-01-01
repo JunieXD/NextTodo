@@ -218,6 +218,13 @@
 - 拖进来：主窗口和小窗关掉 Tauri 自己的拖放处理（`dragDropEnabled: false`），文件拖进窗口时页面收到 HTML 的拖放事件，和浏览器里一样。Tauri 的处理一开，HTML 就收不到拖放了。
   - 拖进来的文件夹（`webkitGetAsEntry()` 是目录的）要的是[路径链接](ui/attachments.md)，HTML 的拖放事件里没有路径。macOS 的包（Keynote 文稿这类）WebKit 也说是目录，但给出的是压缩好的 `.zip`（大小不为 0），照旧当附件。macOS 上松手后页面调 `dragged_paths`：访达拖动时把文件的地址放在拖动用的剪贴板上（`NSPasteboardNameDrag`），松手后还在，Rust 读出其中的文件夹；页面按名字给拖进来的每个文件夹各找一个，有一个找不到就都不用，免得用了上次拖动留下的。Windows 上页面把这些文件夹的 `File` 交给 WebView2 的 `chrome.webview.postMessageWithAdditionalObjects`，消息是每次拖放各自的 `dropped-paths:<序号>`，Rust 在 `WebMessageReceived` 里读出 `CoreWebView2File` 的路径，用同名的事件还给这个窗口的页面。Tauri 自己的 IPC 也会收到这条消息，解析不了，只在控制台记一条错误。WebView2 的调用在 webview2-com 里都是 `unsafe`，这个函数写明原因放开。Linux 的 WebKitGTK 两样都没有，同网页。
 
+## 打开导出的文件夹
+
+双击[导出的文件夹](design/folder-file.md#直接打开文件)（`.nexttodo`）就打开 NextTodo，问要不要导入。
+
+- 登记：`tauri.conf.json` 的 `fileAssociations`，装上 App 就有。macOS 登记成自己的类型 `cn.juniexd.nexttodo.folder`（和 iOS 同一个）；Windows 由安装程序写注册表（不用 Tauri 模板里的宏：它每次安装都把原来的关联记成备份、卸载时放回去，更新过一次记下的就是自己，卸载后留着），用户另选的打开方式存在别处，更新不动它，[便携版](#便携版)不安装，没有；Linux 的 deb、rpm 另带一个 MIME 定义（`linux/mime.xml`，`application/x-nexttodo`），`.desktop` 文件用自己的模板（`linux/nexttodo.desktop`），只为 `Exec` 后面带上 `%U`：Tauri 的没有，有的桌面环境就不把文件交给 App。AppImage 没有安装这一步，用拖的。
+- 交给页面（`folder_files.rs`）：macOS 经 `RunEvent::Opened`；Windows、Linux 在启动参数里，已经开着时由单实例插件转来。只认扩展名是 `.nexttodo` 的，显示主窗口，发事件 `folders-opened`；页面用 `opened_folders` 取还没告诉过它的（名称和序号），要问时再用 `read_folder` 读内容：页面只读得到这样打开的文件。
+
 ## 剪贴板里的事项
 
 在别的应用里复制了一段带日期或时间的文字（会议通知、约好的事），回到主窗口时问要不要添加，不用自己粘贴。macOS 和 Windows 上有，Linux 上没有，见 [Linux](#linux)。
@@ -382,14 +389,14 @@ Windows 上另有一份不用安装的：发布页上的 `NextTodo-windows-x64-p
 
 提醒时间的计算和 Android 共用，已有 Vitest；交接时保留哪些提醒有 Rust 单元测试，由根目录的 `check.sh` 运行。外壳在本机实际操作验证：登录、同步、关窗口后继续同步、提醒到点弹出、开机自启开关、退出登录后提醒清空、更新。
 
-Windows 版在 Windows 11 虚拟机（ARM 版，x64 模拟运行）里验证过：登录、同步、关窗口后隐藏、托盘图标和菜单、提醒弹出和点击打开（弹窗上、通知中心里、App 退出后在通知中心里）、开机自启开关、只运行一个实例、更新。调试时：
+Windows 版在 Windows 11 虚拟机（ARM 版，x64 模拟运行）里验证过：登录、同步、关窗口后隐藏、托盘图标和菜单、提醒弹出和点击打开（弹窗上、通知中心里、App 退出后在通知中心里）、开机自启开关、只运行一个实例、更新、双击导出的文件夹（没开着、开着、收在托盘里；装两份再卸载一份，关联还指向留下的）。调试时：
 
 - 操作页面：启动前设环境变量 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`，在虚拟机里经 CDP（`http://127.0.0.1:9222/json`）连接。
 - 查看日志和 panic：见[日志](#日志)；要看更细的，从命令行启动 `nexttodo-desktop.exe`、设 `RUST_LOG=debug`，把标准错误重定向到文件。
 - 测试提醒：要用安装包。弹出提醒和点开链接都靠安装时建的快捷方式和登记的链接，直接运行构建目录里的 `.exe` 不弹提醒。测试包打包时换一个 identifier（`--config '{"identifier":"cn.juniexd.nexttodo.wintest"}'`），提醒和正式版的分开；链接 `nexttodo://` 只有一个，装了测试包就归测试包，卸载时删掉，同一台电脑上还要用正式版的提醒就重装正式版。
 - 测试更新：用本机的 `http` 服务器就行，更新插件允许 `http` 的更新地址，见[直接用 HTTP](design.md#直接用-http)。
 
-Linux 版在 Ubuntu 26.04 虚拟机（ARM 版，Wayland，用 `ARCH=arm64 ./linux.sh` 编的测试包）里验证过：deb 和 AppImage 的安装和启动、托盘菜单和小窗、本机模式、命令行（deb 自带；AppImage 在设置里安装，启动时随版本更新；本机模式下 agent 经命令行连上）、提醒弹出、登录时启动写下的条目、只运行一个实例、更新（deb 点“重启”经 `pkexec` 安装后重启，AppImage 当场替换、点“重启”后换成新版）。deb 还验证过：登录、请求和检查、下载更新经 GNOME 设置里的 HTTP 代理，改了设置下一个请求就按新的走；服务端用自己装进系统的 CA 签的证书时，登录和同步都正常。AppImage 在开着 HTTP 代理时同步正常（22.04 上编的会让网络进程崩溃）。x86_64 版只在 Ubuntu 24.04 的容器里装过、启动过。rpm 在 Fedora 45 的容器（Xvfb，模拟 x86_64）里验证过：dnf 安装、依赖、启动、命令行、经 GNOME 设置里的 HTTP 代理登录和同步、服务端用装进系统的 CA 签的证书、更新（点“重启”经 `pkexec rpm -U --nosignature` 安装后重启；容器里没有 polkit，`pkexec` 换成直接运行的脚本）；在 openSUSE Tumbleweed 的容器里装过（zypper 要加 `--allow-unsigned-rpm`，`rpm -U` 不检查签名）。调试时：
+Linux 版在 Ubuntu 26.04 虚拟机（ARM 版，Wayland，用 `ARCH=arm64 ./linux.sh` 编的测试包）里验证过：deb 和 AppImage 的安装和启动、托盘菜单和小窗、本机模式、命令行（deb 自带；AppImage 在设置里安装，启动时随版本更新；本机模式下 agent 经命令行连上）、提醒弹出、登录时启动写下的条目、只运行一个实例、双击导出的文件夹（deb）、更新（deb 点“重启”经 `pkexec` 安装后重启，AppImage 当场替换、点“重启”后换成新版）。deb 还验证过：登录、请求和检查、下载更新经 GNOME 设置里的 HTTP 代理，改了设置下一个请求就按新的走；服务端用自己装进系统的 CA 签的证书时，登录和同步都正常。AppImage 在开着 HTTP 代理时同步正常（22.04 上编的会让网络进程崩溃）。x86_64 版只在 Ubuntu 24.04 的容器里装过、启动过。rpm 在 Fedora 45 的容器（Xvfb，模拟 x86_64）里验证过：dnf 安装、依赖、启动、命令行、经 GNOME 设置里的 HTTP 代理登录和同步、服务端用装进系统的 CA 签的证书、更新（点“重启”经 `pkexec rpm -U --nosignature` 安装后重启；容器里没有 polkit，`pkexec` 换成直接运行的脚本）；在 openSUSE Tumbleweed 的容器里装过（zypper 要加 `--allow-unsigned-rpm`，`rpm -U` 不检查签名）。调试时：
 
 - 操作界面：Wayland 下模拟不了点击，用 AT-SPI（Python 的 `gi.repository.Atspi`）按名字找到按钮执行它的动作；输入框先 `grab_focus` 再用 `prlctl send-key-event` 打字。托盘菜单的项经 D-Bus 的 `com.canonical.dbusmenu.Event` 触发。
 - 以用户身份在桌面会话里启动 App：`systemd-run --user -p KillMode=process …`。不加 `KillMode=process`，“重启”拉起的新进程会随旧进程一起被杀掉。

@@ -161,6 +161,7 @@
     <string name="updating_calendar">更新系统日历</string>
     <string name="clearing_calendar">删除写入日历的日程</string>
     <string name="reading_shared">读取分享的内容</string>
+    <string name="reading_file">读取文件</string>
     <string name="downloading_version">下载新版本</string>
     <string name="opening_local">打开本机模式</string>
     <string name="starting_local">启动本机模式</string>

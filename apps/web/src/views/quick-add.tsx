@@ -203,7 +203,7 @@ export function QuickAdd({
   const prefill = (fits.tags ?? []).map((g) => `#${g} `).join("");
   const draft = useAddDraft(quickAddPlace(folder, on, of?.page), prefill);
   const { title, edit, set, keepSet, staged, idle } = draft;
-  const { into, picks, pick: pickInto } = useInto(board, page, folder, filter, set.into, (into) => keepSet({ ...set, into }));
+  const { into, picks, opens, pick: pickInto } = useInto(board, page, folder, filter, set.into, (into) => keepSet({ ...set, into }));
 
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();
@@ -230,6 +230,7 @@ export function QuickAdd({
   // Where it goes: the folder written in it, unless that is all there is.
   const goes = named && !blank(without(title, named)) ? named.folder : into;
   const adds: AddsWith = { ...fits, into, day: dueOn, at, due: (date, time, starts) => dueWithDefaults(board, date, time, starts) };
+  const starred = set.starred ?? adds.starred ?? false;
   const lines = ai ? null : draft.lines;
 
   const online = useConnection() === "online";
@@ -577,9 +578,10 @@ export function QuickAdd({
           onSet={keepSet}
           due={dueAdded}
           onDates={fixDates}
-          starred={set.starred ?? adds.starred ?? false}
+          starred={starred}
+          onStar={() => keepSet({ ...set, starred: starred === (adds.starred ?? false) ? !starred : undefined })}
           into={goes}
-          onFolder={picks ? () => setPicking(true) : undefined}
+          onFolder={opens ? () => setPicking(true) : undefined}
           onDating={setDating}
           staged={staged}
           onStage={(list) => void draft.addFiles(list)}

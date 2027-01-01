@@ -16,6 +16,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - In the timeline, weekends and holidays are a little darker, with lines between the days.
 - The timeline can show only part of the day, say 8:00–22:00, picked in "Settings → Appearance"; the other hours fold into a line that says how many tasks are in them.
 
+#### Folders and tags
+
+- A folder can be made at the foot of the folder picker while adding or moving tasks, and is picked at once.
+
 ## 1.10.1565 · 2027-01-01
 
 ### Improvements

@@ -165,7 +165,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 
 ## Folders
 
-- **New**: tap the "…" button at the top of a folder page and choose "New" in the row of icons at the top of the menu ("New subfolder" in a folder shared with you); at the top level it's "New folder". On computers you can also right-click a folder in the sidebar.
+- **New**: tap the "…" button at the top of a folder page and choose "New" in the row of icons at the top of the menu ("New subfolder" in a folder shared with you); at the top level it's "New folder". On computers you can also right-click a folder in the sidebar. While adding or moving tasks, a folder can be made at the foot of the folder picker too, and is picked at once.
 - **Rename, move, delete**: in the same row at the top of the menu. Deleting a folder deletes the tasks in it too; it asks first, and can be undone.
 - **Sort by**: the "Sort by" button beside a folder page's title switches from "Custom" (the order you dragged) to sorting by "Due", "Available from" or "Date created"; a chain of tasks with an order between them stays together. The sorting is kept on the folder, the same on every device.
 - **Description**: "Add description" under "More" in the same menu, for what goes in the folder or the project's background, in Markdown. It sits under the folder's title, one line until you tap "Expand"; tap the text to edit it in place. AI adding and organizing take it into account, and agents can read it.

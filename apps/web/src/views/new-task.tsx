@@ -115,6 +115,7 @@ export function NewTaskPage(p: {
   onDates(fields: TaskFields): void;
   /** Whether it is added starred: as set, or as all are on the page. */
   starred: boolean;
+  onStar(): void;
   into: FolderId | null;
   /** Picks the folder to add to, where the bar picks one. */
   onFolder?: () => void;
@@ -173,7 +174,7 @@ export function NewTaskPage(p: {
             <div className="d-crumb">
               <FolderPath board={board} folder={p.into} onClick={p.onFolder} />
               <Tip label={starred ? tr("取消标星") : tr("标星")}>
-                <button type="button" className={starred ? "icon-btn d-star on" : "icon-btn d-star"} aria-pressed={starred} onMouseDown={(e) => e.preventDefault()} onClick={() => onSet({ ...set, starred: !starred })}>
+                <button type="button" className={starred ? "icon-btn d-star on" : "icon-btn d-star"} aria-pressed={starred} onMouseDown={(e) => e.preventDefault()} onClick={p.onStar}>
                   <Icon of={Star} />
                 </button>
               </Tip>

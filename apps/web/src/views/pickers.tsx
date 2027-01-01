@@ -1,16 +1,18 @@
 // Panels for choosing: a folder or several, a task to link.
 
 import { Check } from "lucide-react";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from "react";
+import { v7 as uuidv7 } from "uuid";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { Board, FolderPicks } from "../domain/board";
 import { isoDate } from "../domain/dates";
+import { lastKey } from "../domain/keys";
 import { find, numbers, searching as looksFor } from "../domain/search";
-import { checkTitle } from "../domain/text";
+import { checkFolderName, checkTitle } from "../domain/text";
 import { folderTick, tickFolder } from "../next-filter";
-import { useView } from "../session";
-import { CheckRow } from "../ui/controls";
+import { useCommit, useView } from "../session";
+import { Action, CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { Batches } from "../ui/batches";
 import { RowFold } from "../ui/fold";
@@ -28,31 +30,110 @@ const stepIn = (depth: number): CSSProperties => ({ "--in": `${depth * 16}px` })
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
  * a note for AI organizing, any; for a plugin, any but the root. The folders others share with the user
- * follow, apart. With `top`, that folder and those in it alone. */
-export function FolderPicker({
-  mode,
-  current,
-  exclude,
-  top,
-  only,
-  onPick,
-  onClose,
-}: {
+ * follow, apart. With `top`, that folder and those in it alone. To add or to move to, one may be made there, and is picked. */
+export function FolderPicker(p: PickerProps & { onPick(f: FolderId | null): void; onClose(): void }) {
+  const [making, setMaking] = useState(false);
+  const { mode, onPick, onClose } = p;
+  if (making) return <NewFolder top={p.top} exclude={p.exclude} onMade={(f) => (onPick(f), onClose())} onBack={() => setMaking(false)} onClose={onClose} />;
+  return (
+    <Modal
+      title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]}
+      onClose={onClose}
+      footer={
+        (mode === "add" || mode === "move") && (
+          <button type="button" className="text-btn apart with-icon" onClick={() => setMaking(true)}>
+            <Icon of={Plus} size={18} />
+            {tr("新建文件夹")}
+          </button>
+        )
+      }
+    >
+      <FolderRows {...p} onPick={(f) => (onPick(f), onClose())} />
+    </Modal>
+  );
+}
+
+/** Makes a folder by the name given, at the root or `top` unless another place is picked, not where `exclude` can't go, and hands it on. */
+function NewFolder({ top, exclude, onMade, onBack, onClose }: Pick<PickerProps, "top" | "exclude"> & { onMade(f: FolderId): void; onBack(): void; onClose(): void }) {
+  const { board } = useView();
+  const commit = useCommit();
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [place, setPlace] = useState<FolderId | null>(top ?? null);
+  const [placing, setPlacing] = useState(false);
+  // One gone meanwhile, or no longer the user's to change, elsewhere.
+  const parent = board.known(place) && board.editable(place) ? place : (top ?? null);
+  const form = useId();
+  const field = useRef<HTMLInputElement>(null);
+  if (placing)
+    return (
+      <Modal title={tr("放在哪里")} onClose={onClose} onBack={() => setPlacing(false)}>
+        <FolderRows mode="add" current={parent} top={top} exclude={exclude} onPick={(f) => (setPlace(f), setPlacing(false))} />
+      </Modal>
+    );
+  const make = (e: React.FormEvent) => {
+    e.preventDefault();
+    const c = checkFolderName(name);
+    if (!c.ok) return setError(c.error);
+    const id = uuidv7();
+    const sort_key = lastKey(board.subfolders(parent).map((f) => f.sort_key));
+    if (commit([{ op: "folder.create", id, name: c.value, sort_key, ...(parent && { parent_id: parent }) }])) onMade(id);
+  };
+  return (
+    <Modal
+      title={tr("新建文件夹")}
+      focus={field}
+      onClose={onClose}
+      onBack={onBack}
+      footer={
+        <>
+          {error && <p className="form-error">{error}</p>}
+          <button type="button" className="text-btn" onClick={onBack}>
+            {tr("取消")}
+          </button>
+          <button className="filled-btn" form={form}>
+            {tr("新建")}
+          </button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={make}>
+        <label className="field">
+          <span>{tr("名称")}</span>
+          <input ref={field} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
+        </label>
+      </form>
+      <div className="group">
+        <Action label={tr("放在")} value={board.folderName(parent)} onClick={() => setPlacing(true)} />
+      </div>
+    </Modal>
+  );
+}
+
+interface PickerProps {
   mode: "add" | "move" | "note" | "plugin";
   current?: FolderId | null;
   exclude?: FolderId;
   top?: FolderId;
   /** For a plugin limited to some folders, those it reads. */
   only?: (f: FolderId) => boolean;
-  onPick(f: FolderId | null): void;
-  onClose(): void;
-}) {
+}
+
+/** The folders a `FolderPicker` lists. */
+function FolderRows({
+  mode,
+  current,
+  exclude,
+  top,
+  only,
+  onPick,
+}: PickerProps & { onPick(f: FolderId | null): void }) {
   const { board } = useView();
   const depth = (f: FolderId | null) => Math.max(0, board.depth(f) - (top ? board.depth(top) : 1));
   const row = (f: FolderId | null) => {
     const disabled = (mode === "move" && f === current) || (exclude !== undefined && !board.canMove(exclude, f));
     return (
-      <button key={f ?? "root"} className="row" style={stepIn(depth(f))} disabled={disabled} onClick={() => (onPick(f), onClose())}>
+      <button key={f ?? "root"} className="row" style={stepIn(depth(f))} disabled={disabled} onClick={() => onPick(f)}>
         <div className="row-inner">
           <FolderGlyph board={board} id={f} size={22} />
           <span className="folder-main">
@@ -74,7 +155,7 @@ export function FolderPicker({
   const tree = board.folderTree().filter((f) => (mode === "plugin" ? f !== null && (!only || only(f)) : board.editable(f)) && (!top || board.inSubtree(f, top)));
   const theirs = top ? [] : tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
-    <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹"), plugin: tr("选择文件夹") }[mode]} onClose={onClose}>
+    <>
       <div className="group picker">{tree.filter((f) => !theirs.includes(f)).map(row)}</div>
       {theirs.length > 0 && (
         <>
@@ -82,7 +163,7 @@ export function FolderPicker({
           <div className="group picker">{theirs.map(row)}</div>
         </>
       )}
-    </Modal>
+    </>
   );
 }
 

@@ -348,6 +348,7 @@
 .text-btn { min-height: 40px; padding: 0 14px; border-radius: 20px; color: var(--primary); font-size: 14px; font-weight: 600; white-space: nowrap; }
 .text-btn.danger-text { color: var(--error); }
 a.text-btn { display: inline-flex; align-items: center; }
+.text-btn.with-icon { display: inline-flex; align-items: center; gap: 6px; }
 .copy-value { height: 40px; padding: 0 10px; border-radius: 20px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .copy-value:active { background: var(--press); }
 .text-btn:active { background: var(--press); }

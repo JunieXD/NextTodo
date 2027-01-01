@@ -1,6 +1,6 @@
 {
   "name": "@nexttodo/plugin",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "The types, build and check tool of NextTodo plugins",
   "license": "MIT",
   "repository": {

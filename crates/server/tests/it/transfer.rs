@@ -318,6 +318,25 @@ async fn an_import_adds_the_backup_anew_and_is_undone_whole() {
 }
 
 #[tokio::test]
+async fn one_who_can_only_view_a_folder_imports_its_owners_backup_all_the_same() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    let cases = id();
+    let made = json!([{ "op": "folder.create", "id": cases, "name": "回归测试" }, { "op": "task.create", "id": id(), "title": "登录", "folder_id": cases }]);
+    assert_eq!(t.mutate(&alice, made).await.status, StatusCode::OK);
+    t.ok(&alice, "share", json!({ "folder": "/回归测试", "users": ["bob"], "view": true })).await;
+    let filters = json!([{ "name": "用例", "folders": [cases] }]);
+    assert_eq!(t.mutate(&bob, json!([{ "op": "prefs.set", "filters": filters }])).await.status, StatusCode::OK);
+    let uploaded = upload(&t, &bob, &export(&t, &alice).await).await;
+    let r = import(&t, &bob, &id(), &uploaded).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let snap = t.snapshot(&bob).await;
+    assert_eq!((roots(&snap), snap["tasks"].as_array().unwrap().len()), (vec!["回归测试", "回归测试"], 2));
+    assert_eq!(snap["prefs"]["filters"], filters, "by the shared one still, which is there");
+}
+
+#[tokio::test]
 async fn an_import_brings_the_settings_the_account_has_none_of() {
     let s = source().await;
     let old = s.t.snapshot(&s.alice).await;

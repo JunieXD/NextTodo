@@ -23,7 +23,7 @@ import { type Cx, type OpOf, push, Rejected } from "./cx";
 import { createDependency, deleteDependency, isCut, stayCut, together } from "./dependencies";
 import { createFolder, deleteFolder, unclaimed, updateFolder } from "./folders";
 import { deleteJob, jobBack, undoCalls, updateJob, was } from "./jobs";
-import { getJob, getTask, subtreeOf, visibleFolder, visibleTask } from "./places";
+import { getJob, getTask, seenTask, subtreeOf, visibleFolder, visibleTask } from "./places";
 import { checkStyles } from "./prefs";
 import { completionReplacement, completionsSince, deleteCompletion, recordCompletion, sameRecord, stillLast } from "./records";
 import { addMember, removeMember, setRole } from "./shares";
@@ -336,7 +336,7 @@ const sameValue = (a: PluginData | null, b: PluginData | null) => (a && b ? same
 function undoKept(cx: Cx, e: Kept) {
   const of = (e.after ?? e.before)!;
   if (!cx.d.plugins.get(of.plugin)?.package) return;
-  if ("task" in of && !visibleTask(cx, of.task)) return;
+  if ("task" in of && !seenTask(cx, of.task)) return;
   const cur = inPlaceOf(cx.d, e);
   if (e.kind === "plugin_data" ? sameValue(cur as PluginData | null, e.after) : same(cur, e.after)) push(cx, { ...e, before: cur, after: e.before } as Kept);
 }

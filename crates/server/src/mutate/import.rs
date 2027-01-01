@@ -167,7 +167,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
     // What goes by a folder deleted here goes by the backup's, the same one.
     let mut back = HashMap::new();
     for (old, new) in import.folder_ids {
-        if cx.visible_folder(old)?.is_none() {
+        if !cx.sees_folder(old)? {
             back.insert(old.to_string(), new.to_string());
         }
     }

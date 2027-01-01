@@ -1074,6 +1074,25 @@ test("undoing what plugins did for a job takes back what they keep too, and what
   }
 });
 
+test("what a plugin put on a task the user can only view is undone with the rest, being theirs", () => {
+  const manifest: Manifest = { name: { zh: "习惯打卡" }, description: { zh: "养成习惯" }, author: { name: "A" }, version: "1.0.0", api: "1.9", categories: ["habit"], icon: "icon.svg", screens: ["phone"], pages: [] };
+  const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };
+  const d = fromSnapshot({ ...emptySnapshot(), plugins: [{ id: "file/habits", on: "all", package: package_ }] });
+  run(d, 1, [{ op: "folder.create", id: id(6), name: "回归测试" }, { op: "task.create", id: id(7), title: "登录", folder_id: id(6) }]);
+  d.shares.set(id(6), { folder_id: id(6), owner: ALICE, members: [ME], viewers: [ME] });
+  const by = { ...cx, pluginOf: () => ({ plugin: "file/habits", hidden: [] }) };
+  const call = (state: CallState): PluginCall => ({ id: id(50), plugin: "file/habits", action: "mark", args: {}, summary: "标出", state });
+  const job = (state: "ready" | "running", c: CallState): AiJob => ({ id: id(1), folder_id: null, kind: "organize", text: "标出登录", local_time: "2026-11-04 16:30", state, error: null, suggestions: [], created_at: 0, updated_at: 0, plugins: { calls: [call(c)] } });
+  const ended = job("ready", { done: { made: [id(21)] } });
+  log.set(id(20), [{ kind: "ai_job", before: job("ready", "waiting"), after: job("running", "running") }]);
+  log.set(id(21), apply(d, [{ op: "plugin.badge", plugin: "file/habits", generation: id(90), task: id(7), badge: { text: "3", color: "primary" } }], cx));
+  log.set(id(22), [{ kind: "ai_job", before: job("running", "running"), after: ended }]);
+  d.ai_jobs.set(id(1), ended);
+  expect(d.plugin_badges.size).toBe(1);
+  apply(d, [{ op: "undo", mutation: id(22) }], by);
+  expect(d.plugin_badges.size).toBe(0);
+});
+
 test("undoing the undoing of what plugins did has it done again", () => {
   const manifest: Manifest = { name: { zh: "习惯打卡" }, description: { zh: "养成习惯" }, author: { name: "A" }, version: "1.0.0", api: "1.9", categories: ["habit"], icon: "icon.svg", screens: ["phone"], pages: [] };
   const package_ = { manifest, file: id(90), size: 10, installed_at: 0, updated_at: 0, generation: id(90) };

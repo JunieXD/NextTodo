@@ -130,7 +130,7 @@ export function seenTask(cx: Cx, id: TaskId): Task | undefined {
   return t && barredIn(cx, t.folder_id) !== "hidden" ? t : undefined;
 }
 
-/** As `Cx::visible_folder`: folder `id`, as `visibleTask` has tasks. */
+/** As `Cx::visible_folder`: folder `id`, to change, as `visibleTask` has tasks. */
 export function visibleFolder(cx: Cx, id: FolderId): Folder | undefined {
   const f = cx.d.folders.get(id);
   if (!f || barredIn(cx, id) === "hidden") return;

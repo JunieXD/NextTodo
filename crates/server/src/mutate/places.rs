@@ -178,6 +178,15 @@ impl Cx<'_> {
         }
     }
 
+    /// Whether the user sees a folder of this id, be it where they can only view it.
+    pub(super) fn sees_folder(&self, id: FolderId) -> Result<bool, ApiError> {
+        match store::load_folder(self.c, id)? {
+            Some((_, owner)) => Ok(self.place(&owner, Some(id))?.sees(self.user)),
+            None => Ok(false),
+        }
+    }
+
+    /// A folder to change, if it is there for the user: fails where they can only view it.
     pub(super) fn visible_folder(&self, id: FolderId) -> Result<Option<(Folder, String)>, ApiError> {
         match self.folder(id) {
             Ok(found) => Ok(Some(found)),
@@ -186,6 +195,7 @@ impl Cx<'_> {
         }
     }
 
+    /// A task to change, as `visible_folder`.
     pub(super) fn visible_task(&self, id: TaskId) -> Result<Option<(Task, String)>, ApiError> {
         match self.task(id) {
             Ok(found) => Ok(Some(found)),

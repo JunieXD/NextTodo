@@ -297,7 +297,7 @@
 .panel-scroll { flex: 1; overflow-y: auto; padding-bottom: 16px; }
 /* The lists only: dialogs opened from the panel keep their own. */
 .panel-scroll .group-title { margin: 16px 28px 6px; }
-.panel-scroll .group { margin: 0 12px; }
+.panel-scroll .group { margin-inline: 12px; }
 .panel-scroll .empty { margin: 8px 12px; }
 /* The plugins' cards, as many to a row as fit (docs/ui/plugins.md#卡片). */
 .plugin-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0 12px; }

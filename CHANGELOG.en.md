@@ -25,6 +25,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.
 - The Next widget on Android updates as soon as a task falls due and at midnight, even offline.
 
+#### Appearance
+
+- The icons and names on the Glass theme's tab bar are closer together.
+
 #### Accounts and sync
 
 - With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
@@ -33,10 +37,16 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Fixes
 
+
+#### Calendar
+
+- Fixed long holiday names reaching past the selected day's outline in the month view.
 #### Widgets and quick windows
 
 - Fixed text cut off or overlapping in small Android widgets, or with a large system font.
 - Fixed the Month widget on iPhone not showing a day's other tasks when tasks spanning several days filled it.
+- Fixed the + at the top of desktop widgets overlapping the filter button when the quick add bar is hidden.
+- Fixed the "done today" row touching the card above it in desktop widgets and the quick window.
 
 #### Plugins
 

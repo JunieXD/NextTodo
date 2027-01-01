@@ -82,8 +82,8 @@
 .cal-page.folds .cal-row.on { position: sticky; top: 0; z-index: 4; }
 .cal-grid button { min-height: 56px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; font-variant-numeric: tabular-nums; outline: none; }
 /* The whole cell takes a click; the day in it is a tile with room around it, so that tinted ones don't
-   run together. Outlines, as they draw over the tint. */
-.cal-grid button > span { position: relative; width: min(100% - 6px, 48px); min-height: 50px; display: flex; flex-direction: column; align-items: center; padding-top: 4px; border-radius: 12px; outline: 1px solid transparent; outline-offset: -1px; transition: outline-color .15s, outline-width .15s, outline-offset .15s; }
+   run together, wider for a holiday of a long name. Outlines, as they draw over the tint. */
+.cal-grid button > span { position: relative; min-width: min(100% - 6px, 48px); max-width: calc(100% - 6px); min-height: 50px; display: flex; flex-direction: column; align-items: center; padding: 4px 1px 0; border-radius: 12px; outline: 1px solid transparent; outline-offset: -1px; transition: outline-color .15s, outline-width .15s, outline-offset .15s; }
 .cal-num { font-size: 15px; line-height: 1.2; }
 .cal-grid .cal-num { line-height: 22px; }
 /* With the lunar calendar off most days have nothing under their number: the line stays, the days line up. */
@@ -91,9 +91,6 @@
 /* One line, however long another region's holidays are named (docs/design/repeat.md#其他地区). */
 :is(.cal-grid, .cal-days, .cal-titled, .tg-day) small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-grid small { font-size: 10px; line-height: 1.3; color: var(--on-surface-variant); }
-/* As wide as the cell, past its tile where a computer's cells are wider. */
-.cal-grid button { container-type: inline-size; }
-.cal-grid small { max-width: calc(100cqi - 4px); }
 .cal-dots { display: flex; gap: 3px; height: 5px; margin-top: 3px; }
 .cal-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
 .cal-dots i.overdue { background: var(--error); }

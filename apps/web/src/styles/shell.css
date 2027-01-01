@@ -53,7 +53,7 @@
 .screen.first .large-title { --size: 28px; flex: 1 1 0; min-width: min(100%, 3.1em * var(--text-scale)); }
 /* The icon of the last button of a title row, on a phone or a computer, stands where the cards under it end, the room around it going
    past that; an arrow's point, narrower than the rest, too. */
-:is(.hero, .hero-actions, .add-slot, .head-actions:has(+ .add-slot:empty)) > .icon-btn:last-child { margin-right: -12px; }
+:is(.hero, .hero-actions, .add-slot:last-child, .head-actions:has(+ .add-slot:empty)) > .icon-btn:last-child { margin-right: -12px; }
 .recap .cal-tools > .icon-btn:last-child { margin-right: -13px; }
 .cal-hero .select-text:last-child { margin-right: -6px; }
 /* A group right under the title, as the settings' first is. */

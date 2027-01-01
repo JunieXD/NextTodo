@@ -428,6 +428,11 @@
 :root[data-floating] { --tabbar-h: calc(76px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
 :root[data-floating] .tabbar { --side: 4px; left: 16px; right: 16px; bottom: calc(12px + var(--safe-bottom)); min-height: calc(64px + 16px * (var(--text-scale) - 1)); padding-block: 4px; border-radius: 32px; }
 :root[data-floating]:not([data-theme="glass"]) .tabbar { box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
+/* The lens is over a tab's icon and name as one: with no room kept for a pill round the icon, they stand closer and the bar is lower. */
+:root[data-bar-marker="lens"] .tab { gap: 2px; }
+:root[data-bar-marker="lens"] .tab-ic { height: 24px; }
+:root[data-bar-marker="lens"][data-floating] { --tabbar-h: calc(72px + 16px * (var(--text-scale) - 1) + var(--safe-bottom)); }
+:root[data-bar-marker="lens"][data-floating] .tabbar { min-height: calc(60px + 16px * (var(--text-scale) - 1)); border-radius: 30px; }
 /* On a computer, the sidebar and the details two panes floating apart from the window's edges (theme.ts). */
 :root[data-panels="floating"] :is(.sidebar, .detail-pane) { margin: 10px; border: 0; border-radius: 16px; box-shadow: 0 0 0 .5px var(--outline-variant), var(--shadow-3); }
 :root[data-panels="floating"] .sb-inner { width: calc(var(--sidebar) - 20px); }

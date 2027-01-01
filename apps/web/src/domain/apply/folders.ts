@@ -53,6 +53,13 @@ export function folderUpdate(cx: Cx, op: OpOf<"folder.update">) {
   if (op.icon !== undefined) f.icon = op.icon;
   if (op.description !== undefined) f.description = op.description;
   if (op.archived !== undefined) f.archived_at = op.archived ? (f.archived_at ?? cx.now) : undefined;
+  if (op.access !== undefined) {
+    if (!f.plugin || f.plugin.id !== cx.plugin || ownerIn(cx, f.id) !== cx.me) throw unownedAccess();
+    if (!outOfTree(f) || f.plugin.access === "hidden" || op.access === "hidden") {
+      throw new Rejected("invalid", tr("插件的文件夹中，只有不在文件夹树里显示的能改 access，只能在 edit 和 view 之间改"));
+    }
+    f.plugin = { ...f.plugin, access: op.access };
+  }
   if (op.show !== undefined) {
     // As in mutate/folders.rs: not another's, shared.
     if (!f.plugin || f.plugin.id !== cx.plugin || ownerIn(cx, f.id) !== cx.me) throw unownedShow();
@@ -219,6 +226,7 @@ const atRoot = () => new Rejected("invalid", tr("插件 view、hidden 或不在�
 const nested = () => new Rejected("invalid", tr("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"));
 
 /** As `ops::unowned_show`. */
+const unownedAccess = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 access，且只有这个插件能改"));
 const unownedShow = () => new Rejected("invalid", tr("只有插件自己的文件夹能设置 show，且只有这个插件能改"));
 
 const hiddenShow = () => new Rejected("invalid", tr("hidden 的文件夹不显示在任何地方，不能设置 show"));

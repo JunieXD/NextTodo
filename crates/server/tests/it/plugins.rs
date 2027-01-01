@@ -869,6 +869,21 @@ async fn a_plugin_says_where_its_folders_show_and_if_in_the_tree_when_it_makes_t
 }
 
 #[tokio::test]
+async fn the_log_tells_of_a_plugin_opening_its_folder_to_the_user() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let calendar = id();
+    let made = json!([{ "op": "folder.create", "id": calendar, "name": "日历", "access": "view", "show": ["calendar"] }]);
+    assert_eq!(by_plugin(&t, &s, made).await.status, StatusCode::OK);
+    let r = by_plugin(&t, &s, json!([{ "op": "folder.update", "id": calendar, "access": "edit" }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let head = &t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"];
+    let told = [&head["kind"], &head["detail"], &head["title"]].map(|v| v.as_str().unwrap());
+    assert_eq!(told, ["folder_access", "改文件夹的权限", "/日历"], "{head}");
+}
+
+#[tokio::test]
 async fn a_folder_out_of_the_tree_takes_a_name_apart_from_the_users_till_its_plugin_goes() {
     let t = TestApp::new();
     let s = t.admin().await;

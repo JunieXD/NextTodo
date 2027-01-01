@@ -54,10 +54,23 @@ impl Cx<'_> {
     }
 
     pub(super) fn folder_update(&mut self, op: &FolderUpdate) -> Result<(), ApiError> {
-        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, archived, show, plugins } = op;
+        let FolderUpdate { id, name, parent_id, sort_key, sort_by, color, icon, description, archived, access, show, plugins } = op;
         let (before, owner) = self.folder(*id)?;
         self.its_plugins(&before)?;
         let mut f = before.clone();
+        if let Some(access) = access {
+            let Some(p) = f.plugin.as_mut().filter(|p| owner == self.user && self.plugin.as_ref() == Some(&p.id)) else {
+                return Err(unowned_access());
+            };
+            // In the tree an `edit` one may be anywhere, shared and with anything in it, which a `view` one may not.
+            if p.shows(Show::Tree) || [p.access, *access].contains(&Access::Hidden) {
+                return Err(ApiError::invalid(
+                    tr!("插件的文件夹中，只有不在文件夹树里显示的能改 access，只能在 edit 和 view 之间改"),
+                    Some("access".into()),
+                ));
+            }
+            p.access = *access;
+        }
         if let Some(show) = show {
             // A plugin's folder is of the account it is installed in: another's, shared, is not
             // this one's to show elsewhere, nor one shared from within it (Side::folder).
@@ -384,6 +397,11 @@ fn at_root() -> ApiError {
 
 fn nested() -> ApiError {
     ApiError::invalid(tr!("插件 view、hidden 或不在文件夹树里显示的文件夹里不能再有插件的文件夹"), Some("parent_id".into()))
+}
+
+/// Why `access` is turned down on a folder other than the plugin's own.
+fn unowned_access() -> ApiError {
+    ApiError::invalid(tr!("只有插件自己的文件夹能设置 access，且只有这个插件能改"), Some("access".into()))
 }
 
 /// Why `show` is turned down on a folder other than the plugin's own.

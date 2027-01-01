@@ -240,6 +240,7 @@ $ nexttodo graph 工作
 | `folder_moved` | `folder`：原路径；`to`：新路径 |
 | `folder_described`、`folder_archived`、`folder_restored` | `folder`：路径；后两种是[归档](design.md#归档)和恢复 |
 | `folder_shown` | `folder`：路径；`show`：插件改成的[出现的位置](design/plugins/folders.md)，全部是 `null` |
+| `folder_access` | `folder`：路径；`access`：插件改成的[谁能改](design/plugins/folders.md)，`edit` 或 `view` |
 | `task_created`、`task_done`、`task_dropped`、`task_reopened`、`task_paused`、`task_resumed`、`task_starred`、`task_unstarred`、`task_deleted` | `task`：编号；`task_paused`、`task_resumed` 是[暂停](design.md#暂停)和恢复，`task_starred`、`task_unstarred` 是[标星](design/tags.md#星标)和取消 |
 | `task_moved` | `task`；`to`：文件夹路径；换了主人时另有 `number`：新编号 |
 | `task_repeated` | `task`；`due`：重复事项完成、跳过或[恢复](design.md#暂停)后顺延到的截止日期；按完成日算的提前完成时，可能和原来同一天或更早 |

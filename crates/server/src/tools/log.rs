@@ -6,8 +6,8 @@ use std::hash::Hash;
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, CallState, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person,
-    Prefs, Show, Tag, Task, TaskId, Updated,
+    Access, AiJob, Attachment, AttachmentId, CallState, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link,
+    Person, Prefs, Show, Tag, Task, TaskId, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -219,6 +219,7 @@ enum Kind {
     FolderArchived,
     FolderRestored,
     FolderShown,
+    FolderAccess,
     FolderDeleted,
     TaskCreated,
     TaskDone,
@@ -278,6 +279,7 @@ impl Kind {
             Kind::FolderArchived => tr!("归档文件夹", context = "log"),
             Kind::FolderRestored => tr!("恢复文件夹", context = "log"),
             Kind::FolderShown => tr!("改文件夹出现的位置", context = "log"),
+            Kind::FolderAccess => tr!("改文件夹的权限", context = "log"),
             Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
             Kind::TaskCreated => tr!("添加", context = "log"),
             Kind::TaskDone => tr!("完成", context = "log"),
@@ -332,6 +334,7 @@ impl Kind {
             Kind::FolderArchived => tr!("归档 {{count}} 个文件夹", count = count),
             Kind::FolderRestored => tr!("恢复 {{count}} 个文件夹", count = count),
             Kind::FolderShown => tr!("改 {{count}} 个文件夹出现的位置", count = count),
+            Kind::FolderAccess => tr!("改 {{count}} 个文件夹的权限", count = count),
             Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
             Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
             Kind::TaskDone => tr!("完成 {{count}} 项", count = count),
@@ -397,6 +400,7 @@ impl Kind {
             | Kind::FolderArchived
             | Kind::FolderRestored
             | Kind::FolderShown
+            | Kind::FolderAccess
             | Kind::TaskDone
             | Kind::TaskDropped
             | Kind::TaskReopened
@@ -440,6 +444,7 @@ impl Kind {
             Kind::FolderArchived => "folder_archived",
             Kind::FolderRestored => "folder_restored",
             Kind::FolderShown => "folder_shown",
+            Kind::FolderAccess => "folder_access",
             Kind::FolderDeleted => "folder_deleted",
             Kind::TaskCreated => "task_created",
             Kind::TaskDone => "task_done",
@@ -592,10 +597,13 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                 _ => {}
             }
             // As its plugin chose; not as one removed leaves it, an ordinary folder.
-            if let (Some(b), Some(a)) = (&before.plugin, &after.plugin)
-                && b.show != a.show
-            {
-                found.push((Kind::FolderShown, old.clone(), json!({ "folder": old, "show": a.show })));
+            if let (Some(b), Some(a)) = (&before.plugin, &after.plugin) {
+                if b.show != a.show {
+                    found.push((Kind::FolderShown, old.clone(), json!({ "folder": old, "show": a.show })));
+                }
+                if b.access != a.access {
+                    found.push((Kind::FolderAccess, old.clone(), json!({ "folder": old, "access": a.access })));
+                }
             }
             if before.color != after.color || before.icon != after.icon {
                 let mut data = json!({ "folder": old });
@@ -1032,6 +1040,7 @@ fn folder_parts(f: &Folder) -> Vec<(ChangedField, Value)> {
         (ChangedField::SortBy, json!(f.sort_by)),
         (ChangedField::Description, json!(f.description)),
         (ChangedField::Show, json!(f.plugin.as_ref().map(|p| &p.show))),
+        (ChangedField::Access, json!(f.plugin.as_ref().map(|p| p.access))),
     ]
 }
 
@@ -1261,6 +1270,7 @@ pub enum ChangedField {
     Icon,
     SortBy,
     Show,
+    Access,
     Holder,
     Content,
 }
@@ -1290,6 +1300,7 @@ impl ChangedField {
             ChangedField::Icon => tr!("图标", context = "log"),
             ChangedField::SortBy => tr!("排序方式", context = "log"),
             ChangedField::Show => tr!("出现在", context = "log"),
+            ChangedField::Access => tr!("权限", context = "log"),
             ChangedField::Holder => tr!("所属", context = "log"),
             ChangedField::Content => tr!("内容", context = "log"),
         }
@@ -1467,7 +1478,17 @@ fn folder_values(f: &Folder, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::SortBy, f.sort_by.map(|by| sort_by(Some(by)))),
         (ChangedField::Description, (!f.description.as_str().is_empty()).then(|| f.description.as_str().to_owned())),
         (ChangedField::Show, f.plugin.as_ref().map(|p| places(p.show.as_ref()))),
+        (ChangedField::Access, f.plugin.as_ref().and_then(|p| access(p.access))),
     ]
+}
+
+/// What the user may do in a plugin's folder; none of a hidden one, which they don't see (docs/design/plugins/folders.md).
+fn access(access: Access) -> Option<String> {
+    match access {
+        Access::Edit => Some(tr!("可编辑")),
+        Access::View => Some(tr!("只读")),
+        Access::Hidden => None,
+    }
 }
 
 /// Where what is in a plugin's folder shows, as its `show` has it (docs/design/plugins/folders.md).

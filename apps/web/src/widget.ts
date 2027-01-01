@@ -1,6 +1,6 @@
 // How the desktop widget looks (docs/desktop.md#桌面小组件): the background, opacity and text colour of
-// the Android widgets (domain/widget-look.ts), whether tasks name their folder, how due dates are written
-// and whether the quick add bar shows, kept on this computer. Its colours on its page are paint-widget.ts's; its text size is its zoom
+// the Android widgets (domain/widget-look.ts), whether tasks name their folder, how due dates are written,
+// whether the quick add bar shows and what stays in sight in the screen's edge, kept on this computer. Its colours on its page are paint-widget.ts's; its text size is its zoom
 // (zoom.ts).
 
 import { useSyncExternalStore } from "react";
@@ -11,13 +11,13 @@ import { keep, onKept } from "./kept";
 import { invoke } from "./native";
 
 /** Its tasks are two lines whatever its size, so a folder is shown or not, never `auto`. Without the quick
- * add bar, a + in the header brings it. */
-export type DesktopLook = Pick<WidgetLook, "background" | "opacity" | "text" | "due"> & { folders: Exclude<WidgetFolders, "auto">; quickAdd: boolean };
+ * add bar, a + in the header brings it. In the screen's edge, a bar stays in sight, or a `tab` with its name. */
+export type DesktopLook = Pick<WidgetLook, "background" | "opacity" | "text" | "due"> & { folders: Exclude<WidgetFolders, "auto">; quickAdd: boolean; tab: boolean };
 
 const KEY = "nexttodo.widgetLook";
 
 /** See-through for the most part, as it is wanted on the desktop. */
-const DEFAULT: DesktopLook = { background: "system", opacity: 70, text: "auto", folders: "show", due: "follow", quickAdd: true };
+const DEFAULT: DesktopLook = { background: "system", opacity: 70, text: "auto", folders: "show", due: "follow", quickAdd: true, tab: false };
 
 /** Calls `l` as the look changes: chosen in the main window's settings, for the widget's. */
 export const onLook = (l: () => void) => onKept((key) => (key === null || key === KEY) && l());

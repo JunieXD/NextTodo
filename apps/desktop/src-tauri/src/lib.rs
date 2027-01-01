@@ -547,11 +547,14 @@ pub fn run() {
             widget::dock_widgets,
             widget::widget_in_use,
             widget::widget_through,
+            widget::widget_tab,
             widget::widget_dock
         ])
         .on_page_load(|webview, load| {
             if load.event() == PageLoadEvent::Started {
                 sync::gone(webview.app_handle(), webview.label());
+                // Of the page before: this one may be signed out, with none.
+                widget::dock::tab(webview.label(), None);
             }
         })
         .setup(|app| {

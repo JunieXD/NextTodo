@@ -30,6 +30,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Reminders that come at once share one card, a line each: tap one to deal with it alone, or all of them with "Got them all" and "Snooze all". So it is on Android and on computers, whose "Stack cards" setting is gone, no longer needed.
 
+#### Widgets and quick windows
+
+- On computers, a widget tucked in at a screen edge can show a tab with its name and how much is left to do: in "Settings → Widgets", set "When tucked in, show" to "Tab".
+
 #### Plugins
 
 - The plugin API goes up to 1.12: once the user allows it, a plugin can read what is in the Android or iPhone system's calendars.

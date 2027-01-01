@@ -10,10 +10,11 @@ import type { Board } from "../domain/board";
 import { beforeGoing, desktopWidget, hidePanel, inWidget, openMain, panelPin, widgetLabel, widgetPageKey } from "../desktop";
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
-import { type PagedFilter, pagedFilters, takesNew, useListedBy } from "../next-filter";
+import { type PagedFilter, pageCounts, pagedFilters, readyIn, takesNew, useListedBy } from "../next-filter";
 import { useBuiltIn, usePrefs, useSession, useView } from "../session";
 import { ends } from "../ui/ends";
 import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
+import { folderColor } from "../domain/folder-color";
 import { useNow } from "../ui/hooks";
 import { CalendarDays, CircleCheck, Icon, List, Puzzle, X } from "../ui/icons";
 import { composing } from "../ui/keys";
@@ -38,7 +39,9 @@ import { AddSlotContext, QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { UnsentNote } from "./status";
 import { tr } from "../i18n";
-import { useDragRegion, useNameHere, useThroughHere } from "../widget";
+import { useFolderPalette } from "../theme";
+import { useDesktopLook, useDragRegion, useNameHere, useThroughHere } from "../widget";
+import { DockTab } from "./dock-tab";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
@@ -133,6 +136,26 @@ export function usePageTitle(): (path: string) => string {
   };
 }
 
+/** This widget's tab in the screen's edge, on the page at `path`, how much there is on it where it lists what is to do: as the main window's
+ * sidebar counts them, and in a folder what isn't done, in it and below. */
+function Tab({ path }: { path: string }) {
+  const { board } = useView();
+  const [named, title] = [useNameHere(), usePageTitle()];
+  const of = useFilterPages().at(path);
+  const listed = useListedBy(board, of);
+  const palette = useFolderPalette();
+  const folder = shownFolder(board, path);
+  const count =
+    path === "/"
+      ? readyIn(board, listed).length
+      : of
+        ? pageCounts(board, [of]).get(of.page)
+        : folder === undefined
+          ? undefined
+          : board.within(folder).filter((t) => t.done_at === null).length;
+  return <DockTab name={named ?? title(path)} count={count} color={folder ? folderColor(board, folder, palette) : null} />;
+}
+
 export function Panel() {
   const [location, navigate] = useLocation();
   const { board } = useView();
@@ -156,6 +179,7 @@ export function Panel() {
   const pick = useCalendarPick(now, view ?? "week");
   // Where a widget's + is, its quick add bar folded.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const { tab } = useDesktopLook();
   // Not to be clicked, a widget the pointer goes through has no quick add bar.
   const through = useThroughHere();
   const drag = useDragRegion();
@@ -248,6 +272,7 @@ export function Panel() {
         </div>
         {batch.on && <BatchBar />}
       </div>
+      {inWidget && tab && <Tab path={path} />}
       {/* At the root's end, as the day's list over the month is: the later over the earlier. */}
       {root &&
         added !== undefined &&

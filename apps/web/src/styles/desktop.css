@@ -238,14 +238,26 @@
 .in-widget .panel { background: var(--w-bg); border-radius: 12px; border: none; }
 /* In the edge of the screen (docs/desktop.md#桌面小组件, 贴边收起): the strip of the card left in sight,
    `--dock-strip` wide, shortened from both ends (`--dock-clip`) and tinted as it goes, to a bar in the
-   widget's main colour, ringed in the colour on it a pixel in (`--dock-core`, followDock in desktop.ts), to
-   be seen on dark, light and busy wallpapers alike; nothing on it, a month's lines say. */
+   widget's main colour, or a tab's folder's, ringed in the colour on it a pixel in (`--dock-core`, followDock in
+   desktop.ts), to be seen on dark, light and busy wallpapers alike; nothing on it, a month's lines say. */
 .in-widget[data-dock] body { clip-path: var(--dock-clip); }
 .in-widget[data-dock] .panel > * { visibility: hidden; }
 .in-widget[data-dock] .panel {
-  background: linear-gradient(var(--dock-side), color-mix(in srgb, var(--w-on-primary) var(--dock-tint), var(--w-bg)) var(--dock-strip), var(--w-bg) var(--dock-strip));
+  background: linear-gradient(var(--dock-side), color-mix(in srgb, var(--dock-on, var(--w-on-primary)) var(--dock-tint), var(--w-bg)) var(--dock-strip), var(--w-bg) var(--dock-strip));
 }
-.in-widget[data-dock] body::after { content: ""; position: fixed; inset: 0; clip-path: var(--dock-core); background: color-mix(in srgb, var(--w-primary) var(--dock-tint), var(--w-bg)); }
+.in-widget[data-dock] body::after { content: ""; position: fixed; inset: 0; clip-path: var(--dock-core); background: color-mix(in srgb, var(--dock-color, var(--w-primary)) var(--dock-tint), var(--w-bg)); }
+/* The tab's name and count, over it as it gets its colour (views/dock-tab.tsx): measured all along, seen in an edge. */
+.dock-tab { position: fixed; z-index: 1; visibility: hidden; pointer-events: none; display: flex; align-items: center; gap: 6px; color: var(--dock-on, var(--w-on-primary)); font-size: 14px; font-weight: 600; line-height: 20px; opacity: var(--dock-tint); }
+.dock-tab.side { flex-direction: column; padding: 14px 8px 12px; }
+.dock-tab.side .dock-name { writing-mode: vertical-rl; max-height: 140px; }
+.dock-tab.top { padding: 6px 12px 7px 14px; }
+.dock-tab.top .dock-name { max-width: 180px; }
+.dock-tab .dock-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-tab .dock-count { min-width: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 10px; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
+@supports (color: color-mix(in srgb, red, red)) { .dock-tab .dock-count { background: color-mix(in srgb, currentColor 22%, transparent); } }
+.in-widget[data-dock="left"] .dock-tab.side { visibility: visible; right: 0; top: 50%; transform: translateY(-50%); }
+.in-widget[data-dock="right"] .dock-tab.side { visibility: visible; left: 0; top: 50%; transform: translateY(-50%); }
+.in-widget[data-dock="top"] .dock-tab.top { visibility: visible; bottom: 0; left: 50%; transform: translateX(-50%); }
 .in-widget[data-dock="left"] { --dock-side: to left; }
 .in-widget[data-dock="right"] { --dock-side: to right; }
 .in-widget[data-dock="top"] { --dock-side: to top; }

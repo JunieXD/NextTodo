@@ -543,7 +543,7 @@ Otherwise, go by notifications: reminders show on the lock screen as they come, 
 
 ### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
 
-On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a short bar in the middle, and slides out when the pointer is on that bar. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
+On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a short bar in the middle, and slides out when the pointer is on that bar. On a Mac it sticks beside the Dock and under the menu bar too. If the bar is too easy to miss, set "When tucked in, show" to "Tab" in "Settings → Widgets": what stays out is a tab with the widget's name and how much there is to do. If you don't want any of it, turn off "Tuck in at screen edges" there.
 
 ### I forgot the privacy lock's PIN {#forgot-pin}
 

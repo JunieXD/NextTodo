@@ -58,6 +58,12 @@ const SHOWN: [Exclude<WidgetFolders, "auto">, string][] = [
   ["hide", tr("不显示")],
 ];
 
+/** What stays in sight of a desktop widget in the screen's edge. */
+const LEFT_OUT: ["bar" | "tab", string][] = [
+  ["bar", tr("短条")],
+  ["tab", tr("标签", { context: "dock" })],
+];
+
 /** The desktop widget's tasks are two lines whatever its size: there `SHOWN` only. */
 const FOLDERS: [WidgetFolders, string][] = [["auto", tr("自动")], ...SHOWN];
 
@@ -137,6 +143,16 @@ function DesktopWidget() {
       </div>
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
+        {widgets?.dock && (
+          <div className="row">
+            <div className="row-inner controls">
+              {tr("收起时显示")}
+              <span className="row-value">
+                <Seg small label={tr("收起时显示")} items={LEFT_OUT} value={look.tab ? "tab" : "bar"} onChange={(v) => setDesktopLook({ ...look, tab: v === "tab" })} />
+              </span>
+            </div>
+          </div>
+        )}
         <Switch label={tr("快速添加栏")} sub={tr("关闭后点按顶部的 + 添加事项")} on={look.quickAdd} onChange={(quickAdd) => setDesktopLook({ ...look, quickAdd })} />
       </div>
       <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} desktop />

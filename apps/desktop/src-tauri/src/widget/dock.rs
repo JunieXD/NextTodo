@@ -1,5 +1,5 @@
 //! A widget dragged to the edge of a screen slides into it as the pointer leaves, the strip left in sight
-//! shortening to a bar, and out again as the pointer rests on the bar (docs/desktop.md#桌面小组件, 贴边收起).
+//! shortening to a bar, or to a tab where set to, and out again as the pointer rests on that (docs/desktop.md#桌面小组件, 贴边收起).
 //! The window moves here; its page draws the strip shortening, as it is told each way in or out.
 
 use std::collections::HashMap;
@@ -7,15 +7,22 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::is_widget;
 use crate::frame::Frame;
 
-/// What stays in sight, in logical pixels: a strip as it slides in, then a bar in the strip's middle.
-const STRIP: f64 = 5.0;
-const BAR: f64 = 48.0;
+/// What stays in sight of a widget in an edge, in logical pixels: how far it is out of the edge, and how long along it, at the sides and
+/// at the top. The strip in sight as it slides in is as wide.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+pub struct Sight {
+    side: (f64, f64),
+    top: (f64, f64),
+}
+
+/// Nothing on it; a tab is as large as what its page has on it.
+const BAR: Sight = Sight { side: (5.0, 48.0), top: (5.0, 48.0) };
 /// How near an edge counts as at it, in logical pixels.
 const NEAR: f64 = 2.0;
 /// Sliding in and shortening the strip, one motion; or lengthening it and sliding out.
@@ -43,6 +50,8 @@ static SLID: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static IN_USE: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Widgets the pointer goes through, as their pages say: they never take it, in the edge or out.
 static THROUGH: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Widgets set to a tab, as large as their pages have it.
+static TABS: Mutex<Vec<(String, Sight)>> = Mutex::new(Vec::new());
 /// Each widget's last way in or out, and when it started: for its page, loaded since.
 static WAYS: Mutex<Vec<(String, Way, Instant)>> = Mutex::new(Vec::new());
 
@@ -54,8 +63,24 @@ pub fn slid(label: &str) -> bool {
     SLID.lock().unwrap().iter().any(|l| l == label)
 }
 
-fn slide(label: &str, sliding: bool) {
-    mark(&SLID, label, sliding);
+/// On Windows, as on macOS by `move_to`, the pointer goes through it meanwhile: what of the strip is clear would keep it from what is under.
+fn slide(window: &WebviewWindow, sliding: bool) {
+    mark(&SLID, window.label(), sliding);
+    #[cfg(windows)]
+    if let Err(e) = window.set_ignore_cursor_events(sliding || passes(window.label())) {
+        tracing::warn!("docked widget still takes the pointer: {e}");
+    }
+}
+
+/// What `label` is to have in sight in an edge: its tab, or the bar.
+pub fn tab(label: &str, tab: Option<Sight>) {
+    let mut tabs = TABS.lock().unwrap();
+    tabs.retain(|(l, _)| l != label);
+    tabs.extend(tab.map(|t| (label.to_owned(), t)));
+}
+
+fn sight(label: &str) -> Sight {
+    TABS.lock().unwrap().iter().find(|(l, _)| l == label).map_or(BAR, |(_, tab)| *tab)
 }
 
 pub fn in_use(label: &str, in_use: bool) {
@@ -66,7 +91,7 @@ pub fn through(label: &str, through: bool) {
     mark(&THROUGH, label, through);
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(not(target_os = "linux"))]
 fn passes(label: &str) -> bool {
     THROUGH.lock().unwrap().iter().any(|l| l == label)
 }
@@ -371,13 +396,15 @@ fn moved(at: Rect, place: &Place, screens: &[Screen]) -> bool {
 /// The edge of the screen it is mostly on that `at` is at, if any, `kept` first where it is at that one
 /// too: of its work area, beside the system's things there where it can be (`CLIPS`), else only where
 /// there are none, which would cover the strip. Not where another screen is where it slides to, which
-/// would show it there.
-fn place(at: Rect, screens: &[Screen], kept: Option<Edge>) -> Option<Place> {
+/// would show it there. In the edge, it has `sight` in sight.
+fn place(at: Rect, screens: &[Screen], kept: Option<Edge>, sight: Sight) -> Option<Place> {
     let screen = screens.iter().filter(|s| at.overlap(s.whole) > 0.0).max_by(|a, b| at.overlap(a.whole).total_cmp(&at.overlap(b.whole)))?;
     let (whole, work) = (screen.whole, screen.work);
-    let (near, strip) = (units(NEAR, screen.scale), units(STRIP, screen.scale));
-    // Along the edge: as long as the widget is, at most.
-    let (bar_down, bar_across) = (units(BAR, screen.scale).min(at.height), units(BAR, screen.scale).min(at.width));
+    let near = units(NEAR, screen.scale);
+    // As large as the widget is, at most.
+    let within = |out: f64, along: f64, deep: f64, long: f64| (units(out, screen.scale).min(deep), units(along, screen.scale).min(long));
+    let (strip, bar_down) = within(sight.side.0, sight.side.1, at.width, at.height);
+    let (strip_top, bar_across) = within(sight.top.0, sight.top.1, at.height, at.width);
     // Along the edge, kept in the work area.
     let x = at.x.clamp(work.x, (work.right() - at.width).max(work.x));
     let y = at.y.clamp(work.y, (work.bottom() - at.height).max(work.y));
@@ -400,9 +427,9 @@ fn place(at: Rect, screens: &[Screen], kept: Option<Edge>) -> Option<Place> {
     let top = (at.y <= work.y + near && (CLIPS || work.y == whole.y)).then_some(Place {
         edge: Edge::Top,
         open: Rect { x, y: work.y, ..at },
-        shut: Rect { x, y: work.y - at.height + strip, ..at },
-        strip: Rect { x, y: work.y, width: at.width, height: strip },
-        bar: Rect { x: x + (at.width - bar_across) / 2.0, y: work.y, width: bar_across, height: strip },
+        shut: Rect { x, y: work.y - at.height + strip_top, ..at },
+        strip: Rect { x, y: work.y, width: at.width, height: strip_top },
+        bar: Rect { x: x + (at.width - bar_across) / 2.0, y: work.y, width: bar_across, height: strip_top },
         work,
     });
     [left, right, top]
@@ -416,7 +443,7 @@ enum State {
     /// At `edge`, in sight, where it is placed anew each time; the pointer off it and the page not in use
     /// since `away`.
     Open { edge: Edge, away: Option<Instant> },
-    /// In the edge; the pointer on the bar since `over`.
+    /// In the edge; the pointer on the bar or the tab since `over`.
     Shut { place: Place, over: Option<Instant> },
     /// On the way in, or `out`, from `from` that far on the way in (`Place::length`), taking `time`.
     Sliding { place: Place, from: f64, out: bool, start: Instant, time: Duration },
@@ -463,7 +490,7 @@ fn tell(app: &AppHandle, label: &str, window: &WebviewWindow, place: Place, from
         to: px(to),
         travel: px(place.travel()),
         cut: px(place.cut()),
-        strip: STRIP,
+        strip: px(if place.edge == Edge::Top { place.strip.height } else { place.strip.width }),
         side: px(if place.edge == Edge::Top { place.open.width } else { place.open.height }),
         ms: time.as_secs_f64() * 1000.0,
         elapsed: 0.0,
@@ -530,6 +557,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
         set.lock().unwrap().retain(|label| widgets.iter().any(|(l, _)| l == label));
     }
     WAYS.lock().unwrap().retain(|(label, ..)| widgets.iter().any(|(l, _)| l == label));
+    TABS.lock().unwrap().retain(|(label, _)| widgets.iter().any(|(l, _)| l == label));
     if widgets.is_empty() {
         return false;
     }
@@ -538,7 +566,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
     let now = Instant::now();
     let mut sliding = false;
     for (label, window) in widgets {
-        let in_use = IN_USE.lock().unwrap().contains(&label);
+        let (in_use, sight) = (IN_USE.lock().unwrap().contains(&label), sight(&label));
         let state = match docked.remove(&label) {
             Some(State::Sliding { place, from, out, start, time }) => {
                 let part = if time.is_zero() { 1.0 } else { (start.elapsed().as_secs_f64() / time.as_secs_f64()).min(1.0) };
@@ -554,7 +582,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                         sliding = true;
                         Some(State::Sliding { place, from, out, start, time })
                     } else if out {
-                        slide(&label, false);
+                        slide(&window, false);
                         // Out where its screen was, gone since.
                         if !screens.is_empty() && !screens.iter().any(|s| s.whole.overlap(place.open) > 0.0) {
                             #[cfg(target_os = "macos")]
@@ -571,7 +599,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                 None => None,
                 // From where it is, as any.
                 Some(here) if moved(here, &place, &screens) => {
-                    slide(&label, false);
+                    slide(&window, false);
                     #[cfg(target_os = "macos")]
                     unclip(&window);
                     on_top(&window);
@@ -581,7 +609,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                 // Where it goes as it is now: resized meanwhile, by the system as its screen's scale changed
                 // say, it would be out of sight all of it where it was shut, or now as big, at another edge
                 // too by a corner.
-                Some(here) => match on.then(|| self::place(place.sized(here), &screens, Some(place.edge))).flatten() {
+                Some(here) => match on.then(|| self::place(place.sized(here), &screens, Some(place.edge), sight)).flatten() {
                     Some(now_at) if now_at == place => {
                         let over = on_it(place.bar).then(|| over.unwrap_or(now));
                         if in_use || over.is_some_and(|since| now - since >= ENTER) {
@@ -592,7 +620,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                             Some(State::Shut { place, over })
                         }
                     }
-                    // The screen or the widget's size changed, and the edge is still free: in it as it is now.
+                    // The screen, the widget's size or its tab's changed, and the edge is still free: in it as it is now.
                     Some(now_at) if now_at.edge == place.edge => {
                         super::keep(app, &label, frame(now_at.open, window.scale_factor().unwrap_or(1.0)));
                         move_to(&window, now_at.shut, now_at.work, true);
@@ -614,7 +642,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     Some(State::Open { edge, .. }) => Some(*edge),
                     _ => None,
                 };
-                match (on.then(|| rect_of(&window).and_then(|at| place(at, &screens, kept).map(|p| (at, p)))).flatten(), open) {
+                match (on.then(|| rect_of(&window).and_then(|at| place(at, &screens, kept, sight).map(|p| (at, p)))).flatten(), open) {
                     (None, Some(_)) => {
                         super::unlayer(app, &window);
                         #[cfg(target_os = "macos")]
@@ -641,7 +669,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                         if away.is_some_and(|since| now - since >= LEAVE) {
                             // Where it was left is where it opens.
                             super::keep(app, &label, frame(place.open, window.scale_factor().unwrap_or(1.0)));
-                            slide(&label, true);
+                            slide(&window, true);
                             on_top(&window);
                             sliding = true;
                             Some(go(app, &label, &window, place, 0.0, false))
@@ -682,12 +710,12 @@ mod tests {
 
     #[test]
     fn docks_at_a_free_edge_and_brings_it_back_in_sight() {
-        let left = place(rect(-40.0, 1000.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
+        let left = place(rect(-40.0, 1000.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None, BAR).unwrap();
         assert_eq!(left.edge, Edge::Left);
         assert_eq!(left.open, rect(0.0, 600.0, 340.0, 440.0));
         assert_eq!(left.shut, rect(-335.0, 600.0, 340.0, 440.0));
         assert_eq!(left.strip, rect(0.0, 600.0, 5.0, 440.0));
-        let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
+        let top = place(rect(500.0, 0.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None, BAR).unwrap();
         assert_eq!((top.edge, top.shut.y), (Edge::Top, -435.0));
     }
 
@@ -695,31 +723,31 @@ mod tests {
     fn made_smaller_in_an_edge_stays_in_it() {
         let screens = [screen(0.0, 1920.0)];
         for at in [rect(0.0, 300.0, 510.0, 660.0), rect(1410.0, 300.0, 510.0, 660.0), rect(700.0, 0.0, 510.0, 660.0)] {
-            let before = place(at, &screens, None).unwrap();
-            let after = place(before.sized(rect(0.0, 0.0, 340.0, 440.0)), &screens, Some(before.edge)).unwrap();
+            let before = place(at, &screens, None, BAR).unwrap();
+            let after = place(before.sized(rect(0.0, 0.0, 340.0, 440.0)), &screens, Some(before.edge), BAR).unwrap();
             assert_eq!(after.edge, before.edge);
             // Shut, as much of it in sight as before.
             let seen = after.shut.meet(after.work);
-            assert_eq!(seen.width.min(seen.height), STRIP);
+            assert_eq!(seen.width.min(seen.height), BAR.side.0);
         }
     }
 
     #[test]
     fn made_larger_in_the_top_edge_by_a_corner_stays_in_it() {
         let screens = [screen(0.0, 1920.0)];
-        let before = place(rect(1560.0, 0.0, 340.0, 440.0), &screens, None).unwrap();
+        let before = place(rect(1560.0, 0.0, 340.0, 440.0), &screens, None, BAR).unwrap();
         // As big at a higher scale, it reaches the right edge too.
         let grown = before.sized(rect(0.0, 0.0, 425.0, 550.0));
-        assert_eq!(place(grown, &screens, None).unwrap().edge, Edge::Right);
-        let after = place(grown, &screens, Some(before.edge)).unwrap();
+        assert_eq!(place(grown, &screens, None, BAR).unwrap().edge, Edge::Right);
+        let after = place(grown, &screens, Some(before.edge), BAR).unwrap();
         assert_eq!((after.edge, after.open.x), (Edge::Top, 1920.0 - 425.0));
-        assert_eq!(after.shut.meet(after.work).height, STRIP);
+        assert_eq!(after.shut.meet(after.work).height, BAR.top.0);
     }
 
     #[test]
     fn shut_and_resized_was_moved_only_onto_another_screen() {
         let two = [screen(0.0, 1920.0), screen(1920.0, 1920.0)];
-        let shut = place(rect(800.0, 0.0, 340.0, 440.0), &two, None).unwrap();
+        let shut = place(rect(800.0, 0.0, 340.0, 440.0), &two, None, BAR).unwrap();
         // Made larger as the screen's scale went up, where it was or a little off.
         assert!(!moved(Rect { width: 425.0, height: 550.0, ..shut.shut }, &shut, &two));
         assert!(!moved(rect(800.0, -540.0, 425.0, 550.0), &shut, &two));
@@ -734,13 +762,13 @@ mod tests {
             screen(0.0, 1920.0),
             Screen { whole: rect(1920.0, -200.0, 1920.0, 1080.0), work: rect(1920.0, -200.0, 1920.0, 1040.0), scale: 1.0 },
         ];
-        let corner = place(rect(1570.0, 0.0, 340.0, 440.0), &higher, None).unwrap();
+        let corner = place(rect(1570.0, 0.0, 340.0, 440.0), &higher, None, BAR).unwrap();
         assert!(!moved(rect(1565.0, -540.0, 425.0, 550.0), &corner, &higher));
     }
 
     #[test]
     fn slides_in_then_shortens_the_strip_to_a_bar_in_its_middle() {
-        let left = place(rect(0.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).unwrap();
+        let left = place(rect(0.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None, BAR).unwrap();
         assert_eq!(left.bar, rect(0.0, 796.0, 5.0, 48.0));
         assert_eq!(left.length(), 335.0 + 196.0);
         // Half the window's way: half of it in sight.
@@ -752,25 +780,35 @@ mod tests {
     }
 
     #[test]
+    fn a_tab_stays_out_as_far_and_as_long_as_it_is_and_no_longer_than_the_widget() {
+        let tab = Sight { side: (30.0, 90.0), top: (28.0, 400.0) };
+        let screens = [screen(0.0, 1920.0)];
+        let right = place(rect(1580.0, 100.0, 340.0, 440.0), &screens, None, tab).unwrap();
+        assert_eq!((right.shut.x, right.bar), (1890.0, rect(1890.0, 275.0, 30.0, 90.0)));
+        let top = place(rect(500.0, 0.0, 340.0, 440.0), &screens, None, tab).unwrap();
+        assert_eq!((top.shut.y, top.bar), (-412.0, rect(500.0, 0.0, 340.0, 28.0)));
+    }
+
+    #[test]
     fn does_not_dock_by_the_taskbar_or_another_screen() {
-        assert!(place(rect(500.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None).is_none());
+        assert!(place(rect(500.0, 600.0, 340.0, 440.0), &[screen(0.0, 1920.0)], None, BAR).is_none());
         let two = [screen(0.0, 1920.0), screen(1920.0, 1920.0)];
-        assert!(place(rect(1580.0, 300.0, 340.0, 440.0), &two, None).is_none());
-        assert_eq!(place(rect(3500.0, 300.0, 340.0, 440.0), &two, None).unwrap().edge, Edge::Right);
+        assert!(place(rect(1580.0, 300.0, 340.0, 440.0), &two, None, BAR).is_none());
+        assert_eq!(place(rect(3500.0, 300.0, 340.0, 440.0), &two, None, BAR).unwrap().edge, Edge::Right);
         // One lower down on the left: it would show there, though not beside the middle of the widget.
         let lower = Screen { whole: rect(-1280.0, 400.0, 1280.0, 1024.0), work: rect(-1280.0, 400.0, 1280.0, 984.0), scale: 1.0 };
         let [main, _] = two;
         let beside = [main, lower];
-        assert!(place(rect(0.0, 100.0, 340.0, 440.0), &beside, None).is_none());
-        assert_eq!(place(rect(0.0, -40.0, 340.0, 440.0), &beside, None).unwrap().edge, Edge::Top);
+        assert!(place(rect(0.0, 100.0, 340.0, 440.0), &beside, None, BAR).is_none());
+        assert_eq!(place(rect(0.0, -40.0, 340.0, 440.0), &beside, None, BAR).unwrap().edge, Edge::Top);
     }
 
     #[test]
     fn docks_beside_the_dock_and_the_menu_bar_where_it_clips() {
         // macOS's: the Dock on the left, the menu bar along the top.
         let mac = [Screen { whole: rect(0.0, 0.0, 2304.0, 1296.0), work: rect(64.0, 30.0, 2240.0, 1266.0), scale: 1.0 }];
-        let left = place(rect(64.0, 300.0, 340.0, 440.0), &mac, None);
-        let top = place(rect(500.0, 30.0, 340.0, 440.0), &mac, None);
+        let left = place(rect(64.0, 300.0, 340.0, 440.0), &mac, None, BAR);
+        let top = place(rect(500.0, 30.0, 340.0, 440.0), &mac, None, BAR);
         if CLIPS {
             let left = left.unwrap();
             assert_eq!((left.open.x, left.shut.x, left.strip.x), (64.0, 64.0 - 340.0 + 5.0, 64.0));

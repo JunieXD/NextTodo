@@ -63,6 +63,9 @@ export const ON_DARK = 3;
 const MOST = (luminance(LIGHT_PAGE) + 0.05) / ON_LIGHT - 0.05;
 const LEAST = ON_DARK * (luminance(DARK_PAGE) + 0.05) - 0.05;
 
+/** What is written on `hex` in, white where that is clear on it, else what is clearer. */
+export const inkOn = (hex: Hex): Hex => (contrast(hex, WHITE) >= Math.min(4.5, contrast(hex, DARK_ICON)) ? WHITE : DARK_ICON);
+
 /** What folder colour `hex` draws: `on` a mark on it, as a swatch's tick, white unless that is not seen,
  * and `light`, `dark` the icon drawn on the page in each theme: the colour, mixed with black or white as
  * far as it takes to be seen there. */

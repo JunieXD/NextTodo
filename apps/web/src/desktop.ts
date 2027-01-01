@@ -514,6 +514,10 @@ export function reportUse() {
   check();
 }
 
+/** How large what stays in sight of this widget in the screen's edge is, in logical pixels: how far out of the edge and how long along
+ * it, at the sides and at the top; a bar for none (docs/desktop.md#桌面小组件, 贴边收起). */
+export const dockTab = (tab: Record<"side" | "top", [out: number, along: number]> | null) => invoke<void>("widget_tab", { tab });
+
 /** A way into the edge of the screen or out, as the app tells a widget's page (docs/desktop.md#桌面小组件,
  * 贴边收起), in logical pixels: from and to how far on the way in, of which the window goes `travel`, then
  * each end of the strip left in sight, `strip` wide, goes `cut`; the window `side` long along the edge;

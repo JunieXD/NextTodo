@@ -4,8 +4,8 @@ import type { Nt } from "./api";
 import client from "./client.ts?script";
 import { readFilter, readOps, readValue } from "./ops";
 
-/** The `nt` the script NextTodo puts in a plugin's frame makes, the time being `now`. */
-function frame(now: number): Nt {
+/** The `nt` the script NextTodo puts in a plugin's frame makes, the time being `now`; the page's `crypto`, and what it is told of. */
+function frame(now: number, page: { crypto?: Partial<Crypto>; heard?: [type: string, f: (e: unknown) => void][]; sent?: unknown[] } = {}): Nt {
   const start = { zone: null, context: {}, look: { dark: false, theme: "default", controls: "default", motion: "default", variables: {}, parts: "", plain: "", room: "" }, faces: [] };
   const global = {
     document: {
@@ -15,8 +15,8 @@ function frame(now: number): Nt {
       createElement: () => ({}),
       addEventListener() {},
     },
-    parent: { postMessage() {} },
-    addEventListener() {},
+    parent: { postMessage: (m: unknown) => page.sent?.push(m) },
+    addEventListener: (type: string, f: (e: unknown) => void) => page.heard?.push([type, f]),
     AudioNode: class {},
     AudioContext: class {},
     HTMLMediaElement: class {
@@ -24,7 +24,7 @@ function frame(now: number): Nt {
         return 1;
       }
     },
-    crypto,
+    crypto: page.crypto ?? crypto,
     Date: { now: () => now },
   };
   runInNewContext(client, global);
@@ -33,6 +33,25 @@ function frame(now: number): Nt {
 
 const task = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b";
 const folder = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c";
+
+describe("a plugin's frame", () => {
+  it("has crypto.randomUUID() where the page has none, as over plain HTTP", () => {
+    const plain: Partial<Crypto> = { getRandomValues: (a) => crypto.getRandomValues(a) };
+    frame(0, { crypto: plain });
+    const ids = Array.from({ length: 300 }, () => plain.randomUUID!());
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(new Set(ids).size).toBe(300);
+  });
+
+  it("is broken by what is thrown in it, not by the ResizeObserver's notice, which some WebViews give as an error", () => {
+    const page = { heard: [], sent: [] } as { heard: [string, (e: unknown) => void][]; sent: { nt: string; message?: string }[] };
+    frame(0, page);
+    const notice = "ResizeObserver loop completed with undelivered notifications.";
+    for (const e of [{ message: notice, error: null }, { message: notice, error: notice }, { message: "Script error.", error: null }, { message: "Uncaught Error: 坏了", error: new Error("坏了") }])
+      page.heard.find(([type]) => type === "error")![1](e);
+    expect(page.sent.filter((m) => m.nt === "error")).toEqual([{ nt: "error", message: "Uncaught Error: 坏了" }]);
+  });
+});
 
 describe("what a plugin hands nt.apply", () => {
   it("takes ops as the server reads them", async () => {

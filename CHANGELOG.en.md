@@ -38,6 +38,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed text cut off or overlapping in small Android widgets, or with a large system font.
 - Fixed the Month widget on iPhone not showing a day's other tasks when tasks spanning several days filled it.
 
+#### Plugins
+
+- Fixed Pomodoro and other plugins showing "The plugin ran into an error" when the web app is opened over HTTP, as in a computer's browser connected to a phone that hosts.
+
 #### AI and agents
 
 - Fixed undoing what AI had a plugin do failing when it involved a shared task you can only view.
@@ -46,6 +50,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed a false "Drive authentication failed (HTTP 401)" that stopped syncing through the remote access address of an fnOS NAS.
 - Fixed someone's exported account data failing to import when they share a folder with you as view only.
+
+#### Apps
+
+- Fixed a false "Something went wrong" message while typing on some phones.
 
 ## 1.10.1596 · 2027-01-01
 

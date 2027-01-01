@@ -4,6 +4,7 @@
 
 import type { Events, Nt } from "./api";
 import { faceOf } from "../chosen-face";
+import { thrown } from "../error-events";
 import { goBy } from "../zoned-date";
 import { holdZoom } from "../hold-zoom";
 import type { Toggle } from "../ui/md-edit";
@@ -13,6 +14,19 @@ import type { Backdrop, Call, CardOf, Fetched, Fetching, FromFrame, Look, Start,
 const start: Start = JSON.parse(document.currentScript!.dataset.nt!);
 if (start.zone !== null) goBy(start.zone);
 if (start.held) holdZoom();
+
+const hex = (bytes: number) => [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** A UUID of `first`, twelve digits, then the version and random bits, the variant's two in front. */
+function uuid(first: string, version: 4 | 7): ReturnType<Crypto["randomUUID"]> {
+  const random = hex(10);
+  const variant = ((parseInt(random[3], 16) & 3) | 8).toString(16);
+  return `${first.slice(0, 8)}-${first.slice(8)}-${version}${random.slice(0, 3)}-${variant}${random.slice(4, 7)}-${random.slice(7, 19)}`;
+}
+
+// What plugins count on, and a page over plain HTTP hasn't (docs/web.md#经-http-打开): a server's without a certificate, or that of a
+// device others connect to.
+(crypto as Partial<Crypto>).randomUUID ??= () => uuid(hex(6), 4);
 
 /** How long the text waits for the phone's own fonts, which every frame reads anew: unseen, rather than change before
  * the user's eyes. */
@@ -205,13 +219,8 @@ const nt: Nt = {
   },
   data: () => call("data"),
   apply: (ops) => call("apply", ops),
-  // UUIDv7: the time in milliseconds, the version, random bits with the variant's two in front.
-  id: () => {
-    const time = Date.now().toString(16).padStart(12, "0");
-    const random = [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join("");
-    const variant = ((parseInt(random[3], 16) & 3) | 8).toString(16);
-    return `${time.slice(0, 8)}-${time.slice(8)}-7${random.slice(0, 3)}-${variant}${random.slice(4, 7)}-${random.slice(7, 19)}`;
-  },
+  // UUIDv7: the time in milliseconds first.
+  id: () => uuid(Date.now().toString(16).padStart(12, "0"), 7),
   storage: {
     get: (key) => call("storage.get", key),
     set: (key, value) => call("storage.set", key, value),
@@ -352,9 +361,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !e.isComposing) setTimeout(() => e.defaultPrevented || send({ nt: "escape" }));
 });
 
-// One without an error is only a notice, as ui/failures.tsx has it: the ResizeObserver's, which fitting what is on the
-// page to its width often brings on, says some sizes are told in the next frame.
-addEventListener("error", (e) => e.error != null && send({ nt: "error", message: String(e.message) }));
+addEventListener("error", (e) => thrown(e) != null && send({ nt: "error", message: String(e.message) }));
 addEventListener("unhandledrejection", (e) => send({ nt: "error", message: why(e.reason) }));
 
 addEventListener("load", () => {

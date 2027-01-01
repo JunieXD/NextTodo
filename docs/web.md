@@ -167,7 +167,7 @@
   - [插件](design/plugins.md)：后台每个标签页各运行一份，开着几个标签页时后台做的事会做几遍；写入的限速照样按这台设备算，只是几个标签页同时写时可能多放过几次；不检查上次插件是否卡住，卡住时加 `?plugins=off` 打开，见[安全模式](design/plugins/fallback.md#出错和安全模式)。
 - **剪贴板**：复制文字改用 `document.execCommand("copy")`；拷贝图片没有，见[界面](ui.md)。
 - **Service Worker**：没有，所以断网时打不开页面，已经打开的照常离线使用。
-- **Web Crypto**：没有 `crypto.subtle`，所以没有[隐私锁](design.md#隐私锁)：PIN 要用它算 PBKDF2。
+- **Web Crypto**：没有 `crypto.subtle`，所以没有[隐私锁](design.md#隐私锁)：PIN 要用它算 PBKDF2。也没有 `crypto.randomUUID()`：插件常用它生成 ID，所以接口脚本（`plugins/client.ts`）在插件的 frame 里补上一个，插件不用分情况。
 
 用到新的浏览器接口时，先查它是不是只在安全上下文里有（MDN 上标着 Secure context）。随机 ID 用 `uuid` 库生成，Web Locks 用 `sync/locks.ts` 的 `webLocks`（没有时是 `null`），lint 不许直接用 `crypto.randomUUID()` 和 `navigator.locks`。
 

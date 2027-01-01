@@ -67,7 +67,7 @@
    360 wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in
    a narrow middle column or window or with a large system font; so do the recap's, under its days. */
 :is(.cal-hero, .head-bar, .recap) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
-:is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: 28px; font-weight: 700; line-height: 1.2; }
+:is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: calc(28px * min(1, 1.15 / var(--text-scale))); font-weight: 700; line-height: 1.2; }
 .cal-hero h1 small { font-size: 14px; font-weight: 500; color: var(--on-surface-variant); }
 /* As high as the other pages' titles, under the line of where they are. */
 .main-head .cal-bar { margin-top: 18px; }
@@ -245,6 +245,7 @@
 :where([data-keys]) .tg-day:focus-visible { box-shadow: 0 0 0 2px var(--primary); }
 /* On a phone a day's on one line, for the hours to have the room; in a whole week, too narrow for that, its lunar day under it. */
 .phone .tg-day { flex-direction: row; align-items: baseline; align-content: center; gap: 0 4px; min-height: calc(32px * var(--text-scale)); padding-inline: 4px; margin: 0 1px; }
+.phone .tg-day > small:first-child { flex: none; }
 .phone .tg-day > small:not(:first-child) { min-width: 0; }
 .phone .tg-day .day-mark { position: static; flex: none; align-self: center; }
 .phone .tg.whole .tg-day { flex-wrap: wrap; min-height: calc(36px * var(--text-scale)); column-gap: 2px; padding: 0; }

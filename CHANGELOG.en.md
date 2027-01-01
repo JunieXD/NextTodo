@@ -115,6 +115,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed a task dragged down a long Next or search result being let go midway, or having nowhere to land.
 - Fixed a long web address or word in a task's title running off the screen in its details; it now wraps.
 
+#### Calendar
+
+- Fixed the month's title in the calendar growing too large, and the weekdays above the timeline being cut off, with Android's largest text.
+
 #### Folders and tags
 
 - Fixed due dates and folder names that don't fit in the graph being cut mid-word; they now end in an ellipsis.

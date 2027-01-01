@@ -1,6 +1,6 @@
-// What the calendar's time grid shows (docs/ui/calendar.md): a week of the user's tasks by the hour they
-// are due, in half-hour cells, from the start of their span; those due on a date alone in a row of their
-// own, with the spans of days across it.
+// What the calendar's time grid shows (docs/ui/calendar.md): a week of the user's tasks by the minute they
+// are due, from the start of their span; those due on a date alone in a row of their own, with the spans of
+// days across it.
 
 import type { Completion } from "../api/types/Completion";
 import type { Due } from "../api/types/Due";
@@ -9,6 +9,10 @@ import { type Board, cmp } from "./board";
 import { type Shows, dueBetween, endedBetween, showsAll } from "./calendar";
 import { dueKind, minutesOf, timeAt } from "./dates";
 import { daysBefore, moveTo, movedOn, nextDue, plus } from "./repeat";
+
+/** In minutes: a day; and the half hour things are picked and dragged by, one due with no start being drawn as long. */
+export const DAY = 24 * 60;
+export const HALF = 30;
 
 /** How a block looks, by what it is: also how much it matters, the first most. */
 const LOOKS = ["overdue", "ready", "waiting", "later", "done", "dropped"] as const;
@@ -26,7 +30,7 @@ export interface Block {
   /** Of a span ending the day after it starts, within a day: the piece on the day it starts, drawn on to
    * midnight, or the one on the day it ends, drawn from midnight. */
   part?: "head" | "tail";
-  /** Drawn across the days of its span in the row of whole days, not in the half hours: a span of dates, or
+  /** Drawn across the days of its span in the row of whole days, not among the hours: a span of dates, or
    * one of a day or more (`spansBetween`). */
   across?: true;
   later?: boolean;
@@ -34,12 +38,6 @@ export interface Block {
   /** Not the user's to do, in a shared folder (docs/ui/sharing.md). */
   theirs?: boolean;
 }
-
-/** The half hour of the day a time is in, from 0 at midnight to 47. */
-export const slotOf = (time: string) => {
-  const [h, m] = time.split(":").map(Number);
-  return h * 2 + (m >= 30 ? 1 : 0);
-};
 
 /** Of a span, whether the month with titles draws it across days: starting and ending on different days, one
  * ending at midnight ending the day before. */
@@ -67,7 +65,7 @@ function pieceOf(due: Due, day: string): Pick<Block, "start" | "part" | "across"
 export type Slot = { time: string; from?: string };
 
 /** The stretch of a day from the half hour `a` to `b`, both in, whichever comes first. */
-export const stretch = (a: number, b: number): Required<Slot> => ({ from: slotTime(Math.min(a, b)), time: timeAt(Math.min(24 * 60 - 1, (Math.max(a, b) + 1) * 30)) });
+export const stretch = (a: number, b: number): Required<Slot> => ({ from: slotTime(Math.min(a, b)), time: timeAt(Math.min(DAY - 1, (Math.max(a, b) + 1) * HALF)) });
 
 /** `HH:MM` where half hour `slot` begins. */
 export const slotTime = (slot: number) => `${String(Math.floor(slot / 2)).padStart(2, "0")}:${slot % 2 ? "30" : "00"}`;
@@ -193,54 +191,47 @@ export type Timed = Block & { time: string };
 /** Of a block at a time, what it is drawn from and to; and when it can be done from on the day it is due, which its
  * due time can't come before (docs/design/dates.md#可做时间). */
 export type Drawn = Pick<Timed, "time" | "start" | "part"> & { opens?: string };
-/** Drawn in the half hours: at a time, not across days. */
+/** Drawn among the hours: at a time, not across days. */
 export const timed = (b: Block): b is Timed => b.time !== null && !b.across;
 
-/** The half hours `[from, to)` a block covers: from the one it starts in, or midnight for the piece a span
- * ends on, to its due time, rounded up, or midnight for the piece it starts on, at least one; or the one it
- * is due in. */
-export function spanOf(b: Drawn): [from: number, to: number] {
-  const from = b.part === "tail" ? 0 : b.start === undefined ? null : slotOf(b.start);
-  if (from === null) return [slotOf(b.time), slotOf(b.time) + 1];
-  if (b.part === "head") return [from, 48];
-  const [h, m] = b.time.split(":").map(Number);
-  return [from, Math.max(from + 1, Math.ceil((h * 60 + m) / 30))];
+/** The minutes `[from, to)` of its day a block is drawn over: its span, from midnight for the piece it ends on and to midnight for the
+ * one it starts on; with no start, half an hour from when it is due; at least `least`, for its title to be read, within the day. */
+export function drawnOver(b: Drawn, least = 0): [from: number, to: number] {
+  const due = minutesOf(b.time);
+  const from = b.part === "tail" ? 0 : b.start === undefined ? due : minutesOf(b.start);
+  const to = Math.max(from + least, b.part === "head" ? DAY : b.part || b.start !== undefined ? due : due + HALF);
+  return to > DAY ? [from - (to - DAY), DAY] : [from, to];
 }
 
-/** The start and due time that draw block `b` over the half hours from its `edge`, dragged to the one
- * beginning half hour `slot`, to its other edge, at least one (docs/ui/drag.md): the minutes each had
- * within its half hour kept, a start before the due time, a due time before midnight and not before it `opens`. One drawn from no
- * start gets one at its top. Of a span within a day ending the day after it starts, only the start of the
- * piece it starts on and the end of the one it ends on, the start left as it is (`undefined`). None where it
- * stays as it is. */
-export function resized(b: Drawn, edge: "top" | "bottom", slot: number): { start: string | undefined; due: string } | null {
+/** The start and due time of block `b` with its `edge` dragged to minute `to` of the day (docs/ui/drag.md): moved by half hours, so
+ * that each keeps its minutes, the nearest there that can be: a start before the due time, a due time before midnight and not before it
+ * `opens`. One with no start gets one: where its top is, or is dragged to. Of a span within a day ending the day after it starts, only
+ * the start of the piece it starts on and the end of the one it ends on, the start left as it is (`undefined`). None where it stays as
+ * it is. */
+export function resized(b: Drawn, edge: "top" | "bottom", to: number): { start: string | undefined; due: string } | null {
   if (b.part === (edge === "top" ? "tail" : "head")) return null;
-  const [from, to] = spanOf(b);
-  // Its due time the next day for the piece starting the day before.
-  const due = minutesOf(b.time) + (b.part === "head" ? 24 * 60 : 0);
-  const start = b.start === undefined ? from * 30 : minutesOf(b.start);
-  if (edge === "bottom") {
-    // Due at the end of its half hour, or its minutes before it.
-    const dueAt = (end: number) => Math.min(24 * 60 - 1, end * 30 - (due % 30 && 30 - (due % 30)));
-    let end = Math.min(Math.max(slot, from + 1), 48);
-    const least = b.opens === undefined ? 0 : minutesOf(b.opens);
-    while (end < to && (dueAt(end) <= start || dueAt(end) < least)) end++;
-    return end === to ? null : { start: b.part ? undefined : timeAt(start), due: timeAt(dueAt(end)) };
-  }
-  const startAt = (top: number) => top * 30 + (start % 30);
-  let top = Math.min(Math.max(slot, 0), to - 1);
-  while (top > from && startAt(top) >= due) top--;
-  return top === from ? null : { start: timeAt(startAt(top)), due: b.time };
+  const due = minutesOf(b.time);
+  const start = b.part === "tail" ? 0 : b.start === undefined ? due : minutesOf(b.start);
+  const opens = b.opens === undefined ? 0 : minutesOf(b.opens);
+  const [was, can] =
+    edge === "top"
+      ? [start, (m: number) => m >= 0 && m < (b.part ? DAY : due)]
+      : [b.part || b.start !== undefined ? due : due + HALF, (m: number) => m > start && m >= opens && m <= DAY];
+  let by = Math.round((to - was) / HALF);
+  while (by && !can(was + by * HALF)) by -= Math.sign(by);
+  if (!by) return null;
+  const at = was + by * HALF;
+  return edge === "top" ? { start: timeAt(at), due: b.time } : { start: b.part ? undefined : timeAt(start), due: timeAt(Math.min(at, DAY - 1)) };
 }
 
-/** Where a block goes on its day: half hours `[from, to)`, `i`th of `k` side by side. */
+/** Where a block goes on its day: over minutes `[from, to)`, `i`th of `k` side by side. */
 export type Placed = { from: number; to: number; i: number; k: number } & ({ block: Timed } | { merged: Timed[] });
 
-/** A day's `blocks` laid out: those overlapping side by side, each in the first column free when it
+/** A day's `blocks` laid out, each over at least `least` minutes: those overlapping side by side, each in the first column free when it
  * starts, the longer first of those starting together, splitting the day's width; with more columns than `room` takes, those past the last but one go
  * together in it, from the first of them to start to the last to end, looking as the one that matters
  * most. With room for one, all overlapping go together. */
-export function layOut(blocks: Timed[], room: number): Placed[] {
+export function layOut(blocks: Timed[], room: number, least = 0): Placed[] {
   const placed: Placed[] = [];
   let group: { block: Timed; from: number; to: number; column: number }[] = [];
   let ends: number[] = [];
@@ -257,7 +248,7 @@ export function layOut(blocks: Timed[], room: number): Placed[] {
     group = [];
     ends = [];
   };
-  const spans = blocks.map((block) => ({ block, span: spanOf(block) })).sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
+  const spans = blocks.map((block) => ({ block, span: drawnOver(block, least) })).sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
   for (const { block, span: [from, to] } of spans) {
     if (group.length && from >= Math.max(...ends)) close();
     let column = ends.findIndex((end) => end <= from);
@@ -277,7 +268,5 @@ export const firstLook = (blocks: Block[]): Look => LOOKS[Math.min(...blocks.map
 export function opensAt(week: Map<string, Block[]>, now: Date, today: string): number {
   if (week.has(today)) return Math.max(0, now.getHours() * 60 + now.getMinutes() - 90);
   const times = [...week.values()].flat().flatMap((b) => (timed(b) ? [b.part === "tail" ? "00:00" : (b.start ?? b.time)] : []));
-  if (!times.length) return 8 * 60;
-  const [h, m] = times.reduce((a, b) => (b < a ? b : a)).split(":").map(Number);
-  return Math.max(0, h * 60 + m - 60);
+  return times.length ? Math.max(0, minutesOf(times.reduce((a, b) => (b < a ? b : a))) - 60) : 8 * 60;
 }

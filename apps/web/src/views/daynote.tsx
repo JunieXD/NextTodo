@@ -5,6 +5,7 @@
 // days and solar terms.
 
 import type { Region } from "../api/types/Region";
+import { day } from "../domain/dates";
 import { dayLabel, festival, holidayIn, holidayName, shownTerm } from "../domain/holidays";
 import { lunarDate, lunarText } from "../domain/lunar";
 import { builtInHere, markedRegion } from "../builtins";
@@ -33,6 +34,12 @@ function notes(date: string, { region, lunar }: DayShown) {
   const names = [name, f !== name ? f : undefined, shownTerm(date, lunar)].filter((s): s is string => s !== undefined);
   return { names, h: region && holidayIn(date, region) };
 }
+
+/** Whether a day is one of rest: one off in the region set, or else a weekend's, unless made up for by work. */
+export const isRest = (date: string, { region }: DayShown) => {
+  const h = region && holidayIn(date, region);
+  return h ? h === "off" : day(date).getDay() % 6 === 0;
+};
 
 /** Under a day's number: the tag a task due then is `mark`ed for or a plugin's mark, or its holiday, festival, solar term or lunar
  * day; 休 or 班 in the corner of the tile, which is positioned. */

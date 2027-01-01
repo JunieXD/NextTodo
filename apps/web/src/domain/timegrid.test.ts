@@ -2,9 +2,10 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, type Drawn, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, slotOf, slotTime, type Span, spanOf, spansBetween, stretch, type Timed, timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, drawnOver, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, type Span, spansBetween, stretch, type Timed, timed, weekBlocks } from "./timegrid";
 import { showsAll } from "./calendar";
 import { emptySnapshot } from "./data";
+import { minutesOf, timeAt } from "./dates";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -102,31 +103,29 @@ test("a span within a day goes from its start; one ending the next day in two pi
   ]);
   const at = (x: Block) => {
     if (!timed(x)) return `${x.task.title} ${x.across ? "横条" : "全天"}`;
-    const [from, to] = spanOf(x);
-    return `${x.task.title} ${slotTime(from)}–${to === 48 ? "24:00" : slotTime(to)}`;
+    const [from, to] = drawnOver(x);
+    return `${x.task.title} ${timeAt(from)}–${timeAt(to)}`;
   };
   const week = weekBlocks(b, WEEK, NOW);
-  expect(week.get("2026-11-26")!.map(at)).toEqual(["出差 横条", "值守 横条", "开会 14:00–15:30", "抢票 16:00–16:30", "晚班 20:00–24:00", "夜车 22:00–24:00"]);
+  expect(week.get("2026-11-26")!.map(at)).toEqual(["出差 横条", "值守 横条", "开会 14:00–15:10", "抢票 16:00–16:30", "晚班 20:00–24:00", "夜车 22:00–24:00"]);
   expect(week.get("2026-11-27")!.map(at)).toEqual(["出差 横条", "夜车 00:00–02:00", "值守 横条"]);
   expect(week.get("2026-11-28")!.map(at)).toEqual(["出差 横条"]);
 });
 
-test("a day laid out: what overlaps side by side, to its due time rounded up; with no room, together from the first start to the last end", () => {
+test("a day laid out by the minute: what overlaps side by side; with no room, together from the first start to the last end", () => {
   const at = (title: string, time: string, start?: string): Timed => ({ task: task(0, title, {}), look: "ready", time, ...(start && { start }) });
-  const where = (placed: Placed[]) => placed.map((p) => `${"block" in p ? p.block.task.title : `+${p.merged.map((b) => b.task.title).join("")}`} ${slotTime(p.from)}–${slotTime(p.to)} ${p.i}/${p.k}`);
+  const where = (placed: Placed[]) => placed.map((p) => `${"block" in p ? p.block.task.title : `+${p.merged.map((b) => b.task.title).join("")}`} ${timeAt(p.from)}–${timeAt(p.to)} ${p.i}/${p.k}`);
+  // Due alone, it takes half an hour from then.
   const day = [at("会", "15:10", "14:00"), at("电话", "14:20"), at("饭", "18:00"), at("短", "14:10", "14:00"), at("晚", "15:00")];
-  expect(where(layOut(day, 4))).toEqual(["会 14:00–15:30 0/3", "电话 14:00–14:30 1/3", "短 14:00–14:30 2/3", "晚 15:00–15:30 1/3", "饭 18:00–18:30 0/1"]);
-  expect(where(layOut(day, 2))).toEqual(["会 14:00–15:30 0/2", "+电话短晚 14:00–15:30 1/2", "饭 18:00–18:30 0/1"]);
-  // Starting together, the longer goes first.
-  expect(where(layOut([at("短", "14:10", "14:00"), at("长", "16:00", "14:00")], 2))).toEqual(["长 14:00–16:00 0/2", "短 14:00–14:30 1/2"]);
-  expect(where(layOut(day, 1))).toEqual(["+会电话短晚 14:00–15:30 0/1", "饭 18:00–18:30 0/1"]);
-  // Ending as the next starts, they don't overlap.
+  expect(where(layOut(day, 4))).toEqual(["会 14:00–15:10 0/2", "短 14:00–14:10 1/2", "电话 14:20–14:50 1/2", "晚 15:00–15:30 1/2", "饭 18:00–18:30 0/1"]);
+  expect(where(layOut(day, 1))).toEqual(["+会短电话晚 14:00–15:30 0/1", "饭 18:00–18:30 0/1"]);
+  // One too short for its title takes what it needs, beside what it then overlaps; at the day's end, from before.
+  expect(where(layOut(day, 4, 25))).toEqual(["会 14:00–15:10 0/3", "短 14:00–14:25 1/3", "电话 14:20–14:50 2/3", "晚 15:00–15:30 1/3", "饭 18:00–18:30 0/1"]);
+  expect(drawnOver(at("末", "23:59", "23:50"), 25)).toEqual([1415, 1440]);
+  expect(drawnOver(at("末", "23:45"))).toEqual([1410, 1440]);
+  // Starting together, the longer goes first; ending as the next starts, they don't overlap.
+  expect(where(layOut([at("短", "14:10", "14:00"), at("长", "16:00", "14:00")], 2))).toEqual(["长 14:00–16:00 0/2", "短 14:00–14:10 1/2"]);
   expect(where(layOut([at("上", "15:00", "14:00"), at("下", "16:00", "15:00")], 1))).toEqual(["上 14:00–15:00 0/1", "下 15:00–16:00 0/1"]);
-});
-
-test("half hours: a time is in the one it begins in", () => {
-  expect([slotOf("00:00"), slotOf("14:15"), slotOf("14:30"), slotOf("23:59")]).toEqual([0, 28, 29, 47]);
-  expect([slotTime(0), slotTime(27), slotTime(47)]).toEqual(["00:00", "13:30", "23:30"]);
 });
 
 test("a stretch dragged out, either way: to the end of the last half hour, by the day's last minute", () => {
@@ -143,48 +142,48 @@ test("the grid opens before now this week, before the first time of another, at 
   expect(opensAt(new Map([["2026-11-25", []]]), new Date(2026, 10, 25, 0, 30), "2026-11-25")).toBe(0);
 });
 
-test("a block's edge dragged: over just the half hours dragged to, minutes kept, a start at the top of one drawn from none", () => {
+test("a block's edge dragged: by half hours, minutes kept, to the nearest that can be; one with no start gets one", () => {
   const at = (time: string, start?: string): Drawn => ({ time, ...(start && { start }) });
-  const cases: [Drawn, "top" | "bottom", number, ReturnType<typeof resized>, [number, number]?][] = [
-    // Longer and shorter at the bottom, keeping the due time's minutes; on the hour, to the hour.
-    [at("15:10", "14:00"), "bottom", 33, { start: "14:00", due: "16:10" }, [28, 33]],
-    [at("15:00", "14:00"), "bottom", 32, { start: "14:00", due: "16:00" }, [28, 32]],
-    [at("16:00", "14:00"), "bottom", 29, { start: "14:00", due: "14:30" }, [28, 29]],
-    // Drawn from no start, longer from its top.
-    [at("14:15"), "bottom", 31, { start: "14:00", due: "15:15" }, [28, 31]],
-    [at("14:00"), "bottom", 31, { start: "14:00", due: "15:30" }, [28, 31]],
-    [at("14:15"), "bottom", 20, null],
-    // At least a half hour, the due time after the start: 14:10 would come before 14:20.
-    [at("15:10", "14:20"), "bottom", 29, { start: "14:20", due: "14:40" }, [28, 30]],
+  const cases: [Drawn, "top" | "bottom", string, ReturnType<typeof resized>][] = [
+    // Longer and shorter at the bottom.
+    [at("15:10", "14:00"), "bottom", "16:00", { start: "14:00", due: "16:10" }],
+    [at("15:00", "14:00"), "bottom", "16:10", { start: "14:00", due: "16:00" }],
+    [at("16:00", "14:00"), "bottom", "14:35", { start: "14:00", due: "14:30" }],
+    [at("15:10", "14:00"), "bottom", "15:20", null],
+    // With no start, from when it is due, the half hour it is drawn over growing.
+    [at("14:15"), "bottom", "15:20", { start: "14:15", due: "15:15" }],
+    [at("14:00"), "bottom", "15:30", { start: "14:00", due: "15:30" }],
+    [at("14:15"), "bottom", "10:00", null],
+    // The due time after the start: 14:10 would come before 14:20.
+    [at("15:10", "14:20"), "bottom", "14:00", { start: "14:20", due: "14:40" }],
     // Before midnight.
-    [at("23:00", "22:00"), "bottom", 48, { start: "22:00", due: "23:59" }, [44, 48]],
-    // At the top, the start, keeping its minutes.
-    [at("16:00", "14:20"), "top", 26, { start: "13:20", due: "16:00" }, [26, 32]],
-    [at("16:00", "14:20"), "top", 40, { start: "15:50", due: "16:00" }, [31, 32]],
-    // Drawn from no start, a start where it was dragged: due on the hour, it ends there.
-    [at("14:00"), "top", 26, { start: "13:00", due: "14:00" }, [26, 28]],
-    [at("14:15"), "top", 30, null],
+    [at("23:00", "22:00"), "bottom", "24:00", { start: "22:00", due: "23:59" }],
+    [at("23:10", "22:00"), "bottom", "24:00", { start: "22:00", due: "23:40" }],
+    // At the top, the start.
+    [at("16:00", "14:20"), "top", "13:15", { start: "13:20", due: "16:00" }],
+    [at("16:00", "14:20"), "top", "20:00", { start: "15:50", due: "16:00" }],
+    [at("16:00", "00:20"), "top", "00:00", null],
+    // With no start, one where it was dragged.
+    [at("14:00"), "top", "13:00", { start: "13:00", due: "14:00" }],
+    [at("14:15"), "top", "15:00", null],
     // The start before the due time: 14:20 would not be.
-    [at("14:10", "13:50"), "top", 28, null],
-    // A start at the due time, drawn from neither, keeps its minutes.
-    [at("15:10", "15:10"), "bottom", 33, { start: "15:10", due: "16:10" }, [30, 33]],
-    [at("15:10", "15:10"), "top", 28, { start: "14:10", due: "15:10" }, [28, 31]],
+    [at("14:10", "13:50"), "top", "14:15", null],
+    // A start at the due time.
+    [at("15:10", "15:10"), "bottom", "16:10", { start: "15:10", due: "16:10" }],
+    [at("15:10", "15:10"), "top", "14:00", { start: "14:10", due: "15:10" }],
     // Of a span ending the next day, the start of the piece it starts on, before midnight, and the end of the
     // one it ends on, its start left as it is.
-    [{ time: "02:00", start: "22:00", part: "head" }, "top", 40, { start: "20:00", due: "02:00" }, [40, 48]],
-    [{ time: "02:00", start: "22:00", part: "head" }, "top", 47, { start: "23:30", due: "02:00" }, [47, 48]],
-    [{ time: "02:00", start: "22:00", part: "head" }, "bottom", 40, null],
-    [{ time: "02:00", part: "tail" }, "bottom", 6, { start: undefined, due: "03:00" }, [0, 6]],
-    [{ time: "02:00", part: "tail" }, "top", 2, null],
+    [{ time: "02:00", start: "22:00", part: "head" }, "top", "20:00", { start: "20:00", due: "02:00" }],
+    [{ time: "02:00", start: "22:00", part: "head" }, "top", "24:00", { start: "23:30", due: "02:00" }],
+    [{ time: "02:00", start: "22:00", part: "head" }, "bottom", "20:00", null],
+    [{ time: "02:00", part: "tail" }, "bottom", "03:00", { start: undefined, due: "03:00" }],
+    [{ time: "02:00", part: "tail" }, "bottom", "00:00", { start: undefined, due: "00:30" }],
+    [{ time: "02:00", part: "tail" }, "top", "01:00", null],
     // Not due before it can be done from that day: it stops there.
-    [{ time: "18:00", start: "14:00", opens: "16:00" }, "bottom", 30, { start: "14:00", due: "16:00" }, [28, 32]],
-    [{ time: "18:00", start: "14:00", opens: "17:59" }, "bottom", 30, null],
+    [{ time: "18:00", start: "14:00", opens: "16:00" }, "bottom", "15:00", { start: "14:00", due: "16:00" }],
+    [{ time: "18:00", start: "14:00", opens: "17:59" }, "bottom", "15:00", null],
   ];
-  for (const [b, edge, slot, want, span] of cases) {
-    const got = resized(b, edge, slot);
-    expect(got, `${b.start ?? "-"}–${b.time} ${edge} to ${slot}`).toEqual(want);
-    if (got) expect(spanOf({ ...b, time: got.due, start: got.start })).toEqual(span);
-  }
+  for (const [b, edge, to, want] of cases) expect(resized(b, edge, minutesOf(to)), `${b.start ?? "-"}–${b.time} ${edge} to ${to}`).toEqual(want);
 });
 
 test("the spans across days: of dates or a day or more in the row of whole days; in the month, all ending another day than they start, open or ended, and the times they repeat", () => {

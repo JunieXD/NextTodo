@@ -2,6 +2,15 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Improvements
+
+#### Calendar
+
+- The timeline draws tasks at their exact minutes, with their start and due times, and a circle before the title completes them.
+- In the timeline, weekends and holidays are a little darker, with lines between the days.
+
 ## 1.10.1565 · 2027-01-01
 
 ### Improvements

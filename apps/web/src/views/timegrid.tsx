@@ -1,13 +1,12 @@
-// The calendar's time grid (docs/ui/calendar.md): a week by the hour, what is due in half-hour cells, from
-// when it starts that day if it does, and what is due on a day alone above them; a tap on an empty cell
-// picks it to add to.
+// The calendar's time grid (docs/ui/calendar.md): a week by the hour, what is due at its minute, from when it starts that day if it
+// does, and what is due on a day alone above them; a tap where nothing is picks that half hour to add to.
 
-import { type ComponentProps, type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type CSSProperties, type ReactNode, startTransition, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Board } from "../domain/board";
 import { completionKey } from "../domain/data";
-import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, type Piece, firstLook, fit, laneSpans, layOut, opensAt, type Slot, slotTime, spanOf, spansBetween, timed } from "../domain/timegrid";
+import { day, isoTime, monthDay, timeAt, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
+import { type Block, drawnOver, firstLook, fit, laneSpans, layOut, opensAt, type Piece, type Slot, slotTime, spansBetween, timed } from "../domain/timegrid";
 import { widgetLabel } from "../desktop";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
@@ -20,9 +19,9 @@ import { ContextMenu } from "../ui/menu";
 import { type Tint, blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useChoice } from "./batch";
-import { across, dragOf, sizable } from "./calendar-drag";
+import { across, down, dragOf, sizable } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
-import { DayNote, daySpoken, useDayShown } from "./daynote";
+import { DayNote, daySpoken, isRest, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
 import { hourHigh, useHourZoom } from "./timegrid-zoom";
 import { useTyped } from "./typed";
@@ -30,10 +29,12 @@ import { Occurrence, type RowActions, TaskRow, TimeDoneRow, useTaskMenu } from "
 import { textScale } from "../text-scale";
 import { tr } from "../i18n";
 
-/** How narrow a block may be beside others before the system's font size enlarges its text, and the room
- * around each. */
+/** How narrow a block may be beside others and how high a line of it is, before the system's font size enlarges its text; and the room
+ * around each, on both sides, and above and below. */
 const MIN_BLOCK = 50;
+const LINE = 13;
 const AROUND = 4;
+const BETWEEN = 2;
 
 /** Hour labels this close to now, in minutes, make way for its time; further where an hour is lower than usual, `zoom` times. */
 const nearNow = (zoom: number) => Math.max(20, 12.5 / zoom);
@@ -41,7 +42,26 @@ const nearNow = (zoom: number) => Math.max(20, 12.5 / zoom);
 /** A block's key among a day's. */
 export const keyOf = (b: Block) => (b.record ? `record ${completionKey(b.record)}` : `${b.later ? "later" : "task"} ${b.task.id}${b.part ? ` ${b.part}` : ""}`);
 
-/** Where a block goes: over half hours `[from, to)`, `i`th of `k` side by side. */
+/** What a block has room for (docs/ui/calendar.md): so many lines of its title; its times under that or beside it, from when to when or
+ * from when alone; and its circle. `flat`, one line is all. */
+interface Room {
+  lines: number;
+  time: "under" | "beside" | null;
+  both: boolean;
+  ring: boolean;
+  flat: boolean;
+}
+
+/** What one `width` by `height` px has room for. */
+function roomIn(width: number, height: number): Room {
+  const [w, h] = [width / textScale(), height / textScale()];
+  const lines = Math.max(1, Math.floor((h - 3) / LINE));
+  const ring = w >= 84;
+  const time = w < 38 ? null : lines > 1 ? "under" : w >= 150 ? "beside" : null;
+  return { lines: time === "under" ? lines - 1 : lines, time, both: w >= (ring ? 86 : 68), ring, flat: lines === 1 };
+}
+
+/** Where a block goes: over minutes `[from, to)`, `i`th of `k` side by side. */
 const place = (from: number, to: number, i: number, k: number): CSSProperties => ({
   ...across(from, to),
   left: `calc(${i} * 100% / ${k} + ${AROUND / 2}px)`,
@@ -86,19 +106,28 @@ export function TimeGrid({
   const { selected } = useSelection();
   const shows = useCalendarShows(board);
   const marked = useMarked(days[0], days[days.length - 1]);
-  /** The half hours of blocks gone together, open in a panel. */
+  /** The minutes of blocks gone together, open in a panel. */
   const [cell, setCell] = useState<{ date: string; from: number; to: number } | null>(null);
   const [allDay, setAllDay] = useState(false);
-  // How many blocks a day has room for side by side.
+  // How wide a day and how high an hour are, which what is on them goes by; zoomed, every so much higher, once there is time.
   const cols = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState(1);
+  const [size, setSize] = useState({ day: 100, hour: 64 });
   const count = days.length;
   useLayoutEffect(() => {
     const el = cols.current!;
-    const measured = new ResizeObserver(() => setRoom(Math.max(1, Math.floor(el.clientWidth / count / (MIN_BLOCK * textScale() + AROUND)))));
+    const measure = () => {
+      const now = { day: el.clientWidth / count, hour: el.clientHeight / 24 };
+      setSize((was) => (was.day === now.day && Math.abs(now.hour / was.hour - 1) < 0.04 ? was : now));
+    };
+    measure();
+    const measured = new ResizeObserver(() => startTransition(measure));
     measured.observe(el);
     return () => measured.disconnect();
   }, [count]);
+  const abreast = Math.max(1, Math.floor(size.day / (MIN_BLOCK * textScale() + AROUND)));
+  /** The fewest minutes a block is drawn over: a line of its title. */
+  const least = ((LINE * textScale() + BETWEEN) * 60) / size.hour;
+  const roomOf = (from: number, to: number, k: number) => roomIn(size.day / k - AROUND, ((to - from) * size.hour) / 60 - BETWEEN);
   // Opened, and on to another week, at a time worth seeing, below the days that stay on top.
   const head = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLDivElement>(null);
@@ -127,7 +156,7 @@ export function TimeGrid({
       .get(cell.date)
       ?.filter(timed)
       .filter((b) => {
-        const [from, to] = spanOf(b);
+        const [from, to] = drawnOver(b, least);
         return from < cell.to && to > cell.from;
       });
   if (cell && !inCell?.length) setCell(null);
@@ -139,14 +168,14 @@ export function TimeGrid({
     setOpened({ location, selected });
     setCell(null);
   }
-  /** Whether the last press on the half hours was a mouse's: a click doesn't tell in every browser. */
+  /** Whether the last press on the hours was a mouse's: a click doesn't tell in every browser. */
   const mouse = useRef(false);
   /** Whether what is picked was by a finger: its frame has handles to drag it longer by, on a phone from the start. */
   const [touched, setTouched] = useState(() => matchMedia("(pointer: coarse)").matches);
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
 
-  const blockButton = (b: Block, style?: CSSProperties) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} />;
+  const blockButton = (b: Block, style?: CSSProperties, room?: Room) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} room={room} />;
   return (
     <div ref={grid} className={count > 3 ? "tg whole" : "tg"} style={{ "--days": count, ...(zoom !== 1 && { "--hour": hourHigh(zoom) }) }}>
       <div ref={head} className="tg-head">
@@ -198,18 +227,18 @@ export function TimeGrid({
           {Array.from({ length: 23 }, (_, i) => i + 1)
             .filter((h) => !thisWeek || Math.abs(h * 60 - minutes) >= nearNow(zoom))
             .map((h) => (
-              <span key={h} style={{ top: `calc(${h} * var(--hour))` }}>
+              <span key={h} style={{ top: down(h * 60) }}>
                 {h}:00
               </span>
             ))}
           {thisWeek && (
-            <span className="now" style={{ top: `calc(${minutes} / 60 * var(--hour))` }}>
+            <span className="now" style={{ top: down(minutes) }}>
               {isoTime(now)}
             </span>
           )}
         </div>
         <div ref={cols} className="tg-cols" onPointerDown={(e) => (mouse.current = e.pointerType === "mouse")}>
-          {thisWeek && <div className="tg-now" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
+          {thisWeek && <div className="tg-now" style={{ top: down(minutes) }} />}
           {days.map((d) => {
             const pick = (e: React.MouseEvent<HTMLDivElement>) => {
               if (!onDay(e)) return;
@@ -219,12 +248,12 @@ export function TimeGrid({
               if (mouse.current) onWrite();
             };
             return (
-              <div key={d} className={`tg-col${d === today ? " today" : ""}`} data-day={d} onClick={pick}>
-                {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
-                {at && d === picked && <PickedFrame at={at} touched={touched} onWrite={onWrite} />}
-                {layOut(week.get(d)!.filter(timed), room).map((p) =>
+              <div key={d} className={`tg-col${d === today ? " today" : isRest(d, noted) ? " rest" : ""}`} data-day={d} onClick={pick}>
+                {d === today && <div className="tg-now-today" style={{ top: down(minutes) }} />}
+                {at && d === picked && <PickedFrame at={at} roomOf={roomOf} touched={touched} onWrite={onWrite} />}
+                {layOut(week.get(d)!.filter(timed), abreast, least).map((p) =>
                   "block" in p ? (
-                    blockButton(p.block, place(p.from, p.to, p.i, p.k))
+                    blockButton(p.block, place(p.from, p.to, p.i, p.k), roomOf(p.from, p.to, p.k))
                   ) : (
                     <MergedBlock
                       key={`merged ${p.from}`}
@@ -239,11 +268,11 @@ export function TimeGrid({
               </div>
             );
           })}
-          <div ref={mark} className="tg-mark" style={{ top: `calc(${opensAt(week, now, today)} / 60 * var(--hour))` }} />
+          <div ref={mark} className="tg-mark" style={{ top: down(opensAt(week, now, today)) }} />
         </div>
       </div>
       {cell && inCell && (
-        <Modal title={`${dayName(cell.date)} ${slotTime(cell.from)}–${cell.to === 48 ? "24:00" : slotTime(cell.to)}`} onClose={() => setCell(null)}>
+        <Modal title={`${dayName(cell.date)} ${timeAt(cell.from)}–${timeAt(cell.to)}`} onClose={() => setCell(null)}>
           <div className="group tasks">
             <Batches>
               {inCell.map((b) =>
@@ -265,16 +294,16 @@ export function TimeGrid({
 
 /** The frame of what is picked to add to: a +, or, once the quick add bar is written in, what is written there, looking as the block
  * it is to be; a caret till there is any. `touched`, picked by a finger, it has handles. */
-function PickedFrame({ at, touched, onWrite }: { at: Slot; touched: boolean; onWrite(): void }) {
+function PickedFrame({ at, roomOf, touched, onWrite }: { at: Slot; roomOf(from: number, to: number, k: number): Room; touched: boolean; onWrite(): void }) {
   const typed = useTyped();
+  const [from, to] = drawnOver({ time: at.time, start: at.from });
+  const room = roomOf(from, to, 1);
   return (
-    <button type="button" className={typed ? "tg-new typed" : "tg-new"} data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(...spanOf({ time: at.time, start: at.from }), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+    <button type="button" className={typed ? `tg-new typed${room.flat ? " flat" : ""}` : "tg-new"} data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(from, to, 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
       {typed === null ? (
         <Icon of={Plus} size={16} />
       ) : typed ? (
-        <span key={typed} ref={fitTitle}>
-          {typed}
-        </span>
+        <Said title={typed} from={at.from} to={at.time} room={room} />
       ) : (
         <i className="tg-caret" />
       )}
@@ -304,17 +333,37 @@ function MergedBlock({ blocks, style, onOpen, children }: { blocks: Block[]; sty
   );
 }
 
-/** What is on a day, which opens its task: a block at its time, or a `label`, for one due on the day
- * alone or in the month with titles. That of a task as it is now has the task's menu on a right click. */
+/** From when to when, `both` or from when alone; of a piece of a span, the end that is on its day; when it is due, with no start. */
+const timesOf = (from: string | undefined, to: string, part: Block["part"], both: boolean) =>
+  part === "head" ? `${from}–` : part === "tail" ? `–${to}` : from === undefined || from === to ? to : both ? `${from}–${to}` : from;
+
+/** What a block says, as far as it has `room`: its title, and its times. */
+function Said({ title, from, to, part, room }: { title: string; from?: string; to: string; part?: Block["part"]; room: Room }) {
+  return (
+    <span className={room.time === "beside" ? "tg-said beside" : "tg-said"}>
+      <span className="tg-title" style={{ "--lines": room.lines } as CSSProperties}>
+        {title}
+      </span>
+      {room.time && <time>{timesOf(from, to, part, room.both)}</time>}
+    </span>
+  );
+}
+
+/** How far from the middle of a block's circle a press is on it, in px. */
+const RING = 14;
+
+/** What is on a day, which opens its task: a block at its time, with `room` for so much, whose circle ends it; or a `label`, for one due
+ * on the day alone or in the month with titles. That of a task as it is now has the task's menu on a right click. */
 export function DayBlock({
   block,
   now,
   actions,
   label,
   timed,
+  room,
   ...rest
-}: { block: Block; now: Date; actions: RowActions; label?: boolean; timed?: boolean } & Pick<ComponentProps<"button">, "className" | "style" | "tabIndex">) {
-  const button = <BlockButton {...rest} block={block} label={label || !block.time} timed={timed} onOpen={() => actions.open(block.task)} />;
+}: { block: Block; now: Date; actions: RowActions; label?: boolean; timed?: boolean; room?: Room } & Pick<ComponentProps<"button">, "className" | "style" | "tabIndex">) {
+  const button = <BlockButton {...rest} block={block} label={label || !block.time} timed={timed} room={room} onOpen={() => actions.open(block.task)} onToggle={() => actions.toggle(block.task)} />;
   return block.later || block.record ? button : <TaskMenu block={block} now={now} actions={actions}>{button}</TaskMenu>;
 }
 
@@ -355,21 +404,26 @@ export function useBlockLook(): (block: Block, kind: string) => Tint {
 
 /** A block or a label, `timed` with when it starts that day, or is due; `rest`, where it goes and what a menu around it adds. While
  * choosing, a press chooses it. */
-function BlockButton({ block, label, timed, onOpen, ...rest }: { block: Block; label: boolean; timed?: boolean; onOpen(): void } & ComponentProps<"button">) {
+function BlockButton({ block, label, timed, room, onOpen, onToggle, ...rest }: { block: Block; label: boolean; timed?: boolean; room?: Room; onOpen(): void; onToggle(): void } & ComponentProps<"button">) {
   const { board } = useView();
   const choice = useChoice();
+  const ring = useRef<HTMLElement>(null);
   const { id } = block.task;
   // Its edges dragged, longer or shorter (docs/ui/drag.md): the task as it is; of a span ending the next day,
   // where its piece starts or ends it.
   const edges = !choice.on && !label && !block.later && !block.record && sizable(board, block.task, block.part);
   const time = timed && (block.start ?? block.time);
-  const look = useBlockLook()(block, time ? "tg-label timed" : label ? "tg-label" : "tg-block");
+  const look = useBlockLook()(block, time ? "tg-label timed" : label ? "tg-label" : room?.flat ? "tg-block flat" : "tg-block");
+  const ringed = room?.ring && !choice.on && !block.later && !block.record && board.editable(block.task.folder_id);
   const press = (e: React.MouseEvent) => {
     e.stopPropagation();
     const can = choosable(board, [block]).length > 0;
     if (choice.on) return void (can && choice.tap(id, e.shiftKey));
     // Ctrl, or ⌘ on a Mac, where Control with a click is a right click, as on a row.
-    if (can && (e.ctrlKey || e.metaKey)) choice.start(id);
+    if (can && (e.ctrlKey || e.metaKey)) return choice.start(id);
+    // By where it is, as what is in a button hears no press of its own in every browser. A key's is nowhere.
+    const box = e.detail ? ring.current?.getBoundingClientRect() : undefined;
+    if (box && Math.hypot(e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2) < RING) onToggle();
     else onOpen();
   };
   return (
@@ -378,32 +432,19 @@ function BlockButton({ block, label, timed, onOpen, ...rest }: { block: Block; l
       type="button"
       className={rest.className ? `${look.className} ${rest.className}` : look.className}
       style={{ ...rest.style, ...look.style }}
-      title={block.task.title}
+      title={room ? `${block.task.title}\n${timesOf(block.start, block.time!, block.part, true)}` : block.task.title}
       {...dragOf(board, block)}
       data-part={block.part}
       aria-pressed={choice.on ? choice.has(id) : undefined}
       onClick={press}
     >
-      <span key={block.task.title} ref={label ? undefined : fitTitle}>
-        {block.task.title}
-      </span>
+      {ringed && <i ref={ring} className="tg-ring" />}
+      {room ? <Said title={block.task.title} from={block.start} to={block.time!} part={block.part} room={room} /> : <span>{block.task.title}</span>}
       {time && <time>{time}</time>}
       {edges && block.part !== "tail" && <span className="tg-edge" data-edge="top" aria-hidden />}
       {edges && block.part !== "head" && <span className="tg-edge" data-edge="bottom" aria-hidden />}
     </button>
   );
-}
-
-/** A block's title in balanced lines when it fits in the two, else in lines as full as they go, cut
- * after the second: balanced over all its lines, the two shown would hold fewer characters. Again as
- * the block's size changes; a new title is a new `span`. */
-function fitTitle(span: HTMLSpanElement) {
-  const watch = new ResizeObserver(() => {
-    span.classList.remove("cut");
-    span.classList.toggle("cut", span.scrollHeight > span.clientHeight);
-  });
-  watch.observe(span.parentElement!);
-  return () => watch.disconnect();
 }
 
 /** The task's menu around `children`, on a right click. */

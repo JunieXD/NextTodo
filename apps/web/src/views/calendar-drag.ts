@@ -8,7 +8,7 @@ import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { minutesOf, timeAt } from "../domain/dates";
 import { plus, shifted } from "../domain/repeat";
-import { type Block, type Drawn, resized, type Slot, spanOf, stretch } from "../domain/timegrid";
+import { type Block, DAY, type Drawn, drawnOver, HALF, resized, type Slot, stretch } from "../domain/timegrid";
 import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
 import { haptic } from "../ui/haptics";
 import { tr } from "../i18n";
@@ -18,11 +18,22 @@ const EDGE = 32;
 const TURN_MS = 700;
 
 /** Half hours in a day of the time grid. */
-const SLOTS = 48;
-const DAY = 24 * 60;
+const SLOTS = DAY / HALF;
 
-/** Where a block or a frame goes down a day: over half hours `[from, to)`. */
-export const across = (from: number, to: number) => ({ top: `calc(${from} * var(--hour) / 2 + 1px)`, height: `calc(${to - from} * var(--hour) / 2 - 2px)` });
+/** How far down a day of the time grid a minute is. */
+export const down = (minute: number) => `calc(${minute / 60} * var(--hour))`;
+
+/** Where a block or a frame goes down a day: over minutes `[from, to)`. */
+export const across = (from: number, to: number) => ({ top: `calc(${from / 60} * var(--hour) + 1px)`, height: `calc(${(to - from) / 60} * var(--hour) - 2px)` });
+
+/** The minute of the day at `y` down `column`, a day of the time grid. */
+const minuteAt = (column: HTMLElement, y: number) => {
+  const box = column.getBoundingClientRect();
+  return ((y - box.top) / box.height) * DAY;
+};
+
+/** The step of `HALF` hours nearest to `minutes`, from `least` to `most` of them. */
+const steps = (minutes: number, least: number, most: number) => HALF * Math.min(Math.max(Math.round(minutes / HALF), least), most);
 
 /** Whether `t` may be dragged in the calendar: one ended too where it is `drawn` on the day it is due, put to when it was
  * really done, say, but for a repeating one, whose last time is on record there; not in a day's list, which has those done that
@@ -43,7 +54,7 @@ export const dragOf = (board: Board, b: Block) => ({ "data-task": b.later || b.r
 
 /** What a block on the time grid of `t` as it is now goes by, due at a time, the `part` of its span it is:
  * from the start of its span within a day. None for a span of a day or more, which is not in the half hours. */
-const drawn = (t: Task, part: Block["part"]): Drawn | undefined => {
+const drawnAs = (t: Task, part: Block["part"]): Drawn | undefined => {
   const d = t.due;
   const f = d?.from;
   if (!d?.time) return undefined;
@@ -55,7 +66,7 @@ const drawn = (t: Task, part: Block["part"]): Drawn | undefined => {
 };
 
 /** Whether the block of `t` on the time grid, the `part` of its span it is, may be made longer or shorter. */
-export const sizable = (board: Board, t: Task, part: Block["part"]) => movable(board, t, true) && !!drawn(t, part);
+export const sizable = (board: Board, t: Task, part: Block["part"]) => movable(board, t, true) && !!drawnAs(t, part);
 
 /** Whether `now` changed elsewhere since it was `was` in a way that what was dragged would undo: its due
  * date or time, its span's start or when it can be done from moved, or done once more, ended or open again. */
@@ -81,14 +92,14 @@ function timesBeside(el: HTMLElement) {
   hours.append(top, bottom);
   let said = "";
   return {
-    /** `start` by half hour `from`, `end` by `to`; one not given is on another day, or there is none. */
+    /** `start` by minute `from`, `end` by `to`; one not given is on another day, or there is none. */
     say(from: number, to: number, start: string | undefined, end: string | undefined) {
       const now = [from, to, start, end].join();
       if (now === said) return;
       said = now;
-      for (const [label, slot, time] of [[top, from, start], [bottom, to, end]] as const) {
+      for (const [label, minute, time] of [[top, from, start], [bottom, to, end]] as const) {
         label.textContent = time ?? "";
-        label.style.top = `calc(${slot} * var(--hour) / 2)`;
+        label.style.top = down(minute);
       }
       const shown = [top, bottom].filter((s) => s.textContent);
       for (const s of hours.querySelectorAll<HTMLElement>("span:not(.at)")) s.toggleAttribute("data-under", shown.some((t) => Math.abs(t.offsetTop - s.offsetTop) < s.offsetHeight));
@@ -123,7 +134,7 @@ export interface CalendarDrag {
 const isDrawn = (row: HTMLElement) => row.matches(".tg-block, .tg-label");
 
 /** Drags in `page` what has a `data-task` to what has a `data-day`: a day of the time grid (`.tg-col`)
- * by the half hour, its row for the day alone (`data-allday`), or a day elsewhere; and a block's
+ * by half hours, its row for the day alone (`data-allday`), or a day elsewhere; and a block's
  * `.tg-edge`, with a mouse, or on a phone once held and let go of still. */
 export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: CalendarDrag) {
   const latest = useRef(drag);
@@ -142,18 +153,19 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
        * moves: let go of there, a block shows its handles; at a side, the page does not turn. */
       grab: { x: number; y: number };
       held: { x: number; y: number } | null;
-      /** The half hours it covers on the time grid, the last one it may begin at, and the time it is due
-       * put to begin at one: a block keeps its minutes, within the day. */
-      slots: number;
-      last: number;
-      at: (slot: number) => number;
-      /** The times it would have there, as it is drawn: from the first of its half hours, and to the last. */
-      times: (slot: number) => [start: string | undefined, end: string | undefined];
+      /** On the time grid, for how many minutes it is drawn; the one its top goes to near another, by half hours from where it is,
+       * within the day; and from there the minute it is due at. */
+      long: number;
+      topAt: (minute: number) => number;
+      dueAt: (top: number) => number;
+      /** The times it would have there, as it is drawn: at its top, and at its bottom. */
+      times: (top: number) => [start: string | undefined, end: string | undefined];
       beside?: Times;
       x: number;
       y: number;
       on: HTMLElement | null;
-      slot?: number;
+      /** The minute its top is at, over a day of the time grid. */
+      top?: number;
       frame: HTMLElement | null;
       side: number;
       turning?: ReturnType<typeof setTimeout>;
@@ -175,7 +187,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     // What it is over, lit or framed; the page turning while it is held at a side.
     const aim = () => {
       const s = l!;
-      const [was, at] = [s.on, s.slot];
+      const [was, at] = [s.on, s.top];
       s.ghost.style.transform = `translate(${s.x - s.grab.x}px, ${s.y - s.grab.y}px)`;
       const on = dayAt(s.x, s.y);
       const column = !s.whole && on?.classList.contains("tg-col") ? on : null;
@@ -185,20 +197,18 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         s.on = on;
       }
       if (column) {
-        const box = column.getBoundingClientRect();
-        const top = s.y - s.grab.y - box.top;
-        s.slot = Math.min(Math.max(Math.round((top / box.height) * SLOTS), 0), s.last);
+        s.top = s.topAt(minuteAt(column, s.y - s.grab.y));
         s.frame ??= Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
         if (s.frame.parentElement !== column) column.append(s.frame);
-        Object.assign(s.frame.style, { ...across(s.slot, s.slot + s.slots), left: "2px", right: "2px" });
-        (s.beside ??= timesBeside(el)).say(s.slot, s.slot + s.slots, ...s.times(s.slot));
+        Object.assign(s.frame.style, { ...across(s.top, s.top + s.long), left: "2px", right: "2px" });
+        (s.beside ??= timesBeside(el)).say(s.top, s.top + s.long, ...s.times(s.top));
       } else {
-        s.slot = undefined;
+        s.top = undefined;
         s.frame?.remove();
         s.beside?.remove();
         s.beside = undefined;
       }
-      if (was && s.on && (s.on !== was || s.slot !== at)) haptic("tick");
+      if (was && s.on && (s.on !== was || s.top !== at)) haptic("tick");
       // The page, which stays as what it holds slides in.
       const box = el.getBoundingClientRect();
       const side = s.held || covered(s.x, s.y) ? 0 : s.x < box.left + EDGE ? -1 : s.x > shownRight(box.right) - EDGE ? 1 : 0;
@@ -243,24 +253,27 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         // Outside what may move or be cut off: on top of everything.
         document.body.append(ghost);
         row.dataset.lifted = "";
-        const column = row.closest<HTMLElement>(".tg-col");
-        const due = task.due?.time;
-        const at = (slot: number) => slot * 30;
-        let placed: Pick<NonNullable<typeof l>, "slots" | "last" | "at" | "times"> = { slots: 1, last: SLOTS - 1, at, times: (slot) => [timeOn(at(slot)), undefined] };
-        if (column && due) {
-          const grid = column.getBoundingClientRect();
-          const half = grid.height / SLOTS;
-          const slots = Math.max(1, Math.round(box.height / half));
-          const from = Math.round((box.top - grid.top) / half);
-          const by = (slot: number) => (slot - from) * 30;
-          const at = (slot: number) => minutesOf(due) + by(slot);
-          // Its piece of a span across midnight starts or ends it alone.
-          const [part, start] = [row.dataset.part, task.due?.from?.time];
-          const times = (slot: number): [string | undefined, string | undefined] =>
-            start ? [part === "tail" ? undefined : timeOn(minutesOf(start) + by(slot)), part === "head" ? undefined : timeOn(at(slot))] : [timeOn(at(slot)), undefined];
+        let placed: Pick<NonNullable<typeof l>, "long" | "topAt" | "dueAt" | "times"> = {
+          long: HALF,
+          topAt: (minute) => steps(minute, 0, SLOTS - 1),
+          dueAt: (top) => top,
+          times: (top) => [timeOn(top), undefined],
+        };
+        const here = row.closest(".tg-col") && drawnAs(task, row.dataset.part as Block["part"]);
+        if (here) {
+          const [from, to] = drawnOver(here);
+          const due = minutesOf(here.time);
+          const { part, start } = here;
           // Due by 23:59 that day, but for a span, which may come to end the next.
-          const last = task.due?.from ? SLOTS - slots : Math.min(SLOTS - slots, from + Math.floor((DAY - 1 - minutesOf(due)) / 30));
-          placed = { slots, last, at, times };
+          const most = Math.floor(Math.min(DAY - to, task.due?.from ? DAY : DAY - 1 - due) / HALF);
+          const dueAt = (top: number) => due + top - from;
+          placed = {
+            long: to - from,
+            topAt: (minute) => from + steps(minute - from, -Math.floor(from / HALF), most),
+            dueAt,
+            // Its piece of a span across midnight starts or ends it alone.
+            times: (top) => (part || start ? [start && timeOn(minutesOf(start) + top - from), part === "head" ? undefined : timeOn(dueAt(top))] : [timeOn(dueAt(top)), undefined]),
+          };
         }
         // The day it was taken by, for a span moved as many days as the pointer is: under it on a bar, else the day
         // it is drawn or listed on (`data-on`, the calendar's list of the day, not a place to drop on); none for
@@ -295,10 +308,10 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         const now = latest.current.can(s.task.id, s.drawn);
         if (!drop || !s.on || !now || moved(now, s.task)) return;
         const on = s.by && now.due ? shifted(now.due.date, s.by, s.on.dataset.day!) : s.on.dataset.day!;
-        // A span moved in the half hours may come to end on another day, its piece kept within its day.
-        const minutes = s.slot !== undefined ? s.at(s.slot) : 0;
+        // A span moved among the hours may come to end on another day, its piece kept within its day.
+        const minutes = s.top !== undefined ? s.dueAt(s.top) : 0;
         const day = plus(on, Math.floor(minutes / DAY));
-        const at = s.slot !== undefined ? timeOn(minutes) : "allday" in s.on.dataset && !s.whole ? null : undefined;
+        const at = s.top !== undefined ? timeOn(minutes) : "allday" in s.on.dataset && !s.whole ? null : undefined;
         // Put back where it was, it stays as it is: one due some days after its prerequisites, too.
         if (day === now.due?.date && (at === undefined || (at ?? undefined) === now.due.time)) return;
         latest.current.drop(now, day, at);
@@ -319,8 +332,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       addEventListener("pointerdown", out, true);
     };
 
-    // A block's edge dragged: a frame over the half hours it would then cover, as a drag's, the task
-    // changed once let go.
+    // A block's edge dragged: a frame over what it would then cover, as a drag's, the task changed once let go.
     let sizing: {
       id: number;
       block: HTMLElement;
@@ -337,10 +349,9 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     /** The pointer whose press was for an edge: the click after it is not one on the block. */
     let spent: number | null = null;
     const aimSize = (s: NonNullable<typeof sizing>) => {
-      const column = s.frame.parentElement!.getBoundingClientRect();
-      s.to = resized(s.drawn, s.edge, Math.round(((s.y - column.top) / column.height) * SLOTS));
+      s.to = resized(s.drawn, s.edge, minuteAt(s.frame.parentElement!, s.y));
       const to: Drawn = s.to ? { ...s.drawn, time: s.to.due, start: s.to.start ?? s.drawn.start } : s.drawn;
-      const [from, end] = spanOf(to);
+      const [from, end] = drawnOver(to);
       Object.assign(s.frame.style, across(from, end));
       s.beside.say(from, end, ...(to.start || to.part ? ([to.start, to.part === "head" ? undefined : to.time] as const) : ([to.time, undefined] as const)));
     };
@@ -357,7 +368,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       if (!edge || !e.isPrimary || e.button !== 0 || sizing || l) return;
       const block = edge.closest<HTMLElement>("[data-task]")!;
       const task = latest.current.can(block.dataset.task!, true);
-      const at = task && drawn(task, block.dataset.part as Block["part"]);
+      const at = task && drawnAs(task, block.dataset.part as Block["part"]);
       // On a phone, once held: an edge is too thin to find under a finger, which scrolls the grid there.
       if (!at || (e.pointerType !== "mouse" && !("sizing" in block.dataset))) return;
       // Not a press that lifts the block too, nor one that scrolls or swipes.
@@ -454,8 +465,7 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
     } | null = null;
     /** The half hour `y` is in, or, `line`d, how many are over the line nearest to it. */
     const slotAt = (column: HTMLElement, y: number, lined = false) => {
-      const box = column.getBoundingClientRect();
-      const at = ((y - box.top) / box.height) * SLOTS;
+      const at = minuteAt(column, y) / HALF;
       return Math.min(Math.max(lined ? Math.round(at) : Math.floor(at), 0), lined ? SLOTS : SLOTS - 1);
     };
     const aim = () => {
@@ -466,9 +476,10 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       else s.to = Math.max(slotAt(s.column, s.y - s.off, true) - 1, s.from);
       if (s.edge && s.to !== was) haptic("tick");
       const [first, last] = [Math.min(s.from, s.to), Math.max(s.from, s.to)];
-      Object.assign(s.frame.style, across(first, last + 1));
+      const over = [first * HALF, (last + 1) * HALF] as const;
+      Object.assign(s.frame.style, across(...over));
       const { from, time } = stretch(first, last);
-      s.beside.say(first, last + 1, from, time);
+      s.beside.say(...over, from, time);
     };
     // Each frame, as what scrolls keeps scrolling near its top or bottom.
     const follow = () => {

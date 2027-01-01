@@ -19,6 +19,7 @@ impl Cx<'_> {
             plugin_theme,
             week_start,
             time_grid,
+            time_grid_hours,
             holidays,
             holiday_region,
             lunar,
@@ -59,6 +60,7 @@ impl Cx<'_> {
         }
         set(&mut p.week_start, week_start, *if_unset);
         set(&mut p.time_grid, time_grid, *if_unset);
+        set(&mut p.time_grid_hours, time_grid_hours, *if_unset);
         set(&mut p.holiday_region, holiday_region, *if_unset);
         set(&mut p.task_colors, task_colors, *if_unset);
         set(&mut p.countdown_all, countdown, *if_unset);

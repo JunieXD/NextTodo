@@ -7,6 +7,7 @@ import type { Filters } from "./Filters.js";
 import type { FolderColor } from "./FolderColor.js";
 import type { FolderIcon } from "./FolderIcon.js";
 import type { FolderId } from "./FolderId.js";
+import type { Hours } from "./Hours.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
 import type { Name } from "./Name.js";
@@ -28,7 +29,7 @@ theme?: Theme | null,
 /**
  * A plugin's theme, given with its base as `theme`.
  */
-plugin_theme?: PluginThemeId | null, week_start?: WeekStart | null, time_grid?: boolean | null, 
+plugin_theme?: PluginThemeId | null, week_start?: WeekStart | null, time_grid?: boolean | null, time_grid_hours?: Hours | null, 
 /**
  * Older apps': the holidays plugin on all devices (`true`, `null`) or none.
  */

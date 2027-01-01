@@ -2,7 +2,7 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
 import { day, isoDay, overdue } from './Due';
 import { foldersOf, scaleOf, signedIn, titleOf, toneOf } from './Frame';
-import { AppKept, Card, Entry, timeDue } from './Kept';
+import { AppKept, Card, Entry, timeDue, writtenDays } from './Kept';
 import { Ticked } from './NextList';
 import { Block, BlockTone, CardView, TimeRow } from './View';
 import { languageOf } from './Say';
@@ -85,10 +85,11 @@ function rowsOf(l: Lists, dates: string[], kept: AppKept, say: resourceManager.R
   const due = dates.map((date) => dueOn(l, date));
   const allDay = due.map((entries, i) => entries.filter((e) => hoursOf(e, dates[i]) === undefined));
   const timed = due.map((entries, i) => entries.filter((e) => hoursOf(e, dates[i]) !== undefined));
-  // A card's list opens at its top, and can't be scrolled to now as the app's: from the morning, or earlier
-  // for what is due then, to the evening, or later; with the hour now, in this week.
+  // A card's list opens at its top, and can't be scrolled to now as the app's: from the morning, or the hour picked, or
+  // earlier for what is due then, to the evening, or later; with the hour now, in this week.
   const hourNow = dates.includes(isoDay(now)) ? now.getHours() : undefined;
-  const hours = [8, 20, ...timed.flatMap((entries, i) => entries.flatMap((e) => hoursOf(e, dates[i]) ?? [])), ...(hourNow === undefined ? [] : [hourNow])];
+  const picked = writtenDays()?.hours ?? [8, 21];
+  const hours = [picked[0], picked[1] - 1, ...timed.flatMap((entries, i) => entries.flatMap((e) => hoursOf(e, dates[i]) ?? [])), ...(hourNow === undefined ? [] : [hourNow])];
   const rows: TimeRow[] = [];
   if (allDay.some((entries) => entries.length > 0)) {
     rows.push({

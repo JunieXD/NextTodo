@@ -263,13 +263,13 @@ export function nativeColors(board: Board, look: NativeLook, palette: FolderPale
 }
 
 /** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
- * terms, and the day their weeks start on. */
-export type Calendars = { region?: Region; lunar: boolean; week_start: WeekStart };
+ * terms, the day their weeks start on, and the `hours` the timeline shows, from one to another, unless all of them. */
+export type Calendars = { region?: Region; lunar: boolean; week_start: WeekStart; hours?: number[] };
 
 /** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its holiday,
  * festival, solar term or lunar day, the holiday's full name where only 补假 is written, for screen
  * readers, and whether it is a day off or a made-up working day in `region`. */
-export function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
+export function widgetDays(from: string, { region, lunar, week_start, hours }: Calendars) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
     const date = isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
@@ -278,5 +278,5 @@ export function widgetDays(from: string, { region, lunar, week_start }: Calendar
     const h = region && holidayIn(date, region);
     return { text, ...(note && { note }), ...(name && name !== text && { name }), ...(h && { holiday: h }) };
   });
-  return { from, week_start, days };
+  return { from, week_start, ...(hours && { hours }), days };
 }

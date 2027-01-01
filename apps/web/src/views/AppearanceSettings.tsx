@@ -42,6 +42,7 @@ import { said } from "./plugin-switches";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
 import { REGIONS, regionName } from "../domain/holidays";
+import { shownBy } from "../domain/timegrid";
 import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -233,11 +234,32 @@ export function Appearance() {
           <Select<Region> look="row" label={tr("节假日")} items={HOLIDAYS} value={regionOf(prefs)} onChange={(r) => setPrefs({ holiday_region: r === "CN" ? null : r })} />
         )}
         {calendar && <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setLook({ time_grid: on })} />}
+        {calendar && grid && <GridHours />}
       </div>
       {zoning && (
         <TimeZonePicker value={zone ?? null} onPick={(z) => setPrefs({ fixed_time_zone: z })} onClose={() => setZoning(false)} />
       )}
     </>
+  );
+}
+
+/** From which hour to which the time grid shows, the others folded away (docs/ui/calendar.md). */
+function GridHours() {
+  const [from, to] = shownBy(usePrefs().time_grid_hours).map((m) => m / 60);
+  const setPrefs = useSetPrefs();
+  const set = (from: number, to: number) => setPrefs({ time_grid_hours: from === 0 && to === 24 ? null : `${from}-${to}` });
+  const hours = (first: number, last: number) => Array.from({ length: last - first + 1 }, (_, i): [string, string] => [`${first + i}`, `${first + i}:00`]);
+  return (
+    <div className="row">
+      <div className="row-inner controls">
+        {tr("时间轴显示的钟点")}
+        <span className="row-value">
+          <Select look="text" label={tr("从几点")} items={hours(0, to - 1)} value={`${from}`} onChange={(h) => set(Number(h), to)} />
+          –
+          <Select look="text" label={tr("到几点")} items={hours(from + 1, 24)} value={`${to}`} onChange={(h) => set(from, Number(h))} />
+        </span>
+      </div>
+    </div>
   );
 }
 

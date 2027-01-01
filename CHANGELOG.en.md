@@ -10,6 +10,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The timeline draws tasks at their exact minutes, with their start and due times, and a circle before the title completes them.
 - In the timeline, weekends and holidays are a little darker, with lines between the days.
+- The timeline can show only part of the day, say 8:00–22:00, picked in "Settings → Appearance"; the other hours fold into a line that says how many tasks are in them.
 
 ## 1.10.1565 · 2027-01-01
 

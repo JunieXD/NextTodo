@@ -1,0 +1,2 @@
+-- The settings that go with the account may say which hours the calendar's time grid shows (docs/ui/calendar.md).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with it.

@@ -1,16 +1,18 @@
 // The calendar's time grid (docs/ui/calendar.md): a week by the hour, what is due at its minute, from when it starts that day if it
 // does, and what is due on a day alone above them; a tap where nothing is picks that half hour to add to.
 
-import { type ComponentProps, type CSSProperties, type ReactNode, startTransition, useLayoutEffect, useRef, useState } from "react";
+import { ChevronsDownUp } from "lucide-react";
+import { type ComponentProps, type CSSProperties, type ReactNode, startTransition, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import type { Board } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, timeAt, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, drawnOver, firstLook, fit, laneSpans, layOut, opensAt, type Piece, type Slot, slotTime, spansBetween, timed } from "../domain/timegrid";
+import { type Block, DAY, drawnOver, firstLook, fit, type Fold, foldOf, HALF, laneSpans, layOut, opensAt, type Piece, type Shown, shownBy, type Slot, slotTime, spanOf, spansBetween, timed } from "../domain/timegrid";
 import { widgetLabel } from "../desktop";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
-import { useView } from "../session";
+import { usePrefs, useView } from "../session";
 import { Batches } from "../ui/batches";
 import { Modal } from "../ui/feedback";
 import { useWideWindow } from "../ui/hooks";
@@ -19,7 +21,8 @@ import { ContextMenu } from "../ui/menu";
 import { type Tint, blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useChoice } from "./batch";
-import { across, down, dragOf, sizable } from "./calendar-drag";
+import { across, down, dragOf, minuteAt, sizable } from "./calendar-drag";
+import { scrollerOf } from "./drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, isRest, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
@@ -59,6 +62,29 @@ function roomIn(width: number, height: number): Room {
   const ring = w >= 84;
   const time = w < 38 ? null : lines > 1 ? "under" : w >= 150 ? "beside" : null;
   return { lines: time === "under" ? lines - 1 : lines, time, both: w >= (ring ? 86 : 68), ring, flat: lines === 1 };
+}
+
+/** The hours shown of those the account's settings have, and the others, folded away in a row before them and one after, till opened:
+ * by a tap, by what is dragged resting there, and by itself for what is `needed`, now and what is picked to add to, as that comes to be
+ * there; and folded again by hand, or once the grid is left. */
+function useFolds(needed: Shown[]) {
+  const [from, to] = shownBy(usePrefs().time_grid_hours);
+  const [open, setOpen] = useState({ early: false, late: false });
+  const [was, setWas] = useState({ early: false, late: false });
+  const there = { early: needed.some((n) => n[0] < from), late: needed.some((n) => n[1] > to) };
+  if (there.early !== was.early || there.late !== was.late) {
+    setWas(there);
+    setOpen({ early: open.early || (there.early && !was.early), late: open.late || (there.late && !was.late) });
+  }
+  const shown: Shown = [open.early ? 0 : from, open.late ? DAY : to];
+  return {
+    shown,
+    folds: [
+      ...(from > 0 ? [{ fold: "early" as const, from: 0, to: from, open: open.early }] : []),
+      ...(to < DAY ? [{ fold: "late" as const, from: to, to: DAY, open: open.late }] : []),
+    ],
+    turn: (fold: Fold, on: boolean) => setOpen({ ...open, [fold]: on }),
+  };
 }
 
 /** Where a block goes: over minutes `[from, to)`, `i`th of `k` side by side. */
@@ -106,24 +132,30 @@ export function TimeGrid({
   const { selected } = useSelection();
   const shows = useCalendarShows(board);
   const marked = useMarked(days[0], days[days.length - 1]);
-  /** The minutes of blocks gone together, open in a panel. */
-  const [cell, setCell] = useState<{ date: string; from: number; to: number } | null>(null);
+  /** The minutes of blocks gone together, or of those folded away, open in a panel. */
+  const [cell, setCell] = useState<{ date: string; from: number; to: number; fold?: Fold } | null>(null);
   const [allDay, setAllDay] = useState(false);
   // How wide a day and how high an hour are, which what is on them goes by; zoomed, every so much higher, once there is time.
   const cols = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ day: 100, hour: 64 });
   const count = days.length;
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const thisWeek = days.includes(today);
+  const { shown, folds, turn } = useFolds([...(thisWeek ? [[minutes, minutes + 1] as const] : []), ...(at && days.includes(picked) ? [drawnOver({ time: at.time, start: at.from })] : [])]);
+  const [shownFrom, shownTo] = shown;
+  const hours = (shownTo - shownFrom) / 60;
+  const nowShown = thisWeek && minutes >= shownFrom && minutes < shownTo;
   useLayoutEffect(() => {
     const el = cols.current!;
     const measure = () => {
-      const now = { day: el.clientWidth / count, hour: el.clientHeight / 24 };
+      const now = { day: el.clientWidth / count, hour: el.clientHeight / hours };
       setSize((was) => (was.day === now.day && Math.abs(now.hour / was.hour - 1) < 0.04 ? was : now));
     };
     measure();
     const measured = new ResizeObserver(() => startTransition(measure));
     measured.observe(el);
     return () => measured.disconnect();
-  }, [count]);
+  }, [count, hours]);
   const abreast = Math.max(1, Math.floor(size.day / (MIN_BLOCK * textScale() + AROUND)));
   /** The fewest minutes a block is drawn over: a line of its title. */
   const least = ((LINE * textScale() + BETWEEN) * 60) / size.hour;
@@ -137,10 +169,32 @@ export function TimeGrid({
     mark.current!.style.scrollMarginTop = `${head.current!.offsetHeight + parseFloat(getComputedStyle(head.current!).top)}px`;
     mark.current!.scrollIntoView({ block: "start" });
   }, [first]);
+  // What a link picks comes in sight too.
+  useLayoutEffect(() => {
+    const frame = at && cols.current!.querySelector<HTMLElement>(".tg-new");
+    if (!frame) return;
+    const { top, bottom } = frame.getBoundingClientRect();
+    if (bottom < head.current!.getBoundingClientRect().bottom || top > scrollerOf(frame).getBoundingClientRect().bottom) frame.scrollIntoView({ block: "center" });
+  }, [at, picked]);
   const grid = useRef<HTMLDivElement>(null);
   const zoom = useHourZoom(grid, cols);
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  const thisWeek = days.includes(today);
+  // Under what is dragged they open upwards, the hours it is over staying there.
+  const turned = useEffectEvent(turn);
+  useEffect(() => {
+    const el = grid.current!;
+    const unfold = (e: Event) => {
+      const fold = (e.target as HTMLElement).dataset.fold as Fold;
+      const end = () => cols.current!.getBoundingClientRect().bottom;
+      const was = end();
+      flushSync(() => turned(fold, true));
+      if (fold === "early") scrollerOf(el).scrollTop += end() - was;
+    };
+    el.addEventListener("unfold", unfold);
+    return () => el.removeEventListener("unfold", unfold);
+  }, []);
+  const opening = opensAt(week, now, today);
+  // On the row of those folded before them too, unless that leaves more than an hour to scroll by.
+  const onTop = opening <= shownFrom + 60 && folds[0]?.fold === "early";
   const fits = wide ? 3 : 2;
   // Spans of dates, and of a day or more, across the row of whole days, a line left in each day for its own
   // or how many more, as the month with titles has them; all of them once it is opened.
@@ -156,16 +210,18 @@ export function TimeGrid({
       .get(cell.date)
       ?.filter(timed)
       .filter((b) => {
-        const [from, to] = drawnOver(b, least);
+        const fold = foldOf(b, shown);
+        if (cell.fold || fold) return cell.fold === fold;
+        const [from, to] = drawnOver(b, least, shown);
         return from < cell.to && to > cell.from;
       });
   if (cell && !inCell?.length) setCell(null);
   // Nor over what opens meanwhile from it or a snackbar: a copy's details from a block's menu, the tasks
   // added (`/added/…` over the panel's page).
   const [location] = useLocation();
-  const [opened, setOpened] = useState({ location, selected });
-  if (opened.location !== location || opened.selected !== selected) {
-    setOpened({ location, selected });
+  const [over, setOver] = useState({ location, selected });
+  if (over.location !== location || over.selected !== selected) {
+    setOver({ location, selected });
     setCell(null);
   }
   /** Whether the last press on the hours was a mouse's: a click doesn't tell in every browser. */
@@ -175,9 +231,42 @@ export function TimeGrid({
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
 
-  const blockButton = (b: Block, style?: CSSProperties, room?: Room) => <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} style={style} room={room} />;
+  const blockButton = (b: Block, style?: CSSProperties, room?: Room) => {
+    const [from, to] = b.time !== null && room ? spanOf({ ...b, time: b.time }) : shown;
+    const cut = `${from < shownFrom ? "from-before" : ""} ${to > shownTo ? "on-after" : ""}`.trim() || undefined;
+    return <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} className={cut} style={style} room={room} />;
+  };
+  const foldRow = (which: Fold) => {
+    const f = folds.find((f) => f.fold === which);
+    if (!f) return null;
+    const name = `${timeAt(f.from)}–${timeAt(f.to)}`;
+    return (
+      <div className="tg-row tg-fold" data-fold={which} data-closed={f.open ? undefined : ""} onClick={() => f.open || turn(which, true)}>
+        <button type="button" className="tg-gutter" aria-expanded={f.open} aria-label={f.open ? tr("收起 {{hours}}", { hours: name }) : name} onClick={(e) => (e.stopPropagation(), turn(which, !f.open))}>
+          {f.open ? <Icon of={ChevronsDownUp} size={14} /> : `${f.from / 60}–${f.to / 60}`}
+        </button>
+        {days.map((d) => {
+          const list = f.open ? [] : week.get(d)!.filter((b) => timed(b) && foldOf(b, shown) === which);
+          return (
+            <div key={d} className="tg-cell">
+              {list.length > 0 && (
+                <MergedBlock label blocks={list} onOpen={() => setCell({ date: d, from: f.from, to: f.to, fold: which })}>
+                  {tr("{{count}} 项", { count: list.length })}
+                </MergedBlock>
+              )}
+            </div>
+          );
+        })}
+        {which === "early" && onTop && <div ref={mark} className="tg-mark" />}
+      </div>
+    );
+  };
   return (
-    <div ref={grid} className={count > 3 ? "tg whole" : "tg"} style={{ "--days": count, ...(zoom !== 1 && { "--hour": hourHigh(zoom) }) }}>
+    <div
+      ref={grid}
+      className={count > 3 ? "tg whole" : "tg"}
+      style={{ "--days": count, "--from": shownFrom / 60, "--hours": hours, ...(zoom !== 1 && { "--hour": hourHigh(zoom) }) }}
+    >
       <div ref={head} className="tg-head">
         <div className="tg-row">
           <span className="tg-corner">{corner}</span>
@@ -222,36 +311,36 @@ export function TimeGrid({
           })}
         </div>
       </div>
+      {foldRow("early")}
       <div className="tg-body">
         <div className="tg-hours" aria-hidden>
-          {Array.from({ length: 23 }, (_, i) => i + 1)
-            .filter((h) => !thisWeek || Math.abs(h * 60 - minutes) >= nearNow(zoom))
+          {Array.from({ length: hours - 1 }, (_, i) => shownFrom / 60 + i + 1)
+            .filter((h) => !nowShown || Math.abs(h * 60 - minutes) >= nearNow(zoom))
             .map((h) => (
               <span key={h} style={{ top: down(h * 60) }}>
                 {h}:00
               </span>
             ))}
-          {thisWeek && (
+          {nowShown && (
             <span className="now" style={{ top: down(minutes) }}>
               {isoTime(now)}
             </span>
           )}
         </div>
-        <div ref={cols} className="tg-cols" onPointerDown={(e) => (mouse.current = e.pointerType === "mouse")}>
-          {thisWeek && <div className="tg-now" style={{ top: down(minutes) }} />}
+        <div ref={cols} className="tg-cols" data-shown={shown.join("-")} onPointerDown={(e) => (mouse.current = e.pointerType === "mouse")}>
+          {nowShown && <div className="tg-now" style={{ top: down(minutes) }} />}
           {days.map((d) => {
             const pick = (e: React.MouseEvent<HTMLDivElement>) => {
               if (!onDay(e)) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              onPick(d, { time: slotTime(Math.min(47, Math.floor(((e.clientY - r.top) / r.height) * 48))) });
+              onPick(d, { time: slotTime(Math.floor(Math.min(minuteAt(e.currentTarget, e.clientY), shownTo - 1) / HALF)) });
               setTouched(!mouse.current);
               if (mouse.current) onWrite();
             };
             return (
               <div key={d} className={`tg-col${d === today ? " today" : isRest(d, noted) ? " rest" : ""}`} data-day={d} onClick={pick}>
-                {d === today && <div className="tg-now-today" style={{ top: down(minutes) }} />}
-                {at && d === picked && <PickedFrame at={at} roomOf={roomOf} touched={touched} onWrite={onWrite} />}
-                {layOut(week.get(d)!.filter(timed), abreast, least).map((p) =>
+                {d === today && nowShown && <div className="tg-now-today" style={{ top: down(minutes) }} />}
+                {at && d === picked && !foldOf({ time: at.time, start: at.from }, shown) && <PickedFrame at={at} shown={shown} roomOf={roomOf} touched={touched} onWrite={onWrite} />}
+                {layOut(week.get(d)!.filter(timed), abreast, least, shown).map((p) =>
                   "block" in p ? (
                     blockButton(p.block, place(p.from, p.to, p.i, p.k), roomOf(p.from, p.to, p.k))
                   ) : (
@@ -268,11 +357,12 @@ export function TimeGrid({
               </div>
             );
           })}
-          <div ref={mark} className="tg-mark" style={{ top: down(opensAt(week, now, today)) }} />
+          {!onTop && <div ref={mark} className="tg-mark" style={{ top: down(opening) }} />}
         </div>
       </div>
+      {foldRow("late")}
       {cell && inCell && (
-        <Modal title={`${dayName(cell.date)} ${timeAt(cell.from)}–${timeAt(cell.to)}`} onClose={() => setCell(null)}>
+        <Modal title={`${dayName(cell.date)} ${timeAt(Math.floor(cell.from))}–${timeAt(Math.ceil(cell.to))}`} onClose={() => setCell(null)}>
           <div className="group tasks">
             <Batches>
               {inCell.map((b) =>
@@ -294,9 +384,9 @@ export function TimeGrid({
 
 /** The frame of what is picked to add to: a +, or, once the quick add bar is written in, what is written there, looking as the block
  * it is to be; a caret till there is any. `touched`, picked by a finger, it has handles. */
-function PickedFrame({ at, roomOf, touched, onWrite }: { at: Slot; roomOf(from: number, to: number, k: number): Room; touched: boolean; onWrite(): void }) {
+function PickedFrame({ at, shown, roomOf, touched, onWrite }: { at: Slot; shown: Shown; roomOf(from: number, to: number, k: number): Room; touched: boolean; onWrite(): void }) {
   const typed = useTyped();
-  const [from, to] = drawnOver({ time: at.time, start: at.from });
+  const [from, to] = drawnOver({ time: at.time, start: at.from }, 0, shown);
   const room = roomOf(from, to, 1);
   return (
     <button type="button" className={typed ? `tg-new typed${room.flat ? " flat" : ""}` : "tg-new"} data-sizing={touched ? "" : undefined} aria-label={tr("添加事项")} style={place(from, to, 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
@@ -317,9 +407,9 @@ function PickedFrame({ at, roomOf, touched, onWrite }: { at: Slot; roomOf(from: 
  * where the user may change them; none in a desktop widget, which keeps to its view. */
 export const choosable = (board: Board, blocks: Block[]) => (widgetLabel !== null ? [] : blocks.filter((b) => !b.later && !b.record && board.editable(b.task.folder_id)).map((b) => b.task));
 
-/** Blocks at one time with no room each, together: opening them, or, while choosing, choosing all of them that can be, or
- * letting them go. */
-function MergedBlock({ blocks, style, onOpen, children }: { blocks: Block[]; style: CSSProperties; onOpen(): void; children: ReactNode }) {
+/** Blocks at one time with no room each, together, or, a `label`, those of hours folded away: opening them, or, while choosing, choosing
+ * all of them that can be, or letting them go. */
+function MergedBlock({ blocks, label, style, onOpen, children }: { blocks: Block[]; label?: boolean; style?: CSSProperties; onOpen(): void; children: ReactNode }) {
   const { board } = useView();
   const choice = useChoice();
   const ids = choice.on ? choosable(board, blocks).map((t) => t.id) : [];
@@ -327,7 +417,7 @@ function MergedBlock({ blocks, style, onOpen, children }: { blocks: Block[]; sty
   const all = chosen > 0 && chosen === ids.length;
   const look = all ? "chosen" : `${firstLook(blocks)}${chosen > 0 ? " some" : ""}${blocks.every((b) => b.theirs) ? " theirs" : ""}${choice.on && !ids.length ? " off" : ""}`;
   return (
-    <button type="button" className={`tg-block merged ${look}`} style={style} aria-pressed={choice.on ? all : undefined} onClick={(e) => (e.stopPropagation(), choice.on ? choice.group(ids) : onOpen())}>
+    <button type="button" className={`${label ? "tg-label" : "tg-block"} merged ${look}`} style={style} aria-pressed={choice.on ? all : undefined} onClick={(e) => (e.stopPropagation(), choice.on ? choice.group(ids) : onOpen())}>
       <span>{children}</span>
     </button>
   );

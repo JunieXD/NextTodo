@@ -190,6 +190,7 @@ fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
         plugin_theme: step.back(false, |p| p.plugin_theme.clone()),
         week_start: step.back(false, |p| p.week_start),
         time_grid: step.back(false, |p| p.time_grid),
+        time_grid_hours: step.back(false, |p| p.time_grid_hours.clone()),
         holiday_region: step.back(false, |p| p.holiday_region),
         task_colors: step.back(false, |p| p.task_colors),
         countdown_all: step.back(false, |p| p.countdown_all),

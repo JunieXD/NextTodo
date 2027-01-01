@@ -231,7 +231,7 @@
    and the row of what is due on a day alone stay on top as the hours scroll. */
 /* The gutter in the text's digits, 32 and 40 px at its size: Android's system font enlarges text, not px
    or rem, and would cut its 18:00. */
-.tg { --hour: 4rem; --gutter: 3.6ch; }
+.tg { --hour: 4rem; --gutter: 3.6ch; --from: 0; --hours: 24; }
 .desk .tg { --gutter: 4.5ch; }
 .tg-head { position: sticky; top: 0; z-index: 5; background: var(--surface); }
 .tg-row { display: grid; grid-template-columns: var(--gutter) repeat(var(--days), minmax(0, 1fr)); }
@@ -255,13 +255,14 @@
 .tg-gutter { padding: 3px 4px 0 0; font-size: 10px; text-align: right; color: var(--on-surface-variant); }
 .tg-cell { min-width: 0; min-height: 20px; display: flex; flex-direction: column; gap: 2px; padding: 0 2px; cursor: pointer; }
 /* Two fingers make its hours higher or lower (timegrid-zoom.ts), the page not zooming, nor moving it by what it had on top. */
-.tg-body { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); padding-bottom: 12px; touch-action: pan-y; overflow-anchor: none; }
-.tg-hours { position: relative; height: calc(24 * var(--hour)); }
+.tg-body { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); touch-action: pan-y; overflow-anchor: none; }
+.tg { padding-bottom: 12px; }
+.tg-hours { position: relative; height: calc(var(--hours) * var(--hour)); }
 .tg-hours span { position: absolute; right: 2px; transform: translateY(-50%); font-size: 10px; letter-spacing: -.2px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 /* The times of what is dragged, which the hours they would lie on make way for (docs/ui/drag.md). */
 .tg-hours :is(.now, .at) { color: var(--primary); font-weight: 600; }
 .tg-hours [data-under] { visibility: hidden; }
-.tg-cols { position: relative; display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); height: calc(24 * var(--hour)); }
+.tg-cols { position: relative; display: grid; grid-template-columns: repeat(var(--days), minmax(0, 1fr)); height: calc(var(--hours) * var(--hour)); }
 /* A faint line each hour. */
 .tg-cols::before { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--outline-variant) 1px, transparent 1px) 0 0 / 100% var(--hour); opacity: .6; pointer-events: none; }
 .tg-col { position: relative; min-width: 0; cursor: pointer; }
@@ -269,11 +270,19 @@
 /* Those of rest a little darker, and as faint a line between two days as between hours. */
 .tg-col.rest::before { content: ""; position: absolute; inset: 0; background: var(--on-surface); opacity: .035; pointer-events: none; }
 .tg-col + .tg-col::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--outline-variant); opacity: .6; pointer-events: none; }
+/* The hours folded away before those shown, or after: how many things are in them each day. */
+.tg-fold { position: relative; align-items: center; min-height: calc(28px * var(--text-scale)); background: var(--surface-container); cursor: pointer; touch-action: pan-y; overflow-anchor: none; }
+.tg-fold[data-fold="early"] { border-bottom: 1px solid var(--outline-variant); }
+.tg-fold[data-fold="late"] { border-top: 1px solid var(--outline-variant); }
+.tg-fold .tg-gutter { align-self: stretch; padding: 0 2px 0 0; font-weight: 600; letter-spacing: -.3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tg-fold .tg-cell { min-height: 0; align-items: center; cursor: inherit; }
+.tg-fold .tg-label { max-width: 100%; padding: 0 7px; }
+.tg-fold[data-drop] { background: var(--primary-container); }
 /* Now, under the blocks, so that it doesn't strike out a title: across the week, and bold on today. */
 .tg-now, .tg-now-today { position: absolute; left: 0; right: 0; z-index: 1; height: 1px; background: var(--primary); pointer-events: none; }
 .tg-now { opacity: .5; }
 .tg-now-today { height: 2px; margin-top: -.5px; }
-.tg-mark { position: absolute; width: 1px; height: 1px; }
+.tg-mark { position: absolute; top: 0; width: 1px; height: 1px; }
 .tg-block, .tg-label { position: relative; overflow: hidden; }
 .tg-block, .tg-label, .tg-new { font-size: 11px; font-weight: 500; }
 .tg-block, .tg-new { position: absolute; display: grid; place-items: center; padding: 0 3px; border-radius: 6px; line-height: 13px; }
@@ -295,7 +304,11 @@
 @media (hover: hover) { .tg-ring:hover::before { opacity: .2; } }
 .tg-block.waiting .tg-ring { border-style: dashed; }
 .tg-block:is(.done, .dropped) .tg-ring { background: currentColor; opacity: .55; }
-.tg-block.merged { font-weight: 700; }
+:is(.tg-block, .tg-label).merged { font-weight: 700; }
+/* On into hours folded away. */
+.tg-block.from-before { border-start-start-radius: 0; border-start-end-radius: 0; }
+.tg-block.on-after { border-end-start-radius: 0; border-end-end-radius: 0; }
+.tg-block.from-before > .tg-edge[data-edge="top"], .tg-block.on-after > .tg-edge[data-edge="bottom"] { display: none; }
 /* Its edges, dragged to make it longer or shorter (docs/ui/drag.md), as those of what is picked to add to: with a mouse, a
    strip along each; for a finger, once a block is held, a handle on each, at the start's right and the end's left, half an hour
    being lower than the two. */
@@ -317,7 +330,7 @@
 :is(.tg-block, .tg-label).overdue { background: var(--error-container); color: var(--error); }
 :is(.tg-block, .tg-label).waiting { background: var(--surface-highest); color: var(--on-surface-variant); }
 :is(.tg-block, .tg-label):is(.done, .dropped) { background: var(--surface-container); color: var(--on-surface-variant); }
-.tg-label:is(.done, .dropped), .tg-block:is(.done, .dropped) .tg-title { text-decoration: line-through; }
+.tg-label:is(.done, .dropped):not(.merged), .tg-block:is(.done, .dropped) .tg-title { text-decoration: line-through; }
 :is(.tg-block, .tg-label).later { background: var(--group-bg); box-shadow: inset 0 0 0 1px var(--outline-variant); color: var(--primary); }
 :is(.tg-block, .tg-label).ready.fc { background: var(--tc); color: var(--tc-on); }
 :is(.tg-block, .tg-label).overdue.fc { background: var(--tc); color: var(--late); }
@@ -326,7 +339,7 @@
 :is(.tg-block, .tg-label):is(.done, .dropped).fc { background: var(--tc-faint); }
 /* Chosen with others (docs/ui/batch.md), of a few together some of them; and what can't be. */
 :is(.tg-block, .tg-label).chosen { background: var(--primary); color: var(--on-primary); }
-.tg-block.some { box-shadow: inset 0 0 0 2px var(--primary); }
+:is(.tg-block, .tg-label).some { box-shadow: inset 0 0 0 2px var(--primary); }
 :is(.tg-block, .tg-label).off { opacity: .4; pointer-events: none; }
 /* Others' (docs/ui/sharing.md): under a wash of what they are on, half through; solid, so that no line
    behind shows. */

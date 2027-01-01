@@ -378,6 +378,11 @@ pub struct PrefsArgs {
     pub no_language: bool,
     #[arg(long, value_parser = ["monday", "sunday"], help = tr!("日历中一周从周一还是周日开始"))]
     pub week_start: Option<String>,
+    #[arg(long, value_name = tr!("几点-几点"), conflicts_with = "no_time_grid_hours", help = tr!("日历的时间轴显示从几点到几点，如 8-22，其余的钟点收起"))]
+    pub time_grid_hours: Option<String>,
+    #[arg(long, help = tr!("时间轴改回显示全天"))]
+    #[serde(skip_serializing_if = "unset")]
+    pub no_time_grid_hours: bool,
     #[arg(long, value_name = tr!("时区名"), conflicts_with = "no_time_zone", help = tr!("固定的时区，如 Asia/Shanghai：今天、逾期、提醒和所有时间在每台设备上都按它算"))]
     pub time_zone: Option<String>,
     #[arg(long, help = tr!("时区改回跟随设备"))]

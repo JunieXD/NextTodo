@@ -140,10 +140,10 @@ private fun TimelineContent(context: Context, week: Week, by: Int) {
         Days(week, null, today, scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = Gutter(gutter, month, grid))
         val allDay = week.days.map { d -> week.due[d].orEmpty().filter { hoursOf(it, d) == null } }
         val timed = week.days.map { d -> week.due[d].orEmpty().mapNotNull { e -> hoursOf(e, d)?.let { e to it } } }
-        // A widget's list opens at its top, and can't be scrolled to now as the app's: from the morning, or
-        // earlier for what is due then, to the evening, or later; with the hour now, in this week.
+        // A widget's list opens at its top, and can't be scrolled to now as the app's: from the first of `week.hours`, or
+        // earlier for what is due then, to the last, or later; with the hour now, in this week.
         val hourNow = now.hour.takeIf { by == 0 }
-        val hours = timed.flatten().flatMap { it.second } + listOfNotNull(hourNow) + listOf(8, 20)
+        val hours = timed.flatten().flatMap { it.second } + listOfNotNull(hourNow) + listOf(week.hours.first, week.hours.last)
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         // Under the list, all the rest of the widget, as in the “接下来” widget.
         Box(GlanceModifier.defaultWeight().fillMaxWidth()) {

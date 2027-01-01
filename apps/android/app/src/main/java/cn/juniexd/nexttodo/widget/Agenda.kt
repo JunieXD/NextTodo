@@ -77,6 +77,8 @@ data class Week(
     val pluginMarks: Map<LocalDate, Badge>,
     /** The day the calendars' weeks start on, as the app's settings have it. */
     val weekStart: DayOfWeek,
+    /** The hours a “时间轴” widget shows, whatever is due in them, as the app's settings have it. */
+    val hours: IntRange,
     val look: Look,
     val palettes: Palettes,
     val countdown: Countdown,
@@ -248,7 +250,7 @@ object Agenda {
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
     suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context, "not done after all") { Done.unhide(it, task, occurrence) }
 
-    /** Keeps what is written with each day, the app's `labels`: `{from, week_start, days: [{text, note?, name?,
+    /** Keeps what is written with each day, the app's `labels`: `{from, week_start, hours?, days: [{text, note?, name?,
      * holiday?}], marks}`, a day each from `from` on, and the tags marked on the month in order. */
     suspend fun label(context: Context, labels: String) {
         val prefs = prefs(context)
@@ -261,6 +263,10 @@ object Agenda {
         val kept = prefs.getString(LABELS, null)?.let(::JSONObject)
         return if (kept?.optString("week_start") == "sunday") DayOfWeek.SUNDAY else DayOfWeek.MONDAY
     }
+
+    /** The hours the timeline shows, given with what is written with each day: from the morning to the evening unless the user picked some. */
+    private fun hours(prefs: SharedPreferences): IntRange =
+        prefs.getString(LABELS, null)?.let(::JSONObject)?.optJSONArray("hours")?.let { it.getInt(0) until it.getInt(1) } ?: 8..20
 
     /** The tags marked on the month, in order: none as kept before there were marks. */
     private fun marks(prefs: SharedPreferences): List<String> =
@@ -347,7 +353,7 @@ object Agenda {
         val listed = stored.first + stored.second.flatMap { it.second }
         val gone = ticked.filter { p -> listed.none(p.entry::same) }.flatMap { p -> p.at.map { (date, i) -> Triple(date, i, p.entry) } }
         for ((date, i, t) in gone.sortedBy { it.second }) (if (date == null) overdue else due.getOrPut(date) { mutableListOf() }).let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due, ended, overdue, ticked.map { it.entry }, labels(prefs(context)), marked, pluginMarks, start, look, Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), title)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due, ended, overdue, ticked.map { it.entry }, labels(prefs(context)), marked, pluginMarks, start, hours(prefs(context)), look, Widget.palettes(context), Widget.countdown(context), now, Language.widgetsSpeaking(context), title)
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget `id`'s lists. */

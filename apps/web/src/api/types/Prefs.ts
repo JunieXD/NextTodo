@@ -7,6 +7,7 @@ import type { Filters } from "./Filters.js";
 import type { FolderColor } from "./FolderColor.js";
 import type { FolderIcon } from "./FolderIcon.js";
 import type { FolderId } from "./FolderId.js";
+import type { Hours } from "./Hours.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
 import type { Name } from "./Name.js";
@@ -41,6 +42,10 @@ plugin_theme?: PluginThemeId, week_start?: WeekStart,
  * Whether the calendar offers the time grid.
  */
 time_grid?: boolean, 
+/**
+ * The hours the time grid shows, the others folded away (docs/ui/calendar.md); the whole day unless set.
+ */
+time_grid_hours?: Hours, 
 /**
  * Whose days off calendars mark while the holidays plugin is on (docs/design/repeat.md#其他地区);
  * mainland China's unless set.

@@ -304,6 +304,7 @@ local/
 - 格式 39：插件包可以有[声音](design/plugins/runtime.md#声音)（`plugin.json` 的 `sounds`）。数据库升到版本 97（表不变），防止旧版本接收带它们的快照或备份。AI 整理请求可以有[要插件做的](ai.md#用插件的功能) `plugins`，插件可以设 AI 怎么用它（`ai`），改动多了 `plugin.ai`，`plugin.json` 的 `agent` 可以有 `keywords`；数据库升到版本 98，记下这两项（`ai_jobs.plugins`、`plugins.ai`）。
 - 格式 40：跟着账号的设置有[重复事项做完当天列不列下一次](design.md#接下来) `rest_repeats`，[保存的筛选](design/tags.md#保存的筛选)的截止可以是别的天数（`days`）、带上没有截止的（`undated`），[回顾总结](ai.md#回顾总结)可以连待办一起写（`todo`），整理请求可以[只改几项](ai.md#ai-修改)（`tasks`），不再留下要修改已有事项的部分（去掉 `to_tidy`，已有的照常可以重试）。数据库升到版本 99（表不变，防止旧版本接收带它们的快照或备份）和 100（`ai_jobs` 加上 `tasks`，去掉 `to_tidy`）。
 - 格式 41：插件的小标签可以按重复事项的每一次写不同的字（`times`），[卡片](design/plugins/runtime.md#卡片)可以带之后的样子 `later` 和它的事项 `tasks`；插件[主题的选项](design/plugins/theme.md)可以换图标和装饰图（`icons`、`empty`、`header`）。数据库升到版本 101，记下前三样（`plugin_badges.times`、`plugin_cards.later`、`plugin_cards.tasks`）。
+- 格式 42：跟着账号的设置有[时间轴显示的钟点](ui/calendar.md) `time_grid_hours`。数据库升到版本 102（表不变，防止旧版本接收带它的快照或备份）。
 
 ## 不做
 

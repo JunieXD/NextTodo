@@ -10,7 +10,7 @@ use crate::holidays::Region;
 use crate::model::{
     Accent, Access, AddTo, AiJobId, AiPictures, AiUse, AttachmentId, Badge, Card, CardName, DataKey, Date, DefaultReminders, Description,
     DeviceApp, DeviceId, DeviceKind, DeviceName, DeviceNote, Due, DueAfter, Enabled, FileId, FileName, FileSize, Filters, FolderColor,
-    FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
+    FolderIcon, FolderId, Hours, JobKind, JobText, KeepDone, Language, LocalTime, Manifest, Mark, MediaType, MutationId, Name, NewTasks,
     Occurrence, Opened, PauseNote, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy, SortKey,
     Tag, TagStyles, TaskId, Theme, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
@@ -721,6 +721,10 @@ pub struct PrefsSet {
     #[schemars(transform = or_null)]
     #[ts(optional)]
     pub time_grid: Option<Option<bool>>,
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[schemars(transform = or_null)]
+    #[ts(optional)]
+    pub time_grid_hours: Option<Option<Hours>>,
     /// Older apps': the holidays plugin on all devices (`true`, `null`) or none.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[schemars(transform = or_null)]

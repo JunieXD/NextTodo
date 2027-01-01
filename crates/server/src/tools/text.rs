@@ -278,6 +278,10 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
         tr!("仅有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
         tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
+        tr!(
+            "时间轴显示的钟点：{{hours}}",
+            hours = p.time_grid_hours.as_ref().map_or_else(|| tr!("全天"), |h| h.as_str().replace('-', ":00–") + ":00")
+        ),
         tr!("时区：{{zone}}", zone = p.fixed_time_zone.as_ref().map_or_else(|| tr!("跟随设备"), |z| z.as_str().to_owned())),
         tr!("节假日的地区：{{region}}", region = p.region().name()),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
@@ -320,6 +324,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "remind_timed": typed(&timed),
         "remind_dated": typed(&dated),
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
+        "time_grid_hours": p.time_grid_hours,
         "time_zone": p.fixed_time_zone,
         "holiday_region": p.region(),
         "countdown_all": p.countdown_all == Some(true),

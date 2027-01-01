@@ -14,6 +14,15 @@ import { daysBefore, moveTo, movedOn, nextDue, plus } from "./repeat";
 export const DAY = 24 * 60;
 export const HALF = 30;
 
+/** The minutes `[from, to)` of a day the grid shows: all of them, or, `8-22` in the account's settings, those between two hours, the
+ * others folded away. */
+export type Shown = readonly [from: number, to: number];
+export const WHOLE: Shown = [0, DAY];
+export const shownBy = (hours = "0-24"): Shown => {
+  const [from, to] = hours.split("-").map((h) => Number(h) * 60);
+  return [from, to];
+};
+
 /** How a block looks, by what it is: also how much it matters, the first most. */
 const LOOKS = ["overdue", "ready", "waiting", "later", "done", "dropped"] as const;
 export type Look = (typeof LOOKS)[number];
@@ -194,29 +203,45 @@ export type Drawn = Pick<Timed, "time" | "start" | "part"> & { opens?: string };
 /** Drawn among the hours: at a time, not across days. */
 export const timed = (b: Block): b is Timed => b.time !== null && !b.across;
 
-/** The minutes `[from, to)` of its day a block is drawn over: its span, from midnight for the piece it ends on and to midnight for the
- * one it starts on; with no start, half an hour from when it is due; at least `least`, for its title to be read, within the day. */
-export function drawnOver(b: Drawn, least = 0): [from: number, to: number] {
+/** The minutes of its day a block is from and till: its span, from midnight for the piece it ends on and till midnight for the one it
+ * starts on; with no start, when it is due, both. */
+export const spanOf = (b: Drawn) => [b.part === "tail" ? 0 : minutesOf(b.start ?? b.time), b.part === "head" ? DAY : minutesOf(b.time)] as const;
+
+/** The minutes `[from, to)` of its day a block is drawn over: its span, or, with no start, half an hour from when it is due; as much of
+ * it as is `shown`, at least `least` of them, for its title to be read. */
+export function drawnOver(b: Drawn, least = 0, [first, last]: Shown = WHOLE): [from: number, to: number] {
+  const [start, end] = spanOf(b);
+  const from = Math.max(first, start);
+  const to = Math.max(from + (start === end ? Math.max(least, HALF) : least), Math.min(last, end));
+  return to > last ? [from - (to - last), last] : [from, to];
+}
+
+/** The hours folded away before those shown, or after. */
+export type Fold = "early" | "late";
+
+/** The fold all of a block is in, if any. */
+export function foldOf(b: Drawn, [first, last]: Shown): Fold | undefined {
+  const [from, to] = spanOf(b);
+  return from < first && to <= first ? "early" : from >= last ? "late" : undefined;
+}
+
+/** The minute of its day a block's `edge` is at: its start or when it is due; with no start, half an hour is drawn from when it is due. */
+export function edgeAt(b: Drawn, edge: "top" | "bottom"): number {
   const due = minutesOf(b.time);
-  const from = b.part === "tail" ? 0 : b.start === undefined ? due : minutesOf(b.start);
-  const to = Math.max(from + least, b.part === "head" ? DAY : b.part || b.start !== undefined ? due : due + HALF);
-  return to > DAY ? [from - (to - DAY), DAY] : [from, to];
+  if (edge === "bottom") return b.part || b.start !== undefined ? due : due + HALF;
+  return b.part === "tail" ? 0 : b.start === undefined ? due : minutesOf(b.start);
 }
 
 /** The start and due time of block `b` with its `edge` dragged to minute `to` of the day (docs/ui/drag.md): moved by half hours, so
  * that each keeps its minutes, the nearest there that can be: a start before the due time, a due time before midnight and not before it
- * `opens`. One with no start gets one: where its top is, or is dragged to. Of a span within a day ending the day after it starts, only
+ * `opens`, both within what is `shown`, some of it in sight still. One with no start gets one: where its top is, or is dragged to. Of a span within a day ending the day after it starts, only
  * the start of the piece it starts on and the end of the one it ends on, the start left as it is (`undefined`). None where it stays as
  * it is. */
-export function resized(b: Drawn, edge: "top" | "bottom", to: number): { start: string | undefined; due: string } | null {
+export function resized(b: Drawn, edge: "top" | "bottom", to: number, [first, last]: Shown = WHOLE): { start: string | undefined; due: string } | null {
   if (b.part === (edge === "top" ? "tail" : "head")) return null;
-  const due = minutesOf(b.time);
-  const start = b.part === "tail" ? 0 : b.start === undefined ? due : minutesOf(b.start);
+  const [was, start, due] = [edgeAt(b, edge), edgeAt(b, "top"), minutesOf(b.time)];
   const opens = b.opens === undefined ? 0 : minutesOf(b.opens);
-  const [was, can] =
-    edge === "top"
-      ? [start, (m: number) => m >= 0 && m < (b.part ? DAY : due)]
-      : [b.part || b.start !== undefined ? due : due + HALF, (m: number) => m > start && m >= opens && m <= DAY];
+  const can = (m: number) => (edge === "top" ? m >= first && m < Math.min(b.part ? DAY : due, last) : m > Math.max(start, first) && m >= opens && m <= last);
   let by = Math.round((to - was) / HALF);
   while (by && !can(was + by * HALF)) by -= Math.sign(by);
   if (!by) return null;
@@ -227,11 +252,11 @@ export function resized(b: Drawn, edge: "top" | "bottom", to: number): { start: 
 /** Where a block goes on its day: over minutes `[from, to)`, `i`th of `k` side by side. */
 export type Placed = { from: number; to: number; i: number; k: number } & ({ block: Timed } | { merged: Timed[] });
 
-/** A day's `blocks` laid out, each over at least `least` minutes: those overlapping side by side, each in the first column free when it
+/** A day's `blocks` laid out over the minutes `shown`, each over at least `least` of them, but those folded away: those overlapping side by side, each in the first column free when it
  * starts, the longer first of those starting together, splitting the day's width; with more columns than `room` takes, those past the last but one go
  * together in it, from the first of them to start to the last to end, looking as the one that matters
  * most. With room for one, all overlapping go together. */
-export function layOut(blocks: Timed[], room: number, least = 0): Placed[] {
+export function layOut(blocks: Timed[], room: number, least = 0, shown = WHOLE): Placed[] {
   const placed: Placed[] = [];
   let group: { block: Timed; from: number; to: number; column: number }[] = [];
   let ends: number[] = [];
@@ -248,7 +273,8 @@ export function layOut(blocks: Timed[], room: number, least = 0): Placed[] {
     group = [];
     ends = [];
   };
-  const spans = blocks.map((block) => ({ block, span: drawnOver(block, least) })).sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
+  const drawn = blocks.filter((b) => !foldOf(b, shown));
+  const spans = drawn.map((block) => ({ block, span: drawnOver(block, least, shown) })).sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
   for (const { block, span: [from, to] } of spans) {
     if (group.length && from >= Math.max(...ends)) close();
     let column = ends.findIndex((end) => end <= from);

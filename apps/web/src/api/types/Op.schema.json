@@ -1220,6 +1220,16 @@
             "null"
           ]
         },
+        "time_grid_hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "time_zone": {
           "anyOf": [
             {
@@ -2670,6 +2680,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "Hours": {
+      "type": "string",
+      "format": "Hours"
     },
     "Icons": {
       "description": "How heavy the icons' lines are.",

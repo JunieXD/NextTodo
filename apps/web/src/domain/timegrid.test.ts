@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, type Drawn, drawnOver, firstLook, fit, laneSpans, layOut, opensAt, type Placed, resized, type Span, spansBetween, stretch, type Timed, timed, weekBlocks } from "./timegrid";
+import { type Block, type Drawn, drawnOver, firstLook, fit, foldOf, laneSpans, layOut, opensAt, type Placed, resized, shownBy, type Span, spansBetween, stretch, type Timed, timed, weekBlocks, WHOLE } from "./timegrid";
 import { showsAll } from "./calendar";
 import { emptySnapshot } from "./data";
 import { minutesOf, timeAt } from "./dates";
@@ -128,6 +128,22 @@ test("a day laid out by the minute: what overlaps side by side; with no room, to
   expect(where(layOut([at("上", "15:00", "14:00"), at("下", "16:00", "15:00")], 1))).toEqual(["上 14:00–15:00 0/1", "下 15:00–16:00 0/1"]);
 });
 
+test("with some hours shown: a block is cut where they begin and end, and one all before or after them is folded away", () => {
+  const at = (time: string, start?: string): Timed => ({ task: task(0, time, {}), look: "ready", time, ...(start && { start }) });
+  const hours = shownBy("8-22");
+  expect([hours, shownBy(undefined)]).toEqual([[480, 1320], WHOLE]);
+  expect(drawnOver(at("09:00", "07:00"), 0, hours)).toEqual([480, 540]);
+  expect(drawnOver(at("23:00", "21:00"), 0, hours)).toEqual([1260, 1320]);
+  // As much as its title needs, of the hours shown.
+  expect(drawnOver(at("08:05", "07:00"), 25, hours)).toEqual([480, 505]);
+  expect(drawnOver(at("22:30", "21:55"), 25, hours)).toEqual([1295, 1320]);
+  // With no start, by when it is due; then half an hour, up from where the hours end.
+  const due = ["07:30", "07:45", "08:00", "21:59", "22:00"].map((time) => at(time));
+  expect(due.map((b) => foldOf(b, hours))).toEqual(["early", "early", undefined, undefined, "late"]);
+  expect(layOut(due, 4, 0, hours).map((p) => [p.from, p.to])).toEqual([[480, 510], [1290, 1320]]);
+  expect(["00:00", "23:59"].map((time) => foldOf(at(time), WHOLE))).toEqual([undefined, undefined]);
+});
+
 test("a stretch dragged out, either way: to the end of the last half hour, by the day's last minute", () => {
   expect(stretch(28, 30)).toEqual({ from: "14:00", time: "15:30" });
   expect(stretch(30, 28)).toEqual({ from: "14:00", time: "15:30" });
@@ -184,6 +200,14 @@ test("a block's edge dragged: by half hours, minutes kept, to the nearest that c
     [{ time: "18:00", start: "14:00", opens: "17:59" }, "bottom", "15:00", null],
   ];
   for (const [b, edge, to, want] of cases) expect(resized(b, edge, minutesOf(to)), `${b.start ?? "-"}–${b.time} ${edge} to ${to}`).toEqual(want);
+  // Within the hours shown, which its half hours may not end on.
+  const shown = [8 * 60, 22 * 60] as const;
+  expect(resized(at("10:20", "09:20"), "top", 6 * 60, shown)).toEqual({ start: "08:20", due: "10:20" });
+  expect(resized(at("21:40", "20:40"), "bottom", 24 * 60, shown)).toBeNull();
+  expect(resized(at("21:00", "20:00"), "bottom", 24 * 60, shown)).toEqual({ start: "20:00", due: "22:00" });
+  // One reaching into the hours folded away stays in sight.
+  expect(resized(at("23:20", "21:20"), "top", 22 * 60 + 13, shown)).toEqual({ start: "21:50", due: "23:20" });
+  expect(resized(at("09:20", "07:20"), "bottom", 7 * 60 + 47, shown)).toEqual({ start: "07:20", due: "08:20" });
 });
 
 test("the spans across days: of dates or a day or more in the row of whole days; in the month, all ending another day than they start, open or ended, and the times they repeat", () => {

@@ -524,11 +524,12 @@ export const unhide = (done: Record<string, number | null>, task: string, at: Oc
 export const settle = (done: Record<string, number | null>, seq: number): Record<string, number | null> =>
   without(done, (key, by) => by !== null && by <= seq);
 
-/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), from `from` on, and the day
- * the weeks start on, `monday` or `sunday`. */
+/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), from `from` on, the day
+ * the weeks start on, `monday` or `sunday`, and the hours the timeline shows, from one to another, if the user picked some. */
 export interface Days {
   from: string;
   week_start: string;
+  hours?: number[];
   days: DayLabel[];
   /** The tags marked on the month, in order. */
   marks?: string[];

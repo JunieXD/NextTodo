@@ -45,6 +45,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_grid: Option<bool>,
+    /// The hours the time grid shows, the others folded away (docs/ui/calendar.md); the whole day unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time_grid_hours: Option<Hours>,
     /// Whose days off calendars mark while the holidays plugin is on (docs/design/repeat.md#其他地区);
     /// mainland China's unless set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -211,6 +215,7 @@ impl Prefs {
             theme: self.theme.or(backup.theme),
             week_start: self.week_start.or(backup.week_start),
             time_grid: self.time_grid.or(backup.time_grid),
+            time_grid_hours: self.time_grid_hours.or(backup.time_grid_hours),
             holiday_region: self.holiday_region.or(backup.holiday_region),
             task_colors: self.task_colors.or(backup.task_colors),
             countdown_all: self.countdown_all.or(backup.countdown_all),
@@ -370,6 +375,18 @@ pub struct AddTo {
     #[schemars(transform = super::or_null)]
     pub folder: Option<FolderId>,
 }
+
+text_type!(
+    /// From an hour of the day to a later one, both on the hour: `8-22`.
+    Hours,
+    |s| {
+        let hour = |h: &str| h.trim().trim_end_matches(":00").parse::<u8>().ok();
+        match s.split_once(['-', '–']).map(|(from, to)| (hour(from), hour(to))) {
+            Some((Some(from), Some(to))) if from < to && to <= 24 => Ok(format!("{from}-{to}")),
+            _ => Err(tr!("“{{s}}”不是钟点范围，应如 8-22", s = s)),
+        }
+    }
+);
 
 text_type!(
     /// A time zone's name in the IANA database, such as `Asia/Shanghai`, as devices give it.

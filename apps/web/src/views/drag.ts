@@ -41,9 +41,9 @@ export function edgeStep(scroller: HTMLElement, x: number, y: number): number {
   return y < box.top + EDGE ? -SCROLL_STEP : y > box.bottom - EDGE ? SCROLL_STEP : 0;
 }
 
-/** Unfolds the row of the folder tree folded away (`data-closed`) that a drag, about the tree or from
- * elsewhere, rests on for a moment: the row sends its tree an `unfold` event. */
-function springs() {
+/** Unfolds the row folded away (`data-closed`), of the folder tree or of the hours of the calendar's time grid, that a drag, from there
+ * or elsewhere, rests on for a moment: the row sends what it is in an `unfold` event. */
+export function springs() {
   let at: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const over = (row: HTMLElement | null) => {

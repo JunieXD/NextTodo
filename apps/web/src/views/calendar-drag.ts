@@ -8,8 +8,8 @@ import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { minutesOf, timeAt } from "../domain/dates";
 import { plus, shifted } from "../domain/repeat";
-import { type Block, DAY, type Drawn, drawnOver, HALF, resized, type Slot, stretch } from "../domain/timegrid";
-import { edgeStep, hearDrags, scrollerOf, SLOP } from "./drag";
+import { type Block, DAY, type Drawn, drawnOver, edgeAt, HALF, resized, type Shown, type Slot, stretch } from "../domain/timegrid";
+import { edgeStep, hearDrags, scrollerOf, SLOP, springs } from "./drag";
 import { haptic } from "../ui/haptics";
 import { tr } from "../i18n";
 
@@ -20,17 +20,37 @@ const TURN_MS = 700;
 /** Half hours in a day of the time grid. */
 const SLOTS = DAY / HALF;
 
-/** How far down a day of the time grid a minute is. */
-export const down = (minute: number) => `calc(${minute / 60} * var(--hour))`;
+/** How far down a day of the time grid a minute is, from the first hour it shows. */
+export const down = (minute: number) => `calc((${minute / 60} - var(--from)) * var(--hour))`;
 
 /** Where a block or a frame goes down a day: over minutes `[from, to)`. */
-export const across = (from: number, to: number) => ({ top: `calc(${from / 60} * var(--hour) + 1px)`, height: `calc(${(to - from) / 60} * var(--hour) - 2px)` });
+export const across = (from: number, to: number) => ({ top: `calc((${from / 60} - var(--from)) * var(--hour) + 1px)`, height: `calc(${(to - from) / 60} * var(--hour) - 2px)` });
+
+/** The minutes that `column`, a day of the time grid, shows, as the grid has them (`data-shown`). */
+const shownIn = (column: HTMLElement) => column.parentElement!.dataset.shown!.split("-").map(Number) as unknown as Shown;
+
+/** As much of the minutes `[from, to)` as `column` shows. */
+const within = (column: HTMLElement, from: number, to: number) => {
+  const [first, last] = shownIn(column);
+  return [Math.min(Math.max(first, from), last), Math.min(Math.max(first, to), last)] as const;
+};
 
 /** The minute of the day at `y` down `column`, a day of the time grid. */
-const minuteAt = (column: HTMLElement, y: number) => {
+export const minuteAt = (column: HTMLElement, y: number) => {
   const box = column.getBoundingClientRect();
-  return ((y - box.top) / box.height) * DAY;
+  const [first, last] = shownIn(column);
+  return first + ((y - box.top) / box.height) * (last - first);
 };
+
+/** How far down the screen minute `m` of the day is in `column`, or would be with all the day shown. */
+const yOf = (column: HTMLElement, m: number) => {
+  const box = column.getBoundingClientRect();
+  const [first, last] = shownIn(column);
+  return box.top + ((m - first) / (last - first)) * box.height;
+};
+
+/** The row of hours folded away at a point, which `springs` unfolds. */
+const foldAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>(".tg-fold") ?? null;
 
 /** The step of `HALF` hours nearest to `minutes`, from `least` to `most` of them. */
 const steps = (minutes: number, least: number, most: number) => HALF * Math.min(Math.max(Math.round(minutes / HALF), least), most);
@@ -153,6 +173,8 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
        * moves: let go of there, a block shows its handles; at a side, the page does not turn. */
       grab: { x: number; y: number };
       held: { x: number; y: number } | null;
+      /** How far under where it is from its top is: drawn from the first hour shown, or raised for a line of its title to fit. */
+      over: number;
       /** On the time grid, for how many minutes it is drawn; the one its top goes to near another, by half hours from where it is,
        * within the day; and from there the minute it is due at. */
       long: number;
@@ -184,6 +206,8 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       const hit = document.elementsFromPoint(x, y).filter((e): e is HTMLElement => el.contains(e) && e instanceof HTMLElement);
       return (hit[0]?.closest(".tg-span") ? hit.find((e) => "day" in e.dataset) : hit[0]?.closest<HTMLElement>("[data-day]")) ?? null;
     };
+    // Hours folded away open under what is held over them.
+    const folds = springs();
     // What it is over, lit or framed; the page turning while it is held at a side.
     const aim = () => {
       const s = l!;
@@ -197,17 +221,19 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         s.on = on;
       }
       if (column) {
-        s.top = s.topAt(minuteAt(column, s.y - s.grab.y));
+        s.top = s.topAt(minuteAt(column, s.y - s.grab.y - s.over));
         s.frame ??= Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
         if (s.frame.parentElement !== column) column.append(s.frame);
-        Object.assign(s.frame.style, { ...across(s.top, s.top + s.long), left: "2px", right: "2px" });
-        (s.beside ??= timesBeside(el)).say(s.top, s.top + s.long, ...s.times(s.top));
+        const over = within(column, s.top, s.top + s.long);
+        Object.assign(s.frame.style, { ...across(...over), left: "2px", right: "2px" });
+        (s.beside ??= timesBeside(el)).say(...over, ...s.times(s.top));
       } else {
         s.top = undefined;
         s.frame?.remove();
         s.beside?.remove();
         s.beside = undefined;
       }
+      folds.over(on || s.whole ? null : foldAt(s.x, s.y));
       if (was && s.on && (s.on !== was || s.top !== at)) haptic("tick");
       // The page, which stays as what it holds slides in.
       const box = el.getBoundingClientRect();
@@ -259,9 +285,12 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
           dueAt: (top) => top,
           times: (top) => [timeOn(top), undefined],
         };
-        const here = row.closest(".tg-col") && drawnAs(task, row.dataset.part as Block["part"]);
+        const column = row.closest<HTMLElement>(".tg-col");
+        const here = column && drawnAs(task, row.dataset.part as Block["part"]);
+        let over = 0;
         if (here) {
           const [from, to] = drawnOver(here);
+          over = box.top - yOf(column, from);
           const due = minutesOf(here.time);
           const { part, start } = here;
           // Due by 23:59 that day, but for a span, which may come to end the next.
@@ -281,7 +310,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         const listed = row.closest<HTMLElement>("[data-day], [data-on]");
         const by = row.classList.contains("tg-span") ? dayAt(x, y)?.dataset.day : (listed?.dataset.day ?? listed?.dataset.on);
         const whole = !!row.closest(".tg-allday .tg-span");
-        l = { task, row, drawn, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, ...placed, x, y, on: null, frame: null, side: 0, following: 0, by, whole };
+        l = { task, row, drawn, ghost, grab: { x: x - box.left, y: y - box.top }, held: held ? { x, y } : null, over, ...placed, x, y, on: null, frame: null, side: 0, following: 0, by, whole };
         aim();
         l.following = requestAnimationFrame(follow);
       },
@@ -297,6 +326,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
         l = null;
         cancelAnimationFrame(s.following);
         clearTimeout(s.turning);
+        folds.stop();
         s.ghost.remove();
         s.frame?.remove();
         s.beside?.remove();
@@ -341,6 +371,8 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       drawn: Drawn;
       frame: HTMLElement;
       beside: Times;
+      /** How far off the edge's minute the pointer took it: a short block is drawn longer than it is. */
+      off: number;
       x: number;
       y: number;
       to: ReturnType<typeof resized>;
@@ -349,11 +381,12 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
     /** The pointer whose press was for an edge: the click after it is not one on the block. */
     let spent: number | null = null;
     const aimSize = (s: NonNullable<typeof sizing>) => {
-      s.to = resized(s.drawn, s.edge, minuteAt(s.frame.parentElement!, s.y));
+      const column = s.frame.parentElement!;
+      s.to = resized(s.drawn, s.edge, minuteAt(column, s.y - s.off), shownIn(column));
       const to: Drawn = s.to ? { ...s.drawn, time: s.to.due, start: s.to.start ?? s.drawn.start } : s.drawn;
-      const [from, end] = drawnOver(to);
-      Object.assign(s.frame.style, across(from, end));
-      s.beside.say(from, end, ...(to.start || to.part ? ([to.start, to.part === "head" ? undefined : to.time] as const) : ([to.time, undefined] as const)));
+      const over = drawnOver(to, 0, shownIn(column));
+      Object.assign(s.frame.style, across(...over));
+      s.beside.say(...over, ...(to.start || to.part ? ([to.start, to.part === "head" ? undefined : to.time] as const) : ([to.time, undefined] as const)));
     };
     const followSize = () => {
       const s = sizing!;
@@ -361,6 +394,7 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       if (!s.frame.isConnected) return stopSizing(false);
       if (!covered(s.x, s.y)) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
       aimSize(s);
+      folds.over(foldAt(s.x, s.y));
       s.following = requestAnimationFrame(followSize);
     };
     const press = (e: PointerEvent) => {
@@ -379,13 +413,16 @@ export function useCalendarDrag(page: RefObject<HTMLElement | null>, drag: Calen
       const frame = Object.assign(document.createElement("div"), { className: "tg-new tg-drop" });
       Object.assign(frame.style, { left: block.style.left, width: block.style.width });
       block.parentElement!.append(frame);
-      sizing = { id: e.pointerId, block, edge: edge.dataset.edge as "top" | "bottom", task: task!, drawn: at, frame, beside: timesBeside(el), x: e.clientX, y: e.clientY, to: null, following: 0 };
+      const side = edge.dataset.edge as "top" | "bottom";
+      const off = e.clientY - yOf(block.parentElement!, edgeAt(at, side));
+      sizing = { id: e.pointerId, block, edge: side, task: task!, drawn: at, frame, beside: timesBeside(el), off, x: e.clientX, y: e.clientY, to: null, following: 0 };
       followSize();
     };
     const stopSizing = (done: boolean) => {
       const s = sizing!;
       sizing = null;
       cancelAnimationFrame(s.following);
+      folds.stop();
       s.frame.remove();
       s.beside.remove();
       delete s.block.dataset.lifted;
@@ -463,10 +500,11 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       y: number;
       following: number;
     } | null = null;
-    /** The half hour `y` is in, or, `line`d, how many are over the line nearest to it. */
+    /** The half hour shown that `y` is in, or, `line`d, how many of the day are over the line nearest to it. */
     const slotAt = (column: HTMLElement, y: number, lined = false) => {
+      const [first, last] = shownIn(column);
       const at = minuteAt(column, y) / HALF;
-      return Math.min(Math.max(lined ? Math.round(at) : Math.floor(at), 0), lined ? SLOTS : SLOTS - 1);
+      return Math.min(Math.max(lined ? Math.round(at) : Math.floor(at), first / HALF), last / HALF - (lined ? 0 : 1));
     };
     const aim = () => {
       const s = l!;
@@ -481,11 +519,15 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
       const { from, time } = stretch(first, last);
       s.beside.say(...over, from, time);
     };
+    const folds = springs();
     // Each frame, as what scrolls keeps scrolling near its top or bottom.
     const follow = () => {
       const s = l!;
+      // Its day gone, the week turned elsewhere say.
+      if (!s.column.isConnected) return end(false);
       if (!covered(s.x, s.y)) scroller.scrollTop += edgeStep(scroller, s.x, s.y);
       aim();
+      folds.over(foldAt(s.x, s.y));
       s.following = requestAnimationFrame(follow);
     };
     const start = (at: Omit<NonNullable<typeof l>, "frame" | "beside" | "following">) => {
@@ -499,14 +541,16 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
     };
     const end = (drop: boolean) => {
       const s = l!;
-      if (drop) aim();
+      // Gone since the last frame, too.
+      const picked = drop && s.column.isConnected;
+      if (picked) aim();
       l = null;
       cancelAnimationFrame(s.following);
+      folds.stop();
       s.frame.remove();
       s.beside.remove();
       delete el.dataset.stretching;
-      // Not where the week turned meanwhile, its days gone.
-      if (drop && s.column.isConnected) latest.current(s.column.dataset.day!, stretch(s.from, s.to), "sizing" in s.frame.dataset);
+      if (picked) latest.current(s.column.dataset.day!, stretch(s.from, s.to), "sizing" in s.frame.dataset);
     };
     const { stop } = hearDrags(el, ".tg-col, .tg-block", {
       can: (on, held) => !held && on.classList.contains("tg-col"),
@@ -514,8 +558,9 @@ export function useStretchDrag(page: RefObject<HTMLElement | null>, pick: (date:
         const from = slotAt(column, y);
         start({ column, from, to: from, off: 0, x, y });
       },
-      move: (x, y) => void Object.assign(l!, { x, y }),
-      end,
+      // Ended before it is let go, where its day went.
+      move: (x, y) => void (l && Object.assign(l, { x, y })),
+      end: (drop) => void (l && end(drop)),
     });
 
     // By an edge: pressed there and moved; let go of still, it is a tap on what is picked.

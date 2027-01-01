@@ -76,7 +76,8 @@ use crate::ai::settings::Synced;
 /// job may tidy some tasks alone, `tasks`, and none is left for tidying any more, `to_tidy`.
 /// 41: a plugin's badge may say something else of each time of a repeating task, `times`; its card, something else from some
 /// times on, `later`, and the tasks it is of, `tasks`; and the choices of its theme's options may give `empty`, `header` and `icons`.
-pub(crate) const FORMAT: i64 = 41;
+/// 42: the account's settings have `time_grid_hours`.
+pub(crate) const FORMAT: i64 = 42;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

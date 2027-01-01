@@ -23,6 +23,7 @@ export function prefsSet(cx: Cx, op: OpOf<"prefs.set">) {
     plugin_theme: op.theme !== undefined && op.plugin_theme === undefined && !op.if_unset ? undefined : to(was.plugin_theme, op.plugin_theme),
     week_start: to(was.week_start, op.week_start),
     time_grid: to(was.time_grid, op.time_grid),
+    time_grid_hours: to(was.time_grid_hours, op.time_grid_hours),
     holiday_region: to(was.holiday_region, op.holiday_region),
     task_colors: to(was.task_colors, op.task_colors),
     countdown_all: to(to(was.countdown_all, op.countdown), op.countdown_all),

@@ -109,6 +109,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `plugin_theme` | 选的[插件的主题](design/plugins/theme.md) `{plugin, theme}`，插件 ID 和主题 ID；用不了它的设备上用 `theme`，选它时 `theme` 是它的 `base` | 不用 |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
 | `time_grid` | 日历有没有时间轴视图 | `true` |
+| `time_grid_hours` | [时间轴](ui/calendar.md)显示从几点到几点，整点，如 `8-22`，其余的收起；Android 和鸿蒙的时间轴小组件也按它 | 没有：全天 |
 | `holiday_region` | 标哪里的[节假日](design/repeat.md#其他地区)，也是之后设的每个法定工作日按的地区：`CN`（中国大陆）、`HK`、`MO`、`TW`、`SG`、`MY`、`JP`、`KR`、`TH`、`VN`、`ID`、`PH`、`IN`、`AE`、`US`、`CA`、`MX`、`BR`、`GB`、`IE`、`FR`、`DE`、`IT`、`ES`、`NL`、`CH`、`SE`、`RU`、`AU`、`NZ` | `CN` |
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `countdown_all` | [倒数日](ui.md#事项行)插件开着时，所有事项的截止都写成还有几天；否则只有开了倒数日的[标签](design/tags.md#颜色和日历标记)上的 | `false` |

@@ -4,8 +4,8 @@ use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, Remi
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AiUse, AttachmentId, BadgeText, CardName, Date, Description, DeviceName, DeviceNote, FileName, FilterDays, FilterDue,
-    FilterName, FilterState, FolderColor, FolderIcon, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote, PluginId,
-    QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
+    FilterName, FilterState, FolderColor, FolderIcon, Hours, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote,
+    PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -751,6 +751,12 @@ pub struct SetPrefsArgs {
     pub remind_dated: Option<Option<RemindText>>,
     #[schemars(with = "Option<String>", description = "日历中一周的第一天：monday（默认）或 sunday；未提供则不修改")]
     pub week_start: Option<WeekStart>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<String>",
+        description = "日历的时间轴显示从几点到几点，整点，如 \"8-22\"，其余的钟点收起；null 恢复为全天（默认）；未提供则不修改"
+    )]
+    pub time_grid_hours: Option<Option<Hours>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",

@@ -386,7 +386,17 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
         (&json!("sunday"), &json!(3), &json!("all"), &json!("/工作"))
     );
 
+    // As agents write hours, kept in one way.
+    for hours in ["8-22", "08:00-22:00", "8:00 – 22:00"] {
+        t.ok(&s, "set_prefs", json!({ "time_grid_hours": hours })).await;
+        let shown = t.ok(&s, "prefs", json!({})).await;
+        assert_eq!(shown["data"]["time_grid_hours"], "8-22", "{hours}");
+        assert!(text(&shown).contains("时间轴显示的钟点：8:00–22:00"), "{shown}");
+    }
+
     // Only what is given changes; null takes one back to the default.
+    let set = t.ok(&s, "set_prefs", json!({ "time_grid_hours": null })).await;
+    assert!(text(&set).contains("时间轴显示的钟点：全天"), "{set}");
     t.ok(&s, "set_prefs", json!({ "remind_dated": null, "add_to": null })).await;
     let data = t.ok(&s, "prefs", json!({})).await["data"].clone();
     assert_eq!((&data["remind_timed"], &data["remind_dated"], &data["add_to"]), (&json!([30, 0]), &json!([]), &Value::Null));
@@ -416,6 +426,8 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
         json!({ "remind_timed": ["09:00"] }),
         json!({ "remind_dated": ["90m"] }),
         json!({ "keep_done": 21 }),
+        json!({ "time_grid_hours": "22-8" }),
+        json!({ "time_grid_hours": "8-25" }),
         json!({ "add_to": "/工作" }),
     ] {
         assert_ne!(t.tool(&s, "set_prefs", bad.clone()).await.status, StatusCode::OK, "{bad}");

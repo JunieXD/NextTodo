@@ -1841,3 +1841,4 @@ table plugin_cards:
         html TEXT, later TEXT CHECK (later IS NULL OR json_valid(later)), tasks TEXT CHECK (tasks IS NULL OR json_valid(tasks)),
         PRIMARY KEY (owner_id, plugin_id, name)
     ) STRICT, WITHOUT ROWID
+-- migration 102

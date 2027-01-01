@@ -203,7 +203,7 @@ export function widgetFeed(signedIn: Session) {
     // Not a page beside the app's, whose copy may be behind: the days last the widgets 400 days.
     if (beside) return;
     const prefs = prefsOf(board);
-    const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs) };
+    const calendars: Calendars = { region: markedRegion(board), lunar: builtInHere(board, "lunar"), week_start: weekStartOf(prefs), hours: prefs.time_grid_hours?.split("-").map(Number) };
     const from = labelledFrom(board.now.today, calendars.week_start);
     const marks = markedTags(prefs.tag_styles ?? []);
     const days = JSON.stringify({ from, ...calendars, marks });

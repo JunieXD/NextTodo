@@ -28,6 +28,12 @@ test("the page's day is for a task without one, not for one whose due was cleare
   expect(add("买菜", { due: null }, { day: "2026-12-31" })).not.toHaveProperty("due");
 });
 
+test("a task is starred as set, or as all are on the page", () => {
+  expect(add("买菜", { starred: true })).toMatchObject({ starred: true });
+  expect(add("买菜", {}, { starred: true })).toMatchObject({ starred: true });
+  expect(add("买菜", { starred: false }, { starred: true })).not.toHaveProperty("starred");
+});
+
 test("a text too long for a title goes in the description whole", () => {
   const text = "很长的一段话，".repeat(60);
   expect(add(text, { description: "另外写的" })).toMatchObject({ description: `${text}\n\n另外写的` });

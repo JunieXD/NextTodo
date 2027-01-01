@@ -577,6 +577,7 @@ export function QuickAdd({
           onSet={keepSet}
           due={dueAdded}
           onDates={fixDates}
+          starred={set.starred ?? adds.starred ?? false}
           into={goes}
           onFolder={picks ? () => setPicking(true) : undefined}
           onDating={setDating}

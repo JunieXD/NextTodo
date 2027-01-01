@@ -63,7 +63,7 @@ export const withDates = (set: Setting, f: TaskFields): Setting => ({
 });
 
 /** What a chip in the box says is set: the due and its repeat, the reminders, and what the new task page sets. */
-export type Chip = "due" | "reminders" | "start" | "tags" | "description" | "before" | "assignees";
+export type Chip = "due" | "reminders" | "start" | "starred" | "tags" | "description" | "before" | "assignees";
 
 /** What the box's `set` is without what `chip` says, `due` the task's, as set or as written in the text. */
 export function withoutChip(set: Setting, chip: Chip, due: Due | undefined): Setting {
@@ -121,7 +121,7 @@ export function addTask(board: Board, text: string, read: Read, due: Due | undef
     sort_key: key(id, into),
     ...(into && { folder_id: into }),
     ...(set.due_after ? { due_after: set.due_after } : given ? { due: given } : given === undefined && page.day && { due: page.due(page.day, page.at?.time, page.at?.from) }),
-    ...(page.starred && { starred: true }),
+    ...((set.starred ?? page.starred) && { starred: true }),
     ...(tags.length > 0 && { tags }),
     ...(words.description && { description: words.description }),
     ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),

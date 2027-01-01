@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- A new task can be starred as it is added, at the top right once the add box is expanded.
+
 #### Calendar
 
 - The timeline draws tasks at their exact minutes, with their start and due times, and a circle before the title completes them.

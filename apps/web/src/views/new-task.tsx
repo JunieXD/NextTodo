@@ -1,7 +1,7 @@
 // What is set for a task in the quick add bar before it is added (docs/ui.md#其他): the chips above the
 // field saying it, and the new task page setting all of it, laid out as the details are.
 
-import { FileText, GitMerge, type LucideIcon } from "lucide-react";
+import { FileText, GitMerge, type LucideIcon, Star } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { Fragment, useContext, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -43,6 +43,7 @@ export function SetChips({ set, due, board, now, onOpen, onClear, onToday }: { s
   if (due || set.due_after) chips.push(["due", Clock, dueText(due ?? null, set.due_after, now) + (due && onToday ? ` · ${dayText(day(due.date))}` : "")]);
   if (reminders.length) chips.push(["reminders", Bell, reminders.length > 1 ? tr("{{count}} 个提醒", { count: reminders.length }) : reminders[0]]);
   if (set.start) chips.push(["start", Hourglass, upperFirst(startLabel(set.start, set.start_time, now))]);
+  if (set.starred) chips.push(["starred", Star, tr("已标星")]);
   if (set.tags?.length) chips.push(["tags", TagIcon, set.tags.length > 1 ? tr("{{count}} 个标签", { count: set.tags.length }) : `#${set.tags[0]}`]);
   if (set.description) chips.push(["description", FileText, tr("描述")]);
   if (set.before?.length) chips.push(["before", GitMerge, tr("前置 {{count}} 项", { count: set.before.length })]);
@@ -112,6 +113,8 @@ export function NewTaskPage(p: {
   due?: Due;
   /** The dates and reminders as the row of reminders and the chips' menus set them: “改为时段的开始” among them. */
   onDates(fields: TaskFields): void;
+  /** Whether it is added starred: as set, or as all are on the page. */
+  starred: boolean;
   into: FolderId | null;
   /** Picks the folder to add to, where the bar picks one. */
   onFolder?: () => void;
@@ -135,7 +138,7 @@ export function NewTaskPage(p: {
   useLeave([scrim, page]);
   useBack("dialog", p.onClose);
   const [panel, setPanel] = useState<Exclude<Setter, DatesTab> | "pred" | null>(null);
-  const { set, onSet, due } = p;
+  const { set, onSet, due, starred } = p;
   const t = asTask(board, p.title, set, due, p.into);
   const shared = board.sharedRoot(p.into);
   // Those made here are added with the task, in the same change.
@@ -169,6 +172,11 @@ export function NewTaskPage(p: {
           <div className="detail">
             <div className="d-crumb">
               <FolderPath board={board} folder={p.into} onClick={p.onFolder} />
+              <Tip label={starred ? tr("取消标星") : tr("标星")}>
+                <button type="button" className={starred ? "icon-btn d-star on" : "icon-btn d-star"} aria-pressed={starred} onMouseDown={(e) => e.preventDefault()} onClick={() => onSet({ ...set, starred: !starred })}>
+                  <Icon of={Star} />
+                </button>
+              </Tip>
               <Tip label={tr("关闭")}>
                 <Dialog.Close className="icon-btn" onMouseDown={(e) => e.preventDefault()}>
                   <Icon of={X} />

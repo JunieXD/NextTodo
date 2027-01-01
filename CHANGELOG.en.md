@@ -44,6 +44,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - On computers, a widget tucked in at a screen edge can show a tab with its name and how much is left to do: in "Settings → Widgets", set "When tucked in, show" to "Tab".
+- On ColorOS 17, the quick add window opens in a different way from a home screen shortcut, to keep what is behind it from turning white and then black.
 
 #### Plugins
 

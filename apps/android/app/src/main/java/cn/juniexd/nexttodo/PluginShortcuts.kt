@@ -58,7 +58,7 @@ object PluginShortcuts {
             .setShortLabel(title)
             .setLongLabel(if (s.has("of")) "$title · ${s.getString("of")}" else title)
             .setIcon(if (s.has("icon")) tile(context, Base64.decode(s.getString("icon"), Base64.DEFAULT)) else IconCompat.createWithResource(context, R.mipmap.ic_launcher))
-            .setIntent(intent(context, plugin, id))
+            .setIntent(intent(context, plugin, id).setClass(context, QuickAddEntry::class.java))
             .setRank(rank)
             .build()
     }

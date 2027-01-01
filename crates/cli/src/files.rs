@@ -1,8 +1,7 @@
 //! Files: attached and downloaded, and all of one's data moved out and back in (`export`, `import`).
 
-use crate::printable;
 use crate::server::{Call, Server, TRANSFER_TIMEOUT, connect};
-use crate::{Out, here};
+use crate::{Out, folder_file, here, printable};
 use anyhow::{Context, anyhow, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -148,16 +147,19 @@ pub fn ics() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Saves the account's own data as a backup to `file`, or here under the name the server gives it
-/// (docs/local/backup.md#导出); written in full beside it first, and never over a file already there, nor
-/// over one another export is writing.
+/// Saves the account's own data as a backup to `file`, or here (docs/local/backup.md#导出).
 pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
     if server.local {
         bail!(local_backup());
     }
     server.timeout = TRANSFER_TIMEOUT;
-    let mut res = server.get(&format!("/api/v1/export?today={}", chrono::Local::now().format("%Y-%m-%d")), &token)?;
+    save(server.get(&format!("/api/v1/export?today={}", chrono::Local::now().format("%Y-%m-%d")), &token)?, file, json_out)
+}
+
+/// Saves the download `res` to `file`, or here under the name the server gives it, and says where: written in full beside it
+/// first, and never over a file already there, nor over one another export is writing.
+pub fn save(mut res: ureq::http::Response<ureq::Body>, file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     let path = match file {
         Some(p) => p,
         None => PathBuf::from(
@@ -186,7 +188,7 @@ pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
         Ok(std::fs::rename(&partial, &path)?)
     });
     if let Err(e) = published {
-        // Half a backup is no use.
+        // Half of it is no use.
         let _ = std::fs::remove_file(&partial);
         return Err(e);
     }
@@ -198,8 +200,9 @@ pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What to say of a file that is neither a backup nor a folder's (`folder_file::is_one`).
 fn not_a_backup() -> String {
-    tr!("这不是 NextTodo 的备份，或文件已损坏")
+    tr!("这不是 NextTodo 的备份或导出的文件夹，或文件已损坏")
 }
 
 fn database_too_large() -> String {
@@ -254,7 +257,7 @@ fn check_backup(file: &mut File) -> anyhow::Result<Backup> {
 }
 
 /// The file a backup's `files/<id>` is, one id however it is written.
-fn file_id(id: &str) -> Option<FileId> {
+pub fn file_id(id: &str) -> Option<FileId> {
     uuid::Uuid::parse_str(id).ok().and_then(|u| FileId::try_from(u).ok())
 }
 
@@ -296,17 +299,20 @@ fn pack(from: impl Read, size: u64) -> anyhow::Result<(&'static str, Vec<u8>)> {
     Ok(("application/gzip", bytes))
 }
 
-/// Adds the backup at `file` to the account (docs/local/backup.md#导入): checked whole, each of its files
-/// uploaded under a new id, made in their order, then the import asked for. What is checked is what
+/// Adds the backup at `file` to the account (docs/local/backup.md#导入), or the folder, if it is a folder's: checked whole, each of
+/// its files uploaded under a new id, made in their order, then the import asked for. What is checked is what
 /// is sent: read again through the one opening of it.
 pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
+    server.timeout = TRANSFER_TIMEOUT;
+    let mut opened = File::open(file).context(tr!("无法读取该文件"))?;
+    if folder_file::is_one(&mut opened)? {
+        return folder_file::import(&mut opened, &server, &token, out);
+    }
+    let backup = check_backup(&mut opened)?;
     if server.local {
         bail!(local_backup());
     }
-    server.timeout = TRANSFER_TIMEOUT;
-    let mut opened = File::open(file).context(tr!("无法读取备份文件"))?;
-    let backup = check_backup(&mut opened)?;
     if backup.database > u64::from(MAX_FILE_SIZE) && !server.takes_gzipped_backups()? {
         bail!(tr!("备份中的数据库超过 20 MB，请先更新服务端"));
     }

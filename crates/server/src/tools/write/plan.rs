@@ -45,19 +45,7 @@ impl Folders<'_, '_> {
                     }
                     let id = FolderId(Uuid::now_v7());
                     let name = Name::try_from(name.to_owned()).map_err(|m| ApiError::invalid(m, None))?;
-                    ops.push(Op::FolderCreate(FolderCreate {
-                        access: None,
-                        show: None,
-                        plugins: None,
-                        id,
-                        name,
-                        parent_id: cur,
-                        sort_key: None,
-                        sort_by: None,
-                        color: None,
-                        icon: None,
-                        description: Default::default(),
-                    }));
+                    ops.push(Op::FolderCreate(FolderCreate { parent_id: cur, ..FolderCreate::of(id, name) }));
                     self.made.insert(full.clone(), id);
                     id
                 }

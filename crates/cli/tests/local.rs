@@ -185,6 +185,48 @@ async fn files_attached_download_under_a_name_the_disk_takes_and_never_over_anot
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_folder_goes_out_to_a_file_and_comes_in_from_it() {
+    let home = Home::new();
+    let local = Local::start(&home.local()).await.unwrap();
+    let token = local.session().await.unwrap();
+    let (proxy, _) = proxy();
+    let nexttodo = |args: &[&str]| run(home.nexttodo(&token, &proxy).current_dir(&home.0).args(args));
+    let note = home.0.join("说明.txt");
+    std::fs::write(&note, "第一稿").unwrap();
+    nexttodo(&["add", "登录", "--folder", "/回归测试/手机"]);
+    nexttodo(&["add", "支付", "--folder", "/回归测试", "--after", "1"]);
+    nexttodo(&["attach", "1", "说明.txt"]);
+    nexttodo(&["done", "1"]);
+
+    let (ok, out, err) = nexttodo(&["export", "--folder", "/回归测试"]);
+    assert!(ok && out.contains("已导出到 回归测试.nexttodo"), "{out}{err}");
+    let (ok, _, err) = nexttodo(&["export", "--folder", "/回归测试"]);
+    assert!(!ok && err.contains("回归测试.nexttodo 已存在"), "never over another: {err}");
+    let (ok, _, err) = nexttodo(&["export", "--task", "1", "2"]);
+    assert!(!ok && err.contains("--name"), "{err}");
+    let (ok, out, err) = nexttodo(&["export", "几项.nexttodo", "--task", "1", "2", "--name", "冒烟: 测试", "--keep-done"]);
+    assert!(ok, "{out}{err}");
+
+    let (ok, out, err) = nexttodo(&["import", "回归测试.nexttodo"]);
+    assert!(ok && out.contains("已导入“回归测试 副本”到根目录：2 个事项、1 个子文件夹、1 个附件，批次 "), "{out}{err}");
+    let (ok, out, err) = nexttodo(&["--json", "import", "几项.nexttodo"]);
+    let made: Value = serde_json::from_str(&out).unwrap();
+    assert!(ok && made["name"] == "冒烟: 测试" && made["folders"] == 0, "{out}{err}");
+    let (_, tree, _) = nexttodo(&["ls", "/冒烟: 测试", "--all"]);
+    assert!(tree.contains("登录") && tree.contains("支付"), "{tree}");
+
+    // Cut short on its way, an attachment's file is missing; and what is no such file at all.
+    let whole = std::fs::read(home.0.join("回归测试.nexttodo")).unwrap();
+    std::fs::write(home.0.join("半个.nexttodo"), &whole[..whole.len() - 2048]).unwrap();
+    std::fs::write(home.0.join("别的.nexttodo"), "不是").unwrap();
+    for (file, said) in [("半个.nexttodo", "不是 NextTodo 导出的文件夹"), ("别的.nexttodo", "不是 NextTodo 的备份或导出的文件夹")]
+    {
+        let (ok, _, err) = nexttodo(&["import", file]);
+        assert!(!ok && err.contains(said), "{file}: {err}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn nothing_is_sent_where_the_app_no_longer_is() {
     let home = Home::new();
     let (proxy, proxied) = proxy();

@@ -246,6 +246,8 @@ export function saver(userId: string, copyId: string, failed: (e: unknown) => vo
 
   const write = () =>
     (writing ??= (async () => {
+      // Those made one right after another go together, all of them or none: a folder imported, and the files of its tasks.
+      await Promise.resolve();
       while (copy) {
         const batch = take(copy);
         try {

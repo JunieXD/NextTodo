@@ -74,7 +74,7 @@ export function nameFor(name: string, type: string, taken: string[]): string {
 }
 
 /** A file's type as the server takes it, `类型/子类型`; what the system does not know is just bytes. */
-function mediaType(type: string): string {
+export function mediaType(type: string): string {
   const t = type.split(";")[0].trim().toLowerCase();
   return /^[a-z0-9!#$&\-^_.+]+\/[a-z0-9!#$&\-^_.+]+$/.test(t) && t.length <= 100 ? t : "application/octet-stream";
 }

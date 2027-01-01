@@ -5,6 +5,7 @@ mod args;
 #[cfg(windows)]
 mod explorer;
 mod files;
+mod folder_file;
 mod mcp;
 mod server;
 
@@ -336,7 +337,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Detach(args) => write("detach", given(args), j),
         Command::Attachments(args) => read("attachments", given(args), j),
         Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
-        Command::Export(ExportArgs { file }) => export(file, j.json),
+        Command::Export(ExportArgs { file, folder: None, tasks, name: None, keep_done: false }) if tasks.is_empty() => export(file, j.json),
+        Command::Export(args) => folder_file::export(args, j.json),
         Command::Import(ImportArgs { file }) => import(&file, j),
         Command::Ics => ics(),
         Command::Mv(MvArgs { items: mut list }) => {

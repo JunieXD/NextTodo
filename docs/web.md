@@ -10,6 +10,7 @@
 | `src/domain/` | 派生状态和排序（`board.ts`，与 `crates/core/src/board.rs` 一致）、本地的数据（`data.ts`，每种东西一行，说明它在快照的哪个列表、按什么区分、在哪些事项上）、本地应用操作（`apply.ts` 和 `apply/`，每种东西一个文件）、关系图和轨道画哪些事项和依赖（`graph.ts`）、日期显示（`dates.ts`）、文本校验（`text.ts`，与服务端规则一致） |
 | `src/sync/` | 本地副本和待发队列（`store.ts`）、WebSocket 连接（`socket.ts`）、IndexedDB 持久化（`persist.ts`）、附件的文件和上传（`files.ts`）、快速添加的草稿（`drafts.ts`） |
 | `src/attach.ts` | 添加附件：起名字、压缩图片、引用的写法 |
+| `src/folder-file.ts` | [导出的文件夹](design/folder-file.md)：写成文件、读出来；`tar.ts` 是它和备份共用的打包，`offered-folders.ts` 记着从外面给进来、等着问要不要导入的 |
 | `src/signed-in.ts` | 登录状态：启动时先用本机数据，再向服务端确认；本地副本和连接的创建 |
 | `src/session.ts` | 页面用的登录状态：读数据、做改动的 hook（`useView`、`useCommit` 等） |
 | `src/local.ts` | [本机模式](local.md)，App 的和[应用页的](local/web.md)：打开服务端，进入和离开，备份和恢复 |
@@ -85,7 +86,7 @@
 
 ## 附件
 
-[附件](design/attachments.md)的信息和别的数据一样在本地副本里；文件另存在 IndexedDB（`sync/files.ts`），都按 `[用户 ID, 文件 ID]`（附件的 `file`，[存回](design/attachments.md#电脑上改了自动存回)以后换成新的）：`files` 表存文件本身（Blob），加入或下载时写一次，之后不再重写；`fileInfo` 表存大小、是否已上传和最近一次显示的时刻，随时更新。分开是因为 WebKit（Safari、Mac 和 iOS 的 App）里把读出来的 Blob 原样写回记录后，这个文件就读不出来了。
+[附件](design/attachments.md)的信息和别的数据一样在本地副本里；文件另存在 IndexedDB（`sync/files.ts`），都按 `[用户 ID, 文件 ID]`（附件的 `file`，[存回](design/attachments.md#电脑上改了自动存回)以后换成新的）：`files` 表存文件本身（Blob），加入或下载时写一次，之后不再重写；`fileInfo` 表存大小、是否已上传和最近一次显示的时刻，随时更新。分开是因为 WebKit（Safari、Mac 和 iOS 的 App）里把读出来的 Blob 原样写回记录后，这个文件就读不出来了。加入的先读成字节再存：[导入的文件夹](design/folder-file.md)里的附件是从文件里切出来的一段，WebKit 存这样的一段时会把整个文件都存进去。
 
 - **添加**（`attach.ts`）：起名字，按服务器的设置压缩（JPEG 用 `<img>` 解码，它按 EXIF 的方向摆正，画到 canvas 上再用 `toBlob` 编码），存进 `files` 表，再提交改动。名字和 ID 当场定下，所以在描述编辑框里粘贴时，引用立即插在光标处；压缩和存进 `files` 表在这之后。存不进去的（压缩后仍超过 20 MB、设备空间不够）提示条写明原因，不加为附件，还在编辑时插入的引用也去掉。会话结束后不再存：正在压缩的文件在退出登录以后不写进本机。每个文件一个只含 `attachment.add` 的改动，排在快速添加的 `task.create` 后面，一个文件传不上去不连累事项和别的文件。AI 整理请求例外：`ai_job.create` 和它的附件在同一个改动里，附件到齐以前请求不会开始整理。服务器的设置在打开会话时取一次（`GET /settings`），存在 `localStorage`，离线时用上次的，没取到过时按默认的压缩。
 - **上传**：待发队列照旧按顺序发出，但带文件的改动（`attachment.add`，和桌面 App 存回的 `attachment.save`）要等它的文件都上传完才发，发出后也可能因为文件不在服务器上要重来（见下）。上传慢时不耽误别的：后面和它不相干的改动先发，遇到第一个可能要靠它的，从那个起都等服务端确认了它再发，所以先后调换了结果也一样。只加附件（或连同它们的 AI 整理请求一起新建）的改动才让后面的先走；后面的改动，是新建和修改事项、依赖、标签、完成记录、设置、设备和插件的数据这些，没有提到这个附件、这个改动和这个请求，也不是给同一个事项加附件（保持添加的顺序）、删掉它的事项，才算不相干；修改和删除文件夹、撤销、共享、装卸插件这类看不出会不会碰到它的，一律当作相干。每种操作算哪边写在 `sync/store.ts` 的 `APART`，新加的操作不写就编译不过。每个标签页重连后补发队列时都照这个规则。
@@ -238,6 +239,7 @@ ESLint 拦下两种吞掉错误的写法：
 | `holidays.json` | 节日、节气和放假、补班 | `domain/holidays.ts` | `crates/core/src/holidays.rs` |
 | `undo-done.json` | 撤销完成时是否仍是最后一次 | `domain/apply/records.ts` | `crates/server/src/mutate/records.rs` |
 | `search.json` | 搜索找到哪些事项、附件和文件夹 | `domain/search.ts` | `crates/core/src/search.rs` |
+| `folder-file.json` | [导出的文件夹](design/folder-file.md#文件格式)里有什么，导入后是什么，哪些文件不收 | `domain/copy.ts`、`folder-file.ts` | `crates/server/src/tools/write/copy.rs`、`crates/core/src/folder_file.rs` |
 | `ai-pictures.json` | 发给模型的图片 | `attach.ts` | `crates/server/src/ai/organize.rs` |
 | `text.json` | 标题、名称、描述等文本的校验 | `domain/text.ts` | `crates/core/src/model/` |
 | `apply.json` | 应用改动：共享的文件夹里的连线和负责人、移进移出时剪掉的依赖、同级重名、文件夹和依赖成环、删除和移动时的附件、AI 整理请求的状态、被拒的一批什么也不留 | `domain/apply/` | `crates/server/src/mutate/` |

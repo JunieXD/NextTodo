@@ -381,6 +381,25 @@ pub struct FolderCreate {
     pub plugins: Option<Opened>,
 }
 
+impl FolderCreate {
+    /// An empty folder at the root, as new ones are: the fields that differ go in.
+    pub fn of(id: FolderId, name: Name) -> Self {
+        Self {
+            id,
+            name,
+            parent_id: None,
+            sort_key: None,
+            sort_by: None,
+            color: None,
+            icon: None,
+            description: Description::default(),
+            access: None,
+            show: None,
+            plugins: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FolderUpdate {

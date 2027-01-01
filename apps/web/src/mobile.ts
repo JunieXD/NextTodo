@@ -343,8 +343,9 @@ export interface NextTodoPlugin {
   /** Asks where to save the file written and copies it there; `saved` is what the file is called,
    * nothing when the user cancelled. */
   saveAttachment(o: { id: string; name: string; type: string }): Promise<{ saved?: string }>;
-  /** For a plugin (docs/design/plugins/runtime.md#这台设备), Android and HarmonyOS: offers `text` under `title` and the files
-   * written (`files`, as `writeAttachment` had them) to other apps in the system's sheet; some text or a file. */
+  /** Offers `text` under `title` and the files written (`files`, as `writeAttachment` had them) to other apps in the system's
+   * sheet; some text or a file. On iOS only files, one: what plugins share goes by the page's own there
+   * (docs/design/plugins/runtime.md#这台设备). */
   share(o: { title?: string; text?: string; files: { id: string; name: string; type: string }[] }): Promise<void>;
   /** For a plugin, Android: the text on the clipboard. */
   paste(): Promise<{ text?: string }>;

@@ -74,6 +74,8 @@
 | GET | `/plugins/check-failure?plugin=所有者/仓库名` | 自己装的这个插件最近一次每天检查更新没查成的时间和原因 `{at, reason}`，查成了是 `null`，见[插件](#插件) |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}`（`database` 是数据库的文件 ID，可以用 gzip 压缩过）→ `{tasks, folders, plugins, skipped_plugins, batch}`，加了几个事项、几个文件夹，导入的和已有而跳过的插件的名字，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
+| GET | `/export/folder` | 一个文件夹（`folder`，路径）或几个事项（`tasks`，编号用逗号隔开，如 `12,13,@alice#42`）存成的[文件](design/folder-file.md#文件格式)；`name` 是文件夹在文件里的名称，导出事项时要给；`keep_done=true` 保留完成、放弃和暂停的状态。超过 1000 项返回 400，附件的文件还在网盘上、取不到时返回 503 `unavailable`。本机模式也有 |
+| POST | `/import/folder` | 把这样一个文件里的文件夹加到根目录：`{id, file, files, today?, time?}` → `{name, tasks, folders, attachments, batch}`。`file` 是文件里的 `folder.json`；`files` 是其中附件的 ID 到上传的文件 ID 的对照，附件先用 `PUT /files/{新 ID}` 按里面写的类型上传；`id` 是改动 ID，重发不会导入两次，撤销也用它；`today`、`time` 同[改动](#改动)。返回的 `name` 是实际的名称（重名时加“副本”），`folders` 不算它自己。文件不合规则返回 400（`field` 是 `file`），附件没上传的 `field` 是 `files`；只读令牌返回 403。本机模式也有 |
 | GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail, channels}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理、Webhook 和插件能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/push.md)（配了发信邮箱），有没有[邮件和推送](design/push.md#提醒页的入口)这些提醒方式（服务器的程序有，App 自己的服务端没有） |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images?, private_network?}`，只改给出的 → 设置；只能用会话 |
 | GET | `/settings/mail` | 管理员：[发信邮箱](design/push.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |

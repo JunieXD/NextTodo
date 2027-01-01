@@ -135,9 +135,9 @@ pub enum Command {
     Attachments(AttachmentsArgs),
     #[command(about = tr!("下载附件"))]
     Download(DownloadArgs),
-    #[command(about = tr!("将该账号自身的数据下载为备份文件：可在本机模式中恢复，也可导入其他账号"))]
+    #[command(about = tr!("将一个文件夹或几个事项导出为 .nexttodo 文件，发给他人导入；均未指定时，将该账号自身的数据下载为备份文件"))]
     Export(ExportArgs),
-    #[command(about = tr!("将备份文件（本机模式的备份，或导出的文件）导入该账号，原有的数据不变"))]
+    #[command(about = tr!("导入他人导出的 .nexttodo 文件，或该账号、本机模式的备份文件；原有的数据不变"))]
     Import(ImportArgs),
     #[command(about = tr!("将日历订阅的内容导出为 .ics 文件，写到标准输出，如 nexttodo ics > nexttodo.ics"))]
     Ics,
@@ -824,13 +824,21 @@ pub struct DownloadArgs {
 
 #[derive(Args)]
 pub struct ExportArgs {
-    #[arg(value_name = tr!("文件"), help = tr!("保存到的文件，默认为当前目录下的 NextTodo-<用户名>-<日期>.tar"))]
+    #[arg(value_name = tr!("文件"), help = tr!("保存到的文件，默认为当前目录下的 <名称>.nexttodo，备份为 NextTodo-<用户名>-<日期>.tar"))]
     pub file: Option<PathBuf>,
+    #[arg(long, value_name = tr!("路径"), help = tr!("导出的文件夹，连同子文件夹、事项、附件和其中的先后关系"))]
+    pub folder: Option<String>,
+    #[arg(long = "task", num_args = 1.., value_parser = task, requires = "name", conflicts_with = "folder", help = tr!("导出的事项的编号，连同附件和它们之间的先后关系"))]
+    pub tasks: Vec<String>,
+    #[arg(long, value_name = tr!("名称"), help = tr!("导入后文件夹的名称：与 --folder 一起时默认为原名，与 --task 一起时须指定"))]
+    pub name: Option<String>,
+    #[arg(long, help = tr!("保留完成、放弃和暂停的状态；默认均恢复为待办"))]
+    pub keep_done: bool,
 }
 
 #[derive(Args)]
 pub struct ImportArgs {
-    #[arg(value_name = tr!("备份文件"))]
+    #[arg(value_name = tr!("文件"))]
     pub file: PathBuf,
 }
 

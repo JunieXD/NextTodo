@@ -204,8 +204,11 @@ export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 /** A widget's name, its title on the home screen (docs/android/widgets.md#小组件的设置): none for its kind's. */
 export const checkWidgetName = (s: string): Checked => (asLine(s) ? line(s, tr("名字"), 20) : { ok: true, value: "" });
 
-/** What a task is paused for, `PauseNote` in Rust: none for nothing said. */
-export const checkPauseNote = (s: string): Checked => (asLine(s) ? line(s, tr("在等什么"), 100) : { ok: true, value: "" });
+/** What a task is paused for, as `PauseNote` in Rust. */
+export const readPauseNote = (s: string) => line(s, tr("在等什么"), 100);
+
+/** What is typed for that: none for nothing said. */
+export const checkPauseNote = (s: string): Checked => (asLine(s) ? readPauseNote(s) : { ok: true, value: "" });
 
 /** The longest a saved filter's name may be, in characters. */
 const MAX_FILTER_NAME = 20;

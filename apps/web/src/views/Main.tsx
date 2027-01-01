@@ -55,6 +55,7 @@ import { PluginMenu, menuPicked } from "./plugin-menus";
 import { PluginShortcut, ShortcutMenu } from "./plugin-shortcuts";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
+import { OfferedFolders } from "./folder-file";
 import { ADD_PLUGIN_LINK, addPluginUrl, byItem, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
@@ -123,6 +124,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
                 <Updates />
                 {app === "desktop" && <SaveBack />}
                 {offersClipboard && <ClipboardOffers />}
+                <OfferedFolders outside={outside} />
                 <WhatsNew outside={outside} />
                 <Waiting />
                 {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} computer={session.user.local} />}

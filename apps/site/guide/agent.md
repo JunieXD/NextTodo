@@ -66,6 +66,6 @@ agent 改完后，App 的提示条会写明它做了什么，比如“Claude Cod
 
 每次改动都有记录。错过了提示条，可以在“设置 → 改动记录”里找到这一次，点开再点“撤销”，见[改动记录](./basics#log)；也可以让 agent 运行 `nexttodo log` 查看最近的改动，再用 `nexttodo undo <批次>` 撤销其中一次。
 
-命令行还能用 `nexttodo export`、`nexttodo import` 导出和导入账号的数据，见[搬到服务器和搬回本机](./local#move)。
+命令行还能用 `nexttodo export`、`nexttodo import` 导出和导入账号的数据，见[搬到服务器和搬回本机](./local#move)；`nexttodo export --folder /工作/网站改版` 只把这个文件夹存成文件，[发给别人一份](./basics#export)。
 
 更完整的说明（工具列表、计划的格式）见开发文档 [agent 接入](https://github.com/JunieXD/NextTodo/blob/main/docs/agent.md)。

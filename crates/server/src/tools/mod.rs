@@ -311,7 +311,7 @@ fn change_id(request_id: Option<Value>, header: Option<MutationId>) -> Result<Op
 }
 
 /// The folder at a path; `None` is the root.
-fn find_folder(b: &Board, path: &str) -> Result<Option<FolderId>, ApiError> {
+pub(crate) fn find_folder(b: &Board, path: &str) -> Result<Option<FolderId>, ApiError> {
     b.find_folder(path).ok_or_else(|| ApiError::not_found(tr!("未找到文件夹 /{{path}}", path = path.trim().trim_matches('/'))))
 }
 
@@ -330,7 +330,7 @@ fn not_archived(b: &Board, f: Option<FolderId>) -> Result<(), ApiError> {
     }
 }
 
-fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
+pub(crate) fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
     let owner = match &r.user {
         Some(name) => person(b, name)?.id.as_str(),
         None => b.me(),
@@ -413,20 +413,25 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
             (Box::new(move |w| write::install(w, &checked, on.clone())), id)
         }
     };
+    Ok(Reply { output: make(st, auth, id, build, given).await?, seq: None })
+}
+
+/// Makes what write tool `build` works out as change `id`, on the data as it is as that is made, `given` the day and time where it is asked
+/// for: what the tool answers.
+pub(crate) async fn make(st: &AppState, auth: Auth, id: MutationId, build: WriteFn, given: Option<Now>) -> Result<Output, ApiError> {
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
             d.fresh().await;
-            let output = d.tool(auth.into(), id, build, given, Some(Instant::now() + drive::WAIT)).await?;
-            return Ok(Reply { output, seq: None });
+            return d.tool(auth.into(), id, build, given, Some(Instant::now() + drive::WAIT)).await;
         }
         Route::Direct(held) => held,
     };
-    let hub = st.hub.clone();
+    let (hub, files, now) = (st.hub.clone(), st.files.clone(), st.clock.now());
     st.db
         .call(move |c| {
             let (output, to) = write::run(c, &auth, &files, id, now, given, &build)?;
             hub.notify(&to);
-            Ok(Reply { output, seq: None })
+            Ok(output)
         })
         .await
 }

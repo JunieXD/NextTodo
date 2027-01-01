@@ -9,6 +9,7 @@ mod ai_plugins;
 mod api;
 mod apply;
 mod attachments;
+mod folder_file;
 #[cfg(feature = "mail")]
 mod hooks;
 mod ical;

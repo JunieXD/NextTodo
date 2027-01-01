@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { Archive, ArchiveRestore, ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, WandSparkles } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowDownUp, CopyPlus, EyeOff, FileText, FolderInput, FolderPlus, GripVertical, Import, ListChecks, type LucideIcon, NotebookPen, Palette, Pencil, Share, WandSparkles } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
@@ -27,6 +27,7 @@ import { useAiNote } from "./AiNotes";
 import { useArchive } from "./archive";
 import { setBadgeSort, useBadgeSorters, useBadgeSorts } from "./badge-sort";
 import { useBatch } from "./batch";
+import { ExportDialog, usePickFolderFile } from "./folder-file";
 import { FolderLookDialog, RootLookDialog } from "./folder-look";
 import { attachmentsUrl, folderPageAt, folderUrl, settingsUrl, useDescribe } from "./nav";
 import { FolderPicker } from "./pickers";
@@ -189,6 +190,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const { prompt, confirm, snack } = useFeedback();
   const newFolder = useNewFolder();
   const copy = useCopyFolder();
+  const importFile = usePickFolderFile();
+  const [exporting, setExporting] = useState(false);
   const place = usePlaceFolder();
   const tidy = useTidy();
   const note = useAiNote(folder);
@@ -218,6 +221,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
       </>
     );
     const create = { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) };
+    // A chooser of files, which the menu bar panel would close under.
+    const importing = inPanel ? [] : [{ icon: Import, label: tr("导入文件夹…"), onSelect: () => void importFile() }];
     // Only the name and look the interface shows (docs/ui.md#文件夹的颜色和图标): none is its own again.
     const renameRoot = async () => {
       const was = board.folderName(null);
@@ -235,7 +240,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {styling && <RootLookDialog board={board} onClose={() => setStyling(false)} />}
       </>
     );
-    return { menu: (batch) => [create, ...(batch ? [] : either()), ...noting, ...(batch ? [batch] : []), ...attaching, ...looks], tidy: tidying, editable: true, panel: rootPanel };
+    return { menu: (batch) => [create, ...importing, ...(batch ? [] : either()), ...noting, ...(batch ? [batch] : []), ...attaching, ...looks], tidy: tidying, editable: true, panel: rootPanel };
   }
   const f = board.folder(folder);
   if (!f) return null;
@@ -261,6 +266,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
 
   const theirs = sharer(board, f.id);
   const copying = { icon: CopyPlus, label: tr("复制…"), onSelect: () => void copy(f) };
+  const saving = inPanel ? [] : [{ icon: Share, label: tr("导出…"), onSelect: () => setExporting(true) }];
   // Shown on the folder's page, which the menu bar panel and the desktop widgets have no room for.
   const describing = inPanel ? [] : [{ icon: FileText, label: f.description ? tr("编辑描述") : tr("添加描述"), onSelect: () => describe(f.id) }];
   // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).
@@ -287,10 +293,10 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const more = (items: MenuItem[]): MenuItem => ({ icon: Ellipsis, label: tr("更多"), items });
   /** What it holds, and what is around it: nothing to add to it, archived. */
   const inside = (batch?: MenuItem) => [...(away ? (batch ? [batch] : []) : either(batch)), ...sharingItem, ...attaching];
-  const set = [...describing, ...(away ? [] : noting), copying, ...(away ? [] : [hiding])];
+  const set = [...describing, ...(away ? [] : noting), copying, ...saving, ...(away ? [] : [hiding])];
   const menu = (batch?: MenuItem): MenuItem[] =>
     viewing
-      ? [...sharingItem, ...attaching, ...(theirs ? [copying] : []), ...plugins.items]
+      ? [...sharingItem, ...attaching, ...(theirs ? [copying] : []), ...saving, ...plugins.items]
       : theirs
         ? [...(away ? [] : [create]), ...inside(batch), more([...set, ...plugins.items])]
         : [
@@ -317,6 +323,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {moving && <FolderPicker mode="move" current={f.parent_id} exclude={f.id} onPick={(parent) => place(f.id, parent, null)} onClose={() => setMoving(false)} />}
         {sharing && <SharePanel folder={f.id} onClose={() => setSharing(false)} />}
         {styling && <FolderLookDialog board={board} folder={f} onClose={() => setStyling(false)} />}
+        {exporting && <ExportDialog of={f} onClose={() => setExporting(false)} />}
         {plugins.dialog}
       </>
     ),

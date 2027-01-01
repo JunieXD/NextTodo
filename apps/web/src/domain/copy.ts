@@ -1,5 +1,5 @@
 // Copying tasks, to do much the same again (docs/design.md#事项), and a folder with all in it, to use
-// a flow again (docs/design.md#文件夹).
+// a flow again (docs/design.md#文件夹); and what a folder's file has, copies too (docs/design/folder-file.md).
 
 import { v7 as uuidv7 } from "uuid";
 import type { Attachment } from "../api/types/Attachment";
@@ -9,6 +9,7 @@ import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
+import { lastKeys } from "./keys";
 import { rekey } from "./reorder";
 import { tr } from "../i18n";
 import { MAX_NAME } from "./text";
@@ -33,19 +34,32 @@ export function copyPlace(board: Board, f: FolderId): FolderId | null {
   return place;
 }
 
+/** What a task's copy keeps of it besides what it is: who it is assigned to; and that it is done, given up or paused, to do again
+ * without. */
+interface Kept {
+  assignees: boolean;
+  state: boolean;
+}
+
+/** The changes that make copies, and the attachments whose files are to be copied, each with the one it copies. */
+export interface Copies {
+  ops: Op[];
+  files: [string, Attachment][];
+}
+
 /** The changes that copy folder `f` into `parent` as folder `root`, named `name`, at `sort_key`
- * there: its subfolders, its tasks open again, the dependencies between them, and their attachments;
- * and the attachments whose files are to be copied, each with the one it copies. As `copy` in
- * crates/server/src/tools/write/copy.rs. */
+ * there: its subfolders, its tasks open again, the dependencies between them, and their attachments. For a file (`saved`), its
+ * tasks are nobody's, and as they are where it keeps their `state`. As `folder_copies` in crates/server/src/tools/write/copy.rs. */
 export function copyFolder(
   board: Board,
   f: FolderId,
   parent: FolderId | null,
-  root: { id: FolderId; name: string; sort_key: string },
-): { ops: Op[]; files: [string, Attachment][] } {
+  root: { id: FolderId; name: string; sort_key?: string },
+  saved?: { state: boolean },
+): Copies {
   /** What a copy keeps of a folder besides its name. */
-  const kept = ({ sort_by, color, icon, description }: Folder) => ({ ...(sort_by && { sort_by }), ...(color && { color }), ...(icon && { icon }), ...(description && { description }) });
-  const ops: Op[] = [{ op: "folder.create", ...root, ...kept(board.folder(f)!), ...(parent && { parent_id: parent }) }];
+  const own = ({ sort_by, color, icon, description }: Folder) => ({ ...(sort_by && { sort_by }), ...(color && { color }), ...(icon && { icon }), ...(description && { description }) });
+  const ops: Op[] = [{ op: "folder.create", ...root, ...own(board.folder(f)!), ...(parent && { parent_id: parent }) }];
   const tasks: [Task, TaskId, FolderId][] = [];
   const stack: [FolderId, FolderId][] = [[f, root.id]];
   while (stack.length) {
@@ -53,27 +67,39 @@ export function copyFolder(
     tasks.push(...board.contents(old).map((t): [Task, TaskId, FolderId] => [t, uuidv7(), folder]));
     for (const sub of board.subfolders(old)) {
       const id = uuidv7();
-      ops.push({ op: "folder.create", id, name: sub.name, parent_id: folder, sort_key: sub.sort_key, ...kept(sub) });
+      ops.push({ op: "folder.create", id, name: sub.name, parent_id: folder, sort_key: sub.sort_key, ...own(sub) });
       stack.push([sub.id, id]);
     }
   }
-  const copied = new Map(tasks.map(([t, id]) => [t.id, id]));
-  const files: [string, Attachment][] = [];
-  const adds: Op[] = [];
-  for (const [t, id, folder] of tasks) {
-    // Still in the shared folder it was in, a task keeps who it is assigned to.
-    const copy = taskCopy(board, t, { id, folder_id: folder, sort_key: t.sort_key }, board.sharedRoot(t.folder_id) === board.sharedRoot(parent));
-    ops.push(copy.create);
-    adds.push(...copy.adds);
-    files.push(...copy.files);
-  }
-  return { ops: [...ops, ...dependencyCopies(board, copied), ...adds], files };
+  // Still in the shared folder it was in, a task keeps who it is assigned to.
+  const kept = (t: Task): Kept => (saved ? { assignees: false, ...saved } : { assignees: board.sharedRoot(t.folder_id) === board.sharedRoot(parent), state: false });
+  const made = tasks.map(([t, id, folder]) => taskCopy(board, t, { id, folder_id: folder, sort_key: t.sort_key }, kept(t)));
+  return together(board, ops, new Map(tasks.map(([t, id]) => [t.id, id])), made);
+}
+
+/** What a file of `tasks` has: a folder named `name` with them in it, in the manual order given, as they are where it keeps their
+ * `state`, with the dependencies between them and no others. As `gathered_copies` in crates/server/src/tools/write/copy.rs. */
+export function gatherTasks(board: Board, tasks: Task[], name: string, state: boolean): Copies {
+  const folder_id = uuidv7();
+  const copied = new Map(tasks.map((t): [TaskId, TaskId] => [t.id, uuidv7()]));
+  const keys = lastKeys([], tasks.length);
+  const made = tasks.map((t, i) => taskCopy(board, t, { id: copied.get(t.id)!, folder_id, sort_key: keys[i] }, { assignees: false, state }));
+  return together(board, [{ op: "folder.create", id: folder_id, name }], copied, made);
+}
+
+/** `before`, then what makes the copies `made` of tasks, `copied` having the id of each one's, then the dependencies between them,
+ * then their attachments. */
+function together(board: Board, before: Op[], copied: Map<TaskId, TaskId>, made: ReturnType<typeof taskCopy>[]): Copies {
+  return {
+    ops: [...before, ...made.flatMap((m) => m.ops), ...dependencyCopies(board, copied), ...made.flatMap((m) => m.adds)],
+    files: made.flatMap((m) => m.files),
+  };
 }
 
 /** The changes that copy `tasks`, open again, each in its folder, with the dependencies between them and no others: made in
  * the order given; and in the manual order they are in, right after the last of those there that wait for none of the others
  * there. And the attachments whose files are to be copied, each with the one it copies; and the copies, as `tasks` has them. */
-export function copyTasks(board: Board, tasks: Task[]): { copies: TaskId[]; ops: Op[]; files: [string, Attachment][] } {
+export function copyTasks(board: Board, tasks: Task[]): Copies & { copies: TaskId[] } {
   const copied = new Map(tasks.map((t): [TaskId, TaskId] => [t.id, uuidv7()]));
   const keys = new Map<string, string>();
   for (const folder of new Set(tasks.map((t) => t.folder_id))) {
@@ -85,15 +111,11 @@ export function copyTasks(board: Board, tasks: Task[]): { copies: TaskId[]; ops:
   }
   const made = tasks.map((t) => {
     const id = copied.get(t.id)!;
-    return taskCopy(board, t, { id, folder_id: t.folder_id, sort_key: keys.get(id)! }, true);
+    return taskCopy(board, t, { id, folder_id: t.folder_id, sort_key: keys.get(id)! }, { assignees: true, state: false });
   });
   const copies = [...copied.values()];
   const moved = [...keys].flatMap(([id, sort_key]): Op[] => (copies.includes(id) ? [] : [{ op: "task.update", id, sort_key }]));
-  return {
-    copies,
-    ops: [...moved, ...made.map((m) => m.create), ...dependencyCopies(board, copied), ...made.flatMap((m) => m.adds)],
-    files: made.flatMap((m) => m.files),
-  };
+  return { copies, ...together(board, moved, copied, made) };
 }
 
 /** The dependencies between the tasks `copied` has, each with its copy, between the copies. */
@@ -102,10 +124,10 @@ const dependencyCopies = (board: Board, copied: Map<TaskId, TaskId>): Op[] =>
     board.after(board.task(id)!).flatMap((a): Op[] => (copied.has(a.id) ? [{ op: "dep.add", before, after: copied.get(a.id)! }] : [])),
   );
 
-/** Task `t` made again, open, as `to.id` in `to.folder_id`, with copies of its attachments, which are
- * to be added after it, and the attachments whose files are to be copied; `assignees` keeps who it is
- * assigned to. As `copy` in crates/server/src/tools/write/copy.rs. */
-function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId | null; sort_key: string }, assignees: boolean) {
+/** Task `t` made again as `to.id` in `to.folder_id`, put as it is where `kept` says so, or else to do; with copies of its
+ * attachments, which are to be added after it, and the attachments whose files are to be copied. As `task_copy` in
+ * crates/server/src/tools/write/copy.rs. */
+function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId | null; sort_key: string }, kept: Kept) {
   let description = t.description;
   const files: [string, Attachment][] = [];
   const adds: Op[] = [];
@@ -115,7 +137,11 @@ function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId |
     adds.push({ op: "attachment.add", id: copy, name: a.name, type: a.type, size: a.size, task_id: to.id });
     description = description.replaceAll(`attachment:${a.id}`, `attachment:${copy}`);
   }
-  const create: Op = {
+  // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止), unless they are as they were, and it has
+  // its due date of them already.
+  const counted = t.due_after && !(kept.state && t.due);
+  const ended = kept.state && t.done_at !== null;
+  const ops: Op[] = [{
     op: "task.create",
     id: to.id,
     title: t.title,
@@ -127,10 +153,12 @@ function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId |
     ...(t.remind_at && { remind_at: t.remind_at }),
     ...(t.tags && { tags: t.tags }),
     ...(t.starred && { starred: true }),
-    // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止).
-    ...(t.due_after ? { due_after: t.due_after } : t.due && { due: t.due }),
+    ...(counted ? { due_after: t.due_after } : t.due && { due: t.due }),
     sort_key: to.sort_key,
-    ...(assignees && t.assignees.length && { assignees: t.assignees }),
-  };
-  return { create, adds, files };
+    ...(ended && { done: true, done_at: t.done_at! }),
+    ...(kept.assignees && t.assignees.length && { assignees: t.assignees }),
+  }];
+  if (ended && t.dropped) ops.push({ op: "task.drop", id: to.id });
+  else if (kept.state && t.paused) ops.push({ op: "task.update", id: to.id, paused: true, ...(t.pause_note && { pause_note: t.pause_note }) });
+  return { ops, adds, files };
 }

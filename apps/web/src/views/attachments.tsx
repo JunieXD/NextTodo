@@ -33,11 +33,11 @@ const TABBED = new Set([...PICTURES, "application/pdf"]);
 /** And a sound or a film it can play. */
 const plays = (type: string) => /^(audio|video)\//.test(type) && document.createElement("video").canPlayType(type) !== "";
 
-/** `320 KB`, `1.2 MB`: as the server's tools say it (`crates/server/src/tools/text.rs`). */
+/** `320 KB`, `1.2 MB`, never over two lines: as the server's tools say it (`crates/server/src/tools/text.rs`). */
 export function sizeLabel(n: number): string {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${Math.ceil(n / 1024)} KB`;
-  return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MB`;
+  if (n < 1024) return `${n}\u00a0B`;
+  if (n < 1024 * 1024) return `${Math.ceil(n / 1024)}\u00a0KB`;
+  return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "")}\u00a0MB`;
 }
 
 const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? ImageIcon : type.startsWith("text/") || type === "application/pdf" ? FileText : FileIcon);

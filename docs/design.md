@@ -1,6 +1,6 @@
 # NextTodo 总体设计
 
-这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[标签](design/tags.md)、[共享](design/sharing.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)、[日历订阅](design/ical.md)、[邮件和推送](design/push.md)、[语言](design/languages.md)。
+这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[标签](design/tags.md)、[共享](design/sharing.md)、[导出和导入文件夹](design/folder-file.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)、[日历订阅](design/ical.md)、[邮件和推送](design/push.md)、[语言](design/languages.md)。
 
 ## 定位
 
@@ -23,6 +23,7 @@
   - 附件的文件另存一份，描述里对这些附件的引用改指副本里的附件。
   - 负责人：副本还在同一个共享的文件夹里的保留，否则去掉。共享的文件夹复制出来的副本不共享。
   - 一次复制是一个批次，能撤销；最多 1000 个操作（文件夹、事项、依赖和附件各算一个）。
+- 文件夹和选中的几项可以[导出成一个文件](design/folder-file.md)，别人导入后得到独立的一份，不用在同一台服务器上。
 
 ### 事项
 

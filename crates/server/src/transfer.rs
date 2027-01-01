@@ -64,21 +64,26 @@ pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<Expo
         .await?;
     let (files, to) = (st.files.clone(), tar.path().to_owned());
     crate::spawn_blocking(move || backup::tar(data.path(), &files, &to)).await.expect("packing panicked").map_err(failed)?;
-    let Ok(res) = ServeFile::new(tar.path()).oneshot(Request::new(Body::empty())).await;
-    // The file goes once it is sent, or the download is given up.
+    let name = format!("NextTodo-{username}-{}.tar", q.today.unwrap_or_else(|| Date::utc(st.clock.now())).as_str());
+    Ok(sent(tar, "application/x-tar", &name).await)
+}
+
+/// `file`, a scratch one written in full, as a download of `media_type` named `name`.
+pub(crate) async fn sent(file: Part, media_type: &'static str, name: &str) -> Response {
+    let Ok(res) = ServeFile::new(file.path()).oneshot(Request::new(Body::empty())).await;
+    // It goes once it is sent, or the download is given up.
     let mut res = res.map(move |b| {
         Body::new(b.map_frame(move |f| {
-            let _ = &tar;
+            let _ = &file;
             f
         }))
     });
     let h = res.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/x-tar"));
-    let name = format!("NextTodo-{username}-{}.tar", q.today.unwrap_or_else(|| Date::utc(st.clock.now())).as_str());
-    let disposition = format!("attachment; filename*=UTF-8''{}", encode(&name));
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(media_type));
+    let disposition = format!("attachment; filename*=UTF-8''{}", encode(name));
     h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_str(&disposition).expect("encoded to ASCII"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(res)
+    res
 }
 
 /// Copies `user`'s own data to the database attached as `out`, empty and migrated as this one is, so

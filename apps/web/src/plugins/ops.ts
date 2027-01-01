@@ -1,14 +1,18 @@
-// What a plugin hands `nt.apply` (docs/design/plugins/permissions.md), read as the server reads it: by the schema
-// made from the Rust types, its text checked as the app checks what is typed. Loaded as a plugin first
+// What a plugin hands `nt.apply` (docs/design/plugins/permissions.md), or a folder's file has (folder-file.ts), read as the server
+// reads it: by the schema made from the Rust types, its text checked as the app checks what is typed. Loaded as a plugin first
 // writes.
 
 import type { Schema, Validator } from "@cfworker/json-schema";
 import type { Due } from "../api/types/Due";
 import type { Filter } from "../api/types/Filter";
+import type { Op } from "../api/types/Op";
 import type { Permission } from "../api/types/Permission";
 import type { Repeat } from "../api/types/Repeat";
+import { mediaType } from "../attach";
 import { MAX_OPS } from "../domain/apply";
-import { type Checked, checkDate, checkDescription, checkFolderName, checkTag, checkTime, checkTitle } from "../domain/text";
+import { readFolderColor } from "../domain/folder-color";
+import { checkKey } from "../domain/keys";
+import { type Checked, checkDate, checkDescription, checkFileName, checkFolderName, checkTag, checkTime, checkTitle, readPauseNote } from "../domain/text";
 import { tr } from "../i18n";
 import type { PluginOp } from "./api";
 
@@ -43,6 +47,14 @@ export const NEEDS: Record<PluginOp["op"], Needed> = {
   "ai_job.delete": "ai",
 };
 
+const PLUGINS = new Set(Object.keys(NEEDS));
+
+/** `check`, but that what the server makes good itself, as `mended`, is let by: nothing else in the same change goes by this text. */
+const loose = (check: (s: string) => Checked, mended: (s: string) => string) => (s: string): Checked => {
+  const c = check(s);
+  return c.ok && c.value === mended(s) ? { ok: true, value: s } : c;
+};
+
 /** Text the server checks as it reads it, by the type, which the schema names in `format`. */
 const TEXT: Record<string, (s: string) => Checked> = {
   Title: checkTitle,
@@ -51,6 +63,17 @@ const TEXT: Record<string, (s: string) => Checked> = {
   Tag: checkTag,
   Date: checkDate,
   Time: checkTime,
+  PauseNote: loose(readPauseNote, (s) => s.trim()),
+  FileName: loose(checkFileName, (s) => s.trim()),
+  MediaType: (s) => ({ ok: true, value: mediaType(s) }),
+  SortKey: checkKey,
+  FolderColor: loose(
+    (s) => {
+      const value = readFolderColor(s);
+      return value ? { ok: true, value } : { ok: false, error: tr("应为预设的颜色的名字，或 #rrggbb") };
+    },
+    (s) => s.toLowerCase(),
+  ),
 };
 
 type OpSchema = { oneOf: (Schema & { properties: { op: { const: string } } })[]; $defs: Record<string, Schema> };
@@ -58,13 +81,14 @@ type OpSchema = { oneOf: (Schema & { properties: { op: { const: string } } })[];
 /** What the validator says of a value whose parts are wrong, before what is wrong with them. */
 const LEADING = new Set(["properties", "items", "prefixItems", "$ref", "anyOf", "oneOf", "allOf"]);
 
-export type Read = { ok: true; ops: PluginOp[] } | { ok: false; code: "forbidden" | "invalid"; message: string };
+type Failed = { ok: false; code: "forbidden" | "invalid"; message: string };
+export type Read<T = PluginOp> = { ok: true; ops: T[] } | Failed;
 
 export const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const short = (s: string) => ([...s].length > 40 ? `${[...s].slice(0, 40).join("")}…` : s);
 
-const invalid = (message: string): Read => ({ ok: false, code: "invalid", message });
+const invalid = (message: string): Failed => ({ ok: false, code: "invalid", message });
 
 /** What the schema can't say of a repeat and `Repeat::try_from` checks: a shift's days are in its cycle, weeks in turn
  * have some day. */
@@ -75,16 +99,19 @@ const misfit = (r: Repeat | undefined) =>
       ? tr("重复的周几至少选一天")
       : null;
 
-type Readers = { ops(ops: unknown): Read; value(type: string, v: unknown): ReadValue<unknown> };
+type Readers = { ops(ops: unknown, kinds: Set<string>): Read<Op>; value(type: string, v: unknown): ReadValue<unknown> };
 
 export type ReadValue<T> = { ok: true; value: T } | { ok: false; message: string };
 
 let readers: Promise<Readers> | undefined;
 
 /** `ops`, what a plugin handed in, as ops it may apply, or why not. */
-export function readOps(ops: unknown): Promise<Read> {
+export const readOps = (ops: unknown): Promise<Read> => readOpsOf(ops, PLUGINS) as Promise<Read>;
+
+/** `ops`, from outside, as ops of `kinds` alone, or why not. */
+export function readOpsOf(ops: unknown, kinds: Set<string>): Promise<Read<Op>> {
   readers ??= load();
-  return readers.then((r) => r.ops(ops));
+  return readers.then((r) => r.ops(ops, kinds));
 }
 
 /** `v`, what a plugin handed in, as a value of `type` of the ops' schema (`Due`, `Repeat`), or why not. */
@@ -105,6 +132,8 @@ const UNNAMED = "UnnamedFilter";
 async function load(): Promise<Readers> {
   const [{ Validator, format }, { default: raw }] = await Promise.all([import("@cfworker/json-schema"), import("../api/types/Op.schema.json?raw")]);
   const { oneOf, $defs }: OpSchema = JSON.parse(raw);
+  // Any text, as the schema has them.
+  for (const type of ["SortKey", "FolderColor"]) $defs[type].format = type;
   const filter = $defs.Filter as Schema & { properties: Record<string, Schema> };
   $defs[UNNAMED] = { ...filter, properties: Object.fromEntries(Object.entries(filter.properties).filter(([k]) => k !== "name")), required: [] };
   const schemas = new Map<string, Validator>(oneOf.map((s) => [s.properties.op.const, new Validator({ ...s, $defs }, "2020-12")]));
@@ -155,7 +184,7 @@ async function load(): Promise<Readers> {
     const m = misfit(type === "Repeat" ? (v as Repeat) : type === "Due" ? (v as Due).repeat : undefined);
     return m ? { ok: false, message: m } : { ok: true, value: v };
   };
-  const ops = (ops: unknown): Read => {
+  const ops = (ops: unknown, kinds: Set<string>): Read<Op> => {
     if (!Array.isArray(ops)) return invalid(tr("应为一组操作"));
     if (ops.length > MAX_OPS) return invalid(tr("每次最多 {{max}} 个操作，本次有 {{count}} 个", { count: ops.length, max: MAX_OPS }));
     const list: unknown[] = ops;
@@ -163,14 +192,14 @@ async function load(): Promise<Readers> {
       const name = typeof op === "object" && op !== null && "op" in op && typeof op.op === "string" ? op.op : "";
       const schema = schemas.get(name);
       if (!schema) return invalid(tr("第 {{n}} 个不是操作", { n: i + 1 }));
-      if (!(name in NEEDS)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
+      if (!kinds.has(name)) return { ok: false, code: "forbidden", message: tr("插件不可提交 {{op}}", { op: name }) };
       why = "";
       const { valid, errors } = validate(schema, op);
       const m = valid ? misfit((op as { due?: Due | null }).due?.repeat) : null;
       if (!valid || m) return invalid(tr("第 {{n}} 个操作 {{op}} 有误：{{why}}", { n: i + 1, op: name, why: m ? `due.repeat ${m}` : wrong(errors) }));
     }
     // As the schemas have just found them.
-    return { ok: true, ops: list as PluginOp[] };
+    return { ok: true, ops: list as Op[] };
   };
   return { ops, value };
 }

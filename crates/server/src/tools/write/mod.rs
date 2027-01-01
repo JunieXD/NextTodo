@@ -15,6 +15,8 @@ pub use account::{device, lock, set_prefs, tag};
 pub use attachments::{attach, detach};
 pub use copy::copy;
 pub(crate) use copy::copy_name;
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use copy::{Copies, Kept, attachment_copy, folder_copies, gathered_copies};
 pub use edit::edit;
 pub(crate) use edit::{Edit, edit_fields};
 pub use folders::{describe, mkdir, rename, share, sort, style, unshare};

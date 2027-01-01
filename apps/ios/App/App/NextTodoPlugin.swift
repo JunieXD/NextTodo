@@ -33,7 +33,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "systemCalendars", "systemEvents",
         "settleChanges", "updateLists", "clearWidgets", "updateDays", "updateColors", "updateCountdown",
-        "log", "shareLog",
+        "log", "shareLog", "share",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -351,11 +351,13 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// The file of the attachment `call` names, under the name it goes by: the id read as one, a single
-    /// part of the path whatever the page sends.
-    private func attachment(_ call: CAPPluginCall) throws -> URL {
-        let id = UUID(uuidString: call.getString("id")!)!.uuidString.lowercased()
-        return Self.attachments.appendingPathComponent(id).appendingPathComponent(try LocalServer.fileName(call.getString("name")!))
+    /// The file of the attachment `call` names.
+    private func attachment(_ call: CAPPluginCall) throws -> URL { try Self.attachment(call.getString("id")!, call.getString("name")!) }
+
+    /// The file of attachment `id`, under the `name` it goes by: the id read as one, a single part of the path whatever the page
+    /// sends.
+    private static func attachment(_ id: String, _ name: String) throws -> URL {
+        attachments.appendingPathComponent(UUID(uuidString: id)!.uuidString.lowercased()).appendingPathComponent(try LocalServer.fileName(name))
     }
 
     /// Writes the `first` piece of an attachment's file, or the next, base64 `data`: the bridge takes
@@ -421,18 +423,35 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
             let refresh = UIApplication.shared.backgroundRefreshStatus.rawValue
             self.work(call, tr("sharing_log"), on: self.files) {
                 let log = try RunLog.gather(refresh)
-                DispatchQueue.main.async {
-                    guard let page = self.bridge?.viewController else { return }
-                    let sheet = UIActivityViewController(activityItems: [log], applicationActivities: nil)
-                    // On an iPad it comes from somewhere: the middle of the page, with no arrow.
-                    sheet.popoverPresentationController?.sourceView = page.view
-                    sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.midX, y: page.view.bounds.midY, width: 0, height: 0)
-                    sheet.popoverPresentationController?.permittedArrowDirections = []
-                    page.present(sheet, animated: true)
-                }
+                DispatchQueue.main.async { self.offer([log]) {} }
                 return [:]
             }
         }
+    }
+
+    /// Offers the files written (`files`, each `{id, name, type}`) to other apps in the system's sheet. Answers as the sheet goes,
+    /// shared or not.
+    @objc func share(_ call: CAPPluginCall) {
+        files.async {
+            do {
+                let files = try call.getArray("files", JSObject.self)!.map { try Self.attachment($0["id"] as! String, $0["name"] as! String) }
+                DispatchQueue.main.async { self.offer(files) { call.resolve() } }
+            } catch {
+                call.reject(forUser(tr("sharing"), error))
+            }
+        }
+    }
+
+    /// Shows the system's sheet with `items`; `done` as it goes. On the main thread.
+    private func offer(_ items: [URL], _ done: @escaping () -> Void) {
+        guard let page = bridge?.viewController else { return done() }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in done() }
+        // On an iPad it comes from somewhere: the middle of the page, with no arrow.
+        sheet.popoverPresentationController?.sourceView = page.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: page.view.bounds.midX, y: page.view.bounds.midY, width: 0, height: 0)
+        sheet.popoverPresentationController?.permittedArrowDirections = []
+        page.present(sheet, animated: true)
     }
 
     /// A light touch as the user does something (docs/ui.md#触感反馈), none with the system's haptics off.

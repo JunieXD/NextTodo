@@ -84,6 +84,16 @@ describe("what a plugin hands nt.apply", () => {
     expect(await wrong({ op: "task.update", id: task, done: null })).toMatch(/^invalid 第 2 个操作 task.update 有误：done /);
     expect(await wrong({ op: "task.update", id: task, tag: ["#写作"] })).toBe("invalid 第 2 个操作 task.update 有误：tag.0 应写作“写作”");
     expect(await wrong({ op: "task.update", id: task, due: null })).toBe("");
+    // But not what nothing else in the change goes by, as the server makes it good; what it refuses is.
+    expect(await wrong({ op: "folder.update", id: folder, color: "#AABBCC" })).toBe("");
+    expect(await wrong({ op: "attachment.update", id: task, name: " 收据.pdf " })).toBe("");
+    expect(await wrong({ op: "task.update", id: task, paused: true, pause_note: "等快递 " })).toBe("");
+    expect(await wrong({ op: "folder.update", id: folder, color: "#AABBCC " })).toBe("invalid 第 2 个操作 folder.update 有误：color 应写作“#aabbcc”");
+    expect(await wrong({ op: "folder.update", id: folder, color: "#abc" })).not.toBe("");
+    expect(await wrong({ op: "attachment.update", id: task, name: "收\t据.pdf" })).not.toBe("");
+    expect(await wrong({ op: "task.update", id: task, paused: true, pause_note: "等\t快递" })).not.toBe("");
+    expect(await wrong({ op: "folder.update", id: folder, color: "淡蓝" })).toBe("invalid 第 2 个操作 folder.update 有误：color 应为预设的颜色的名字，或 #rrggbb");
+    expect(await wrong({ op: "task.update", id: task, paused: true, pause_note: " " })).toBe("invalid 第 2 个操作 task.update 有误：pause_note 在等什么不能为空");
   });
 
   it("turns down repeats the server would not read, which would reckon days without end", async () => {

@@ -147,8 +147,8 @@ export class Files {
   }
 
   /** Keeps `blob` as file `id`, to upload once attached; nothing once the session has ended, the
-   * user's data being about to be deleted. */
-  keep = (id: string, blob: Blob) => this.write(id, blob, false);
+   * user's data being about to be deleted. By its bytes: of a part cut from a file, WebKit would keep the whole file. */
+  keep = async (id: string, blob: Blob) => this.write(id, new Blob([await blob.arrayBuffer()], { type: blob.type }), false);
 
   /** Notes of each `[id, from, after]` that file `id`, to upload once attached, is a copy of the file
    * attachment `from` has now, which the server makes once it has change `after`, if any, that gave it

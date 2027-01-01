@@ -77,10 +77,21 @@ pub fn copy_file(files: &Files, a: &Attachment) -> Result<Part, ApiError> {
 }
 
 fn copy(files: &Files, file: FileId, size: FileSize, name: &str) -> Result<Part, ApiError> {
-    files.copy(file, size).map_err(|e| match e.kind() {
+    files.copy(file, size).map_err(|e| unread(e, name))
+}
+
+/// The whole of attachment `a`'s file.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn read_file(files: &Files, a: &Attachment) -> Result<Vec<u8>, ApiError> {
+    files.read(a.file, a.size).map_err(|e| unread(e, a.name.as_str()))
+}
+
+/// Why attachment `name`'s file can't be read, as `e` has it: gone, say.
+fn unread(e: std::io::Error, name: &str) -> ApiError {
+    match e.kind() {
         ErrorKind::NotFound if e.get_ref().is_none() => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = name)),
         _ => e.into(),
-    })
+    }
 }
 
 #[derive(Deserialize)]

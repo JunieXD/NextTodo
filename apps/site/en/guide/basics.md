@@ -161,7 +161,7 @@ To complete, reschedule, chain, move or delete several tasks at once:
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
-"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. "Reminders…" sets the reminders of all of them at once, a batch just imported say; "Edit with AI…" has [AI](./ai#edit) change them together by what you write. When all those picked repeat, "Later" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+"Chain" under "More" links them in the order they're on the page, top to bottom, each waiting for the one before. "Duplicate" makes the tasks picked once more, all to do and with the dependencies between them, for a string of steps you go through again and again; the "Done" page has it too. "Export…" saves them as a file to [send to someone](#export). "Reminders…" sets the reminders of all of them at once, a batch just imported say; "Edit with AI…" has [AI](./ai#edit) change them together by what you write. When all those picked repeat, "Later" has "Skip this time" too. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
@@ -172,11 +172,26 @@ To complete, reschedule, chain, move or delete several tasks at once:
 - **Color and icon**: "Color and icon…" under "More", from 14 colors and 40 icons, or a color of your own; the folder list, the sidebar and the folder path under tasks show it, so you know the folder at a glance. For more icons, start the name with an emoji, like "👔Work": it becomes the icon; filter pages' names do the same.
 - **The top level** can have its own name, color and icon too, like "Home" with a green house: choose "Rename" or "Color and icon…" in its "…" menu. Only what you see changes: AI, agents and the command line still call it the top level.
 - **Copy**: "Copy…" under "More" copies the folder with its subfolders, tasks, attachments and dependencies, handy for processes you go through again and again: put the price review, stamping and legal representative's signature a contract needs in a folder as a template, and copy and rename it each time. Tasks in the copy are all open, fixed dates stay as they were, and due dates "After prerequisites" are worked out afresh in the copy; copying can be undone.
+- **Export**: "Export…" under "More" saves the folder as a file to send to someone, who imports it and works through their own copy; see [Send someone a copy](#export).
 - **Archive**: for a folder you're done with but don't want to delete, like a finished course or project, tap "Archive" under "More". Its tasks no longer remind you, nor show in Next and the calendar, with everything kept; it goes under "Archived" at the end of the Folders page (the sidebar on computers). You can still open it, change what's in it and search it; "Restore" puts it back where it was, repeating tasks going on from today. Tasks elsewhere that wait for one left undone in it still wait, and archiving says how many there are. A shared folder is archived by its owner.
 - **Order**: on phones, long-press a row to pick it up and drag it; on computers, drag with the mouse. Tasks move only within what their dependencies allow: past that they spring back, and it says which task is in the way.
 - **Drag into folders**: drag a task or folder onto a folder, and let go when that row changes color to move it in. On computers you can also drag onto folders in the sidebar; folders in the sidebar can be dragged to reorder them or move them into other folders.
 
 Tasks in a folder are ordered by their dependencies, and the "track" on the left draws them: circles are the nodes on the track, and lines run from prerequisites to follow-ups.
+
+### Send someone a copy {#export}
+
+When everyone goes through the same list on their own, test cases or onboarding steps say, export the folder as a file, such as "Regression tests.nexttodo", and send it by chat or email. Whoever imports it gets a separate copy to tick off; neither changes the other. It works on the device alone, between different servers and offline. For everyone to see one list and each other's ticks, [share](./share) it or [let other devices connect](./local#lan).
+
+1. In the folder's "…" menu, choose "Export…" under "More", then "Save as file"; in the phone apps "Share" sends it straight on. For a few of its tasks, pick them in [Batch actions](#batch-actions), then "More → Export…".
+2. They double-click the file, or drag it into NextTodo's window; on a phone, open it with another app from the chat or file manager and pick NextTodo, or share it to NextTodo; in the iPhone's Files app, a tap opens it. If that's not offered, "Import folder…" is in the "…" menu at the top right of the Folders page.
+3. Tap "Import": the folder goes to the top level and opens. "Undo" in the message takes it back.
+
+- Subfolders, descriptions, attachments, tags, stars, due dates, reminders, repeats and the dependencies inside go along; assignees, history and dependencies on tasks outside don't.
+- Tasks are all open again unless you say otherwise. To send the results back, turn on "Keep what is done" when exporting, and the other side sees what was ticked.
+- Importing the same file twice makes two copies; it isn't merged with what's there.
+- 1,000 items at most at a time (folders, tasks, dependencies and attachments together). The file isn't encrypted: anyone who has it can import it.
+- Their NextTodo has to be a version that can do this. For someone without NextTodo, the community plugin "Task export" makes an Excel or Markdown file.
 
 ## Tags {#tags}
 

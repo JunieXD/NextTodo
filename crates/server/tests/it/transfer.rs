@@ -88,7 +88,7 @@ pub(crate) async fn export(t: &TestApp, secret: &str) -> Vec<u8> {
 }
 
 /// The entries of a tar, by name, in order.
-fn entries(tar: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub(crate) fn entries(tar: &[u8]) -> Vec<(String, Vec<u8>)> {
     let mut archive = tar::Archive::new(tar);
     let read = |e: std::io::Result<tar::Entry<'_, &[u8]>>| {
         let mut e = e.unwrap();

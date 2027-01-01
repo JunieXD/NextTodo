@@ -8,6 +8,7 @@ import type { Imported } from "./api/types/Imported";
 import { MAX_FILE_SIZE } from "./attach";
 import { UserError, tr } from "./i18n";
 import { takesGzippedBackups } from "./server-update";
+import { readTar } from "./tar";
 
 const NOT_OURS = tr("这不是 NextTodo 的备份，或文件已损坏");
 
@@ -33,26 +34,7 @@ export type Backup = { database: Blob; files: [string, Blob][] };
 export async function readBackup(file: Blob): Promise<Backup> {
   const text = async (b: Blob) => new TextDecoder().decode(await b.arrayBuffer());
   if ((await text(file.slice(0, 16))) === "SQLite format 3\0") return sized({ database: file, files: [] });
-  const entries: [string, Blob][] = [];
-  let at = 0;
-  while (at < file.size) {
-    if (at + 512 > file.size) throw new UserError(NOT_OURS);
-    const header = new Uint8Array(await file.slice(at, at + 512).arrayBuffer());
-    // The end: blocks of zeros.
-    if (header.every((b) => b === 0)) break;
-    const field = (from: number, to: number) => new TextDecoder().decode(header.subarray(from, to)).split("\0")[0];
-    const octal = (from: number, to: number) => (/^[0-7]+$/.test(field(from, to).trim()) ? parseInt(field(from, to).trim(), 8) : NaN);
-    // Of all its bytes, its own counted as spaces.
-    const sum = header.reduce((n, b, i) => n + (i >= 148 && i < 156 ? 32 : b), 0);
-    const size = octal(124, 136);
-    const end = at + 512 + Math.ceil(size / 512) * 512;
-    // A file's, whole, named in full: no links, directories, long names or name prefixes.
-    const plain = (header[156] === 0 || header[156] === 0x30) && !(field(257, 263) === "ustar" && field(345, 500));
-    if (octal(148, 156) !== sum || !plain || !(end <= file.size)) throw new UserError(NOT_OURS);
-    entries.push([field(0, 100), file.slice(at + 512, at + 512 + size)]);
-    at = end;
-  }
-  const [manifest, ...rest] = entries;
+  const [manifest, ...rest] = (await readTar(file)) ?? [];
   if (manifest?.[0] !== "backup.json" || manifest[1].size > 1024) throw new UserError(NOT_OURS);
   let format: unknown;
   try {

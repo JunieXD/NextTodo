@@ -50,20 +50,30 @@ test("a change leaves the outbox with the copy that includes it, also one queued
   expect((await load(someone(u), "here"))!.seq).toBe(2);
 });
 
+/** One that cannot be stored, for the function in it. */
+const unstorable = { ...copy(1), base: { ...copy(1).base, folders: [() => {}] as never } };
+
 test("a failed write is reported, and what it held goes with the next", async () => {
   const u = user(5);
   await load(someone(u), "here");
   const failed: unknown[] = [];
   const save = saver(u, "here", (e) => failed.push(e));
-  // A function cannot be stored; the second save waits for the first write, and hears after it.
   const heard: [number, boolean][] = [];
-  await Promise.all([
-    save.save({ ...copy(1), base: { ...copy(1).base, folders: [() => {}] as never } }, [pending(1)], []).then((w) => heard.push([1, w])),
-    save.save(copy(2), [pending(2)], []).then((w) => heard.push([2, w])),
-  ]);
+  const first = save.save(unstorable, [pending(1)], []).then((w) => heard.push([1, w]));
+  // Begun by now: the second save waits for it, and hears after it.
+  await Promise.resolve();
+  await Promise.all([first, save.save(copy(2), [pending(2)], []).then((w) => heard.push([2, w]))]);
   expect([failed.length, await outbox(u), heard]).toEqual([1, [], [[1, false], [2, false]]]);
   expect(await save.save(copy(3), [pending(3)], [])).toBe(true);
   expect([failed.length, await outbox(u)]).toEqual([1, [1, 2, 3]]);
+});
+
+test("what is saved in one step, an import and its attachments say, is written all together or not at all", async () => {
+  const u = user(13);
+  await load(someone(u), "here");
+  const save = saver(u, "here", () => {});
+  expect(await Promise.all([save.save(copy(1), [pending(1)], []), save.save(unstorable, [pending(2)], [])])).toEqual([false, false]);
+  expect(await outbox(u)).toEqual([]);
 });
 
 test("a closed saver writes nothing more, and forgetting deletes what is left", async () => {

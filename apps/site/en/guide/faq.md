@@ -174,7 +174,7 @@ To sync a phone and a computer only on your home network, "[Let other devices co
 
 ### Can I share folders with others while syncing through a cloud drive? {#share-with-drive}
 
-No. Shared folders need a [server](./server), with everyone using accounts on the same one; see [Shared folders](./share).
+No. Shared folders need a [server](./server), with everyone using accounts on the same one; see [Shared folders](./share). To give someone a copy to work through on their own, [export it as a file](./basics#export).
 
 ### Can the web version sync? {#web-sync}
 
@@ -666,6 +666,8 @@ Nor does it take recordings or minutes of meetings: turn the recording into text
 Yes. The "Done" page has a "List"/"Recap" switch: in "Recap", see for a day, week, month, quarter, year or a span of your own what was completed and what is overdue, and copy it as text. For what is still to be done too, as for next week's plan, tap the filter button, turn on "Tasks to do", then go a week ahead. If the switch isn't there, turn on the built-in plugin "Recap" in "Settings → Plugins".
 
 ### Can I print a folder's tasks, or send them to someone? {#print}
+
+If they use NextTodo too, [export the folder as a file](./basics#export) and send it: they import a separate copy to work through on their own. For someone without NextTodo, the community plugin "Task export" makes an Excel or Markdown file.
 
 The app has no printing. List them with the [command line](./agent#cli): `nexttodo ls Work` prints what's in that folder, to copy into a document and print or send; a connected agent can lay them out as you like, in a table say. What you got done over some time, copy as text from ["Recap"](#recap).
 

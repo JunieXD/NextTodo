@@ -4,6 +4,16 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### Folders and tags
+
+- Export a folder, or a few tasks you pick, as a file to send to someone: they import a separate copy to tick off, attachments and dependencies included. You don't need to be on the same server, and it works in local mode too.
+
+#### AI and agents
+
+- The command line exports and imports folders: nexttodo export --folder, and nexttodo import.
+
 ### Improvements
 
 #### Widgets and quick windows

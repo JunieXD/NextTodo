@@ -16,6 +16,8 @@ pub mod drive;
 pub mod error;
 pub mod files;
 #[cfg(not(target_family = "wasm"))]
+mod folder_file;
+#[cfg(not(target_family = "wasm"))]
 pub mod github;
 #[cfg(feature = "mail")]
 mod hooks;
@@ -345,6 +347,8 @@ pub fn app(state: AppState) -> Router {
         .route("/sync", get(ws::sync))
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))
+        .route("/export/folder", get(folder_file::export))
+        .route("/import/folder", post(folder_file::import).layer(DefaultBodyLimit::max(folder_file::MAX_BODY)))
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
         .route("/local/sync/dropped", post(drive::dropped::tell))

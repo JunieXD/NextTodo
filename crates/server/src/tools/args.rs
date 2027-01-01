@@ -236,10 +236,16 @@ impl TryFrom<TaskRefArg> for TaskRef {
     fn try_from(r: TaskRefArg) -> Result<Self, String> {
         match r {
             TaskRefArg::Number(number) => Ok(TaskRef { user: None, number }),
-            TaskRefArg::Text(s) => task_ref(&s)
-                .map(|(user, number)| TaskRef { user: user.map(str::to_owned), number })
-                .ok_or_else(|| tr!("“{{s}}”不是事项编号", s = s)),
+            TaskRefArg::Text(s) => s.parse(),
         }
+    }
+}
+
+impl std::str::FromStr for TaskRef {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        task_ref(s).map(|(user, number)| TaskRef { user: user.map(str::to_owned), number }).ok_or_else(|| tr!("“{{s}}”不是事项编号", s = s))
     }
 }
 

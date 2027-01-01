@@ -1,8 +1,8 @@
 // Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
 // on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
-// together, as one change that one undo takes back.
+// together, as one change that one undo takes back; or exported.
 
-import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, SkipForward, Sparkles } from "lucide-react";
+import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, Share, SkipForward, Sparkles } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { inPanel } from "../desktop";
@@ -26,6 +26,7 @@ import { Bell, Ellipsis, Icon, Tag as TagIcon, Trash2, Users, X } from "../ui/ic
 import { Box } from "../ui/controls";
 import { MenuButton, type MenuItem } from "../ui/menu";
 import { useAiEdit } from "./ai-edit";
+import { ExportDialog } from "./folder-file";
 import { useMarking } from "./marks";
 import { addedAt, folderPageAt, useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
@@ -175,6 +176,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
   const [reminding, setReminding] = useState(false);
+  const [exporting, setExporting] = useState(false);
   // The tasks the tag panel was opened for: no fewer once tagging takes them out of a list filtered by tag.
   const [tagging, setTagging] = useState<Task[] | null>(null);
   const [tagged, setTagged] = useState(false);
@@ -429,6 +431,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         items: [
           { icon: Link, label: tr("串联"), disabled: chosen.length < 2, onSelect: () => void chain() },
           ...(copies ? [{ ...copying, onSelect: () => void copy() }] : []),
+          ...(inPanel ? [] : [{ icon: Share, label: tr("导出…"), onSelect: () => setExporting(true) }]),
           ...(chosen.every((t) => t.paused) ? [{ icon: Play, label: tr("恢复", { context: "pause" }), onSelect: () => void setPaused(false) }] : []),
           { icon: Bell, label: tr("提醒…"), disabled: !open.some((t) => t.due || t.due_after || t.start), onSelect: () => setReminding(true) },
           { icon: TagIcon, label: tr("标签…"), onSelect: () => setTagging(chosen) },
@@ -445,6 +448,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
         {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
         {reminding && <RemindTogether tasks={open} onDone={remind} onClose={() => setReminding(false)} />}
+        {exporting && <ExportDialog of={chosen} onClose={() => setExporting(false)} onSaved={end} />}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}

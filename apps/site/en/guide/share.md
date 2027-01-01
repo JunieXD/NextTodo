@@ -2,7 +2,7 @@
 
 When several people work on a project, share a folder with them: they can all see its tasks, subfolders and order, the owner chooses for each whether they can change it, and everyone's Next lists only what's theirs.
 
-Sharing needs a server, and the others need accounts on the same server (see [Invite others](./server#invite)). It isn't available when using the app on the device.
+Sharing needs a server, and the others need accounts on the same server (see [Invite others](./server#invite)). It isn't available when using the app on the device. To give someone a list to work through on their own, there's no need to share: [export it as a file](./basics#export) and send that, on the device too.
 
 <img class="light-only" src="../../../../docs/images/en/steps-share-light.svg" width="400" alt="Three steps: pick Share… in the folder's … menu and enter a username; they see it in Shared with me, and you pick Can edit or View only; a task with assignees is listed only in their Next">
 <img class="dark-only" src="../../../../docs/images/en/steps-share-dark.svg" width="400" alt="Three steps: pick Share… in the folder's … menu and enter a username; they see it in Shared with me, and you pick Can edit or View only; a task with assignees is listed only in their Next">

@@ -239,7 +239,13 @@ impl Server {
 
     /// Gets `path`, the reply if it is a success, else the server's error message.
     pub fn get(&self, path: &str, token: &str) -> anyhow::Result<ureq::http::Response<ureq::Body>> {
-        let req = self.agent.get(format!("{}{path}", self.url)).config().timeout_global(Some(self.timeout)).build();
+        self.get_with(path, &[], token)
+    }
+
+    /// `get`, with `query`.
+    pub fn get_with(&self, path: &str, query: &[(&str, &str)], token: &str) -> anyhow::Result<ureq::http::Response<ureq::Body>> {
+        let req = self.agent.get(format!("{}{path}", self.url)).query_pairs(query.iter().copied());
+        let req = req.config().timeout_global(Some(self.timeout)).build();
         let mut res = req.header("Authorization", format!("Bearer {token}")).call().map_err(|e| self.unreachable(e))?;
         if !res.status().is_success() {
             let text = res.body_mut().read_to_string().map_err(|e| self.unreachable(e))?;
@@ -251,15 +257,30 @@ impl Server {
     /// Whether it takes a backup's database gzipped, one larger than a file may be: since the release after 1.9.1528. A server built
     /// without a release's version says one from before.
     pub fn takes_gzipped_backups(&self) -> anyhow::Result<bool> {
+        Ok(self.version()?.is_some_and(|v| v > [1, 9, 1528]))
+    }
+
+    /// What it failed with, asked for a folder's file: `e`, unless it is of a release from before there were any, 1.10.1596 the last.
+    pub fn no_folder_files(&self, e: anyhow::Error) -> anyhow::Error {
+        match self.version() {
+            // A build without a release's version is 0.1.0.
+            Ok(v) if v.is_none_or(|v| ([1, 0, 0]..=[1, 10, 1596]).contains(&v)) => {
+                anyhow!(tr!("服务端的版本较旧，不支持导出和导入文件夹，请先更新服务端"))
+            }
+            _ => e,
+        }
+    }
+
+    /// Its version, `1.10.1596` as `[1, 10, 1596]`; none of one from before they told it.
+    fn version(&self) -> anyhow::Result<Option<[u32; 3]>> {
         let req = self.agent.get(format!("{}/api/v1/version", self.url)).config().timeout_global(Some(self.timeout)).build();
         let mut res = req.call().map_err(|e| self.unreachable(e))?;
-        // One from before they told their version.
         if res.status() == StatusCode::NOT_FOUND {
-            return Ok(false);
+            return Ok(None);
         }
         let told = reply(res.status(), &res.body_mut().read_to_string().map_err(|e| self.unreachable(e))?)?;
-        let version = told["version"].as_str().unwrap_or_default().split('.').map_while(|n| n.parse::<u32>().ok());
-        Ok(version.gt([1, 9, 1528]))
+        let mut numbers = told["version"].as_str().unwrap_or_default().split('.').map_while(|n| n.parse().ok());
+        Ok(Some([(); 3].map(|()| numbers.next().unwrap_or(0))))
     }
 
     /// What came of a request: the body of its reply, or the server's error. `lost` has what to say when the answer

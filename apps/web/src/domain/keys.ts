@@ -3,7 +3,9 @@
 import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { FolderId } from "../api/types/FolderId";
 import type { Prefs } from "../api/types/Prefs";
+import { tr } from "../i18n";
 import { type Board, cmp } from "./board";
+import type { Checked } from "./text";
 
 /** `n` keys in order after everything in `keys`, for things new or moved to the end. */
 export function lastKeys(keys: string[], n: number): string[] {
@@ -39,3 +41,12 @@ export const newKeys = (keys: string[], n: number, prefs: Prefs | undefined): st
 /** `n` keys in order for tasks new in `folder`, before the others there or after them. */
 export const newTaskKeys = (board: Board, folder: FolderId | null, n: number): string[] =>
   newKeys(board.contents(folder).map((t) => t.sort_key), n, board.snapshot.prefs);
+
+/** `s` as a key, or why it is none, as `SortKey` in crates/core/src/sort_key.rs reads it. */
+export function checkKey(s: string): Checked {
+  const head = s.charCodeAt(0);
+  // How long its integer part is, by the first character: `a`–`z` are 2–27, `A`–`Z` are 27–2.
+  const integer = head < 97 ? 92 - head : head - 95;
+  const ok = /^[a-zA-Z][a-zA-Z0-9]*$/.test(s) && integer <= s.length && s !== SMALLEST_INTEGER && !s.slice(integer).endsWith("0");
+  return ok ? { ok: true, value: s } : { ok: false, error: tr("顺序键“{{s}}”格式错误", { s }) };
+}

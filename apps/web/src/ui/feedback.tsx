@@ -376,7 +376,8 @@ function useGoing(ref: RefObject<HTMLElement | null>, ms: number, close: () => v
   }, [ref, ms]);
 }
 
-function DialogFrame({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
+/** A dialog over all else, for a question: its title, and `children` with the answers. */
+export function DialogFrame({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
   const root = useContext(RootContext);
   const scrim = useRef<HTMLDivElement>(null);
   const { back } = useFocusBack();
@@ -399,7 +400,8 @@ function DialogFrame({ title, close, children }: { title: string; close(): void;
   );
 }
 
-function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger, link, close }: Confirm & { close(ok: boolean): void }) {
+/** A question to agree to or not: `useFeedback().confirm`, but to stay until it is answered. */
+export function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger, link, close }: Confirm & { close(ok: boolean): void }) {
   return (
     <DialogFrame title={title} close={() => close(false)}>
       <p>{body}</p>

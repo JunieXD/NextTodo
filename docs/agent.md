@@ -302,6 +302,7 @@ nexttodo skill install                   # 见 Skill
 - 选项名里的 `-` 写成 `_` 也行（`--end_repeat`）：报错里写的是工具参数的名字，照着写就能用。
 - 网络出错时，写操作用同一个改动 ID 自动重试两次，不会重复生效；`--request-id` 指定改动 ID，见[重试](#重试)。
 - `nexttodo export [<文件>]` 把这个账号的数据下载成备份文件，默认存成当前目录下的 `NextTodo-<用户名>-<日期>.tar`，不覆盖已有的文件（先写 `.partial`，下完再改名；`.partial` 已经有了就停下，可能是另一个导出正在写）；`nexttodo import <备份文件>` 把本机模式的备份（或导出的文件）加进这个账号，输出加了多少和批次号，用 `nexttodo undo <批次>` 撤销；没收到回复时提示加上 `--request-id` 重发，不会导入两次。连本机模式时这两个命令提示用 App 的备份和恢复。见[搬到服务器和搬回本机](local/backup.md#搬到服务器和搬回本机)。
+- `nexttodo export --folder /回归测试` 把一个文件夹存成一个[文件](design/folder-file.md)（默认 `回归测试.nexttodo`），发给别人导入后得到独立的一份；几个事项用 `--task 12 13 --name 回归测试`，导入后在以此命名的文件夹里；`--keep-done` 保留完成、放弃和暂停的状态，默认都变回待办。`nexttodo import 回归测试.nexttodo` 加到根目录，输出加了什么和批次号；同上，不覆盖已有的文件，没收到回复的加 `--request-id` 重发。本机模式也能用；连 1.10 及更早的服务端时提示先更新服务端。
 - `nexttodo ics` 把[日历订阅](design/ical.md#导出)的内容写到标准输出，如 `nexttodo ics > nexttodo.ics`，本机模式也能用。
 
 ## MCP

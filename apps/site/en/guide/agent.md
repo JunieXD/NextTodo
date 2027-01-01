@@ -66,6 +66,6 @@ When an agent has made changes, the app's bar says what it did, like "Claude Cod
 
 Every change is recorded. If you missed the bar, find the change in "Settings → History", open it and tap "Undo", see [History](./basics#log); or have the agent run `nexttodo log` to see recent changes, and `nexttodo undo <batch>` to undo one.
 
-The command line can also export and import an account's data with `nexttodo export` and `nexttodo import`; see [Moving to a server and back](./local#move).
+The command line can also export and import an account's data with `nexttodo export` and `nexttodo import`; see [Moving to a server and back](./local#move). `nexttodo export --folder /Work/Website` saves that folder alone as a file, to [send someone a copy](./basics#export).
 
 The full details (the tools, the plan format) are in the development docs' [agent docs](https://github.com/JunieXD/NextTodo/blob/main/docs/agent.md) (in Chinese).

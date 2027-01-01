@@ -16,7 +16,14 @@ export const base64 = (b: Blob) =>
  * together. */
 let handing = Promise.resolve();
 
-/** Hands attachment `a`'s file to the app, a piece at a time, to open or save. */
+/** Offers `file`, what `as` says it is, to other apps in the system's sheet; not once `signal` is aborted while it is written. */
+export async function shareFile(as: Pick<Attachment, "id" | "name" | "type">, file: Blob, signal: AbortSignal): Promise<void> {
+  await writeAttachment(as, file);
+  if (signal.aborted) throw signal.reason;
+  await NextTodo.share({ files: [as] });
+}
+
+/** Hands attachment `a`'s file to the app, a piece at a time, to open, save or share. */
 export function writeAttachment(a: Pick<Attachment, "id" | "name">, file: Blob): Promise<void> {
   const done = handing.then(async () => {
     for (let at = 0; at === 0 || at < file.size; at += PIECE) {

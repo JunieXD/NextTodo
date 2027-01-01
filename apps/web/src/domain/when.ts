@@ -162,6 +162,10 @@ const QUARTERS: Record<string, number> = { 半: 30, 一刻: 15, 三刻: 45 };
 // The time a span starts at in short, what says it is one only after the time it ends at: 下午3-5点, 3-5pm.
 const ZH_SHORT = new RegExp(`(\\d{1,2}|${ZH_NUM})(?=\\s*(?:[-–—~～]|到|至)\\s*(?:\\d{1,2}|${ZH_NUM})\\s*点)`, "y");
 const EN_SHORT = /(\d{1,2})(?:[:.](\d{2}))?(?=(?:\s*[-–—~～]\s*|\s+to\s+)(\d{1,2})(?:[:.](\d{2}))?\s*([ap])\.?m(?![a-z]))/iy;
+// What makes a whole hour by itself so many points: 三点建议, 3点重要意见, 四点说明; or about so many, 4点多 and 六点几. Not the words that also do
+// something at that time, as in 5点提醒我 and 3点总结会.
+const COUNTED =
+  /\s*(?:[小新大]|重要|主要|核心|关键|具体)?(?:建议|要求|意见|问题|原因|理由|体会|心得|想法|看法|感受|感想|收获|启[示发]|区别|内容|疑[问惑]|[优缺]点|[优劣]势|不足|共识|结论|经验|教训|[好坏]处|异议|依据|诉求|特[点征]|注意事项|(?:说明|总结|补充)(?=$|[\s\p{P}]))|[多几]/uy;
 // Points made, not times: 第3点, 第3-5点, 第3、4点.
 const POINTS = /第\s*(?:\d{1,2}\s*(?:[-–—~～到至、,，和及]\s*)?)*$/;
 // What after 14.20 makes it no time, but an amount, a mark, a version or a date: 14.20元, 21.10 公里, 15.50 kg, 13.50-15.50 元,
@@ -636,8 +640,8 @@ function alone(text: string, i: number, to: number) {
 }
 
 /** The time written at `i` in `text`, after a day if `dated`, in the part of the day `implied` if it does not
- * say, and where it ends, and the part of the day it is in; a whole hour in Chinese, as 三点, only after a day
- * or a part of it, or `spanning`, in a span. */
+ * say, and where it ends, and the part of the day it is in; a whole hour may be a number of points, but after a day or a part of it,
+ * or `spanning`, in a span. */
 function timeAt(text: string, i: number, dated: boolean, implied?: Period, spanning = false): Timed | null {
   const p = at(PERIOD, text, i) ?? (NO_PERIOD.test(text[i - 1] ?? "") ? null : at(SHORT_PERIOD, text, i));
   const says = p ? { ...PERIODS, ...SHORT_PERIODS }[p[0][1]] : implied;
@@ -669,10 +673,11 @@ function timeAt(text: string, i: number, dated: boolean, implied?: Period, spann
   if (!zh || /[\d:：]/.test(text[zh[1]] ?? "") || ZH_DIGIT.test(text[zh[1]] ?? "")) return null;
   const [, h, colon, dot, oclock, quarter, mins, mm] = zh[0];
   if (dot && (!/\d/.test(h) || at(AMOUNT, text, zh[1]) || (!p && !dated && !alone(text, j, zh[1])))) return null;
-  // 三点 alone is more often 三点建议, 一点 有一点: a whole hour in Chinese is a time after a day or a part
-  // of it, and not 一点点 or 一点儿 even then.
-  const whole = !/\d/.test(h) && !colon && !oclock && !quarter && !mins && !mm;
-  if (whole && ((!p && !dated && !spanning) || /[点儿]/.test(text[zh[1]] ?? ""))) return null;
+  const whole = !colon && !dot && !oclock && !quarter && !mins && !mm;
+  const spelled = !/\d/.test(h);
+  if (whole && spelled && /[点儿]/.test(text[zh[1]] ?? "")) return null;
+  // In Chinese, within other words too, as in 有三点要讲; and 一点 is more often 有一点.
+  if (whole && !p && !dated && !spanning && (at(COUNTED, text, zh[1]) || (spelled && (h === "一" || !apart(prevChar(text, j)))))) return null;
   const hour = num(h);
   const time = clock(hour, quarter ? QUARTERS[quarter] : num(colon ?? dot ?? mins ?? mm ?? "0"), period);
   const either = period || hour < 1 || hour > 12 || /^[0零]/.test(h) ? undefined : hour === 12 || ((colon || dot) && hour > 6) ? "today" : "any";

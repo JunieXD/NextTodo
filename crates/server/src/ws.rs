@@ -4,6 +4,8 @@
 
 use std::convert::Infallible;
 use std::fmt::Display;
+#[cfg(not(target_family = "wasm"))]
+use std::io::{Read, Write};
 use std::time::Duration;
 
 #[cfg(not(target_family = "wasm"))]
@@ -16,6 +18,8 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, header};
 #[cfg(not(target_family = "wasm"))]
 use axum::response::Response;
+#[cfg(not(target_family = "wasm"))]
+use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use nexttodo_core::i18n;
 use nexttodo_core::model::{ActionId, Device, Language, MutationId, Plugin, PluginId, Prefs, RunId};
 #[cfg(not(target_family = "wasm"))]
@@ -106,6 +110,10 @@ pub enum ServerMessage {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         plugins: Option<Vec<Plugin>>,
+        /// In the first answer, to a page that takes patches: so does this, `plugin.patch` in its changes.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        patches: bool,
     },
     Resync,
     Ack {
@@ -151,14 +159,29 @@ pub(crate) enum Said {
     Close,
 }
 
+/// The WebSocket of a page over a network. One that asked for `gzip` is sent long messages gzipped, in binary ones, and may send such: the
+/// first always is, which tells it that this server does so (docs/api.md#同步协议).
 #[cfg(not(target_family = "wasm"))]
-impl Link for WebSocket {
+struct Wire {
+    ws: WebSocket,
+    /// From how many bytes on a message goes gzipped; none where the page didn't ask.
+    gzip: Option<usize>,
+}
+
+/// A shorter message gains little.
+#[cfg(not(target_family = "wasm"))]
+const LONG: usize = 2048;
+
+#[cfg(not(target_family = "wasm"))]
+impl Link for Wire {
     type Error = axum::Error;
 
     async fn recv(&mut self) -> Option<Result<Heard, axum::Error>> {
-        match WebSocket::recv(self).await? {
+        match self.ws.recv().await? {
             Ok(Message::Close(_)) => None,
             Ok(Message::Text(text)) => Some(Ok(Heard::Text(text.as_str().to_owned()))),
+            // What can't be read is nothing it knows, and ends the connection as that.
+            Ok(Message::Binary(gz)) if self.gzip.is_some() => Some(Ok(Heard::Text(gunzipped(&gz).unwrap_or_default()))),
             Ok(_) => Some(Ok(Heard::Other)),
             Err(e) => Some(Err(e)),
         }
@@ -166,12 +189,31 @@ impl Link for WebSocket {
 
     async fn send(&mut self, said: Said) -> Result<(), axum::Error> {
         let msg = match said {
+            Said::Text(text) if self.gzip.is_some_and(|from| text.len() >= from) => {
+                self.gzip = Some(LONG);
+                Message::binary(gzipped(&text))
+            }
             Said::Text(text) => Message::text(text),
             Said::Ping => Message::Ping(Default::default()),
             Said::Close => Message::Close(None),
         };
-        WebSocket::send(self, msg).await
+        self.ws.send(msg).await
     }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn gzipped(text: &str) -> Vec<u8> {
+    let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+    gz.write_all(text.as_bytes()).expect("written to memory");
+    gz.finish().expect("written to memory")
+}
+
+/// None where it is no gzipped text, or one longer than a message may be.
+#[cfg(not(target_family = "wasm"))]
+fn gunzipped(gz: &[u8]) -> Option<String> {
+    let mut text = String::new();
+    GzDecoder::new(gz).take(MAX_MESSAGE as u64 + 1).read_to_string(&mut text).ok()?;
+    (text.len() <= MAX_MESSAGE).then_some(text)
 }
 
 /// The page's side of a sync connection with no network between: what it says comes through `heard`, which closing
@@ -215,7 +257,7 @@ impl<F: FnMut(String)> Link for Page<F> {
 pub async fn serve_page(st: AppState, mut page: Page<impl FnMut(String)>, secret: Option<String>) {
     // The page asks for its own language, which this process speaks.
     let language = i18n::speaking();
-    let Ok(()) = i18n::answering(language, connection(st, &mut page, secret, Some(language), None)).await;
+    let Ok(()) = i18n::answering(language, connection(st, &mut page, secret, Some(language), false, None)).await;
 }
 
 /// The port other devices connect to local mode at (docs/local/lan.md), with a sync connection that came in through it.
@@ -247,11 +289,16 @@ impl Drop for Counted {
     }
 }
 
-/// The query of `/sync`: the interface's language, which a page can't put in the headers.
+/// The query of `/sync`: the interface's language, which a page can't put in the headers; and what the page takes, for a server from before to
+/// pass over, which would turn it down in `hello`: `patches` (docs/design/plugins/data.md#只传改动), and messages gone through `gzip`.
 #[cfg(not(target_family = "wasm"))]
 #[derive(Deserialize)]
 pub struct Opening {
     language: Option<String>,
+    #[serde(default)]
+    patches: bool,
+    #[serde(default)]
+    gzip: bool,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -282,13 +329,14 @@ pub async fn sync(
     let (mut closing, sessions) = port.map(|port| (port.closing, port.sessions)).unzip();
     let asked = opening.language.map(|code| i18n::language(&code).unwrap_or(Language::En)).or_else(|| auth::asked(&headers));
     let language = auth::language_of(None, asked, None);
-    Ok(ws.max_message_size(MAX_MESSAGE).on_upgrade(move |mut socket| async move {
+    Ok(ws.max_message_size(MAX_MESSAGE).on_upgrade(move |ws| async move {
+        let mut wire = Wire { ws, gzip: opening.gzip.then_some(0) };
         // Whatever it waits for: a change made meanwhile goes in or not as a whole, and the client
         // sends again what it heard no answer to.
         let ended = tokio::select! {
             biased;
             () = closed(&mut closing) => Ok(()),
-            ended = i18n::answering(language, connection(st, &mut socket, presented, asked, sessions)) => ended,
+            ended = i18n::answering(language, connection(st, &mut wire, presented, asked, opening.patches, sessions)) => ended,
         };
         if let Err(e) = ended {
             tracing::debug!(error = %e, "sync connection ended");
@@ -335,6 +383,7 @@ async fn connection<L: Link>(
     link: &mut L,
     presented: Option<String>,
     asked: Option<Language>,
+    patches: bool,
     sessions: Option<watch::Sender<Vec<String>>>,
 ) -> Result<(), L::Error> {
     let hello = match rt::timeout(HELLO_TIMEOUT, link.recv()).await {
@@ -355,8 +404,10 @@ async fn connection<L: Link>(
     let _counted = sessions.map(|all| Counted::new(all, auth.token_id.clone()));
     // Subscribed before the first read, so nothing committed in between is missed.
     let mut hub = st.hub.subscribe();
+    // Not over a drive, whose changes are made again on others', over other values than before.
+    let patches = patches && matches!(st.drive.route().await, Route::Direct(_));
     let mut sent = since;
-    if !push(&st, link, &auth, &mut sent, true).await? {
+    if !push(&st, link, &auth, &mut sent, patches, true).await? {
         return Ok(());
     }
     // Answers to mutations the sync task makes later, while this goes on (docs/local/drive.md#排定先后), and runs
@@ -390,7 +441,7 @@ async fn connection<L: Link>(
                     Err(RecvError::Lagged(_)) => true,
                     Err(RecvError::Closed) => return Ok(()),
                 };
-                if mine && !push(&st, link, &auth, &mut sent, false).await? {
+                if mine && !push(&st, link, &auth, &mut sent, patches, false).await? {
                     return Ok(());
                 }
             }
@@ -403,7 +454,7 @@ async fn connection<L: Link>(
                 link.send(Said::Ping).await?;
                 // The command line works in a process of its own, unheard here: a session it ended
                 // (`reset-password`), or shared data it took away (`delete-user`), shows by the next ping.
-                if !push(&st, link, &auth, &mut sent, false).await? {
+                if !push(&st, link, &auth, &mut sent, patches, false).await? {
                     return Ok(());
                 }
             }
@@ -414,7 +465,7 @@ async fn connection<L: Link>(
 /// Sends the changes after `sent`; the first answer to `hello` goes even if there are none. Returns
 /// false once the connection is closed: after telling the client to download everything again (it
 /// reconnects from its new snapshot), or on an error.
-async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64, first: bool) -> Result<bool, L::Error> {
+async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64, patches: bool, first: bool) -> Result<bool, L::Error> {
     let (owner, token, since, now) = (auth.user_id.clone(), auth.token_id.clone(), *sent, st.clock.now());
     let read = st.db.call(move |c| {
         // A token revoked or a session signed out since `hello` gets nothing more.
@@ -426,7 +477,7 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
         };
         // Connected, it is in use, asking for nothing as it may for months: so it lasts (docs/design.md#账号).
         auth::used(c, &token, last_used, now, USED_EVERY_MS)?;
-        let batch = changes_since(c, &owner, since)?;
+        let batch = changes_since(c, &owner, since, patches)?;
         let account = if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?, store::plugins(c, &owner)?)) } else { None };
         Ok((batch, account))
     });
@@ -437,7 +488,8 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
                     Some((prefs, devices, plugins)) => (Some(Box::new(prefs)), Some(devices), Some(plugins)),
                     None => (None, None, None),
                 };
-                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs, devices, plugins }).await?;
+                let (seq, changes, patches) = (batch.seq, batch.changes, first && patches);
+                send(link, ServerMessage::Changes { seq, changes, prefs, devices, plugins, patches }).await?;
             }
             *sent = batch.seq;
             Ok(true)

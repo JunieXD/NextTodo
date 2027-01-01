@@ -15,6 +15,7 @@ import type { Previous } from "../../api/types/Previous";
 import { tr } from "../../i18n";
 import { cmp } from "../board";
 import { badgeKey, cardKey, dataKey, markKey, same } from "../data";
+import { patched } from "../patch";
 import { MAX_UNTIL } from "../dates";
 import { builtIn, defaultOn } from "../plugins";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
@@ -101,8 +102,7 @@ export function pluginRollback(cx: Cx, op: OpOf<"plugin.rollback">) {
   }
   for (const [key, value] of data) {
     const before = cx.d.plugin_data.get(dataKey(op.plugin, key));
-    const after: PluginData = { plugin: op.plugin, key, value };
-    if (!same(before, after)) push(cx, { kind: "plugin_data", before: before ?? null, after });
+    if (!before || !same(before.value, value)) push(cx, { kind: "plugin_data", before: before ?? null, after: { plugin: op.plugin, key, value } });
   }
   for (const b of [...cx.d.plugin_badges.values()]) {
     if (b.plugin === op.plugin && !Object.hasOwn(previous.badges, b.task)) push(cx, { kind: "plugin_badge", before: b, after: null });
@@ -181,12 +181,19 @@ export function pluginSet(cx: Cx, op: OpOf<"plugin.set">) {
     if (was) push(cx, { kind: "plugin_data", before: was, after: null });
     return;
   }
-  const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value };
+  const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value, ...(cx.id && { rev: cx.id }) };
   const others = [...cx.d.plugin_data.values()].filter((d) => d.plugin === op.plugin && d.key !== op.key);
   if (others.reduce((n, d) => n + dataSize(d), dataSize(after)) > PLUGIN_DATA_MAX) {
     throw new Rejected("invalid", tr("插件的数据不可超过 1 MB"));
   }
-  if (!same(was, after)) push(cx, { kind: "plugin_data", before: was ?? null, after });
+  if (!was || !same(was.value, op.value)) push(cx, { kind: "plugin_data", before: was ?? null, after });
+}
+
+/** As `plugin.set`, of the value change `op.rev` set. */
+export function pluginPatch(cx: Cx, { op: _, rev, patch, ...op }: OpOf<"plugin.patch">) {
+  const was = cx.d.plugin_data.get(dataKey(op.plugin, op.key));
+  if (was?.rev !== rev) throw new Rejected("stale", tr("该数据已被其他改动修改，请重新读取后再试"));
+  pluginSet(cx, { ...op, op: "plugin.set", value: patched(was.value, patch) });
 }
 
 export function pluginBadge(cx: Cx, op: OpOf<"plugin.badge">) {

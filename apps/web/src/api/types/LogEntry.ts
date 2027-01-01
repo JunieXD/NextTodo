@@ -16,7 +16,7 @@ user: string,
  */
 actor: string | null, 
 /**
- * The plugin that made it, through `nt.apply`.
+ * The plugin that made it.
  */
 plugin: PluginId | null, effects: Array<Effect>, 
 /**

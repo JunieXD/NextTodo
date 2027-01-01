@@ -1,3 +1,4 @@
+use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::time::Duration;
 
@@ -31,9 +32,18 @@ impl Client {
         Self::from_page(addr, cookie, Some(&format!("http://{addr}"))).await
     }
 
+    /// Connects as a page that takes what `query` says.
+    pub(crate) async fn taking(addr: SocketAddr, cookie: &str, query: &str) -> Self {
+        Self::at(&format!("ws://{addr}/api/v1/sync?{query}"), Some(cookie), Some(&format!("http://{addr}"))).await
+    }
+
     /// Connects as a browser would from a page at `origin`.
     async fn from_page(addr: SocketAddr, cookie: Option<&str>, origin: Option<&str>) -> Self {
-        let mut req = format!("ws://{addr}/api/v1/sync").into_client_request().unwrap();
+        Self::at(&format!("ws://{addr}/api/v1/sync"), cookie, origin).await
+    }
+
+    async fn at(url: &str, cookie: Option<&str>, origin: Option<&str>) -> Self {
+        let mut req = url.into_client_request().unwrap();
         if let Some(secret) = cookie {
             req.headers_mut().insert("Cookie", format!("nt_session={secret}").parse().unwrap());
         }
@@ -43,7 +53,7 @@ impl Client {
         Client(tokio_tungstenite::connect_async(req).await.unwrap().0)
     }
 
-    async fn send(&mut self, msg: Value) {
+    pub(crate) async fn send(&mut self, msg: Value) {
         self.0.send(Message::text(msg.to_string())).await.unwrap();
     }
 
@@ -121,6 +131,51 @@ async fn the_page_in_the_browser_stays_connected_until_it_closes() {
 
     drop(page);
     served.await.unwrap();
+}
+
+/// The text of a message gzipped.
+fn gunzipped(msg: Message) -> String {
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(msg.into_data().as_ref()).read_to_string(&mut text).unwrap();
+    text
+}
+
+fn gzipped(text: &[u8]) -> Message {
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gz.write_all(text).unwrap();
+    Message::binary(gz.finish().unwrap())
+}
+
+#[tokio::test]
+async fn long_messages_go_gzipped_to_a_page_that_asks_and_may_come_so() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let addr = serve(&t).await;
+    let mut c = Client::taking(addr, &s, "gzip=true").await;
+    c.send(json!({ "type": "hello", "since": 0, "user": me })).await;
+    let first = c.0.next().await.unwrap().unwrap();
+    assert!(first.is_binary(), "the first answer, short as it is, says that this server does so");
+    assert_eq!(serde_json::from_str::<Value>(&gunzipped(first)).unwrap()["seq"], 0);
+
+    let about = "把问卷改完，发给大家".repeat(200);
+    let create = |about: &str| json!({ "type": "mutate", "mutation": { "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "发问卷", "description": about }] } });
+    c.0.send(gzipped(create(&about).to_string().as_bytes())).await.unwrap();
+    let answers = [c.0.next().await.unwrap().unwrap(), c.0.next().await.unwrap().unwrap()];
+    let (long, short): (Vec<_>, Vec<_>) = answers.into_iter().partition(Message::is_binary);
+    assert_eq!(serde_json::from_str::<Value>(short[0].to_text().unwrap()).unwrap()["type"], "ack", "a short one goes as it is");
+    let told: Value = serde_json::from_str(&gunzipped(long[0].clone())).unwrap();
+    assert_eq!(told["changes"][0]["effects"][0]["after"]["description"], about.as_str());
+
+    // What is no such message, or longer than one may be once out of its gzip, ends the connection.
+    for bad in [Message::binary(vec![1, 2, 3]), gzipped(&vec![b' '; MAX_BYTES + 2048])] {
+        let mut c = Client::taking(addr, &s, "gzip=true").await;
+        c.send(json!({ "type": "hello", "since": 1, "user": me })).await;
+        c.0.next().await.unwrap().unwrap();
+        c.0.send(bad).await.unwrap();
+        assert_eq!(c.recv().await.unwrap()["code"], "invalid");
+        assert_eq!(c.recv().await, None);
+    }
 }
 
 /// One longer than a connection takes would end it, and be sent again on the next, for good.

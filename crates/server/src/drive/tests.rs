@@ -14,13 +14,14 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use nexttodo_core::i18n;
 use nexttodo_core::model::{AiJobId, Change, Effect, FileId, FileSize, Language, Link, MutationId, PluginId, Prefs, RunId};
-use nexttodo_core::ops::Mutation;
+use nexttodo_core::ops::{Mutation, Op};
 use rusqlite::types::Value;
 use serde_json::json;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::commit::Item;
 use super::place::{POINTER, Place};
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
@@ -319,6 +320,18 @@ impl Device {
         tools::call(&self.st, auth, name, args, Some(id)).await
     }
 
+    /// Installs a plugin, `file/habit-tracker`.
+    async fn installs_plugin(&self) {
+        use base64::Engine;
+        let zip = crate::plugins::tests::zipped(&[
+            ("plugin.json", crate::plugins::tests::MANIFEST),
+            ("icon.svg", "<svg/>"),
+            ("pages/week.html", "<p>hi</p>"),
+        ]);
+        let data = base64::engine::general_purpose::STANDARD.encode(zip);
+        self.tool("install", json!({ "data": data }), MutationId(Uuid::now_v7())).await.unwrap();
+    }
+
     fn applied(&self) -> i64 {
         self.db().hold(|c| c.query_row("SELECT applied FROM sync_state", [], |r| r.get(0)).unwrap())
     }
@@ -447,7 +460,8 @@ impl Page {
                 .chain(s.tasks.into_iter().map(|x| Effect::Task(Change::Created(Box::new(x)))))
                 .chain(s.dependencies.into_iter().map(|x| Effect::Dependency(Link::Added(x))))
                 .chain(s.completions.into_iter().map(|x| Effect::Completion(Link::Added(x))))
-                .chain(s.attachments.into_iter().map(|x| Effect::Attachment(Change::Created(x))));
+                .chain(s.attachments.into_iter().map(|x| Effect::Attachment(Change::Created(x))))
+                .chain(s.plugin_data.into_iter().map(|x| Effect::PluginData(Change::Created(x))));
             let mut page = Page { seq: store::latest_seq(c, &d.user).unwrap(), things: HashMap::new() };
             page.told(&effects.collect::<Vec<_>>());
             page
@@ -456,7 +470,7 @@ impl Page {
 
     /// As it hears of what changed since; whether it was told of it.
     fn hears(&mut self, d: &Device) -> bool {
-        let Ok(changes) = d.db().hold(|c| changes_since(c, &d.user, self.seq)) else {
+        let Ok(changes) = d.db().hold(|c| changes_since(c, &d.user, self.seq, false)) else {
             *self = Page::whole(d);
             return false;
         };
@@ -1349,16 +1363,9 @@ async fn what_a_plugin_keeps_in_its_hidden_folders_goes_through_the_drive_as_its
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_drive() {
-    use base64::Engine;
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
-    let zip = crate::plugins::tests::zipped(&[
-        ("plugin.json", crate::plugins::tests::MANIFEST),
-        ("icon.svg", "<svg/>"),
-        ("pages/week.html", "<p>hi</p>"),
-    ]);
-    let data = base64::engine::general_purpose::STANDARD.encode(zip);
-    a.tool("install", json!({ "data": data }), MutationId(Uuid::now_v7())).await.unwrap();
+    a.installs_plugin().await;
     caught_up(&store, &devices).await;
     assert_same(&devices);
     let [Value::Text(f), Value::Integer(n)] = &dump(b.db(), "SELECT package ->> '$.file', package ->> '$.size' FROM plugins")[0][..] else {
@@ -1376,6 +1383,18 @@ async fn a_plugin_installed_on_one_device_has_its_package_on_another_from_the_dr
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!((b.count("SELECT count(*) FROM plugin_data"), b.count("SELECT count(*) FROM plugin_badges")), (1, 1));
+
+    // Said by what it changes, it goes there as what that set: an app that knows no `plugin.patch` reads it too (check.sh).
+    let [Value::Text(rev)] = &dump(b.db(), "SELECT rev FROM plugin_data")[0][..] else { panic!("set") };
+    let edits = json!([{ "op": "replace", "path": "/0", "value": 3 }]);
+    let patch = json!({ "op": "plugin.patch", "plugin": "file/habit-tracker", "generation": f, "key": "week", "rev": rev, "patch": edits });
+    b.made(json!([patch])).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    assert_eq!(dump(a.db(), "SELECT value FROM plugin_data"), [[Value::Text("[3,2]".into())]]);
+    let commit = super::commit::unpack(&a.view.get(log(&store).last().unwrap()).unwrap().unwrap()).unwrap();
+    let Item::Mutation(m) = &commit.items[0] else { panic!("a change") };
+    assert!(matches!(&m.ops[..], [Op::PluginSet { .. }]), "{:?}", m.ops);
 }
 
 #[tokio::test]
@@ -1471,10 +1490,21 @@ async fn what_a_plugin_does_for_the_apps_ai_goes_through_the_drive_and_another_d
     assert_same(&devices);
     assert_eq!((a.job(&job), a.count("SELECT count(*) FROM plugin_data"), a.count("SELECT count(*) FROM sync_runs")), (None, 1, 0));
 
-    // Undone on the first, what the plugin did goes too, and the call can be had done again.
-    a.made(json!([{ "op": "undo", "mutation": ran["change"] }])).await.unwrap();
-    caught_up(&store, &devices).await;
-    assert_same(&devices);
+    // Undone on the first, what the plugin did goes too, and the call can be had done again; done again by the other as it undoes that,
+    // with what the plugin had set.
+    let undo = async |on: &Device, change: serde_json::Value| {
+        let undone = id();
+        let m = serde_json::from_value(json!({ "id": undone, "ops": [{ "op": "undo", "mutation": change }] })).unwrap();
+        crate::sync::mutate(State(on.st.clone()), on.session(), Json(m)).await.unwrap();
+        caught_up(&store, &devices).await;
+        assert_same(&devices);
+        json!(undone)
+    };
+    let undone = undo(a, ran["change"].clone()).await;
+    assert_eq!((b.job(&job).unwrap().0.as_str(), b.count("SELECT count(*) FROM plugin_data")), ("ready", 0));
+    let again = undo(b, undone).await;
+    assert_eq!(dump(a.db(), "SELECT value FROM plugin_data"), [[Value::Text(r#"{"name":"喝水"}"#.into())]]);
+    undo(a, again).await;
     assert_eq!((b.job(&job).unwrap().0.as_str(), b.count("SELECT count(*) FROM plugin_data")), ("ready", 0));
 
     // The drive out of reach as the plugin changes something, and its page gone before it answers: the change goes in before the end of

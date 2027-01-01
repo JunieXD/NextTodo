@@ -8,6 +8,7 @@ import type { Effect } from "../../api/types/Effect";
 import type { Folder } from "../../api/types/Folder";
 import type { FolderId } from "../../api/types/FolderId";
 import type { MutationId } from "../../api/types/MutationId";
+import type { PluginData } from "../../api/types/PluginData";
 import type { Prefs } from "../../api/types/Prefs";
 import type { Repeat } from "../../api/types/Repeat";
 import type { Role } from "../../api/types/Role";
@@ -82,8 +83,7 @@ function undoEffects(cx: Cx, id: MutationId) {
     return { cur, before, after, found, left };
   };
   let skip: number | undefined;
-  // What plugins keep, changed by a job's calls or as those were undone.
-  const keptToo = cx.keptToo || effects.some((e) => e.kind === "ai_job" && (e.before ?? e.after)!.plugins);
+  const keptToo = putsBackKept(cx.keptToo, effects);
   // As `Cx::undo`: undone by others than the plugin that made it, what went on in its hidden folders stays.
   const by = cx.pluginOf(id);
   const unseen = new Set(by && by.plugin !== cx.plugin ? by.hidden : []);
@@ -312,6 +312,10 @@ function checkCallsRest(cx: Cx, id: AiJobId) {
   if (cx.d.ai_jobs.get(id)?.state === "running") throw new Rejected("conflict", tr("插件动作正在执行，请稍后再撤销"));
 }
 
+/** As `puts_back_kept` in crates/server/src/mutate/undo.rs: whether undoing a change that did `effects` puts back what plugins keep too,
+ * for which the log has it whole: one made in a `run` of a plugin's action, and one that did a job's calls or undid them. */
+export const putsBackKept = (run: boolean, effects: Effect[]) => run || effects.some((e) => e.kind === "ai_job" && !!(e.before ?? e.after)!.plugins);
+
 /** As `Cx::undo_whole`: undoes change `id`, made by a plugin's action or taken before it, whoever made it, with what the plugin keeps. */
 function undoWhole(cx: Cx, id: MutationId) {
   const { plugin, keptToo } = cx;
@@ -324,6 +328,9 @@ type Kept = Extract<Effect, { kind: "plugin_data" | "plugin_badge" | "plugin_mar
 
 const ofPlugin = (e: Effect): e is Kept => e.kind === "plugin_data" || e.kind === "plugin_badge" || e.kind === "plugin_mark" || e.kind === "plugin_card";
 
+/** Whichever change set it. */
+const sameValue = (a: PluginData | null, b: PluginData | null) => (a && b ? same(a.value, b.value) : a === b);
+
 /** As `Cx::undo_kept`: puts back what `e` changed of what a plugin keeps, still as it left it, while the plugin is there and the
  * task it is on. */
 function undoKept(cx: Cx, e: Kept) {
@@ -331,7 +338,7 @@ function undoKept(cx: Cx, e: Kept) {
   if (!cx.d.plugins.get(of.plugin)?.package) return;
   if ("task" in of && !visibleTask(cx, of.task)) return;
   const cur = inPlaceOf(cx.d, e);
-  if (same(cur, e.after)) push(cx, { ...e, before: cur, after: e.before } as Kept);
+  if (e.kind === "plugin_data" ? sameValue(cur as PluginData | null, e.after) : same(cur, e.after)) push(cx, { ...e, before: cur, after: e.before } as Kept);
 }
 
 /** What a change made of a thing, undone a step at a time going backwards: the thing as it is now, before the step and

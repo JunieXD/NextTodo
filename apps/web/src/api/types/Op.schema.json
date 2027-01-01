@@ -1616,6 +1616,43 @@
       ]
     },
     {
+      "description": "As `plugin.set`, saying what it changes of the value there, which is to be the one change `rev` set still: else it is turned\ndown, `stale`, and nothing is changed (docs/design/plugins/data.md#只传改动).",
+      "type": "object",
+      "properties": {
+        "generation": {
+          "$ref": "#/$defs/FileId"
+        },
+        "key": {
+          "$ref": "#/$defs/DataKey"
+        },
+        "op": {
+          "type": "string",
+          "const": "plugin.patch"
+        },
+        "patch": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Edit"
+          }
+        },
+        "plugin": {
+          "$ref": "#/$defs/PluginId"
+        },
+        "rev": {
+          "$ref": "#/$defs/MutationId"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "plugin",
+        "generation",
+        "key",
+        "rev",
+        "patch"
+      ]
+    },
+    {
       "description": "Puts plugin `plugin`'s badge on `task`, or takes it off with `null`.",
       "type": "object",
       "properties": {
@@ -2420,6 +2457,66 @@
         "none",
         "line",
         "shadow"
+      ]
+    },
+    "Edit": {
+      "description": "One edit, of what is at `path`.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "add"
+            },
+            "path": {
+              "type": "string"
+            },
+            "value": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "path",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "remove"
+            },
+            "path": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "op": {
+              "type": "string",
+              "const": "replace"
+            },
+            "path": {
+              "type": "string"
+            },
+            "value": true
+          },
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "path",
+            "value"
+          ]
+        }
       ]
     },
     "Enabled": {

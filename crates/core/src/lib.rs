@@ -13,6 +13,7 @@ pub mod lunar;
 pub mod mentions;
 pub mod model;
 pub mod ops;
+pub mod patch;
 pub mod recap;
 pub mod reminders;
 pub mod reminding;

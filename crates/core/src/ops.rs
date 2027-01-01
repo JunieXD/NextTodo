@@ -14,6 +14,7 @@ use crate::model::{
     NewTasks, Occurrence, Opened, PauseNote, PluginId, PluginThemeId, QuickPrompts, RecapOf, Remind, RemindAt, Role, RunId, Show, SortBy,
     SortKey, Tag, TagStyles, TaskId, Theme, Time, TimeZone, Title, WeekStart, nullable, or_null, with_pin,
 };
+use crate::patch::Edit;
 use crate::tr;
 
 pub const MAX_OPS: usize = 1000;
@@ -35,7 +36,7 @@ pub struct Mutation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time: Option<Time>,
-    /// The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins/data.md).
+    /// The plugin that made it, as the app says (docs/design/plugins/data.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub plugin: Option<PluginId>,
@@ -291,6 +292,10 @@ pub enum Op {
         #[ts(type = "unknown")]
         value: serde_json::Value,
     },
+    /// As `plugin.set`, saying what it changes of the value there, which is to be the one change `rev` set still: else it is turned
+    /// down, `stale`, and nothing is changed (docs/design/plugins/data.md#只传改动).
+    #[serde(rename = "plugin.patch")]
+    PluginPatch { plugin: PluginId, generation: FileId, key: DataKey, rev: MutationId, patch: Vec<Edit> },
     /// Puts plugin `plugin`'s badge on `task`, or takes it off with `null`.
     #[serde(rename = "plugin.badge")]
     PluginBadge {

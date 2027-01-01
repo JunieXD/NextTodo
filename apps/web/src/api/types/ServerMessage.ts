@@ -16,4 +16,8 @@ export type ServerMessage = { "type": "changes", seq: number, changes: Array<Log
  * a copy may lack them, made while the server was too old to keep them, or before an upgrade set
  * some (docs/design/plugins.md#内置插件).
  */
-prefs?: Prefs, devices?: Array<Device>, plugins?: Array<Plugin>, } | { "type": "resync" } | { "type": "ack", id: MutationId, seq: number, } | { "type": "reject", id: MutationId, code: string, message: string, details?: JsonValue, } | { "type": "error" } & ErrorBody | { "type": "run", id: RunId, plugin: PluginId, action: ActionId, args: unknown, agent?: string, };
+prefs?: Prefs, devices?: Array<Device>, plugins?: Array<Plugin>, 
+/**
+ * In the first answer, to a page that takes patches: so does this, `plugin.patch` in its changes.
+ */
+patches?: boolean, } | { "type": "resync" } | { "type": "ack", id: MutationId, seq: number, } | { "type": "reject", id: MutationId, code: string, message: string, details?: JsonValue, } | { "type": "error" } & ErrorBody | { "type": "run", id: RunId, plugin: PluginId, action: ActionId, args: unknown, agent?: string, };

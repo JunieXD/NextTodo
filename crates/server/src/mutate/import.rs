@@ -144,7 +144,8 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
             return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
         }
         for d in data {
-            cx.put_own(None, d.clone())?;
+            // Set by a change of the account it is from.
+            cx.put_own(None, PluginData { rev: None, ..d.clone() })?;
         }
         for b in import.plugin_badges.iter().filter(|b| b.plugin == p.id) {
             cx.put_own(None, b.clone())?;

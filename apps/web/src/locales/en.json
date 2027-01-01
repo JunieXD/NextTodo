@@ -2836,6 +2836,7 @@
   "该插件应仅在一台设备上运行，否则多台设备将重复执行": "This plugin should run on one device only; otherwise each device does the same work",
   "该插件无可退回的版本": "This plugin has no earlier version to roll back to",
   "该插件由服务端运行，仅可在所有设备上启用（all）或停用（none）": "The server runs this plugin, so it is only on everywhere (all) or off (none)",
+  "该数据已被其他改动修改，请重新读取后再试": "Another change has modified this data. Read it again, then retry",
   "该文件夹中已有先开启同步的设备上传的数据，将以其为准：开启后这台设备上的数据将全部替换为该数据，不合并。": "This folder already holds data from a device that turned on sync first, and that data wins: turning it on replaces all data on this device with it, without merging.",
   "该文件夹已删除、归档或不再共享，恢复前改用默认位置，也可另选其他文件夹。": "This folder was deleted, archived or is no longer shared. The default place is used until it's back, or pick another.",
   "该日历仅保存在这台设备上。": "This calendar is on this device only.",

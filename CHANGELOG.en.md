@@ -2,6 +2,14 @@
 
 A section for each release, the latest first, and before them "Unreleased", for what the next one brings; the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## Unreleased
+
+### Improvements
+
+#### Accounts and sync
+
+- With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
+
 ## 1.10.1596 · 2027-01-01
 
 ### New features

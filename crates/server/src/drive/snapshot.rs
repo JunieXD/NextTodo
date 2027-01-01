@@ -192,6 +192,8 @@ const DIFFERS: &[(&str, &[&str])] = &[
     ("users", &["username", "display_name", "is_admin", "created_at"]),
     ("files", &["created_at", "release"]),
     ("mutations", &["seq", "hidden", "packed"]),
+    // A snapshot of an app from before it has none.
+    ("plugin_data", &["rev"]),
 ];
 
 /// Reads each table of the database `schema` as far as every device has the same of it at the same commit.

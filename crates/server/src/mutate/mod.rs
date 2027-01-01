@@ -50,6 +50,7 @@ pub(crate) use check::{at_times, both_due, check_completion_date};
 pub use done::Done;
 pub use import::{Import, import, with_ids};
 pub use jobs::{asked, calls_ended, failed, job_change, report_written, started, step};
+pub(crate) use undo::puts_back_kept;
 
 /// Who is making the change.
 pub struct Actor<'a> {
@@ -136,8 +137,9 @@ pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<A
         return Err(ApiError::conflict(tr!("改动 ID 重复")));
     }
     // Once it is kept no longer only the receipt is left, though others it was shared with may still have it.
-    let effects = effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default();
-    Ok(Some(Applied { seq, effects: log::current(c, actor.user, effects)? }))
+    let mut effects: Vec<Effect> = effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default();
+    log::told(c, actor.user, effects.iter_mut(), false)?;
+    Ok(Some(Applied { seq, effects }))
 }
 
 /// What `user` was given of what mutation `id` did, while it is kept.
@@ -147,7 +149,9 @@ pub(crate) fn delivered(c: &Connection, user: &str, id: MutationId) -> Result<Ve
         params![id, user],
         |r| r.get(0),
     )?;
-    Ok(log::current(c, user, effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default())?)
+    let mut effects: Vec<Effect> = effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default();
+    log::told(c, user, effects.iter_mut(), false)?;
+    Ok(effects)
 }
 
 /// The day and time on the device that made `m` (docs/api.md#改动): as given with it, or with a task
@@ -303,10 +307,19 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
 /// it, and returns its sequence number. Those who joined or left a shared folder download everything again
 /// from it on. Its ops go in as they went (`Done::ops`).
 pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
-    record_as(c, actor, id, ops, done, now, None)
+    record_as(c, actor, id, ops, done, now, Logged::Made)
 }
 
-/// `record`, with sequence number `seq` rather than the next: the one it had, made again as it was (drive/unsent.rs).
+/// How a change goes into the log.
+pub(crate) enum Logged {
+    /// As it is made on the data here, which the changes stay on in the order they are logged.
+    Made,
+    /// As the drive has it, the same on every device: with sequence number `seq`, the one it had where it is made again as it was
+    /// (drive/unsent.rs), or the next.
+    Replayed { seq: Option<i64> },
+}
+
+/// `record`, as `how` says.
 pub(crate) fn record_as(
     c: &Connection,
     actor: &Actor,
@@ -314,7 +327,7 @@ pub(crate) fn record_as(
     ops: &[Op],
     done: &Done,
     now: i64,
-    seq: Option<i64>,
+    how: Logged,
 ) -> Result<Recorded, ApiError> {
     let mut ops = done.ops(ops);
     let effects = done.effects();
@@ -326,10 +339,18 @@ pub(crate) fn record_as(
     let hidden = hidden(c, actor.user, &effects)?;
     let hidden = (!hidden.is_empty()).then(|| serde_json::to_string(&hidden)).transpose()?;
     let mut logged = effects.clone();
-    // Not where an agent had the plugin do it, which undoing takes back with what the plugin keeps.
-    if actor.plugin.is_some() && actor.via.is_none() {
-        log::keys_alone(&mut ops, &mut logged);
+    for effect in &mut logged {
+        if let Effect::PluginData(Change::Created(d) | Change::Updated { after: d, .. }) = effect
+            && ops.iter().any(|op| matches!(op, Op::PluginSet { plugin, key, .. } if *plugin == d.plugin && *key == d.key))
+        {
+            d.rev = Some(id);
+            store::set_rev(c, actor.user, d, id)?;
+        }
     }
+    if !puts_back_kept(actor.plugin.is_some() && actor.via.is_some(), &effects) {
+        log::keys_alone(&mut ops, &mut logged, matches!(how, Logged::Made));
+    }
+    let seq = if let Logged::Replayed { seq } = how { seq } else { None };
     c.execute(
         "INSERT INTO mutations (seq, id, owner_id, token_id, actor, plugin, created_at, hidden, packed)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
@@ -485,6 +506,7 @@ impl<'a> Cx<'a> {
             Op::PluginRollback { plugin, generation } => self.plugin_rollback(plugin, *generation),
             Op::PluginRemove { plugin, keep_data } => self.plugin_remove(plugin, *keep_data),
             Op::PluginSet { plugin, generation, key, value } => self.plugin_set(plugin, *generation, key, value),
+            Op::PluginPatch { plugin, generation, key, rev, patch } => self.plugin_patch(plugin, *generation, key, *rev, patch),
             Op::PluginBadge { plugin, generation, task, badge } => self.plugin_badge(plugin, *generation, *task, badge.as_ref()),
             Op::PluginMark { plugin, generation, day, mark } => self.plugin_mark(plugin, *generation, day, mark.as_ref()),
             Op::PluginCard { plugin, generation, name, card } => self.plugin_card(plugin, *generation, name, card.as_ref()),

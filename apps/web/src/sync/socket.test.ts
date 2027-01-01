@@ -394,3 +394,17 @@ test("a run is answered once the server took the changes made in it, or turned o
   stop();
   socket.stop();
 });
+
+test("told of a change to another value than is here, it connects anew, to be told whole values", async () => {
+  const store = new Store("me", Store.empty(), { save: async () => true, send() {}, uploaded: () => true, awaiting() {}, dropped() {}, rejected() {}, arrived() {}, confirmed() {} });
+  const socket = new Socket(store, { url: (patches) => `ws://server?patches=${patches}`, user: "me", resync: async () => {}, signedOut() {}, status() {} });
+  socket.start();
+  onTestFinished(() => socket.stop());
+  await settled();
+  made[0].onopen?.();
+  const at = { plugin: "file/habits", key: "days", value: null };
+  const effects = [{ kind: "plugin_data", before: { ...at, rev: "a" }, after: { ...at, rev: "b", patch: [] } }];
+  made[0].onmessage?.({ data: JSON.stringify({ type: "changes", seq: 1, changes: [{ seq: 1, id: "b", user: "me", actor: null, plugin: null, effects, created_at: 0 }] }) });
+  await settled();
+  expect([made.map((s) => s.url), made[0].closed]).toEqual([["ws://server?patches=true", "ws://server?patches=false"], true]);
+});

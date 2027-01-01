@@ -60,6 +60,11 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "conflict", message)
     }
 
+    /// A patch over what is not there any more: the change is to say the whole value (docs/design/plugins/data.md#只传改动).
+    pub fn stale() -> Self {
+        Self::new(StatusCode::CONFLICT, "stale", tr!("该数据已被其他改动修改，请重新读取后再试"))
+    }
+
     /// A sign-in to a server with no account yet: the first administrator is to be made.
     pub fn setup_needed() -> Self {
         Self::new(StatusCode::CONFLICT, "setup_needed", tr!("服务器尚无账号，请先创建管理员"))

@@ -23,6 +23,8 @@ export class Rejected extends UserError {
 }
 
 export interface Context {
+  /** The change's id, unless it is only tried. */
+  id?: MutationId;
   /** The user making the change. */
   me: string;
   /** The plugin making it, which may change its own folders (docs/design/plugins/folders.md). */

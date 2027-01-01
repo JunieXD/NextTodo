@@ -60,7 +60,7 @@ pub struct LogEntry {
     user: String,
     /// The API token's name; `null` for a user's own devices.
     actor: Option<String>,
-    /// The plugin that made it, through `nt.apply`.
+    /// The plugin that made it.
     plugin: Option<PluginId>,
     effects: Vec<Effect>,
     /// Where in `effects` what went on in plugins' hidden folders is, which only the plugins are told of
@@ -84,12 +84,13 @@ pub async fn changes(
     query: Result<Query<Since>, QueryRejection>,
 ) -> Result<Json<Changes>, ApiError> {
     let Query(Since { since }) = query.map_err(|e| ApiError::invalid(e.body_text(), Some("since".into())))?;
-    st.db.call(move |c| changes_since(c, &auth.user_id, since)).await.map(Json)
+    st.db.call(move |c| changes_since(c, &auth.user_id, since, false)).await.map(Json)
 }
 
 /// The changes `viewer` is to see after `since`, or a `resync` error when they are no longer kept, or
-/// the user has joined or left a shared folder since, or `since` is of another history, a number not given yet.
-pub fn changes_since(c: &Connection, viewer: &str, since: i64) -> Result<Changes, ApiError> {
+/// the user has joined or left a shared folder since, or `since` is of another history, a number not given yet. `patches`, whether they take
+/// what plugins' changes changed of a value in place of it (`log::told`).
+pub fn changes_since(c: &Connection, viewer: &str, since: i64, patches: bool) -> Result<Changes, ApiError> {
     // One read: the `delete-user` command may write between two, past the point it has copies download
     // everything again (docs/design.md#账号).
     let c = &c.unchecked_transaction()?;
@@ -106,14 +107,14 @@ pub fn changes_since(c: &Connection, viewer: &str, since: i64) -> Result<Changes
     let rows = stmt.query_map(params![viewer, since], |r| {
         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, String>(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
     })?;
-    let mut changes = Vec::new();
+    let mut changes: Vec<LogEntry> = Vec::new();
     for row in rows {
         let (seq, id, user, actor, plugin, effects, created_at, all, hidden) = row?;
         let effects: Vec<Effect> = serde_json::from_str(&effects)?;
         let hidden = mutate::hidden_seen(&effects, all, hidden)?;
-        let effects = log::current(c, viewer, effects)?;
         changes.push(LogEntry { seq, id, user, actor, plugin, effects, hidden, created_at });
     }
+    log::told(c, viewer, changes.iter_mut().flat_map(|entry| &mut entry.effects), patches)?;
     Ok(Changes { seq: latest, changes })
 }
 

@@ -16,7 +16,7 @@ export type Mutation = { id: MutationId, ops: Array<Op>,
  */
 today?: Date, time?: Time, 
 /**
- * The plugin that made it, through `nt.apply`, as the app says (docs/design/plugins/data.md).
+ * The plugin that made it, as the app says (docs/design/plugins/data.md).
  */
 plugin?: PluginId, 
 /**

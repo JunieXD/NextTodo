@@ -14,6 +14,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Device } from "../api/types/Device";
 import type { Plugin } from "../api/types/Plugin";
+import type { PluginData } from "../api/types/PluginData";
 import type { PluginId } from "../api/types/PluginId";
 import type { RunId } from "../api/types/RunId";
 import type { Prefs } from "../api/types/Prefs";
@@ -22,8 +23,10 @@ import type { TaskId } from "../api/types/TaskId";
 import type { AiJobId } from "../api/types/AiJobId";
 import { MAX_BYTES, Rejected, apply, hiddenIn, localOf } from "../domain/apply";
 import { lastDone } from "../domain/apply/records";
-import { type Base, type Data, copy, completionKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
+import { putsBackKept } from "../domain/apply/undo";
+import { type Base, type Data, copy, completionKey, dataKey, emptySnapshot, fromSnapshot, replay, toSnapshot } from "../domain/data";
 import { Board, cmp, nowOf, shown, turned } from "../domain/board";
+import { diff, fits, whole } from "../domain/patch";
 import { tr } from "../i18n";
 
 /** A change made here, with when it was made, so that applying it again gives the same times. */
@@ -127,6 +130,7 @@ const APART: Record<Op["op"], boolean> = {
   "plugin.rollback": false,
   "plugin.remove": false,
   "plugin.set": true,
+  "plugin.patch": true,
   "plugin.badge": true,
   "plugin.mark": true,
   "plugin.card": true,
@@ -168,6 +172,20 @@ function passes(m: Mutation, { alone, names, owners }: WithFiles) {
   return !after && !names.some((id) => text.includes(id));
 }
 
+/** From how long on, in characters, what a plugin sets may go as what that changes. */
+const PATCHED_FROM = 1000;
+
+/** The keys of plugins' data `m` sets. */
+const setBy = (m: Mutation) => m.ops.flatMap((op) => (op.op === "plugin.set" ? [dataKey(op.plugin, op.key)] : []));
+
+/** What a change did, without what plugins set, as in the server's log: not where undoing puts that back (`putsBackKept`). */
+const keysAlone = (effects: Effect[]): Effect[] =>
+  effects.map((e) => {
+    if (e.kind !== "plugin_data") return e;
+    const alone = (d: PluginData | null) => d && { plugin: d.plugin, key: d.key, value: null, ...(d.rev && { rev: d.rev }) };
+    return { ...e, before: alone(e.before), after: alone(e.after) };
+  });
+
 export class Store {
   private readonly base: Data;
   private seq: number;
@@ -187,6 +205,11 @@ export class Store {
   private lastSave = Promise.resolve(true);
   /** Changes made here that the server turned down, or this device withdrew. */
   private readonly turnedDown = new Set<MutationId>();
+  /** Whether the server connected to takes patches (docs/design/plugins/data.md#只传改动), and the changes sent to it as such, or turned down
+   * as of another value by then, to go as they are. */
+  private patches = false;
+  private patched = new Set<MutationId>();
+  private readonly stale = new Set<MutationId>();
   /** The numbers the server gave changes of the outbox that are still to arrive. */
   private readonly acks = new Map<MutationId, number>();
   /** The folders others share with the user that each change of the outbox changed something in, with their names, as
@@ -279,9 +302,11 @@ export class Store {
     return { ready, waiting };
   }
 
-  /** The connection has caught up: everything still unconfirmed that can go goes again. */
-  connected() {
+  /** The connection has caught up, to a server that takes `patches` or not: everything still unconfirmed that can go goes again. */
+  connected(patches = false) {
+    this.patches = patches;
     this.released = new Set();
+    this.patched = new Set();
     this.flush();
   }
 
@@ -289,16 +314,25 @@ export class Store {
    * uploaded, or one it waited for confirmed. */
   flush = () => {
     const { ready, waiting } = this.sendable();
+    // The plugins' keys patches are on their way to. One may be turned down, another value being there by then, and go again, with those after
+    // it, which are of what it makes. What sets such a key whole, or takes it away, waits for the answer: taken first, it would end up under it.
+    const patching = new Set<string>();
     for (const m of ready) {
-      if (this.released.has(m.id)) continue;
-      this.released.add(m.id);
-      this.hooks.send(m);
+      const keys = setBy(m);
+      if (!this.released.has(m.id)) {
+        const to = this.patches ? this.asPatch(m) : m;
+        if (to === m && keys.some((key) => patching.has(key))) continue;
+        if (to !== m) this.patched.add(m.id);
+        this.released.add(m.id);
+        this.hooks.send(to);
+      }
+      if (this.patched.has(m.id)) for (const key of keys) patching.add(key);
     }
     if (waiting) this.hooks.awaiting(waiting, false);
   };
 
   /** Makes a change here at once and queues it for the server. Throws `Rejected` when it cannot
-   * apply, in which case nothing is queued. `plugin` made it, through `nt.apply`. Made in `run` of a plugin's action
+   * apply, in which case nothing is queued. `plugin` made it, should one have. Made in `run` of a plugin's action
    * for an agent, it is answered once this stands with the server (`settled`); the server hears of the run only
    * with `plugin`, to say whose run it was. */
   commit(ops: Op[], plugin?: PluginId, run?: RunId): { id: MutationId; effects: Effect[] } {
@@ -417,16 +451,17 @@ export class Store {
   };
 
   /** Changes from the server, in order, up to `seq`, and on connecting the account's settings, devices
-   * and plugins as of it. */
-  receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}) {
+   * and plugins as of it. Whether they are taken: not where one says what it changed of another value than is here. */
+  receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}): boolean {
+    if (!fits(this.base, entries.flatMap((e) => e.effects))) return false;
     const mine = new Set(this.outbox.map((p) => p.mutation.id));
     const arrived = new Set(entries.map((e) => e.id));
     // Told of before: made again on what other devices changed (docs/local/drive.md#先存本机).
     const again = new Set(entries.filter((e) => this.log.has(e.id)).map((e) => e.id));
     const before = toSnapshot(this.base);
     for (const e of entries) {
-      replay(this.base, e.effects);
-      this.remember(e.id, e.effects, e.plugin, e.hidden ?? []);
+      replay(this.base, whole(this.base, e.effects));
+      this.remember(e.id, putsBackKept(!!e.plugin && !!e.actor, e.effects) ? e.effects : keysAlone(e.effects), e.plugin, e.hidden ?? []);
     }
     if (prefs) this.base.prefs = prefs;
     if (devices) this.base.devices = new Map(devices.map((d) => [d.id, d]));
@@ -451,6 +486,19 @@ export class Store {
     if (others.length) this.hooks.arrived(others);
     if (entries.length) for (const f of this.hearing) f(entries, before, toSnapshot(this.base));
     this.flush();
+    return true;
+  }
+
+  /** `m` as it goes to a server that takes patches: what a plugin sets a key to as what that changes, where that is little. */
+  private asPatch(m: Mutation): Mutation {
+    const [op] = m.ops;
+    if (m.ops.length !== 1 || op.op !== "plugin.set" || this.stale.has(m.id)) return m;
+    const was = this.local.get(m.id)?.find((e) => e.kind === "plugin_data")?.before;
+    const long = JSON.stringify(op.value).length;
+    if (!was?.rev || long < PATCHED_FROM) return m;
+    const { value, ...of } = op;
+    const patch = diff(was.value, value);
+    return JSON.stringify(patch).length * 2 < long ? { ...m, ops: [{ ...of, op: "plugin.patch", rev: was.rev, patch }] } : m;
   }
 
   /** The server has a change, as of `seq`. Usually the change itself arrives next as `changes`,
@@ -474,6 +522,13 @@ export class Store {
       this.released.delete(id);
       this.hooks.awaiting(pending.mutation, true);
       return;
+    }
+    if (error.code === "stale") {
+      // Set elsewhere meanwhile: again, whole.
+      this.stale.add(id);
+      this.patched.delete(id);
+      this.released.delete(id);
+      return this.flush();
     }
     const unshared = [...(this.sources.get(id) ?? [])].find(([f]) => !this.base.shares.has(f))?.[1];
     this.outbox = this.outbox.filter((p) => p !== pending);
@@ -515,7 +570,7 @@ export class Store {
   }
 
   private context(p: Pending) {
-    return { me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf,
+    return { id: p.mutation.id, me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf,
       lastDone: (t: Task, record: (c: Completion) => Completion | undefined) => this.lastDone(t, p.mutation.id, p.mutation.plugin, record) };
   }
 

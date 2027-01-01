@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use nexttodo_core::model::{AiUse, BuiltIn, Change, DataKey, Enabled, FileId, Plugin, PluginId};
+use nexttodo_core::model::{AiUse, BuiltIn, Change, DataKey, Enabled, FileId, MutationId, Plugin, PluginData, PluginId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::columns::{Json, columns, json_text, names, put, row};
@@ -122,6 +122,12 @@ pub fn plugins_keeping(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Plug
     c.prepare("SELECT plugin_id FROM plugin_data WHERE owner_id = ?1 UNION SELECT plugin FROM folders WHERE owner_id = ?1 AND access = 'hidden' ORDER BY 1")?
         .query_map([owner], |r| r.get(0))?
         .collect()
+}
+
+/// Change `id` set what is under `d`'s key now.
+pub fn set_rev(c: &Connection, owner: &str, d: &PluginData, id: MutationId) -> rusqlite::Result<()> {
+    c.execute("UPDATE plugin_data SET rev = ?4 WHERE owner_id = ?1 AND plugin_id = ?2 AND key = ?3", params![owner, d.plugin, d.key, id])?;
+    Ok(())
 }
 
 /// How much plugin `plugin` keeps under keys other than `key`, as `PluginData::size` counts it.

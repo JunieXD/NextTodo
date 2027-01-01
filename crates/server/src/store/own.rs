@@ -69,19 +69,21 @@ columns!(NextOrder { task as "task_id", sort_key });
 /// Its value has a text of its own, by which its size counts.
 impl Columns for PluginData {
     fn names() -> Vec<&'static str> {
-        vec!["plugin_id", "key", "value"]
+        vec!["plugin_id", "key", "value", "rev"]
     }
 
     fn read(r: &Row, i: &mut usize) -> rusqlite::Result<Self> {
         let (plugin, key, at) = (one(r, i)?, one(r, i)?, *i);
         let value: String = one(r, i)?;
-        Ok(PluginData { plugin, key, value: serde_json::from_str(&value).map_err(|e| invalid(at, e))? })
+        let value = serde_json::from_str(&value).map_err(|e| invalid(at, e))?;
+        Ok(PluginData { rev: one(r, i)?, ..PluginData::new(plugin, key, value) })
     }
 
     fn bind(&self, to: &mut Bind) -> rusqlite::Result<()> {
         to(&self.plugin)?;
         to(&self.key)?;
-        to(&self.text())
+        to(&self.text())?;
+        to(&self.rev)
     }
 }
 

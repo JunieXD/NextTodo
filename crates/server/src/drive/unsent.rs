@@ -148,7 +148,7 @@ pub(super) fn count(c: &Connection) -> rusqlite::Result<usize> {
 
 /// The first `most` changes made here and not in the drive yet, as they go into a commit.
 pub(super) fn first(c: &Connection, most: usize) -> rusqlite::Result<Vec<Item>> {
-    c.prepare_cached("SELECT item FROM unsent ORDER BY n")?.query_map([], item)?.take(most).collect()
+    c.prepare_cached("SELECT item FROM unsent ORDER BY n")?.query_map([], |r| Ok(item(r)?.sent()))?.take(most).collect()
 }
 
 /// How many numbers are left of those set aside for this device (docs/local/drive.md#编号).
@@ -189,7 +189,7 @@ pub(super) fn advance(c: &mut Connection, coming: Coming, now: i64) -> Result<Ve
     let items = || coming.commits.iter().flat_map(|commit| &commit.items);
     // As far as they are the next of these, as they are here, they are here already.
     let others = |i: &&Item| !rests_on_nothing(i);
-    let lead = items().filter(others).zip(&mine).take_while(|(i, u)| as_is(i) == as_is(&u.item)).count();
+    let lead = items().filter(others).zip(&mine).take_while(|(i, u)| as_is(i) == as_is(&u.item.clone().sent())).count();
     if aside(c)? {
         return written(c, coming, mine, None, now);
     }

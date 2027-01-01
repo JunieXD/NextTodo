@@ -348,8 +348,7 @@ impl Cx<'_> {
                 self.numbers.entry(before.id).or_insert(before.number);
             }
         }
-        // What plugins keep, changed by a job's calls or as those were undone.
-        let kept_too = self.kept_too || seen.iter().any(|e| matches!(e, Effect::AiJob(c) if of_calls(c)));
+        let kept_too = puts_back_kept(self.kept_too, &seen);
         // A folder it made goes empty, in turn, freeing its name for one it deleted. Holding what was put
         // in it since, it waits for the end: what it made goes in turn before, what else stays, and the
         // folder with that.
@@ -779,10 +778,14 @@ impl Cx<'_> {
     }
 }
 
-/// Whether `change` is to a job plugins have something to do of.
-fn of_calls(change: &Change<Box<AiJob>>) -> bool {
-    let (Change::Created(j) | Change::Deleted(j) | Change::Updated { before: j, .. }) = change;
-    j.plugins.is_some()
+/// Whether undoing a change that did `effects` puts back what plugins keep too, for which the log has it whole (log::keys_alone): one made
+/// in a `run` of a plugin's action, and one that did a job's calls or undid them.
+pub(crate) fn puts_back_kept(run: bool, effects: &[Effect]) -> bool {
+    let of_calls = |change: &Change<Box<AiJob>>| {
+        let (Change::Created(j) | Change::Deleted(j) | Change::Updated { before: j, .. }) = change;
+        j.plugins.is_some()
+    };
+    run || effects.iter().any(|e| matches!(e, Effect::AiJob(change) if of_calls(change)))
 }
 
 /// Why what came of a job isn't undone now: its calls are being done.

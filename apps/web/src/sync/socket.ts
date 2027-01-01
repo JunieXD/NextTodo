@@ -11,13 +11,14 @@ import { tr } from "../i18n";
 import { appLog } from "../app-log";
 import { AppSocket } from "./app-socket";
 import * as older from "./older";
+import { PackedSocket } from "./packed";
 import type { Store } from "./store";
 
 export type Connection = "connecting" | "online" | "offline";
 
 export interface SocketOptions {
-  /** `ws://` or `wss://` URL of `/api/v1/sync`, as of each connection. */
-  url(): string;
+  /** `ws://` or `wss://` URL of `/api/v1/sync`, as of each connection, `patches` taken or not (docs/design/plugins/data.md#只传改动). */
+  url(patches: boolean): string;
   /** For apps that sign in with a token; the web app's cookie goes along by itself. */
   token?: string;
   /** Whose local copy this is: the server refuses the connection if someone else is signed in. */
@@ -46,10 +47,12 @@ const LAST_PATIENCE = 10 * 60_000;
 const AWAY_MS = 30_000;
 
 export class Socket {
-  private ws: WebSocket | WorkerSocket | AppSocket | null = null;
+  private ws: PackedSocket | WorkerSocket | AppSocket | null = null;
   /** Waiting to connect: until the server may be sent to, or looked for elsewhere. */
   private waiting = false;
   private synced = false;
+  /** Whether patches are asked for. */
+  private patches = true;
   /** The last try failed, and is told of until one connects. */
   private offline = false;
   private retry = FIRST_RETRY;
@@ -173,7 +176,7 @@ export class Socket {
       this.offline = false;
       this.connect();
       // Not one still to be answered, which is given up by itself; nor one within the app, which no network is between.
-    } else if (stale && this.synced && this.ws instanceof WebSocket) this.reconnect();
+    } else if (stale && this.synced && this.ws instanceof PackedSocket) this.reconnect();
   };
 
   private connect() {
@@ -207,7 +210,7 @@ export class Socket {
   }
 
   private open() {
-    const ws = webLocal ? new WorkerSocket() : app === "desktop" && connectedLocally() ? new AppSocket() : new WebSocket(this.opts.url());
+    const ws = webLocal ? new WorkerSocket() : app === "desktop" && connectedLocally() ? new AppSocket() : new PackedSocket(this.opts.url(this.patches));
     this.ws = ws;
     this.announced = [];
     this.inSight = true;
@@ -258,11 +261,17 @@ export class Socket {
   private handle(msg: ServerMessage) {
     switch (msg.type) {
       case "changes":
-        this.store.receive(
-          msg.changes.map((e) => ({ ...e, effects: older.effects(e.effects) })),
-          msg.seq,
-          { prefs: msg.prefs, devices: msg.devices?.map(older.device), plugins: msg.plugins },
-        );
+        if (
+          !this.store.receive(
+            msg.changes.map((e) => ({ ...e, effects: older.effects(e.effects) })),
+            msg.seq,
+            { prefs: msg.prefs, devices: msg.devices?.map(older.device), plugins: msg.plugins },
+          )
+        ) {
+          // Not to be, the server telling them in the order they were made: told whole from now on, the copy here is right again.
+          this.patches = false;
+          return this.reconnect();
+        }
         if (!this.synced) {
           // Caught up: everything still unconfirmed goes again, in order. The server knows the
           // ids, so a change that did arrive before is not applied twice.
@@ -274,7 +283,7 @@ export class Socket {
           this.tries = 0;
           this.logged = undefined;
           this.opts.status("online");
-          this.store.connected();
+          this.store.connected(msg.patches === true);
           this.serve();
           this.sight();
         }

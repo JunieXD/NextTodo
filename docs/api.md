@@ -283,6 +283,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `plugin.rollback` | `plugin`、`generation` | 把插件 `plugin` [退回上一个版本](design/plugins/install.md)：换回 `previous` 的包，插件的数据、小标签、日历上的标记和卡片换成更新前的（小标签只回到还看得到的事项上），数据的代换成 `generation`（客户端新生成的 ID，同现在的代返回 400），之后不再自动更新到退掉的版本。没装返回 404，没有上一个版本返回 409。不进改动记录，不能撤销 |
 | `plugin.remove` | `plugin`、`keep_data?` | 删掉装上的插件和它的小标签、日历上的标记、卡片，包没人用了，按时清理；它的数据一起删掉，`keep_data` 为 `true` 时留着，重新安装后接着用。没装的只删留着的数据（`keep_data` 时什么都不做），内置插件返回 400。不进改动记录，不能撤销 |
 | `plugin.set` | `plugin`、`generation`、`key`、`value` | 在装上的插件 `plugin` 的数据里把键 `key`（1 到 200 个字）设为 JSON 值 `value`，`null` 删掉这个键。`generation` 是写的时候插件的[数据的代](design/plugins/data.md)（包的 `generation`），不对的返回 409；没装返回 404；键和值合起来超过 1 MB 返回 400。不进改动记录，不能撤销 |
+| `plugin.patch` | `plugin`、`generation`、`key`、`rev`、`patch` | 同 `plugin.set`，只说改了哪里：`patch` 是 [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902)，只用 `add`、`remove`、`replace`，改的是 `rev` 那次改动写下的值（`/snapshot` 和[变化](#变化)里的 `rev`）。现在的值不是它写的，或者已经没有了，返回 409 `stale`，什么也没改；路径不存在的返回 400。见[只传改动](design/plugins/data.md#只传改动) |
 | `plugin.badge` | `plugin`、`generation`、`task`、`badge` | 给看得到的事项 `task` 加插件 `plugin` 的小标签 `{text, color, place?, html?, rank?, times?}`，`text` 1 到 8 个字、一行，`color` 是 `primary`、`error`、`warn`、`neutral`，`place` 为 `title` 时显示在事项行的标题后面，`end` 在行的最右边，`below` 在行下面一条，不给是同标签一起（较旧的服务端不认识 `place`，存下的小标签同标签一起），`html` 是插件自己画的样子，1 到 1024 字节，画之前净化，见[事项上的内容](design/plugins/runtime.md#事项上的内容)，`rank` 是用户按这个插件排序时用的整数（32 位），小的在前（[筛选和排序](design/plugins/runtime.md)），`times` 是重复事项的每一次写的字 `{截止日期: 文字}`，1 到 60 天；`badge` 为 `null` 时去掉。`generation` 同 `plugin.set`。事项看不到返回 404。不进改动记录，不能撤销；撤销删除事项时它的小标签不跟着回来 |
 | `plugin.mark` | `plugin`、`generation`、`day`、`mark` | 在日历的 `day`（`YYYY-MM-DD`）上加插件 `plugin` 的标记 `{text, color}`，`text` 1 到 4 个字、一行，`color` 同小标签；`mark` 为 `null` 时去掉。每个插件最多 2000 天，再多的拒绝。`generation` 同 `plugin.set`。不进改动记录，不能撤销 |
 | `plugin.card` | `plugin`、`generation`、`name`、`card` | 发布插件 `plugin` 名为 `name`（1 到 32 个字）的[卡片](design/plugins/runtime.md#卡片) `{title, text, value?, progress?, html?, later?, tasks?}`，`title` 1 到 20 个字、一行，`text` 1 到 200 个字，`value` 1 到 12 个字、一行，`progress` 是 0 到 1 的数，`html` 是插件自己画的样子，1 到 16384 字节，画之前净化，`later` 是之后的样子 `[{at, title, text, value?, progress?, html?}]`，1 到 12 个，`at` 是 Unix 毫秒，从早到晚，`tasks` 是它的事项的 ID，最多 40 个；`card` 为 `null` 时去掉。每个插件最多 8 张，再多的拒绝。`generation` 同 `plugin.set`。不进改动记录，不能撤销 |
@@ -321,7 +322,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
   { "kind": "dependency", "before": null, "after": { "before": "…", "after": "…", "created_at": … } } ]
 ```
 
-`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?, scope?, auto_update?, ai?}`，`package` 是装上的插件的包，`scope` 是它能读写的文件夹，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value}`；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color, place?, html?, rank?, times?}`，事项删掉时随之删除；只有加它的用户收到）、`plugin_mark`（插件在日历上一天的标记 `{plugin, day, text, color}`；只有加它的用户收到）、`plugin_card`（插件发布的一张卡片 `{plugin, name, title, text, value?, progress?, html?, later?, tasks?}`；只有发布它的用户收到）、`reminder_handle`（这个用户在一个事项上处理提醒的记录 `{task, at, until?, asked?}`，事项完成或删掉时随之删除；只有这个用户收到）、`next_order`（这个用户在“接下来”里排的一个事项 `{task, sort_key}`，事项删掉时随之删除；只有这个用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, note?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它，`note` 是用户写的备注；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again, deleted?}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；`deleted` 为 `true` 是删除了的记录，不再算数、不显示，没删除的不写；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update`、`completion.delete`、`completion.restore` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名、用户名的人（修改）。
+`kind` 是 `folder`、`task`、`dependency`、`completion`、`attachment`、`ai_job`、`share`、`person`、`prefs`（这个用户[跟着账号的设置](ui/settings.md#跟着账号的设置)，只有修改）、`plugin`（这个用户的一个插件在哪里启用 `{id, on, package?, scope?, auto_update?, ai?}`，`package` 是装上的插件的包，`scope` 是它能读写的文件夹，同[插件](data-model.md#plugins)；只有这个用户收到）、`plugin_data`（插件存的一个键 `{plugin, key, value, rev?}`，`rev` 是用 `plugin.set` 写下这个值的改动的 ID；一批里同一个键改了几次的，值只在最后一次里给，前面的是 `null`；同步连接上可能不给值，给改了哪里 `patch`，见[只传改动](design/plugins/data.md#只传改动)；只有这个用户收到）、`plugin_badge`（插件在一个事项上的小标签 `{plugin, task, text, color, place?, html?, rank?, times?}`，事项删掉时随之删除；只有加它的用户收到）、`plugin_mark`（插件在日历上一天的标记 `{plugin, day, text, color}`；只有加它的用户收到）、`plugin_card`（插件发布的一张卡片 `{plugin, name, title, text, value?, progress?, html?, later?, tasks?}`；只有发布它的用户收到）、`reminder_handle`（这个用户在一个事项上处理提醒的记录 `{task, at, until?, asked?}`，事项完成或删掉时随之删除；只有这个用户收到）、`next_order`（这个用户在“接下来”里排的一个事项 `{task, sort_key}`，事项删掉时随之删除；只有这个用户收到）或 `device`（这个用户的一个 App 或浏览器 `{id, name, app, kind, pin, alias?, note?, locked, request?}`，字段见[设备](data-model.md#devices)，`alias` 是用户起的名字，显示时用它，`note` 是用户写的备注；只有网页和桌面 App 能[远程锁定](design.md#远程锁定和解锁)）。`before` 为空表示新建，`after` 为空表示删除，都不为空表示修改。`completion` 是重复事项的一条[完成记录](design/repeat.md#重复) `{task_id, due, done, again, deleted?}`，`again` 是同一次（同一个 `due`）在这一回以前完成过几回，通常是 0；`deleted` 为 `true` 是删除了的记录，不再算数、不显示，没删除的不写；和 `dependency` 一样只有新建和删除，由完成重复的事项、删除事项和撤销带来；`completion.update`、`completion.delete`、`completion.restore` 先删除原记录，再添加同一 `(task_id, due, again)` 的新记录。客户端按顺序应用 `after` 就能得到最新状态。`share` 是一个文件夹的共享人和成员，有了成员是新建，最后一个成员离开是删除；`person` 是这个用户的数据里新出现的人（新建：加入了共享的文件夹，或者添加、修改过一个刚看得到的事项）或改了显示名、用户名的人（修改）。
 
 每个人收到的是自己看得到的那部分：事项移出共享的文件夹，留下的成员收到的是它被删除，移进来时是新建，它的附件、依赖也一样。`/changes` 和同步推送里的每条记录是 `{seq, id, user, actor, plugin, effects, created_at}`，`id` 是改动 ID，`user` 是提交改动的用户 ID，`actor` 是 API 令牌名（会话为空，AI 整理是“AI 整理”，每天[检查插件的更新](design/plugins/install.md)是“自动更新”），`plugin` 是做这个改动的插件 ID，不是插件做的为空。`hidden` 是 `effects` 里插件 `hidden` 的[文件夹](design/plugins/folders.md)里那些变化的位置，没有就不带：App 照样用它们更新本机的副本给插件用，只是不提示。
 
@@ -339,6 +340,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `folder_cycle` | 文件夹移到了自己的子孙下面 |
 | 404 | `file_missing` | 加附件时服务器上没有这个文件：还没上传，或者上传后一直没加为附件、已被清理。客户端重新上传后再发 |
 | 409 | `conflict` | 用户名已被占用、邀请码已用过、依赖已存在、同一层已有同名文件夹、附件 ID 已被别人用过 |
+| 409 | `stale` | `plugin.patch` 要改的值已经被别的改动换掉了：重新读，或者用 `plugin.set` 写整份 |
 | 409 | `setup_needed` | 登录时服务器还没有任何账号，要先[创建管理员](deploy.md#第一个管理员) |
 | 409 | `pairing_needed` | 登录时连的是一台[让其他设备连接](local/lan.md)的电脑或手机，要用配对码 |
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
@@ -354,17 +356,23 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 同步协议
 
-`GET /sync` 升级为 WebSocket，消息都是 JSON。网页不能给 WebSocket 加请求头，界面的语言写在查询参数里：`/sync?language=en`。消息是小的增量，不压缩；完整数据走 `/snapshot`。客户端的用法见[网页端](web.md#同步)。
+`GET /sync` 升级为 WebSocket，消息都是 JSON，只有增量；完整数据走 `/snapshot`。网页不能给 WebSocket 加请求头，要说的写在查询参数里，较旧的服务端不认识的会略过；客户端的用法见[网页端](web.md#同步)。
+
+| 参数 | 说明 |
+|---|---|
+| `language` | 界面的语言，如 `en` |
+| `patches=true` | 插件的数据可以只给改了哪里（`patch`），见[只传改动](design/plugins/data.md#只传改动)。服务端也会的，在第一条 `changes` 里带上 `patches: true`，客户端这才可以发 `plugin.patch`。借网盘同步的本机服务端不带 |
+| `gzip=true` | 2 KB 以上的消息压缩后放在二进制消息里：gzip 压缩的 JSON。服务端也会的，第一条回答不论长短都压缩，客户端由此知道自己的长消息也可以这样发；短的仍是文本消息。攒了一批改动时约为原来的六分之一 |
 
 | 方向 | 消息 | 说明 |
 |---|---|---|
 | 客户端 → 服务端 | `{type: "hello", token?, since, user}` | 连接后 10 秒内必须发的第一条。网页靠 Cookie 认证可以不带 `token`；App 的 WebView 不能给 WebSocket 加请求头，所以带在这里。`user` 是本地副本所属的用户 ID：登录的已经是别人（比如在另一个标签页换了账号）时，连接以 `unauthenticated` 失败，这份副本不会收到别人的数据，也不会把改动提交到别人名下 |
-| 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?, plugins?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs`、`devices` 和 `plugins`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)、设备的列表和内置插件的启用：服务端还不能存它们时下载的副本里没有，升级时迁移出来的也不在改动里，连上就有了 |
+| 服务端 → 客户端 | `{type: "changes", seq, changes, prefs?, devices?, plugins?, patches?}` | 收到 `hello` 后先补发 `since` 之后的变化（没有也发一条空的，表示已经同步到最新），之后每有新改动就推送，包括本连接自己提交的。`seq` 是这批之后的最新序号，每条变化的格式同 `/changes`。补发的这一条还带 `prefs`、`devices` 和 `plugins`，是到 `seq` 为止的[跟着账号的设置](#跟着账号的设置)、设备的列表和内置插件的启用：服务端还不能存它们时下载的副本里没有，升级时迁移出来的也不在改动里，连上就有了 |
 | 客户端 → 服务端 | `{type: "shown"}`、`{type: "hidden"}` | 页面变得看得见、看不见了，只发给 App 自己的服务端：都看不见时它少查网盘，见[借网盘同步](local/drive.md#运行)。没说过的当作看得见 |
 | 服务端 → 客户端 | `{type: "resync"}` | `since` 超出保留期或服务端恢复过快照，客户端重新下载 `/snapshot` |
 | 客户端 → 服务端 | `{type: "mutate", mutation}` | 提交改动，格式和大小同 `POST /mutations`；更长的消息会让服务端直接断开连接，没有回应 |
 | 服务端 → 客户端 | `{type: "ack", id, seq}` | 改动已生效，`seq` 是它的序号（重复提交时是第一次生效时的序号） |
-| 服务端 → 客户端 | `{type: "reject", id, code, message, details?}` | 改动本身不成立（格式不对、冲突、事项不存在、只读令牌等），客户端撤回它的本地效果，不再重发。`file_missing` 例外：附件的文件不在服务器上，客户端重新上传后再发同一个改动，见[网页端](web.md#附件) |
+| 服务端 → 客户端 | `{type: "reject", id, code, message, details?}` | 改动本身不成立（格式不对、冲突、事项不存在、只读令牌等），客户端撤回它的本地效果，不再重发。`file_missing` 例外：附件的文件不在服务器上，客户端重新上传后再发同一个改动，见[网页端](web.md#附件)；`stale` 也是，客户端把同一个改动里的 `plugin.patch` 换成整份的 `plugin.set` 再发，见[只传改动](design/plugins/data.md#只传改动) |
 | 客户端 → 服务端 | `{type: "runs", plugins}` | 这台设备现在能运行哪些插件给 agent 的[动作](design/plugins/agent.md)：插件启用着、后台载入了、没锁定的，它们的 ID；有了才发，变了再发，不发等于没有。只有登录的会话能发 |
 | 服务端 → 客户端 | `{type: "run", id, plugin, action, args, agent}` | 运行插件 `plugin` 的动作 `action`，参数 `args`；`id` 是这次运行的 ID；经 API 令牌运行的带 `agent`，是令牌名。只发给说过能运行这个插件的连接 |
 | 客户端 → 服务端 | `{type: "ran", id, result}` 或 `{type: "ran", id, error: {code, message}}` | 动作的结果，或它抛出的错误；`result` 最多 100 KB。在这次运行做的改动之后发：回答以后，运行就结束了 |

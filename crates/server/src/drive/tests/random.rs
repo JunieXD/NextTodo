@@ -63,6 +63,11 @@ fn any<T: Clone>(rng: &mut ChaCha8Rng, of: &[T]) -> Option<T> {
 async fn at_random(rng: &mut ChaCha8Rng) {
     let (store, devices) = devices_with(3, EVERY).await;
     devices[0].view.create("g/snapshots/0.db.gz", &super::super::snapshot::take(devices[0].db(), &devices[0].dir).unwrap()).unwrap();
+    devices[0].installs_plugin().await;
+    caught_up(&store, &devices).await;
+    let Value::Text(generation) = dump(devices[0].db(), "SELECT package ->> '$.generation' FROM plugins")[0][0].clone() else {
+        panic!("installed")
+    };
     let mut pages: Vec<Page> = devices.iter().map(Page::whole).collect();
     let (mut tasks, mut folders, mut made): (Vec<String>, Vec<String>, Vec<Random>) = Default::default();
     // The number each task was given first.
@@ -109,8 +114,8 @@ async fn at_random(rng: &mut ChaCha8Rng) {
             17 => store.late_ones_come(),
             _ => {
                 let (task, folder) = (any(rng, &tasks), any(rng, &folders));
-                let mut undoes = None;
-                let ops = match (rng.random_range(0..20), task) {
+                let (mut undoes, mut plugin) = (None, None);
+                let ops = match (rng.random_range(0..22), task) {
                     (0..=2, Some(t)) => json!([{ "op": "task.update", "id": t, "title": format!("第 {step} 步改的") }]),
                     (3 | 4, Some(t)) => json!([{ "op": "task.update", "id": t, "done": true, "today": "2026-12-31" }]),
                     (5, Some(t)) => json!([{ "op": "task.delete", "id": t }]),
@@ -131,6 +136,13 @@ async fn at_random(rng: &mut ChaCha8Rng) {
                     }
                     (14, _) if folder.is_some() => json!([{ "op": "folder.delete", "id": folder }]),
                     (15, _) if folder.is_some() => json!([{ "op": "folder.update", "id": folder, "parent_id": any(rng, &folders) }]),
+                    (20 | 21, _) => {
+                        // An older page doesn't say which plugin did.
+                        plugin = rng.random_bool(0.8).then_some("file/habit-tracker");
+                        let key = ["week", "records"][rng.random_range(0..2)];
+                        let value = rng.random_bool(0.8).then(|| json!({ "step": step, "days": vec![1; rng.random_range(0..40)] }));
+                        json!([{ "op": "plugin.set", "plugin": "file/habit-tracker", "generation": generation, "key": key, "value": value }])
+                    }
                     _ => {
                         tasks.push(id());
                         let mut create =
@@ -141,7 +153,7 @@ async fn at_random(rng: &mut ChaCha8Rng) {
                         json!([create])
                     }
                 };
-                let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
+                let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops, "plugin": plugin })).unwrap();
                 assert!(!matches!(m.ops[..], [Op::Undo { .. }]) || undoes.is_some());
                 made.push(Random { id: m.id, device: on, undoes, made: change(d, m) });
             }

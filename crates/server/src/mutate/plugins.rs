@@ -2,9 +2,10 @@
 
 use nexttodo_core::model::{
     Access, AiUse, Badge, BuiltIn, CARDS_MAX, Card, CardName, Change, DataKey, Date, Effect, Enabled, EnabledKind, FileId, FileSize,
-    FolderId, MARKS_MAX, Manifest, Mark, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginId, PluginMark,
-    Previous, TaskId,
+    FolderId, MARKS_MAX, Manifest, Mark, MutationId, PLUGIN_DATA_MAX, Package, Plugin, PluginBadge, PluginCard, PluginData, PluginId,
+    PluginMark, Previous, TaskId,
 };
+use nexttodo_core::patch::{Edit, patched};
 use nexttodo_core::tr;
 
 use crate::error::ApiError;
@@ -164,7 +165,7 @@ impl Cx<'_> {
         }
         for (key, value) in previous.data {
             let was = store::load_plugin_data(self.c, self.user, plugin, &key)?;
-            self.put_own(was, PluginData { plugin: plugin.clone(), key, value })?;
+            self.put_own(was, PluginData::new(plugin.clone(), key, value))?;
         }
         for b in store::owned_by::<PluginBadge>(self.c, self.user, plugin)? {
             if !previous.badges.contains_key(&b.task) {
@@ -262,11 +263,28 @@ impl Cx<'_> {
         if value.is_null() {
             return before.map_or(Ok(()), |d| self.delete_own(d));
         }
-        let after = PluginData { plugin: plugin.clone(), key: key.clone(), value: value.clone() };
+        let after = PluginData::new(plugin.clone(), key.clone(), value.clone());
         if store::data_size(self.c, self.user, plugin, key)? + after.size() > PLUGIN_DATA_MAX {
             return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), Some("value".into())));
         }
         self.put_own(before, after)
+    }
+
+    /// Sets what `patch` makes of the value change `rev` set.
+    pub(super) fn plugin_patch(
+        &mut self,
+        plugin: &PluginId,
+        generation: FileId,
+        key: &DataKey,
+        rev: MutationId,
+        patch: &[Edit],
+    ) -> Result<(), ApiError> {
+        self.installed(plugin, generation)?;
+        let was = store::load_plugin_data(self.c, self.user, plugin, key)?.filter(|d| d.rev == Some(rev)).ok_or_else(ApiError::stale)?;
+        let value = patched(was.value, patch).ok_or_else(|| ApiError::invalid(tr!("patch 与现有的值不符"), Some("patch".into())))?;
+        self.plugin_set(plugin, generation, key, &value)?;
+        self.done.patched.push(value);
+        Ok(())
     }
 
     pub(super) fn plugin_badge(

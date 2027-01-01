@@ -21,7 +21,7 @@ import { deviceAlias, deviceNote, deviceRemove, deviceRequest, deviceSet } from 
 import { folderCreate, folderDelete, folderUpdate } from "./apply/folders";
 import { aiJobCreate, aiJobDelete, aiJobRetry } from "./apply/jobs";
 import { archived, areaIn, subtreeTasks } from "./apply/places";
-import { pluginAi, pluginAutoUpdate, pluginBadge, pluginCard, pluginEnable, pluginInstall, pluginMark, pluginRemove, pluginRollback, pluginScope, pluginSet } from "./apply/plugins";
+import { pluginAi, pluginAutoUpdate, pluginBadge, pluginCard, pluginEnable, pluginInstall, pluginMark, pluginPatch, pluginRemove, pluginRollback, pluginScope, pluginSet } from "./apply/plugins";
 import { prefsSet } from "./apply/prefs";
 import { retagAll } from "./apply/tags";
 import { nextOrder, reminderHandle, taskCreate, taskDelete, taskDrop, taskUpdate, updateTask } from "./apply/tasks";
@@ -146,6 +146,8 @@ function run(cx: Cx, op: Op) {
       return pluginRemove(cx, op);
     case "plugin.set":
       return pluginSet(cx, op);
+    case "plugin.patch":
+      return pluginPatch(cx, op);
     case "plugin.badge":
       return pluginBadge(cx, op);
     case "plugin.mark":

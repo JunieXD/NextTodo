@@ -37,6 +37,19 @@ const STEPS = 300;
 const NOW = Date.UTC(2026, 11, 18, 4);
 /** Of the accounts on the server this test starts and throws away. */
 const PASSWORD = "random-sync-1";
+/** The plugin each user has, which keeps something under two keys. */
+const PLUGIN = "file/habits";
+const MANIFEST = {
+  name: { en: "Habits" },
+  description: { en: "Weekly habits" },
+  author: { name: "A" },
+  version: "1.0.0",
+  api: "1.0",
+  categories: ["habit"],
+  icon: "icon.svg",
+  screens: ["phone"],
+  pages: [{ id: "week", title: { en: "Habits" }, icon: "icon.svg", file: "pages/week.html" }],
+};
 /** How long the server may take to answer: a bound on each wait, never a wait itself. */
 const WAIT_MS = 5000;
 
@@ -199,8 +212,10 @@ class Link {
     const text = this.up.shift()!;
     // The server closed it: lost on the way.
     if (this.state !== "open") return;
-    this.real.send(text);
     const msg = JSON.parse(text) as ClientMessage;
+    // One turned down for being of another value goes twice.
+    if (msg.type === "mutate") this.answers.delete(msg.mutation.id);
+    this.real.send(text);
     if (msg.type === "hello") await until("answer to hello", () => this.state !== "open" || (this.answered && !this.resynced));
     if (msg.type === "mutate") {
       await until("answer to a change", () => this.state !== "open" || this.answers.has(msg.mutation.id));
@@ -216,7 +231,12 @@ class Link {
       this.synced = true;
       this.expected = [...this.device.unsettled];
     }
+    if (msg.type === "changes" && msg.changes.some((e) => e.effects.some((x) => x.kind === "plugin_data" && x.after?.patch))) seen.add("told what a plugin changed alone");
     this.onmessage?.({ data: JSON.stringify(msg) });
+    if (msg.type === "reject" && msg.code === "stale") {
+      seen.add("set elsewhere meanwhile, sent again whole");
+      this.expected.push(msg.id);
+    }
     if (!this.down.length && this.state === "ended") this.gone();
   }
 
@@ -271,6 +291,7 @@ class Device {
     readonly name: string,
     readonly user: Account,
     readonly token: string,
+    private readonly older: boolean,
     snapshot: SeqSnapshot,
   ) {
     this.saved = { seq: snapshot.seq, base: snapshot, outbox: [], log: [] };
@@ -290,8 +311,11 @@ class Device {
       },
       send: (m) => this.socket.send(m),
     });
+    const receive = this.store.receive.bind(this.store);
+    this.store.receive = (...changes) => receive(...changes) || !(broken = `${this.name} was told a patch of a value it has not`);
     this.socket = new Socket(this.store, {
-      url: () => `${api.replace("http", "ws")}/sync?device=${this.name}`,
+      // One of bob's is an app from before patches.
+      url: (patches) => `${api.replace("http", "ws")}/sync?device=${this.name}${patches && !this.older ? "&patches=true" : ""}`,
       token: this.token,
       user: this.user.id,
       resync: () => this.download(),
@@ -324,7 +348,7 @@ class Device {
       if (this.unsettled.includes(msg.id)) seen.add("acknowledged, already in a copy downloaded");
       settled(msg.id);
     }
-    if (msg.type === "reject") {
+    if (msg.type === "reject" && msg.code !== "stale") {
       this.rejected.add(msg.id);
       settled(msg.id);
     }
@@ -340,8 +364,28 @@ class Device {
   /** What went on its connection: everything waiting once it caught up, then each change made, as made. */
   checkSent() {
     if (!this.link) return;
-    expect(this.link.sent.map((m) => m.id), `${at}: what ${this.name} sent`).toEqual(this.link.expected);
-    for (const m of this.link.sent) expect(m, `${at}: ${this.name} sent ${m.id}`).toEqual(this.made.get(m.id));
+    const sets = (id: MutationId) => this.made.get(id)!.ops[0].op === "plugin.set";
+    const ids = this.link.sent.map((m) => m.id);
+    expect(ids.filter((id) => !sets(id)), `${at}: what ${this.name} sent`).toEqual(this.link.expected.filter((id) => !sets(id)));
+    // What a plugin sets may wait for a patch before it to be answered.
+    const waiting = this.link.expected.filter(sets);
+    for (const id of ids.filter(sets)) {
+      const i = waiting.indexOf(id);
+      expect(i, `${at}: ${this.name} sent ${id} once too often`).not.toBe(-1);
+      waiting.splice(i, 1);
+    }
+    if (waiting.length) seen.add("waited for a patch before it");
+    expect(waiting.filter((id) => !this.unsettled.includes(id)), `${at}: what ${this.name} never sent`).toEqual([]);
+    for (const m of this.link.sent) {
+      const made = this.made.get(m.id)!;
+      const [op] = m.ops;
+      if (op.op !== "plugin.patch") expect(m, `${at}: ${this.name} sent ${m.id}`).toEqual(made);
+      else {
+        seen.add("sent what a plugin changed alone");
+        const { value: _, ...set } = made.ops[0] as Extract<Op, { op: "plugin.set" }>;
+        expect({ ...m, ops: [{ ...op, op: "plugin.set" }] }, `${at}: ${this.name} sent ${m.id}`).toMatchObject({ ...made, ops: [set] });
+      }
+    }
   }
 }
 
@@ -381,6 +425,23 @@ function due(): Due {
   return d;
 }
 
+type Row = { day: number; count: number; note: string };
+const row = (): Row => ({ day: int(99), count: int(9), note: `n${int(1000)}` });
+
+/** What the plugin sets `key` to next on device `d`: what is there with one more, one fewer or one other, or now and then something else
+ * altogether, or nothing. */
+function next(d: Device, key: string): Row[] | null {
+  const was = d.store.getView().all.plugin_data.find((x) => x.key === key)?.value as Row[] | undefined;
+  if (!was || chance(0.1)) return chance(0.8) ? Array.from({ length: 30 + int(20) }, row) : null;
+  const i = int(was.length);
+  return pick([
+    () => was.toSpliced(i, 1),
+    () => was.toSpliced(i, 0, row()),
+    () => [...was, row()],
+    () => was.toSpliced(i, 1, { ...row(), day: i }),
+  ])();
+}
+
 /** A change of the kinds the rules' random cases make, mostly on what device `d` has, and otherwise on what any
  * device of the run made: gone, or out of its reach, or not there yet. */
 function op(w: World, d: Device): Op {
@@ -389,7 +450,7 @@ function op(w: World, d: Device): Op {
   const some = () => (chance(0.8) && has.folders.length ? pick(has.folders).id : pick(w.folders));
   const folder = () => (chance(0.8) ? some() : null);
   const kind = w.tasks.length
-    ? weighted({ "task.create": 4, "task.update": 8, "task.drop": 1, "task.delete": 1, "dep.add": 3, "dep.remove": 1, "folder.create": 1, "folder.update": 2, "folder.delete": 1, undo: 2 })
+    ? weighted({ "task.create": 4, "task.update": 8, "task.drop": 1, "task.delete": 1, "dep.add": 3, "dep.remove": 1, "folder.create": 1, "folder.update": 2, "folder.delete": 1, undo: 2, "plugin.set": 5 })
     : "task.create";
   switch (kind) {
     case "task.create": {
@@ -443,6 +504,10 @@ function op(w: World, d: Device): Op {
       return chance(0.6) ? { op: kind, id: some(), parent_id: folder() } : { op: kind, id: some(), name: `n${int(5)}` };
     case "folder.delete":
       return { op: kind, id: some() };
+    case "plugin.set": {
+      const key = pick(["week", "moods"]);
+      return { op: kind, plugin: PLUGIN, generation: has.plugins[0].package!.generation, key, value: next(d, key) };
+    }
     case "undo": {
       const mine = w.undoable.get(d.user.id)!;
       return mine.length ? { op: kind, mutation: pick(mine) } : { op: "task.update", id: task(), done: true };
@@ -455,7 +520,8 @@ function change(w: World, d: Device): boolean {
   const o = op(w, d);
   let id: MutationId;
   try {
-    ({ id } = d.store.commit([o]));
+    // An older page doesn't say which plugin did.
+    ({ id } = d.store.commit([o], o.op === "plugin.set" && chance(0.8) ? PLUGIN : undefined));
   } catch (e) {
     if (e instanceof Rejected) return false;
     throw e;
@@ -587,6 +653,7 @@ function kept(b: Base) {
     dependencies: by(b.dependencies, (d) => `${d.before} ${d.after}`),
     completions: by(b.completions, completionKey),
     shares: by(b.shares, (s) => s.folder_id),
+    plugin_data: by(b.plugin_data, (d) => d.key),
   };
 }
 
@@ -594,6 +661,11 @@ async function checkAll(w: World, db: DatabaseSync) {
   for (const d of w.devices) {
     const want = await call<SeqSnapshot>("GET", "/snapshot", d.token);
     expect(kept(d.store.getView().all), `${at}: ${d.name} and the server`).toEqual(kept(want));
+    // What a plugin set is what is there, however it went.
+    for (const { key, value, rev } of want.plugin_data) {
+      const [set] = w.devices.flatMap((x) => x.made.get(rev!)?.ops ?? []);
+      expect(value, `${at}: ${key}, set by ${rev}`).toEqual((set as Extract<Op, { op: "plugin.set" }>).value);
+    }
   }
   // Read straight: /changes would have bob download everything again, his shares changed.
   const stored = db.prepare("SELECT 1 FROM mutations WHERE id = ?");
@@ -602,6 +674,18 @@ async function checkAll(w: World, db: DatabaseSync) {
       const taken = stored.get(id) !== undefined;
       const told = d.rejected.has(id);
       expect(taken !== told, `${at}: ${d.name}'s change ${id}: taken ${taken}, turned down ${told}`).toBe(true);
+    }
+  }
+  // What a device set last stays last, whatever was sent again.
+  const nth = db.prepare("SELECT seq FROM mutations WHERE id = ?");
+  for (const d of w.devices) {
+    const order = new Map<string, { seq: number; id: MutationId }>();
+    for (const [id, { ops }] of d.made) {
+      const seq = nth.get(id)?.seq as number | undefined;
+      if (ops[0].op !== "plugin.set" || seq === undefined) continue;
+      const last = order.get(ops[0].key);
+      expect(last === undefined || last.seq < seq, `${at}: ${d.name}'s ${id} before ${last?.id}`).toBe(true);
+      order.set(ops[0].key, { seq, id });
     }
   }
   // Of alice's, bob sees only what she shares with him.
@@ -642,9 +726,15 @@ async function run(r: number, db: DatabaseSync) {
     { op: "share.add", folder_id: shared, username: sessions[2].user.username },
   ];
   await call("POST", "/mutations", sessions[0].secret, { id: uuidv7(), ops });
+  // Straight into the database: installing one takes a package.
+  const install = db.prepare(`INSERT INTO plugins (owner_id, id, "on", package) VALUES (?, '${PLUGIN}', '"all"', ?)`);
+  for (const { user } of [sessions[0], sessions[2]]) {
+    const file = uuidv7();
+    install.run(user.id, JSON.stringify({ manifest: MANIFEST, file, size: 1, installed_at: 0, updated_at: 0, generation: file }));
+  }
   const all: Device[] = [];
   for (const [i, s] of sessions.entries()) {
-    all.push(new Device(`${s.user.username}-${(i % 2) + 1}`, s.user, s.secret, await call<SeqSnapshot>("GET", "/snapshot", s.secret)));
+    all.push(new Device(`${s.user.username}-${(i % 2) + 1}`, s.user, s.secret, i === 3, await call<SeqSnapshot>("GET", "/snapshot", s.secret)));
   }
   const w: World = {
     name,
@@ -698,7 +788,7 @@ describe.skipIf(!SERVER)("sync", () => {
   });
 
   test("devices and the server agree, whatever happens on the way", { timeout: 600_000 }, async () => {
-    const db = new DatabaseSync(join(dir, "nexttodo.db"), { readOnly: true });
+    const db = new DatabaseSync(join(dir, "nexttodo.db"), { timeout: 5000 });
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
     try {
       for (let r = 0; r < RUNS; r++) await run(r, db);
@@ -707,7 +797,8 @@ describe.skipIf(!SERVER)("sync", () => {
       db.close();
     }
     if (SEED === undefined) {
-      const wanted = ["change", "release", "deliver", "drop", "reconnect", "timer", "reopen", "share", "changed before its making was confirmed", "sent again after its acknowledgement was lost", "acknowledged, already in a copy downloaded", "removed from the share while offline"];
+      const wanted = ["change", "release", "deliver", "drop", "reconnect", "timer", "reopen", "share", "changed before its making was confirmed", "sent again after its acknowledgement was lost", "acknowledged, already in a copy downloaded", "removed from the share while offline",
+        "told what a plugin changed alone", "sent what a plugin changed alone", "set elsewhere meanwhile, sent again whole", "waited for a patch before it"];
       expect(wanted.filter((s) => !seen.has(s)), "not in the fixed batch").toEqual([]);
     }
   });

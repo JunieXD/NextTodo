@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use super::place::Place;
 use crate::ai::settings::Synced;
+use crate::mutate::puts_back_kept;
 
 /// How this version of the app writes commits, and the newest it reads: one more each time what an
 /// older version would not read changes, the operations and what they did included
@@ -126,7 +127,7 @@ impl Commit {
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Item {
     Mutation(Made),
@@ -152,13 +153,33 @@ pub(crate) struct Numbers {
 }
 
 /// A clearing of the log, which takes a number as a change does: its id, and when.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct LogCleared {
     pub id: MutationId,
     pub at: i64,
 }
 
 impl Item {
+    /// As it goes into the drive: with what a plugin set once, as it is after. What was asked and how it was before say it over, for this
+    /// device to make the change again; the others have no use for them but where undoing puts them back.
+    pub(crate) fn sent(mut self) -> Item {
+        if let Item::Mutation(m) = &mut self
+            && !puts_back_kept(m.plugin.is_some() && m.via.is_some(), &m.effects)
+        {
+            for op in &mut m.ops {
+                if let Op::PluginSet { value, .. } = op {
+                    *value = Value::Null;
+                }
+            }
+            for effect in &mut m.effects {
+                if let Effect::PluginData(Change::Updated { before: was, .. } | Change::Deleted(was)) = effect {
+                    was.value = Value::Null;
+                }
+            }
+        }
+        self
+    }
+
     /// What it did, as a change in the log; nothing for the others.
     pub(crate) fn effects(&self) -> &[Effect] {
         match self {
@@ -192,7 +213,7 @@ impl Item {
 
 /// A file cleared, as it was recorded: every device keeps the same record of it, and so knows not to
 /// use its id again (docs/local/drive.md#附件).
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Cleared {
     pub id: FileId,
     #[serde(rename = "type")]
@@ -203,7 +224,7 @@ pub(crate) struct Cleared {
 }
 
 /// A mutation as it was made: what it did, not to be done again.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(crate) struct Made {
     pub id: MutationId,
     /// When, on the device that made it.

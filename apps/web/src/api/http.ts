@@ -11,6 +11,7 @@ import { onHarmonyComputer } from "../browser/place";
 import { UserError, language, tr } from "../i18n";
 import { NextTodo, invoke } from "../native";
 import { exclusive } from "../sync/locks";
+import { gzips } from "../sync/packed";
 
 /** The app this runs in, if any. */
 export const app = phone ?? ("__TAURI_INTERNALS__" in globalThis ? "desktop" : null);
@@ -197,8 +198,13 @@ export async function dropSession(token = server.token) {
 /** The session's token the app keeps now, which another window of the desktop app may have changed. */
 export const keptToken = async () => (await kept())?.token;
 
-/** The WebSocket address, asking for the interface's language; and the token to say hello with in the app. */
-export const syncUrl = () => `${server.url ? server.url.replace(/^http/, "ws") : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`}/api/v1/sync?language=${language}`;
+/** The WebSocket address, asking for the interface's language, and over a network for `patches` and long messages gzipped, where the browser
+ * can; and the token to say hello with in the app. */
+export const syncUrl = (patches: boolean) => {
+  const host = server.url ? server.url.replace(/^http/, "ws") : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+  const takes = server.local ? "" : `${patches ? "&patches=true" : ""}${gzips ? "&gzip=true" : ""}`;
+  return `${host}/api/v1/sync?language=${language}${takes}`;
+};
 export const syncToken = () => server.token;
 
 export class ApiError extends Error {

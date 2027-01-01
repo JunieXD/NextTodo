@@ -671,14 +671,83 @@ async fn what_a_plugin_sets_is_sent_as_it_is_now_not_kept_in_the_log() {
     by_plugin(&t, &s, set("rounds", json!({ "done": "两个番茄" }))).await;
     by_plugin(&t, &s, set("gone", json!(1))).await;
     by_plugin(&t, &s, set("gone", Value::Null)).await;
+    // By a page from before they said which plugin did.
+    t.mutate(&s, set("bare", json!("第三个番茄"))).await;
 
     let changes = t.call("GET", &format!("/changes?since={since}"), Some(&s), None).await.body["changes"].clone();
     let after: Vec<&Value> = changes.as_array().unwrap().iter().map(|c| &c["effects"][0]["after"]["value"]).collect();
-    assert_eq!(after, [&json!({ "done": "两个番茄" }), &json!({ "done": "两个番茄" }), &Value::Null, &Value::Null]);
-    assert_eq!(changes[2]["effects"][0]["before"]["key"], "gone", "gone since, the devices take it off");
+    let twice = json!({ "done": "两个番茄" });
+    assert_eq!(after, [&Value::Null, &twice, &Value::Null, &Value::Null, &json!("第三个番茄")], "once, with the last change to it");
+    assert_eq!((&changes[3]["effects"][0]["before"]["key"], &changes[3]["effects"][0]["after"]), (&json!("gone"), &Value::Null));
     let log: String =
         t.state.db.call(|c| Ok(c.query_row("SELECT group_concat(ops || effects) FROM log", [], |r| r.get(0))?)).await.unwrap();
     assert!(log.contains("rounds") && !log.contains("番茄\""), "{log}");
+}
+
+#[tokio::test]
+async fn a_page_that_takes_patches_is_told_and_says_what_changed_alone() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let generation = installed(&t, &s).await;
+    let addr = serve(&t).await;
+    let since = t.snapshot(&s).await["seq"].as_i64().unwrap();
+    let (mut old, mut new) = (Client::connect(addr, Some(&s)).await, Client::taking(addr, &s, "patches=true").await);
+    assert_eq!(old.hello(&me, None, since).await.get("patches"), None);
+    assert_eq!(new.hello(&me, None, since).await["patches"], true, "so does this server");
+
+    let records = |twice: usize| (0..40).map(|i| json!({ "day": i, "count": if i == twice { 2 } else { 1 } })).collect::<Value>();
+    let mut change = async |op: Value| {
+        let change = id();
+        let op = [json!({ "plugin": "file/pomodoro", "generation": generation, "key": "records" }), op]
+            .into_iter()
+            .flat_map(|o| o.as_object().unwrap().clone())
+            .collect::<Value>();
+        new.send(json!({ "type": "mutate", "mutation": { "id": change, "ops": [op], "plugin": "file/pomodoro" } })).await;
+        let mut answers = vec![new.recv().await.unwrap()];
+        if answers[0]["type"] != "reject" {
+            answers.push(new.recv().await.unwrap());
+        }
+        answers.sort_by_key(|m| m["type"].to_string());
+        (change, answers.pop().unwrap())
+    };
+    let effect = |told: &Value| told["changes"][0]["effects"][0].clone();
+    let patch = |i: usize, to: u8| json!([{ "op": "replace", "path": format!("/{i}/count"), "value": to }]);
+
+    let (first, told) = change(json!({ "op": "plugin.set", "value": records(0) })).await;
+    assert_eq!((&effect(&told)["after"]["value"], &effect(&told)["after"]["rev"]), (&records(0), &json!(first)), "whole the first time");
+    assert_eq!(effect(&old.recv().await.unwrap())["after"]["value"], records(0));
+
+    let (second, told) = change(json!({ "op": "plugin.patch", "rev": first, "patch": patch(0, 1) })).await;
+    let data = |rev: &str, rest: Value| {
+        let data = json!({ "plugin": "file/pomodoro", "key": "records", "value": null, "rev": rev });
+        [data, rest].into_iter().flat_map(|o| o.as_object().unwrap().clone()).collect::<Value>()
+    };
+    let expected =
+        json!({ "kind": "plugin_data", "before": data(&first, json!({})), "after": data(&second, json!({ "patch": patch(0, 1) })) });
+    assert_eq!(effect(&told), expected);
+    assert_eq!(effect(&old.recv().await.unwrap())["after"], data(&second, json!({ "value": records(99) })), "whole to one from before");
+
+    let (_, refused) = change(json!({ "op": "plugin.patch", "rev": first, "patch": patch(1, 2) })).await;
+    assert_eq!((&refused["type"], &refused["code"]), (&json!("reject"), &json!("stale")), "it is another by now");
+    let (_, refused) = change(json!({ "op": "plugin.patch", "rev": second, "patch": patch(40, 2) })).await;
+    assert_eq!(refused["code"], "invalid");
+    assert_eq!(t.snapshot(&s).await["plugin_data"], json!([data(&second, json!({ "value": records(99) }))]), "nothing came of either");
+
+    // Set whole, a patch is made of it here.
+    let (third, told) = change(json!({ "op": "plugin.set", "value": records(7) })).await;
+    assert_eq!(effect(&told)["after"], data(&third, json!({ "patch": patch(7, 2) })));
+
+    // What it missed: patches where each change has one; else the value once, with the last.
+    let missed = async |since: i64| {
+        let told = Client::taking(addr, &s, "patches=true").await.hello(&me, None, since).await;
+        let after = told["changes"].as_array().unwrap().iter().map(|c| c["effects"][0]["after"].clone());
+        after.map(|d| (d["value"] != json!(null), d["patch"] != json!(null))).collect::<Vec<_>>()
+    };
+    assert_eq!(missed(since + 1).await, [(false, true), (false, true)]);
+    assert_eq!(missed(since).await, [(false, false), (false, false), (true, false)], "the first was set whole");
+    change(json!({ "op": "plugin.set", "value": "一段别的" })).await;
+    assert_eq!(missed(since + 1).await, [(false, false), (false, false), (true, false)], "so was the last");
 }
 
 #[tokio::test]

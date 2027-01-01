@@ -4,6 +4,7 @@
 //! other. They are read through the view `log`, which has the two as they were. Who is told of a change, for as long as they keep it,
 //! is in `deliveries`; once no one does, the row alone stays, for the id to be recognised.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 
 use axum::extract::State;
@@ -11,8 +12,9 @@ use axum::http::StatusCode;
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
-use nexttodo_core::model::{Change, Effect, LogDays, MutationId};
+use nexttodo_core::model::{Change, Effect, LogDays, MutationId, PluginData};
 use nexttodo_core::ops::Op;
+use nexttodo_core::patch;
 use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::{Connection, params};
 use serde::Serialize;
@@ -60,9 +62,13 @@ pub(crate) fn view(c: &Connection) -> rusqlite::Result<()> {
     )
 }
 
-/// Leaves out of a change the values a plugin sets, which would be there three times over each time it sets one: who is told of it
-/// later is given the value as it is then (`current`), and undoing leaves it alone.
-pub fn keys_alone(ops: &mut [Op], effects: &mut [Effect]) {
+/// The longest patch kept in place of a value, in bytes as JSON.
+const LITTLE: usize = 4096;
+
+/// Leaves out of a change the values a plugin sets, which would be there three times over each time it sets one. With `patches`, what one
+/// changed of the one before stands for it, if that is little; else who is told of it later is given the value as it is then (`told`).
+/// For a change that undoing leaves what plugins keep alone of (mutate::puts_back_kept).
+pub fn keys_alone(ops: &mut [Op], effects: &mut [Effect], patches: bool) {
     for op in ops {
         if let Op::PluginSet { value, .. } = op {
             *value = Value::Null;
@@ -71,25 +77,44 @@ pub fn keys_alone(ops: &mut [Op], effects: &mut [Effect]) {
     for effect in effects {
         match effect {
             Effect::PluginData(Change::Created(d) | Change::Deleted(d)) => d.value = Value::Null,
-            Effect::PluginData(Change::Updated { before, after }) => (before.value, after.value) = (Value::Null, Value::Null),
+            Effect::PluginData(Change::Updated { before, after }) => {
+                if patches && before.rev.is_some() {
+                    let patch = patch::diff(&before.value, &after.value);
+                    let long = serde_json::to_string(&patch).expect("plain data").len();
+                    after.patch = (long <= LITTLE && long * 2 < after.size()).then_some(patch);
+                }
+                (before.value, after.value) = (Value::Null, Value::Null);
+            }
             _ => {}
         }
     }
 }
 
-/// `effects`, read from the log, with what user `user`'s plugins keep as it is now: of one gone since, that it is.
-pub fn current(c: &Connection, user: &str, mut effects: Vec<Effect>) -> rusqlite::Result<Vec<Effect>> {
-    for effect in &mut effects {
-        let Effect::PluginData(change) = effect else { continue };
-        if let Change::Created(d) | Change::Updated { after: d, .. } = &*change {
-            *change = match (load_plugin_data(c, user, &d.plugin, &d.key)?, &*change) {
-                (Some(now), Change::Updated { before, .. }) => Change::Updated { before: before.clone(), after: now },
-                (Some(now), _) => Change::Created(now),
-                (None, _) => Change::Deleted(d.clone()),
-            };
+/// Gives `effects`, read from the log in order, what user `user`'s plugins keep as it is now: each value once, with the last change to it; of
+/// one gone since, that it is. With `patches`, one that every change to it has a patch of is left to those.
+pub fn told<'a>(c: &Connection, user: &str, effects: impl Iterator<Item = &'a mut Effect>, patches: bool) -> rusqlite::Result<()> {
+    let changes: Vec<_> = effects.filter_map(|e| if let Effect::PluginData(change) = e { Some(change) } else { None }).collect();
+    let of = |change: &Change<PluginData>| {
+        let (Change::Created(d) | Change::Deleted(d) | Change::Updated { after: d, .. }) = change;
+        (d.plugin.clone(), d.key.clone())
+    };
+    let patched = |change: &Change<PluginData>| patches && matches!(change, Change::Updated { after, .. } if after.patch.is_some());
+    // The others, each with whether it is given already.
+    let mut whole: BTreeMap<_, _> = changes.iter().filter(|change| !patched(change)).map(|change| (of(change), false)).collect();
+    for change in changes.into_iter().rev() {
+        let key = of(change);
+        let Some(given) = whole.get_mut(&key) else { continue };
+        let last = !std::mem::replace(given, true);
+        let (Change::Created(d) | Change::Updated { after: d, .. }) = change else { continue };
+        d.patch = None;
+        if last {
+            match load_plugin_data(c, user, &key.0, &key.1)? {
+                Some(now) => *d = now,
+                None => *change = Change::Deleted(d.clone()),
+            }
         }
     }
-    Ok(effects)
+    Ok(())
 }
 
 /// Clears what each user has kept for as long as their settings say, as of `now`: a day's log at a time, by the changes' numbers.

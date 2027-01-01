@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use nexttodo_core::model::{Change, Effect, Folder, Link, MutationId, PluginFolder};
 use nexttodo_core::ops::Op;
+use serde_json::Value;
 
 /// What a change did, and who sees each part of it.
 #[derive(Default)]
@@ -13,6 +14,8 @@ pub struct Done {
     pub(super) resync: Vec<String>,
     /// The changes `completion.undo` undid, in order.
     pub(super) undid: Vec<MutationId>,
+    /// The values `plugin.patch` came to, in order.
+    pub(super) patched: Vec<Value>,
 }
 
 /// One part of a change, with who saw it before and who sees it after.
@@ -75,17 +78,21 @@ impl Done {
     pub(crate) fn replayed(effects: Vec<Effect>, user: &str) -> Done {
         let side = Side::of(vec![user.to_owned()]);
         let seen = effects.into_iter().map(|effect| Seen { effect, before: side.clone(), after: side.clone(), kept: false }).collect();
-        Done { seen, resync: Vec::new(), undid: Vec::new() }
+        Done { seen, ..Done::default() }
     }
 
     /// `ops`, which made it, as they went: each `completion.undo` run here as the `undo` it was, for the history to tell
-    /// what it undid. Those replayed from the drive went as they were written there.
+    /// what it undid; each `plugin.patch` as what it set. Those replayed from the drive went as they were written there.
     pub(crate) fn ops(&self, ops: &[Op]) -> Vec<Op> {
-        let mut undid = self.undid.iter();
+        let (mut undid, mut patched) = (self.undid.iter(), self.patched.iter());
         ops.iter()
-            .map(|op| match matches!(op, Op::CompletionUndo { .. }).then(|| undid.next()).flatten() {
-                Some(&mutation) => Op::Undo { mutation },
-                None => op.clone(),
+            .map(|op| match op {
+                Op::CompletionUndo { .. } => undid.next().map_or_else(|| op.clone(), |&mutation| Op::Undo { mutation }),
+                Op::PluginPatch { plugin, generation, key, .. } => {
+                    let value = patched.next().expect("each as it ran").clone();
+                    Op::PluginSet { plugin: plugin.clone(), generation: *generation, key: key.clone(), value }
+                }
+                _ => op.clone(),
             })
             .collect()
     }

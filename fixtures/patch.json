@@ -1,0 +1,17 @@
+[
+  { "name": "没有变", "before": { "a": [1, { "b": null }] }, "after": { "a": [1, { "b": null }] }, "patch": [] },
+  { "name": "一条记录里的数", "before": [{ "date": "2027-01-01", "count": 1 }, { "date": "2027-01-02", "count": 1 }], "after": [{ "date": "2027-01-01", "count": 1 }, { "date": "2027-01-02", "count": 2 }], "patch": [{ "op": "replace", "path": "/1/count", "value": 2 }] },
+  { "name": "最后加一条", "before": [{ "n": 1 }], "after": [{ "n": 1 }, { "n": 2 }], "patch": [{ "op": "add", "path": "/1", "value": { "n": 2 } }] },
+  { "name": "最前面加一条", "before": [{ "n": 1 }, { "n": 2 }], "after": [{ "n": 3 }, { "n": 1 }, { "n": 2 }], "patch": [{ "op": "add", "path": "/0", "value": { "n": 3 } }] },
+  { "name": "从中间去掉一条", "before": [1, 2, 3, 4, 5], "after": [1, 2, 4, 5], "patch": [{ "op": "remove", "path": "/2" }] },
+  { "name": "几个一样的里再加一个", "before": [1, 1, 1], "after": [1, 1, 1, 1], "patch": [{ "op": "add", "path": "/3", "value": 1 }] },
+  { "name": "改一个，去掉两个", "before": ["a", "b", "c", "d", "e"], "after": ["a", "x", "e"], "patch": [{ "op": "replace", "path": "/1", "value": "x" }, { "op": "remove", "path": "/3" }, { "op": "remove", "path": "/2" }] },
+  { "name": "最后加一个，同时挤掉最早的", "before": [1, 2, 3], "after": [2, 3, 4], "patch": [{ "op": "replace", "path": "/0", "value": 2 }, { "op": "replace", "path": "/1", "value": 3 }, { "op": "replace", "path": "/2", "value": 4 }] },
+  { "name": "按日子的，多了一天", "before": { "days": { "2027-01-01": { "mood": 3 } }, "v": 2 }, "after": { "days": { "2027-01-01": { "mood": 3 }, "2027-01-02": { "mood": 5, "text": "不错" } }, "v": 2 }, "patch": [{ "op": "add", "path": "/days/2027-01-02", "value": { "mood": 5, "text": "不错" } }] },
+  { "name": "去掉一个键、加一个、改一个", "before": { "a": 1, "b": 2, "c": 3 }, "after": { "b": 2, "c": 4, "d": null }, "patch": [{ "op": "remove", "path": "/a" }, { "op": "replace", "path": "/c", "value": 4 }, { "op": "add", "path": "/d", "value": null }] },
+  { "name": "键里有斜杠、波浪号和空的键", "before": { "": 1, "a/b": 1, "c~d": { "~1": 1 } }, "after": { "": 2, "a/b": 2, "c~d": { "~1": 2 } }, "patch": [{ "op": "replace", "path": "/", "value": 2 }, { "op": "replace", "path": "/a~1b", "value": 2 }, { "op": "replace", "path": "/c~0d/~01", "value": 2 }] },
+  { "name": "换了一种值", "before": { "a": [1], "b": {}, "c": "1" }, "after": { "a": { "0": 1 }, "b": [], "c": 1 }, "patch": [{ "op": "replace", "path": "/a", "value": { "0": 1 } }, { "op": "replace", "path": "/b", "value": [] }, { "op": "replace", "path": "/c", "value": 1 }] },
+  { "name": "整个换掉", "before": [1, 2], "after": "两个", "patch": [{ "op": "replace", "path": "", "value": "两个" }] },
+  { "name": "列表套列表", "before": [[1, 2], [3]], "after": [[1, 2, 2.5], [3], []], "patch": [{ "op": "add", "path": "/0/2", "value": 2.5 }, { "op": "add", "path": "/2", "value": [] }] },
+  { "name": "清空的和从空的加起来的", "before": { "a": [1, 2], "b": {}, "c": [] }, "after": { "a": [], "b": { "x": [] }, "c": [0] }, "patch": [{ "op": "remove", "path": "/a/1" }, { "op": "remove", "path": "/a/0" }, { "op": "add", "path": "/b/x", "value": [] }, { "op": "add", "path": "/c/0", "value": 0 }] }
+]

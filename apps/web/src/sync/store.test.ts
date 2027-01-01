@@ -1,11 +1,13 @@
 import { v7 as uuidv7 } from "uuid";
 import { expect, onTestFinished, test, vi } from "vitest";
+import type { AiJob } from "../api/types/AiJob";
 import type { Effect } from "../api/types/Effect";
 import type { ErrorBody } from "../api/types/ErrorBody";
 import type { Folder } from "../api/types/Folder";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Mutation } from "../api/types/Mutation";
 import type { Op } from "../api/types/Op";
+import type { Plugin } from "../api/types/Plugin";
 import type { Task } from "../api/types/Task";
 import { Rejected } from "../domain/apply";
 import { type Base, emptySnapshot } from "../domain/data";
@@ -742,4 +744,64 @@ test("the last time of a repeat is what made the task done again once reopening 
   const { id: reopened } = store.commit([{ op: "task.update", id: id(1), done: false }]);
   store.commit([{ op: "undo", mutation: reopened }]);
   expect(store.lastDone(store.getView().board.task(id(1))!)).toBe(last);
+});
+
+/** What a plugin keeps under a key. */
+const DAYS = { plugin: "file/habits", key: "days" };
+const days = Array.from({ length: 60 }, (_, i) => ({ day: i, count: 1, note: "跑步" }));
+/** With `count` on day `n`. */
+const counted = (n: number, count: number) => days.map((d) => (d.day === n ? { ...d, count } : d));
+const replacing = (n: number, value: number) => [{ op: "replace" as const, path: `/${n}/count`, value }];
+
+/** A copy with a plugin that keeps `days`, set by change 50. */
+function keeping(): Saved {
+  const saved = Store.empty();
+  saved.base.plugins = [{ id: DAYS.plugin, on: "all", package: { generation: id(9) } } as unknown as Plugin];
+  saved.base.plugin_data = [{ ...DAYS, value: days, rev: id(50) }];
+  return saved;
+}
+
+test("what a plugin keeps goes as what it changes, one that is not waiting for those; and all whole, in order, once it was set elsewhere meanwhile", async () => {
+  const { store, sent } = setup(keeping());
+  store.connected(true);
+  const set = (value: unknown) => store.commit([{ op: "plugin.set", ...DAYS, generation: id(9), value }], DAYS.plugin).id;
+  const patch = (rev: string, patch: unknown) => ({ op: "plugin.patch", ...DAYS, generation: id(9), rev, patch });
+  const values = [counted(3, 2), counted(5, 7), null, counted(1, 5)];
+  const [first, second, ...rest] = values.map(set);
+  const { id: aside } = store.commit([{ op: "task.create", id: id(1), title: "交电费" }]);
+  await settle();
+  const both = [...replacing(3, 1), ...replacing(5, 7)];
+  expect(sent.map((m) => [m.id, m.ops[0]])).toEqual([[first, patch(id(50), replacing(3, 2))], [second, patch(first, both)], [aside, expect.anything()]]);
+
+  sent.length = 0;
+  for (const id of [first, second]) store.reject(id, { code: "stale", message: "" });
+  expect(sent.map((m) => [m.id, "value" in m.ops[0] && m.ops[0].value])).toEqual([first, second, ...rest].map((id, i) => [id, values[i]]));
+});
+
+test("what another device changed of what a plugin keeps is taken where it is of what is here, and kept without the values", () => {
+  const told = (rev: string): LogEntry => ({
+    seq: 1,
+    id: id(60),
+    user: ME,
+    actor: null,
+    effects: [{ kind: "plugin_data", before: { ...DAYS, value: null, rev }, after: { ...DAYS, value: null, rev: id(60), patch: replacing(3, 2) } }],
+    plugin: DAYS.plugin,
+    created_at: 0,
+  });
+  const { store, saved } = setup(keeping());
+  const kept = () => store.getView().all.plugin_data;
+  expect([store.receive([told(id(51))], 1), store.since, kept()]).toEqual([false, 0, [{ ...DAYS, value: days, rev: id(50) }]]);
+  expect([store.receive([told(id(50))], 1), store.since, kept()]).toEqual([true, 1, [{ ...DAYS, value: counted(3, 2), rev: id(60) }]]);
+  expect(saved().log[0][1]).toEqual([{ kind: "plugin_data", before: { ...DAYS, value: null, rev: id(50) }, after: { ...DAYS, value: null, rev: id(60) } }]);
+});
+
+test("what undoing would put back of what plugins keep is kept with its values: what an agent had one do, and what did or undid a job's calls", () => {
+  const { store, saved } = setup(keeping());
+  const gone: Effect = { kind: "plugin_data", before: { ...DAYS, value: days, rev: id(50) }, after: null };
+  const back: Effect = { kind: "plugin_data", before: null, after: { ...DAYS, value: days, rev: id(50) } };
+  const job = { id: id(1), plugins: { calls: [] } } as unknown as AiJob;
+  const undone: Effect[] = [gone, { kind: "ai_job", before: null, after: job }];
+  const entry = (seq: number, effects: Effect[], by: Partial<LogEntry>) => ({ seq, id: id(60 + seq), user: ME, actor: null, plugin: null, created_at: 0, effects, ...by });
+  store.receive([entry(1, undone, {}), entry(2, [back], { actor: "AI 整理", plugin: DAYS.plugin })], 2);
+  expect(saved().log.map(([, effects]) => effects)).toEqual([undone, [back]]);
 });

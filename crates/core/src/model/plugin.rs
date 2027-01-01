@@ -7,8 +7,10 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, MAX_UNTIL, Manifest, MediaType, PluginVersion, TaskId,
+    Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, MAX_UNTIL, Manifest, MediaType, MutationId, PluginVersion,
+    TaskId,
 };
+use crate::patch::Edit;
 use crate::{i18n, tr};
 
 text_enum!(
@@ -356,16 +358,36 @@ text_type!(
 pub const PLUGIN_DATA_MAX: usize = 1 << 20;
 
 /// A value a plugin keeps under a key, the user's (docs/design/plugins/data.md).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct PluginData {
     pub plugin: PluginId,
     pub key: DataKey,
+    /// Null in a change that `patch` tells of, or a later one.
     #[ts(type = "unknown")]
     pub value: serde_json::Value,
+    /// The change that set it, each but one value: what patches are over. None where something else wrote it, an import say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rev: Option<MutationId>,
+    /// In a change alone: what makes it of the one before (docs/design/plugins/data.md#只传改动).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub patch: Option<Vec<Edit>>,
+}
+
+/// As data, whichever change set it.
+impl PartialEq for PluginData {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.plugin, &self.key, &self.value) == (&other.plugin, &other.key, &other.value)
+    }
 }
 
 impl PluginData {
+    pub fn new(plugin: PluginId, key: DataKey, value: serde_json::Value) -> Self {
+        PluginData { plugin, key, value, rev: None, patch: None }
+    }
+
     /// How much of `PLUGIN_DATA_MAX` it takes.
     pub fn size(&self) -> usize {
         self.key.as_str().len() + self.text().len()
@@ -804,11 +826,8 @@ mod tests {
             (r#"{"a":[1.0,"é\n"],"b":null}"#, r#"{"a":[1,"é\n"],"b":null}"#),
         ];
         for (json, js) in cases {
-            let d = PluginData {
-                plugin: PluginId::try_from("file/p".to_owned()).unwrap(),
-                key: DataKey::try_from("k".to_owned()).unwrap(),
-                value: serde_json::from_str(json).unwrap(),
-            };
+            let (plugin, key) = (PluginId::try_from("file/p".to_owned()).unwrap(), DataKey::try_from("k".to_owned()).unwrap());
+            let d = PluginData::new(plugin, key, serde_json::from_str(json).unwrap());
             assert_eq!(d.text(), js, "{json}");
             assert_eq!(d.size(), 1 + js.len());
             let kept = d.kept();

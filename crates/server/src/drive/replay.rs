@@ -9,7 +9,7 @@ use rusqlite::{Connection, params};
 
 use super::commit::{Cleared, Made};
 use crate::error::ApiError;
-use crate::mutate::{self, Actor, Done, Recorded};
+use crate::mutate::{self, Actor, Done, Logged, Recorded};
 use crate::store::{self, Own};
 
 /// Marks files `cleared`, with the records of those this device has none of: uploaded on another
@@ -55,7 +55,7 @@ pub(crate) fn mutation(c: &Connection, user: &str, token_id: &str, m: &Made, seq
             _ => {}
         }
     }
-    mutate::record_as(c, actor, *id, ops, &Done::replayed(effects, actor.user), *at, seq)
+    mutate::record_as(c, actor, *id, ops, &Done::replayed(effects, actor.user), *at, Logged::Replayed { seq })
 }
 
 fn write(c: &Connection, user: &str, at: i64, effect: &Effect) -> Result<(), ApiError> {

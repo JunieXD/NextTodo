@@ -197,6 +197,16 @@ fn kept(snap: &Value) -> Vec<&str> {
     snap["plugin_data"].as_array().unwrap().iter().map(|d| d["key"].as_str().unwrap()).collect()
 }
 
+/// The name in each thing the plugin keeps, by its key.
+fn names(snap: &Value) -> Vec<(&str, &str)> {
+    snap["plugin_data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| (d["key"].as_str().unwrap(), d["value"]["name"].as_str().unwrap_or("none")))
+        .collect()
+}
+
 /// A job with a call to add each of the habits `names`, to be confirmed.
 async fn adding_habits(t: &TestApp, fake: &Fake, s: &str, names: &[&str]) -> String {
     let call = |name: &&str| json!({ "plugin": "习惯打卡", "action": "add_habit", "args": { "name": name }, "summary": name });
@@ -218,6 +228,9 @@ const WATER: &str = r#"{"calls": [{"plugin": "习惯打卡", "action": "add_habi
 #[tokio::test]
 async fn what_the_text_asks_of_a_plugin_waits_to_be_seen_and_is_undone_with_all_the_plugin_did() {
     let (t, fake, s, generation) = with_habits().await;
+    let set = json!({ "op": "plugin.set", "plugin": "file/habits", "generation": generation, "key": "last", "value": { "name": "跑步" } });
+    let by_plugin = json!({ "id": id(), "ops": [set], "plugin": "file/habits" });
+    assert_eq!(t.call("POST", "/mutations", Some(&s), Some(by_plugin)).await.status, StatusCode::OK);
     let device = device(&t, &s, adding(generation)).await;
     fake.answer(Ok(
         r#"{"tasks": [{"ref": "a", "title": "喝水 8 杯", "due": "2026-11-04", "repeat": "1d"}, {"title": "交周报", "due": "2026-11-05", "after": ["a"]}]}"#,
@@ -266,7 +279,9 @@ async fn what_the_text_asks_of_a_plugin_waits_to_be_seen_and_is_undone_with_all_
         assert_eq!(t.call("POST", "/mutations", Some(&s), Some(m)).await.status, StatusCode::OK);
         json!(undone)
     };
+    let (without, with) = ([("last", "跑步")], [("last", "喝水"), ("喝水", "喝水")]);
     let undone = undo(&r.body["change"]).await;
+    assert_eq!(names(&t.snapshot(&s).await), without);
     let log = t.ok(&s, "log", json!({})).await;
     let undone_of = |what: &str| {
         log["data"].as_array().unwrap().iter().filter(|b| b["changes"].to_string().contains(what)).all(|b| b["undone"] == true)
@@ -274,13 +289,10 @@ async fn what_the_text_asks_of_a_plugin_waits_to_be_seen_and_is_undone_with_all_
     assert!(undone_of("plugin_call_done") && undone_of("plugin_call_confirmed"), "{log}");
     let again = undo(&undone).await;
     let snap = t.snapshot(&s).await;
-    assert_eq!(
-        (snap["ai_jobs"].as_array().unwrap().len(), kept(&snap), snap["folders"].as_array().unwrap().len()),
-        (0, vec!["last", "喝水"], 1)
-    );
+    assert_eq!((snap["ai_jobs"].as_array().unwrap().len(), names(&snap), snap["folders"].as_array().unwrap().len()), (0, with.to_vec(), 1));
     undo(&again).await;
     let snap = t.snapshot(&s).await;
-    assert_eq!((kept(&snap), snap["folders"].as_array().unwrap().len(), titles(&snap)), (vec![], 0, vec!["交周报"]));
+    assert_eq!((names(&snap), snap["folders"].as_array().unwrap().len(), titles(&snap)), (without.to_vec(), 0, vec!["交周报"]));
     assert_eq!(calls(&snap, &job), [("添加习惯“喝水”，每天 8 次".into(), json!("waiting"))]);
 
     // Not to be organized again, which would add the rest twice; but added as a task, as it would have been.
@@ -321,7 +333,10 @@ async fn a_change_since_keeps_what_it_changed_as_the_rest_is_undone() {
     assert_eq!(t.call("POST", "/mutations", Some(&s), Some(by_plugin)).await.status, StatusCode::OK);
     assert_eq!(t.mutate(&s, json!([{ "op": "undo", "mutation": r.body["change"] }])).await.status, StatusCode::OK);
     let snap = t.snapshot(&s).await;
-    assert_eq!(snap["plugin_data"], json!([{ "plugin": "file/habits", "key": "last", "value": { "name": "跑步" } }]));
+    assert_eq!(
+        snap["plugin_data"].as_array().unwrap().iter().map(|d| (&d["key"], &d["value"])).collect::<Vec<_>>(),
+        [(&json!("last"), &json!({ "name": "跑步" }))]
+    );
 }
 
 #[tokio::test]

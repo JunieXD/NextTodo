@@ -103,8 +103,6 @@ export function cardView(id: string, c: Card, kept: AppKept, say: resourceManage
     add: false,
     opens: opens,
     scale: scaleOf(look),
-    oneLine: false,
-    narrow: true,
     note: note,
     plugin: plugin,
     told: told,

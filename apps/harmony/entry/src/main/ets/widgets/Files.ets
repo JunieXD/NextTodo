@@ -25,9 +25,12 @@ export class Files {
 
 const path = (name: string): string => `${Files.dir()}/${name}.json`;
 
-/** The file `name` as it was last written whole, if there is one. */
+/** The file `name` as it was last written whole, if there is one: as JSON, and read. */
+export const readText = (name: string): string | undefined => fs.accessSync(path(name)) ? fs.readTextSync(path(name)) : undefined;
+
 export function read<T>(name: string): T | undefined {
-  return fs.accessSync(path(name)) ? JSON.parse(fs.readTextSync(path(name))) as T : undefined;
+  const text = readText(name);
+  return text === undefined ? undefined : JSON.parse(text) as T;
 }
 
 /** The directory, made the first time. */

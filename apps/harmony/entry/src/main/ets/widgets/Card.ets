@@ -1,6 +1,7 @@
 import {
-  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DayLists, DueRow, DueTone, FolderRow, Mark, MonthDay, MonthPage, MonthView, MonthWeek,
-  PluginCardButton, PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, Turns, WeeksView, WeekView,
+  AcrossBar, BadgeView, Bar, Block, CardView, DayGroup, DayHead, DayList, DayLists, FolderRow, MonthDay, MonthPage,
+  MonthView, MonthWeek, PluginCardButton, PluginCardView, RowTone, TaskRow, TimelineView, TimeRow, Tone, Turns,
+  WeeksView, WeekView,
 } from './View';
 
 /** Above a day's number in the “月历” card. */
@@ -116,7 +117,7 @@ struct Card {
     const list = lists.days[date];
     return {
       groups: list.groups.map((g): DayGroup => ({ title: g.title, overdue: g.overdue, rows: g.rows.map((i) => lists.rows[i]) })),
-      oneLine: list.oneLine, title: list.title, note: list.note, more: list.more,
+      title: list.title, note: list.note, more: list.more,
     };
   }
 
@@ -237,30 +238,8 @@ struct Card {
           this.timeline(v, v.timeline)
         } else if (v.month !== undefined) {
           this.month(v, v.month)
-        } else if (v.days !== undefined) {
-          this.groups(v, v.days, v.oneLine, v.more)
         } else {
-          List() {
-            ForEach(v.rows ?? [], (row: TaskRow, i: number) => {
-              ListItem() {
-                Stack() {
-                  Column() {
-                    this.task(v, v.light, row.light, row, i, false)
-                  }.opacity($r('app.float.in_light'))
-                  Column() {
-                    this.task(v, v.dark, row.dark, row, i, true)
-                  }.opacity($r('app.float.in_dark'))
-                }
-              }
-            }, (row: TaskRow) => row.complete)
-            if (v.more !== undefined) {
-              this.moreItem(v, v.more, EDGE + CIRCLE, (v.rows ?? []).length > 0)
-            }
-          }
-          .width('100%')
-          .layoutWeight(1)
-          .scrollBar(BarState.Off)
-          .edgeEffect(EdgeEffect.None)
+          this.groups(v, v.groups ?? [], v.more)
         }
         if (v.told !== undefined) {
           Stack() {
@@ -455,7 +434,8 @@ struct Card {
       }
       if (p.value !== undefined) {
         Text(p.value)
-          .fontSize(28 * v.scale)
+          .minFontSize(14 * v.scale)
+          .maxFontSize(28 * v.scale)
           .fontWeight(FontWeight.Bold)
           .fontColor(t.text)
           .maxLines(1)
@@ -536,7 +516,7 @@ struct Card {
       .width('100%')
       this.note(v, d.note)
     } else {
-      this.groups(v, d.groups, d.oneLine, d.more)
+      this.groups(v, d.groups, d.more)
     }
   }
 
@@ -552,79 +532,89 @@ struct Card {
       .onClick(() => this.open(this.opensOf(v)))
   }
 
-  /** A task the “接下来” card lists, the `i`th; one ticked off shown done while it is being completed. The
-   * circle completes it, but one that can't be done yet or is only to view; the rest of the row opens it. */
+  /** A task, the `i`th in its group; one ticked off shown done while it is being completed. The circle, on a card with those,
+   * completes it, but one that can't be done now or is only to view; the rest of the row opens it. */
   @Builder
   task(v: CardView, t: Tone, r: RowTone, row: TaskRow, i: number, dark: boolean) {
     Column() {
       if (i > 0) {
-        Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE + CIRCLE, right: EDGE })
+        Divider().strokeWidth(1).color(t.divider).margin({ left: row.circle ? EDGE + CIRCLE : EDGE, right: EDGE })
       }
       Row() {
-        Stack() {
-          this.circle(row.ticked, row.waiting, r.mark, r.onMark)
-        }
-        .width(EDGE + CIRCLE)
-        .height('100%')
-        .padding({ left: EDGE })
-        .align(Alignment.Start)
-        .onClick(() => {
-          if (row.complete === undefined) {
-            this.open(`nexttodo://task/${row.task}`);
-          } else if (!row.ticked) {
-            this.complete(row.complete);
+        if (row.circle) {
+          Stack() {
+            this.circle(row.ticked, row.dashed, r.mark, r.onMark)
           }
-        })
+          .width(EDGE + CIRCLE)
+          .height('100%')
+          .padding({ left: EDGE })
+          .align(Alignment.Start)
+          .onClick(() => {
+            if (row.complete === undefined) {
+              this.open(`nexttodo://task/${row.task}`);
+            } else if (!row.ticked) {
+              this.complete(row.complete);
+            }
+          })
+        }
         Column() {
           Row() {
-            // The title's, the badges at most half of it, as the app's: what comes after keeps its width.
-            Row() {
-              Text(row.title)
-                .fontSize(15 * v.scale)
-                .fontColor(row.ticked ? t.done : row.doneToday || row.waiting ? t.secondary : t.text)
-                .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-                .maxLines(row.lines)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-              if (row.step !== undefined && !v.narrow) {
-                Text(row.step).fontSize(12 * v.scale).fontColor(t.secondary).maxLines(1).margin({ left: 6 })
+            Text(row.title)
+              .fontSize(15 * v.scale)
+              .fontColor(r.title)
+              .decoration({ type: row.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
+              .maxLines(row.lines)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+            if (row.step !== undefined) {
+              Text(row.step).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
+            }
+            this.badges(v, row.badges, dark)
+            if (row.beside !== undefined) {
+              Text(row.beside).fontSize(12 * v.scale).fontColor(r.due).maxLines(1).margin({ left: 8 })
+              if (row.late !== undefined) {
+                this.late(v, r, row.late)
               }
-              this.badges(v, row.badges, dark)
-            }
-            .layoutWeight(1)
-            if (v.oneLine && row.meta !== '') {
-              Text(row.meta).fontSize(12 * v.scale).fontColor(r.meta).maxLines(1).margin({ left: 8 })
-            }
-            if (v.oneLine && !v.narrow && row.late !== undefined) {
-              Text(row.late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
             }
           }
           .width('100%')
-          if (!v.oneLine && (row.meta !== '' || row.late !== undefined)) {
+          if (row.folder !== undefined || row.under !== undefined) {
+            // When it is due whole, however long the folder.
             Row() {
-              Text(row.meta)
-                .fontSize(12 * v.scale)
-                .fontColor(r.meta)
-                .maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-              if (row.late !== undefined) {
-                Text(row.late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 })
+              if (row.folder !== undefined) {
+                Text(row.folder)
+                  .fontSize(12 * v.scale)
+                  .fontColor(r.secondary)
+                  .maxLines(1)
+                  .textOverflow({ overflow: TextOverflow.Ellipsis })
+                  .flexShrink(1)
+              }
+              if (row.under !== undefined) {
+                Text(row.folder === undefined ? row.under : ` · ${row.under}`).fontSize(12 * v.scale).fontColor(r.due).maxLines(1).flexShrink(0)
+                if (row.late !== undefined) {
+                  Blank()
+                  this.late(v, r, row.late)
+                }
               }
             }
             .width('100%')
-            .margin({ top: 2 })
           }
         }
         .layoutWeight(1)
         .height('100%')
         .justifyContent(FlexAlign.Center)
-        .padding({ right: EDGE })
+        .padding({ left: row.circle ? 0 : EDGE, right: EDGE })
         .onClick(() => this.open(`nexttodo://task/${row.task}`))
       }
       .width('100%')
       .height(row.high)
     }
+  }
+
+  /** `晚于后续`, after when a task is due. */
+  @Builder
+  late(v: CardView, r: RowTone, late: string) {
+    Text(late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 }).flexShrink(0)
   }
 
   /** A task's circle: filled and ticked while it is being completed; dashed for one that can't be. */
@@ -638,37 +628,39 @@ struct Card {
     }
   }
 
-  /** The days of the “日程” card, or a day of the “一周” card's, `oneLine` or not; then how many `more`
+  /** A list's tasks in their groups, each under its title should it have one; then how many `more`
    * there are. */
   @Builder
-  groups(v: CardView, groups: DayGroup[], oneLine: boolean, more?: string) {
+  groups(v: CardView, groups: DayGroup[], more?: string) {
     List() {
       ForEach(groups, (day: DayGroup) => {
-        ListItem() {
-          Stack() {
-            Column() {
-              this.dayTitle(v, day.title, day.overdue, v.light)
-            }.opacity($r('app.float.in_light'))
-            Column() {
-              this.dayTitle(v, day.title, day.overdue, v.dark)
-            }.opacity($r('app.float.in_dark'))
-          }
-        }
-        ForEach(day.rows, (row: DueRow, i: number) => {
+        if (day.title !== undefined) {
           ListItem() {
             Stack() {
               Column() {
-                this.due(v, v.light, row.light, row.circle?.light, row, i, oneLine, false)
+                this.dayTitle(v, day.title, day.overdue, v.light)
               }.opacity($r('app.float.in_light'))
               Column() {
-                this.due(v, v.dark, row.dark, row.circle?.dark, row, i, oneLine, true)
+                this.dayTitle(v, day.title, day.overdue, v.dark)
               }.opacity($r('app.float.in_dark'))
             }
           }
-        }, (row: DueRow) => `${row.task} ${row.later !== undefined}`)
-      }, (day: DayGroup) => day.title)
+        }
+        ForEach(day.rows, (row: TaskRow, i: number) => {
+          ListItem() {
+            Stack() {
+              Column() {
+                this.task(v, v.light, row.light, row, i, false)
+              }.opacity($r('app.float.in_light'))
+              Column() {
+                this.task(v, v.dark, row.dark, row, i, true)
+              }.opacity($r('app.float.in_dark'))
+            }
+          }
+        }, (row: TaskRow) => row.complete ?? `${row.task} ${row.beside ?? row.under}`)
+      }, (day: DayGroup) => day.title ?? '')
       if (more !== undefined) {
-        this.moreItem(v, more, EDGE, false)
+        this.moreItem(v, more, groups[0]?.rows[0]?.circle ? EDGE + CIRCLE : EDGE, groups.length > 0)
       }
     }
     .width('100%')
@@ -691,8 +683,7 @@ struct Card {
   }
 
   /** The badges plugins put after a task's title (docs/design/plugins/runtime.md), as the app's: each its text in its colour
-   * on a faint ground of it; after a title taking the rest of its row, at its end, at most half of that, the rest cut
-   * off. */
+   * on a faint ground of it; after a title taking the rest of its row, at its end. */
   @Builder
   badges(v: CardView, badges: BadgeView[], dark: boolean) {
     if (badges.length > 0) {
@@ -710,68 +701,6 @@ struct Card {
             .flexShrink(0)
         }, (b: BadgeView, i: number) => `${i}`)
       }
-      .constraintSize({ maxWidth: '50%' })
-      .clip(true)
-    }
-  }
-
-  /** A task due on its day, the `i`th of it, and when; with a circle `m` on the “一周” card, which completes
-   * it, as the “接下来” card's. The rest of it, the line above it too, opens the task. */
-  @Builder
-  due(v: CardView, t: Tone, r: DueTone, m: Mark | undefined, row: DueRow, i: number, oneLine: boolean, dark: boolean) {
-    Column() {
-      if (i > 0) {
-        Divider().strokeWidth(1).color(t.divider).margin({ left: EDGE, right: EDGE })
-      }
-      Row() {
-        if (row.circle !== undefined && m !== undefined) {
-          Stack() {
-            this.circle(row.circle.ticked, row.circle.dashed, m.mark, m.onMark)
-          }
-          .width(EDGE + CIRCLE)
-          .height(CIRCLE)
-          .padding({ left: EDGE })
-          .align(Alignment.Start)
-          .onClick(() => {
-            if (row.circle?.complete !== undefined) {
-              if (!row.circle.ticked) {
-                this.complete(row.circle.complete);
-              }
-            } else {
-              this.open(`nexttodo://task/${row.task}`);
-            }
-          })
-        }
-        Column() {
-          Row() {
-            Row() {
-              Text(row.title)
-                .fontSize(15 * v.scale)
-                .fontColor(row.circle?.ticked ? t.done : r.text)
-                .decoration({ type: row.circle?.ticked ? TextDecorationType.LineThrough : TextDecorationType.None })
-                .maxLines(row.lines)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-                .layoutWeight(1)
-              this.badges(v, row.badges, dark)
-            }
-            .layoutWeight(1)
-            if (row.later !== undefined && !v.narrow) {
-              Text(row.later).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).margin({ left: 6 })
-            }
-            if (row.time !== undefined) {
-              Text(row.time).fontSize(12 * v.scale).fontColor(r.time).maxLines(1).margin({ left: 8 })
-            }
-          }
-          .width('100%')
-          if (row.folder !== undefined) {
-            Text(row.folder).fontSize(12 * v.scale).fontColor(r.secondary).maxLines(1).width('100%')
-          }
-        }
-        .layoutWeight(1)
-        .padding({ left: row.circle === undefined ? EDGE : 0, right: EDGE, top: (oneLine ? 6 : 8) * v.scale, bottom: (oneLine ? 6 : 8) * v.scale })
-        .onClick(() => this.open(`nexttodo://task/${row.task}`))
-      }
-      .width('100%')
     }
   }
 

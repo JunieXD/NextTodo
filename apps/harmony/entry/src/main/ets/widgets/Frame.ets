@@ -1,7 +1,8 @@
 import { formInfo } from '@kit.FormKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { Colors } from './Colors';
-import { AppKept, Card, ended, folderShown, Look, TitleBadge } from './Kept';
+import { AppKept, Card, ended, folderShown, Look } from './Kept';
+import { SaidBadge } from './Said';
 import { BadgeTone, BadgeView, FolderRow, Tone } from './View';
 
 /** What the cards of every kind have alike (docs/android/widgets.md): the header, the size, the colours. */
@@ -25,11 +26,6 @@ export function signedIn(kept: AppKept): boolean {
   const token = kept.session?.token;
   return token !== undefined && ended()?.token !== token;
 }
-
-/** Whether the due date of a task with `tags` is written as the days left (“倒数日”), as the look says or as
- * the app does. */
-export const countdown = (kept: AppKept, tags: string[] = []): boolean => kept.look.due === 'follow' ?
-  kept.countdown || tags.some((t) => (kept.countdownTags ?? []).includes(t)) : kept.look.due === 'countdown';
 
 /** The header's title of the card `id`, of `c`: none when the look leaves it out or there is no room; the folder it is
  * switched to; the name the app gave it; the page it shows; the one folder it lists, not the root, with no tags; or else the
@@ -77,14 +73,11 @@ export function toneOf(colors: Colors): Tone {
   };
 }
 
-/** A folder's path as a line says it, `学习 / 英语`. */
-export const folderName = (path: string): string => path.slice(1).split('/').join(' / ');
-
 /** The badges plugins put after a task's title (docs/design/plugins/runtime.md), in the colours of `look` and `palettes`,
  * by day and by night. */
-export function badgeViews(badges: TitleBadge[] | undefined, look: Look, palettes: Object | undefined): BadgeView[] {
+export function badgeViews(badges: SaidBadge[], look: Look, palettes: Object | undefined): BadgeView[] {
   const light = new Colors(look, palettes, false);
   const dark = new Colors(look, palettes, true);
   const tone = (c: Colors, color: string): BadgeTone => ({ text: c.badge(color), ground: c.badgeGround(color) });
-  return (badges ?? []).map((b): BadgeView => ({ text: b.text, light: tone(light, b.color), dark: tone(dark, b.color) }));
+  return badges.map((b): BadgeView => ({ text: b.text, light: tone(light, b.color), dark: tone(dark, b.color) }));
 }

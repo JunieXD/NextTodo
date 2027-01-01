@@ -9,7 +9,7 @@ use std::time::Duration;
 use log::LevelFilter;
 use napi_derive_ohos::napi;
 use nexttodo_core::model::FileName;
-use nexttodo_core::{i18n, reminding, tr};
+use nexttodo_core::{i18n, reminding, tr, widgets};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
@@ -129,6 +129,13 @@ pub fn file_name(name: String) -> napi_ohos::Result<String> {
 #[napi]
 pub fn remind(kept: Option<String>, call: String) -> napi_ohos::Result<String> {
     run(&tr!("设置提醒"), reminding::run(kept.as_deref(), &call).map_err(Into::into))
+}
+
+/// What a card says of `list`, which it keeps, as `ask` has it, the days as the page has them `written`, none before it gave any
+/// (docs/android/widgets.md).
+#[napi]
+pub fn says(ask: String, list: String, written: Option<String>) -> napi_ohos::Result<String> {
+    run(&tr!("更新小组件"), widgets::says(&ask, &list, written.as_deref()).map_err(Into::into))
 }
 
 /// Speaks `language`, the app's, from now on (docs/design/languages.md#实现): what goes to the user is in

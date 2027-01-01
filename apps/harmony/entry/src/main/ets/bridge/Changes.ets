@@ -1,7 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { clock } from '../widgets/Clock';
-import { isoDay } from '../widgets/Due';
+import { isoDay } from '../widgets/Said';
 import { forUser, HttpError, post } from '../widgets/Fetch';
 import { app, Completing, hide, Occurrence, unhide, updateApp } from '../widgets/Kept';
 import { draw, tell } from '../widgets/Draw';

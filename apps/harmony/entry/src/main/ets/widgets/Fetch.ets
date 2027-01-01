@@ -2,10 +2,9 @@ import { BusinessError } from '@kit.BasicServicesKit';
 import { resourceManager } from '@kit.LocalizationKit';
 import { http } from '@kit.NetworkKit';
 import { clock } from './Clock';
-import { isoDay } from './Due';
 import { Files } from './Files';
-import { span, Span } from './AgendaList';
-import { Agenda, app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, MOST_LISTED, Picked, PluginCard, Session, Task, writtenDays } from './Kept';
+import { app, card, cards, Chosen, dataOf, folderShown, keepCards, keepList, Listed, MOST_LISTED, Picked, PluginCard, Session } from './Kept';
+import { isoDay, isoTime, Span, span } from './Said';
 import { languageOf, speaking } from './Say';
 import { failed } from './RunLog';
 
@@ -99,7 +98,7 @@ class ToolArgs {
 
   constructor(filter: Chosen, now: Date, plugins: string[]) {
     this.today = isoDay(now);
-    this.time = `${now.getHours()}`.padStart(2, '0') + ':' + `${now.getMinutes()}`.padStart(2, '0');
+    this.time = isoTime(now);
     this.folders = filter.folders;
     this.except_folders = filter.except_folders;
     this.direct = filter.direct;
@@ -165,44 +164,9 @@ interface Read<T> {
   seq: number;
 }
 
-/** One, `status` whether it can be done now, or why not. */
-interface Listing extends Task {
-  status: string;
-}
-
-/** Done today, back tomorrow, then at `index` in the list. */
-interface Resting extends Listing {
-  index: number;
-}
-
-interface NextData {
-  tasks: Listing[];
-  total: number;
-  resting?: Resting[];
-  waiting?: Listing[];
-  waiting_total?: number;
+/** When the next task starts, of all. */
+interface Starts {
   next_start?: string;
-}
-
-/** The tasks of `data`, with those back tomorrow in their places, to be listed then with no server to ask, and after them
- * those that can't be done yet: as the app hands them over. */
-function tasksOf(data: NextData): Task[] {
-  const tasks = [...data.tasks];
-  for (const t of data.resting ?? []) {
-    tasks.splice(t.index, 0, t);
-  }
-  for (const t of data.waiting ?? []) {
-    t.waiting = true;
-    tasks.push(t);
-  }
-  for (const t of tasks) {
-    if (t.status === 'paused') {
-      // It has no deadline to make for as long.
-      t.due = undefined;
-      t.due_by = undefined;
-    }
-  }
-  return tasks;
 }
 
 /** The most tasks the server gives. */
@@ -212,28 +176,17 @@ const SERVER_MOST = 500;
  * badges and marks of `plugins`; of the “接下来” ones', the first tasks, or `all` it gives. */
 async function fetchList(session: Session, next: boolean, filter: Chosen, plugins: string[], all: boolean): Promise<Listed> {
   const now = clock(app().zone);
-  if (next) {
-    const read = JSON.parse(await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST_LISTED, plugins))) as Read<NextData>;
-    return {
-      chosen: filter.chosen,
-      data: dataOf(session),
-      seq: read.seq,
-      at: Date.now(),
-      tasks: tasksOf(read.data),
-      more: read.data.total - read.data.tasks.length + (read.data.waiting_total ?? 0) - (read.data.waiting?.length ?? 0),
-      nextStart: read.data.next_start,
-    };
-  }
-  const sunday = writtenDays()?.week_start === 'sunday';
-  const read = JSON.parse(await post(session, '/tools/agenda', new AgendaArgs(filter, now, span(now, sunday), plugins))) as Read<Agenda>;
-  return { chosen: filter.chosen, data: dataOf(session), seq: read.seq, at: Date.now(), agenda: read.data };
+  const answer = next ? await post(session, '/tools/next', new NextArgs(filter, now, all ? SERVER_MOST : MOST_LISTED, plugins)) :
+    await post(session, '/tools/agenda', new AgendaArgs(filter, now, span(now), plugins));
+  const read = JSON.parse(answer) as Read<Starts>;
+  return { chosen: filter.chosen, data: dataOf(session), seq: read.seq, at: Date.now(), list: JSON.stringify(read.data), nextStart: read.data.next_start };
 }
 
 /** When the next task starts, of all, for the cards that tick tasks off or show which can be: the `next`
  * tool's, which the agenda has not. */
 async function nextStart(session: Session): Promise<string | undefined> {
   const empty: Chosen = {};
-  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, clock(app().zone), 1, []))) as Read<NextData>).data.next_start;
+  return (JSON.parse(await post(session, '/tools/next', new NextArgs(empty, clock(app().zone), 1, []))) as Read<Starts>).data.next_start;
 }
 
 /** Whether `a` and `b` are the same plugins: others handed over meanwhile, what was fetched is of those before. */

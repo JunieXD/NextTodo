@@ -1,4 +1,5 @@
-import { Files, named, read, remove, write } from './Files';
+import { Files, named, read, readText, remove, write } from './Files';
+import { doneKey } from './Said';
 
 /** What the widgets keep (docs/harmonyos.md#实现), each file written by one process: the app's
  * (`AppKept`, the page's lists), or the extension's (each card's `Card`, its fetched lists); `Listed` and
@@ -7,136 +8,11 @@ import { Files, named, read, remove, write } from './Files';
 /** The most tasks a card lists, the rest only counted, as on Android. */
 export const MOST_LISTED = 40;
 
-/** `2026-11-20`, with `18:00` or not. */
-export interface Dated {
-  date: string;
-  time?: string;
-}
-
-/** A due date, as the web app's `Due`; with `repeat` should it repeat, and the start of its span, `from`, should it have
- * one (docs/design/dates.md#时段). */
-export interface Due extends Dated {
-  repeat?: Object;
-  from?: SpanStart;
-}
-
-/** Where a span starts, with a time or not as its due date has one or not. */
-export type SpanStart = Dated;
-
-/** The deadline of a task after one that it is to make (docs/design/dates.md#后续的截止), or, `from`, the start of its span;
- * and that task's tags. */
-export interface DueBy extends Dated {
-  from?: boolean;
-  tags?: string[];
-}
-
-/** A task as the `next` tool's data has it, and the page's `widgetTasks`, one that can't be done yet `waiting`; not `editable` on a
- * card's list, only to view. */
-export interface Task {
-  id: string;
-  title: string;
-  /** Its folder's path, `/` for the top level. */
-  folder: string;
-  due?: Due;
-  due_by?: DueBy;
-  completions?: Completions;
-  /** Which step it is along its dependencies, `[2, 5]`. */
-  step?: number[];
-  tags?: string[];
-  badges?: TitleBadge[];
-  waiting?: boolean;
-  editable?: boolean;
-  /** Done today, a repeating one is listed again from this day on, as the app gives it (docs/design.md#接下来). */
-  back_on?: string;
-}
-
-/** What a plugin puts right after a task's title (docs/design/plugins/runtime.md), as the tools give it: its text, in its
- * `color`, `primary`, `error`, `warn` or `neutral`. */
-export interface TitleBadge {
-  plugin: string;
-  text: string;
-  color: string;
-}
-
-/** A plugin's mark on a day of the month, the first plugin's, as the `agenda` tool gives it. */
-export interface PluginMark {
-  date: string;
-  plugin: string;
-  text: string;
-  color: string;
-}
-
-export interface Completions {
-  count: number;
-  /** The last day it was done. */
-  last: string;
-}
-
 /** A time of a repeating task, as `Occurrence` in `apps/web/src/api/types`: the one due on `due` after it
  * was done `completions` times. */
 export interface Occurrence {
   due: string;
   completions: number;
-}
-
-/** The time a task due `due`, done as `completions` say, is due now, should it repeat. */
-export function occurrence(due?: Due, completions?: Completions): Occurrence | undefined {
-  return due?.repeat !== undefined ? { due: due.date, completions: completions?.count ?? 0 } : undefined;
-}
-
-/** A task on a day of the agenda, as the `agenda` tool's data and the page's `widgetAgenda` have it
- * (docs/agent.md#工具): due then, or `later`, a time a repeating one is due after the one due now, its
- * `due` still that one's; `status` `ready` to do now. Not `mine` in a shared folder, someone else's
- * (docs/design/sharing.md); not `editable` there, only to view. Of those ended, `done_on` the day that
- * time of it was done. */
-export interface Entry {
-  id: string;
-  title: string;
-  folder: string;
-  due: Due;
-  completions?: Completions;
-  status?: string;
-  tags?: string[];
-  mine?: boolean;
-  editable?: boolean;
-  later?: boolean;
-  done_on?: string;
-  badges?: TitleBadge[];
-  /** Of a later time of a repeating one, the day it is due and where its span starts, should it have one. */
-  later_due?: string;
-  later_from?: SpanStart;
-}
-
-/** The due date of this time of `e`, as it is listed: a later time's own, its span moved with it. */
-export function timeDue(e: Entry): Due {
-  return e.later === true ? { date: e.later_due ?? e.due.date, time: e.due.time, from: e.later_from } : e.due;
-}
-
-/** What is due on `date`, and what was and has ended (`done`). */
-export interface AgendaDay {
-  date: string;
-  tasks: Entry[];
-  done?: EndedEntry[];
-}
-
-/** A task that has ended on a day of the agenda, as it is now: no longer due, a repeating one, should its
- * time due have been taken away since. */
-export interface EndedEntry {
-  id: string;
-  title: string;
-  folder: string;
-  due?: Due | null;
-  status?: string;
-  tags?: string[];
-  mine?: boolean;
-  done_on?: string;
-}
-
-/** What is overdue, and what is due each day that has some; the plugins' marks on the days. */
-export interface Agenda {
-  overdue: Entry[];
-  days: AgendaDay[];
-  plugin_marks?: PluginMark[];
 }
 
 /** A task to complete, as a card's circle asks the app to: at its time `occurrence` should it repeat. */
@@ -370,19 +246,15 @@ export const card = (id: string): Card | undefined => read<Card>(`card-${id}`);
 /** The cards on the home screen, by id. */
 export const cards = (): string[] => named('card-');
 
-/** A card's list as one process last had it: of the filter `chosen`, of the `data` a session has, as of the
- * server's change `seq`, written at `at`; a “接下来” card's `tasks`, with how many `more` tasks there are
- * past them, and when the next task starts, `2026-11-16 20:05`, as `next_start` has it; the other cards'
- * `agenda`. */
+/** A card's `list` as one process last had it, as JSON, the data of the `next` tool or of the `agenda` tool: of the filter `chosen`, of the `data` a session has,
+ * as of the server's change `seq`, written at `at`; and when the next task starts, `2026-11-16 20:05`, as `next_start` has it. */
 export interface Listed {
   chosen?: string;
   data: string;
   seq?: number;
   at: number;
-  tasks?: Task[];
-  more?: number;
+  list: string;
   nextStart?: string;
-  agenda?: Agenda;
 }
 
 const listFile = (owner: string, id: string): string => `list-${owner}-${id}`;
@@ -441,59 +313,40 @@ export function folderShown(id: string, kept: AppKept): SwitchFolder | undefined
   return turned === undefined || turned.at < (kept.since?.[id] ?? 0) ? undefined : kept.switches?.[id]?.folders.find((f) => f.id === turned.to);
 }
 
-/** Whether the card `id` shows what is in a folder, by its path: the one it is switched to, and those in it unless it lists
- * only what is directly in folders; any, not switched. */
-export function showing(id: string, kept: AppKept): (folder: string) => boolean {
-  const path = folderShown(id, kept)?.path;
-  const direct = kept.filters[id]?.direct === true;
-  return (folder: string): boolean => path === undefined || folder === path || !direct && folder.startsWith(`${path}/`);
+/** As 1.10 and before kept it, till another comes: the tasks with how many more there were, or the agenda. */
+interface OldListed extends Listed {
+  tasks?: Object[];
+  more?: number;
+  agenda?: Object;
 }
 
-/** `list` with what is in the folders `has` lets through, and of the days, the `later` times of repeating tasks and what has `ended`
- * or not. How many more tasks there are is not known of it. */
-function within(list: Listed, has: (folder: string) => boolean, later: boolean, ended: boolean): Listed {
-  const agenda = list.agenda;
-  return {
-    chosen: list.chosen,
-    data: list.data,
-    seq: list.seq,
-    at: list.at,
-    tasks: list.tasks?.filter((t) => has(t.folder)),
-    nextStart: list.nextStart,
-    agenda: agenda === undefined ? undefined : {
-      overdue: agenda.overdue.filter((e) => has(e.folder)),
-      days: agenda.days.map((d): AgendaDay => ({
-        date: d.date, tasks: d.tasks.filter((e) => has(e.folder) && (later || e.later !== true)), done: ended ? d.done?.filter((e) => has(e.folder)) : undefined,
-      })),
-      plugin_marks: agenda.plugin_marks,
-    },
-  };
+class OldTasks {
+  tasks: Object[];
+  total: number;
+
+  constructor(tasks: Object[], more: number) {
+    this.tasks = tasks;
+    this.total = tasks.length + more;
+  }
 }
 
-/** The list the card `id` shows of the two processes': of the session's data, and of the filter it has should
- * one be, the one as of the later change, the later written of two as of the same; of the folder it is switched to, but for
- * what it is set not to show. */
+function readList(owner: string, id: string): Listed | undefined {
+  const kept = read<OldListed>(listFile(owner, id));
+  if (kept !== undefined && kept.list === undefined) {
+    kept.list = JSON.stringify(kept.agenda ?? new OldTasks(kept.tasks ?? [], kept.more ?? 0));
+  }
+  return kept;
+}
+
+/** The list the card `id` has of the two processes': of the session's data, and of the filter it has should
+ * one be, the one as of the later change, the later written of two as of the same. */
 export function listOf(id: string, kept: AppKept): Listed | undefined {
   const data = kept.session === undefined ? undefined : dataOf(kept.session);
   const chosen = kept.filters[id]?.chosen;
-  const lists = [read<Listed>(listFile('app', id)), read<Listed>(listFile('card', id))]
-    .filter((l) => l !== undefined && l.data === data) as Listed[];
+  const lists = [readList('app', id), readList('card', id)].filter((l) => l !== undefined && l.data === data) as Listed[];
   // Another filter chosen, it shows the one before until a list of this one comes.
   const of = lists.some((l) => l.chosen === chosen) ? lists.filter((l) => l.chosen === chosen) : lists;
-  const list = of.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0] as Listed | undefined;
-  const later = kept.later?.[id] ?? true;
-  const ended = kept.titled?.[id] === false || (kept.ended?.[id] ?? true);
-  return list === undefined || folderShown(id, kept) === undefined && later && ended ? list : within(list, showing(id, kept), later, ended);
-}
-
-const doneKey = (task: string, at?: Occurrence): string => at === undefined ? task : `${task} ${at.due} ${at.completions}`;
-
-/** Whether the tasks done from a card hide `task`, at its time `at`, from a list as of the change `seq`. */
-export function hidden(done: Record<string, number | null>, task: string, at: Occurrence | undefined, seq?: number): boolean {
-  return [task, doneKey(task, at)].some((key) => {
-    const by = done[key];
-    return by === null || by !== undefined && (seq === undefined || seq < by);
-  });
+  return of.sort((a, b) => (b.seq ?? -1) - (a.seq ?? -1) || b.at - a.at)[0] as Listed | undefined;
 }
 
 /** `done` with `task` at its time `at` hidden, done by the change `seq`, or by one not sent yet without it. */
@@ -524,27 +377,8 @@ export const unhide = (done: Record<string, number | null>, task: string, at: Oc
 export const settle = (done: Record<string, number | null>, seq: number): Record<string, number | null> =>
   without(done, (key, by) => by !== null && by <= seq);
 
-/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), from `from` on, the day
- * the weeks start on, `monday` or `sunday`, and the hours the timeline shows, from one to another, if the user picked some. */
-export interface Days {
-  from: string;
-  week_start: string;
-  hours?: number[];
-  days: DayLabel[];
-  /** The tags marked on the month, in order. */
-  marks?: string[];
-}
-
-/** A day's holiday, festival, solar term or lunar day (docs/design/repeat.md#节日和放假): `note` in the colour
- * of a festival; with the holiday's full `name` for screen readers; a day `off` or a made up `work` day. */
-export interface DayLabel {
-  text: string;
-  note?: boolean;
-  name?: string;
-  holiday?: string;
-}
-
-export const writtenDays = (): Days | undefined => read<Days>('days');
+/** What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), as JSON: what the core reads of it. */
+export const writtenText = (): string | undefined => readText('days');
 
 /** The session the extension's fetch found ended, until the app signs in again: written by the extension. */
 export interface Ended {

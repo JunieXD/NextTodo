@@ -20,16 +20,10 @@ export interface CardView {
   opens: string;
   /** How much larger or smaller than standard the text is. */
   scale: number;
-  /** Whether a task takes a line, its folder left out. */
-  oneLine: boolean;
-  /** Too narrow for anything right of the title. */
-  narrow: boolean;
   /** In place of the list: signed out, or nothing to show. */
   note?: string;
-  /** The “接下来” card's tasks. */
-  rows?: TaskRow[];
-  /** The “日程” card's days. */
-  days?: DayGroup[];
+  /** The tasks of the “接下来” card, and of the “日程” card's days. */
+  groups?: DayGroup[];
   /** The “一周” card's. */
   week?: WeekView;
   /** The “时间轴” card's. */
@@ -67,27 +61,28 @@ export interface Tone {
   todayColumn: string;
 }
 
+/** A task in a list, laid out for its card (`laid`): beside its title its step, its badges and when it is due, or that under it, after its folder. */
 export interface TaskRow {
   task: string;
   title: string;
-  /** How many lines its title may take, and how high the row is with them. */
+  /** How many lines its title may take, and how high the row is with them; how wide the title may be. */
   lines: number;
   high: number;
-  /** Ticked off, shown done while it is being completed. */
+  wide: number;
+  /** With a circle: dashed for one that can't be done now; ticked off, shown done while it is being completed. */
+  circle: boolean;
+  dashed: boolean;
   ticked: boolean;
-  /** Done for today, a repeating task waiting for its next time: its title fainter, as in the app. */
-  doneToday: boolean;
-  /** On a filter's page, it can't be done yet: its title fainter too, its circle dashed and not to be tapped. */
-  waiting: boolean;
-  /** Its step along its dependencies, `2/5`. */
-  step?: string;
-  /** The folder, the due date and the like, `学习 · 明天`. */
-  meta: string;
-  /** `晚于后续`, in the colour of today. */
-  late?: string;
   /** What completing it takes, as the app's `complete` call has it; none where that can't be. */
   complete?: string;
+  /** Its step along its dependencies, `2/5`. */
+  step?: string;
   badges: BadgeView[];
+  beside?: string;
+  folder?: string;
+  under?: string;
+  /** `晚于后续`, in the colour of today, after when it is due. */
+  late?: string;
   light: RowTone;
   dark: RowTone;
 }
@@ -104,52 +99,22 @@ export interface BadgeTone {
   ground: string;
 }
 
+/** Someone else's task fainter (docs/design/sharing.md); a time past in red. */
 export interface RowTone {
-  /** The folder, the due date and the like. */
-  meta: string;
+  title: string;
+  secondary: string;
+  due: string;
   late: string;
   /** The circle, and the tick on it filled. */
   mark: string;
   onMark: string;
 }
 
-/** A day's tasks, under `今天`; what is overdue, under `已逾期`, in red. */
+/** Tasks, under a day's name or, in red, `已逾期`, should they have a title. */
 export interface DayGroup {
-  title: string;
+  title?: string;
   overdue: boolean;
-  rows: DueRow[];
-}
-
-/** A task due on its day: `之后的一次` should it be a later time of a repeating one; when, the time of day,
- * or the day for one overdue; its folder on a line of its own. On the “一周” card, with a circle. */
-export interface DueRow {
-  task: string;
-  title: string;
-  lines: number;
-  later?: string;
-  time?: string;
-  folder?: string;
-  circle?: Circle;
-  badges: BadgeView[];
-  light: DueTone;
-  dark: DueTone;
-}
-
-/** A task's circle on the “一周” card: one to do, `complete` taking it should it not be only to view, as
- * the “接下来” card's; dashed for one waiting, or a later time. */
-export interface Circle {
-  dashed: boolean;
-  /** Ticked off, shown done while it is being completed. */
-  ticked: boolean;
-  complete?: string;
-  light: Mark;
-  dark: Mark;
-}
-
-/** A circle's colour, and the tick's on it filled. */
-export interface Mark {
-  mark: string;
-  onMark: string;
+  rows: TaskRow[];
 }
 
 /** What a calendar's card turns through, week by week or month by month: `at` the index of this one, which has `today`,
@@ -180,10 +145,9 @@ export interface DayHead {
 }
 
 /** What a day lists when picked, on the “一周” card and the “月历” card without titles, or what it says with nothing to:
- * as the “日程” card's, but one line or two as its own tasks are. */
+ * as the “日程” card's. */
 export interface DayList {
   groups: DayGroup[];
-  oneLine: boolean;
   /** `周四 12月10日` over `这天无截止的事项`. */
   title: string;
   note?: string;
@@ -193,20 +157,19 @@ export interface DayList {
 /** What each day lists: by its date, its groups' rows the indexes of theirs in `rows`, each there once. A later time of a
  * repeating task is the same row on each of its days, and there are some hundred days. */
 export interface DayLists {
-  rows: DueRow[];
+  rows: TaskRow[];
   days: Record<string, IndexedList>;
 }
 
 export interface IndexedList {
   groups: IndexedGroup[];
-  oneLine: boolean;
   title: string;
   note?: string;
   more?: string;
 }
 
 export interface IndexedGroup {
-  title: string;
+  title?: string;
   overdue: boolean;
   rows: number[];
 }
@@ -217,13 +180,6 @@ export interface DayTone {
   dots: string[];
   holiday?: string[];
   picked?: string[];
-}
-
-/** Someone else's task fainter (docs/design/sharing.md); a time past in red. */
-export interface DueTone {
-  text: string;
-  secondary: string;
-  time: string;
 }
 
 /** The “时间轴” card's, with the rows of each week: what is due on each day with no time, should anything be, then the

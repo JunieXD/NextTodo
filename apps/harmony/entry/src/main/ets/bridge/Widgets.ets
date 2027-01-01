@@ -7,12 +7,11 @@ import { draw, tell, ticking } from '../widgets/Draw';
 import { fetchLists, forUser } from '../widgets/Fetch';
 import { named, remove, removePictures, write, writePicture } from '../widgets/Files';
 import {
-  Agenda, app, AppKept, card, cards, Chosen, Completing, Completions, dataOf, Due, DueBy, FilterPage, forgetCards, keepCards, keepList, listOf, Look, occurrence,
-  Picked, Pictured, PictureButton, PluginCard, settle, Switch, Task, TitleBadge, updateApp, writtenDays,
+  app, AppKept, card, cards, Chosen, Completing, dataOf, FilterPage, forgetCards, keepCards, keepList, listOf, Look, Picked, Pictured, PictureButton,
+  PluginCard, settle, Switch, updateApp, writtenText,
 } from '../widgets/Kept';
-import { listed, Placed, PlacedEntry, same } from '../widgets/NextList';
+import { Stilled, Ticked } from '../widgets/Said';
 import { widthOf } from '../widgets/Titles';
-import { placeOf } from '../widgets/WeekList';
 import { complete, flush, Refused, Sent, takeOver } from './Changes';
 import { openLocal, writeOut } from './Local';
 import { localOn, session } from './Preferences';
@@ -221,40 +220,20 @@ interface PageList {
   due?: string;
   undated?: boolean;
   page?: FilterPage;
-  tasks?: PageTask[];
+  /** In the shape of the `next` tool's data's, and the `agenda` tool's data. */
+  tasks?: Object[];
   tasks_switch?: Switch;
-  agenda?: Agenda;
+  agenda?: Object;
   agenda_switch?: Switch;
 }
 
-/** A task as the page has it (`widgetTasks`): with no due date, `null`. */
-interface PageTask {
-  id: string;
-  title: string;
-  folder: string;
-  due: Due | null;
-  due_by?: DueBy;
-  completions?: Completions;
-  step?: number[];
-  tags?: string[];
-  badges?: TitleBadge[];
-  back_on?: string;
-  waiting?: boolean;
-}
+class PageTasks {
+  tasks: Object[];
 
-const taskOf = (t: PageTask): Task => ({
-  id: t.id,
-  title: t.title,
-  folder: t.folder,
-  due: t.due ?? undefined,
-  due_by: t.due_by,
-  completions: t.completions,
-  step: t.step,
-  tags: t.tags,
-  badges: t.badges,
-  back_on: t.back_on,
-  waiting: t.waiting,
-});
+  constructor(tasks: Object[]) {
+    this.tasks = tasks;
+  }
+}
 
 /** What a card says, its `html`, its `plugin`'s, drawn for the “插件卡片” card `id`, by day and by night, as `data:` addresses, with the
  * buttons on it (`CardPicture` in `apps/web/src/mobile/widgets.ts`). */
@@ -374,10 +353,8 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           data: dataOf(now),
           seq: seq,
           at: Date.now(),
-          tasks: tasks?.map(taskOf),
-          more: tasks === undefined ? undefined : 0,
+          list: JSON.stringify(agenda ?? new PageTasks(tasks ?? [])),
           nextStart: args['nextStart'] as string | undefined,
-          agenda: agenda,
         });
       } else if (chosen !== undefined) {
         filters[id] = chosen;
@@ -420,7 +397,7 @@ export async function clearWidgets(): Promise<undefined> {
 export async function updateDays(args: Args): Promise<undefined> {
   const days = JSON.parse(args['days'] as string) as Object;
   // The app hands them over each time it starts: drawn again only as they change, as on Android.
-  if (JSON.stringify(days) === JSON.stringify(writtenDays())) {
+  if (JSON.stringify(days) === writtenText()) {
     return undefined;
   }
   write('days', days);
@@ -522,34 +499,37 @@ export async function completeFromCard(c: Completing): Promise<void> {
     k.session = now;
   });
   const kept = app();
-  const rows = new Map<string, Placed>();
-  const entries = new Map<string, PlacedEntry>();
   const start = Date.now();
+  const lists = new Map<string, Stilled>();
   for (const id of cards()) {
-    const kind = card(id)?.kind;
-    const row = kind === 'next' ? listed(id, kept, listOf(id, kept), clock(kept.zone), ticking)
-      .find((p) => p.task.id === c.task && same(occurrence(p.task.due, p.task.completions), c.occurrence)) : undefined;
-    const entry = kind === 'week' || kind === 'month' ? placeOf(id, kept, clock(kept.zone, start), ticking, c) : undefined;
-    if (row !== undefined) {
-      rows.set(id, row);
-    }
-    if (entry !== undefined) {
-      entries.set(id, entry);
+    // As it is shown, should others be completed already.
+    const still = Array.from(ticking.values()).find((t) => t.token === now.token && t.lists.has(id))?.lists.get(id);
+    const list = listOf(id, kept);
+    if (still !== undefined) {
+      lists.set(id, still);
+    } else if (list !== undefined) {
+      lists.set(id, { list: list, done: kept.done });
     }
   }
-  ticking.set(c.task, { at: c.occurrence, token: now.token, rows: rows, entries: entries });
+  const mine: Ticked = { occurrence: c.occurrence, token: now.token, lists: lists, done: false };
+  ticking.set(c.task, mine);
   await draw();
   let outcome: Sent | Refused | undefined = undefined;
   try {
     const done = await complete(c);
     if (!(done instanceof Refused)) {
       await new Promise<void>((linger) => setTimeout(linger, LINGER_MS - (Date.now() - start)));
+      mine.done = true;
     }
     outcome = done instanceof Sent || done instanceof Refused ? done : undefined;
   } finally {
-    // Signed in again, the same task may have been ticked off in the new session meanwhile.
-    if (ticking.get(c.task)?.token === now.token) {
+    // Done, it is gone from the lists shown while others are being completed; then they are as they are kept. Signed in again, the same
+    // task may have been ticked off in the new session meanwhile.
+    if (!mine.done && ticking.get(c.task) === mine) {
       ticking.delete(c.task);
+    }
+    if (Array.from(ticking.values()).every((t) => t.done)) {
+      ticking.clear();
     }
   }
   if (outcome instanceof Refused) {

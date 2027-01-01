@@ -2,7 +2,7 @@
 // search results.
 
 import { ChevronsDownUp, FolderPlus, Folders, ListChecks, type LucideIcon } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
@@ -38,7 +38,7 @@ import { later } from "../ui/later";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { rankBy, useBadgeSorts } from "./badge-sort";
-import { BatchButton, GroupChoice, useBatch, useChoice, useListed } from "./batch";
+import { BatchButton, GroupChoice, useBatch, useChoice, useFinding, useListed } from "./batch";
 import { Chain, goesOn, useChains, useFoldedChains } from "./chain";
 import { type DueGroup, type FolderGroup, type PageGroup, type TagsGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { moved, nearest, useIntoDrag, useRowDrag } from "./drag";
@@ -768,16 +768,32 @@ export function DoneBody({ now }: { now: Date }) {
 /** Of more folders found than this, one less shows till the others are unfolded: the tasks are under them. */
 const FOLDERS_FOUND = 4;
 
-/** What a search for `query` finds, folders and tasks (docs/design.md#搜索). `go` opens a folder's page, which ends it. */
+/** What a search for `query` finds, folders and tasks (docs/design.md#搜索), to open or to choose among (docs/ui/batch.md): those to do, after
+ * the one looked for by its number, done or not, and then the rest of those ended. `go` opens a folder's page, which ends it. */
 export function SearchResults({ query, now, go }: { query: string; now: Date; go(to: string): void }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
+  const choice = useChoice();
   const q = searching(query);
-  const away = (f: Folder) => Number(board.archived(f.id) !== undefined);
-  const folders = findFolders(q, board.knownFolders().flatMap((f) => (f ? [board.folder(f)!] : []))).sort((a, b) => away(a) - away(b));
-  const hits = find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")));
+  // Kept as tasks are chosen among them: looking through many thousands takes a moment.
+  const [folders, hits] = useMemo(() => {
+    const q = searching(query);
+    const away = (f: Folder) => Number(board.archived(f.id) !== undefined);
+    const folders = findFolders(q, board.knownFolders().flatMap((f) => (f ? [board.folder(f)!] : []))).sort((a, b) => away(a) - away(b));
+    return [folders, find(board, q, board.snapshot.tasks.filter((t) => board.shows(t.folder_id, "tree")))];
+  }, [board, query]);
+  const numbered = (t: Task) => numbers(q, board.label(t)) !== null;
+  const first = (t: Task) => t.done_at === null || numbered(t);
+  const groups = [
+    [tr("事项"), hits.filter(first)],
+    [tr("已完成"), hits.filter((t) => !first(t))],
+  ] satisfies [string, Task[]][];
+  const choosable = (tasks: Task[]) => tasks.filter((t) => board.editable(t.folder_id));
+  const all = groups.flatMap(([, tasks]) => choosable(tasks));
+  useListed(all);
+  useFinding(all.length);
   // The search whose other folders are unfolded: another one starts with them folded.
   const [unfolded, setUnfolded] = useState<string>();
   if (!folders.length && !hits.length)
@@ -808,26 +824,30 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
           </div>
         </>
       )}
-      {hits.length > 0 && (
-        <>
-          <GroupTitle label={tr("事项")} count={tr("{{count}} 项", { count: hits.length })} />
-          <IntoGroup tasks={hits}>
-            <Batches name="found">
-              {hits.map((t) => (
-                <TaskRow
-                  key={t.id}
-                  task={t}
-                  board={board}
-                  now={now}
-                  path
-                  selected={selected === t.id}
-                  found={{ list: board.attachments(t.id).filter((a) => names(q, a)), number: numbers(q, board.label(t)) !== null, open: (a) => attachment.open(a, t.id) }}
-                  actions={actions}
-                />
-              ))}
-            </Batches>
-          </IntoGroup>
-        </>
+      {groups.map(
+        ([label, tasks]) =>
+          tasks.length > 0 && (
+            <Fragment key={label}>
+              {choice.on ? <GroupChoice label={label} tasks={choosable(tasks)} /> : <GroupTitle label={label} count={tr("{{count}} 项", { count: tasks.length })} />}
+              <IntoGroup tasks={tasks}>
+                <Batches name={`found ${label}`}>
+                  {tasks.map((t) => (
+                    <TaskRow
+                      key={t.id}
+                      task={t}
+                      board={board}
+                      now={now}
+                      path
+                      batchable
+                      selected={selected === t.id}
+                      found={{ list: board.attachments(t.id).filter((a) => names(q, a)), number: numbered(t), open: (a) => attachment.open(a, t.id) }}
+                      actions={actions}
+                    />
+                  ))}
+                </Batches>
+              </IntoGroup>
+            </Fragment>
+          ),
       )}
       {attachment.viewer}
     </>

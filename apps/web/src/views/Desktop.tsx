@@ -162,8 +162,17 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
 
   let main: ReactNode;
   if (query.trim()) {
+    const actions = batch.on ? (
+      <BatchTools />
+    ) : (
+      batch.found && (
+        <div className="head-actions">
+          <BatchButton />
+        </div>
+      )
+    );
     main = (
-      <Page title={tr("搜索")}>
+      <Page title={batch.on ? batchTitle(batch.tasks.length) : tr("搜索")} actions={actions}>
         <SearchResults query={query} now={now} go={go} />
       </Page>
     );

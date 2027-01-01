@@ -534,13 +534,19 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
     setFocused(false);
   }
   const searching = folder === null && (focused || query !== "");
+  const field = useRef<HTMLInputElement>(null);
+  const leave = () => {
+    setQuery("");
+    setFocused(false);
+    field.current?.blur();
+  };
+  useBack("page", searching ? leave : null);
   useEffect(() => {
     onSearching(searching);
     return () => onSearching(false);
   }, [searching, onSearching]);
   // From the search button of “接下来”, or a plugin's `nt.ui.go` with the words to search: on Android with the
   // keyboard up, which focusing alone does not bring.
-  const field = useRef<HTMLInputElement>(null);
   const [location, navigate] = useLocation();
   const toSearch = params.get("search");
   const [took, setTook] = useState<string | null>(null);
@@ -589,7 +595,10 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
           {styled(board, folder) && <FolderGlyph board={board} id={folder} size={28} className="title-ic" />}
           {title}
         </h1>
-        {!batch.on && (
+        {batch.on ? null : query.trim() ? (
+          // What goes for what was found, not for the folder under it.
+          <span className="hero-actions">{batch.found && <BatchButton />}</span>
+        ) : (
           <span className="hero-actions">
             <SharedWith folder={folder} />
             <FolderMenu folder={folder} last={stands ? doneItem(navigate) : undefined} />
@@ -624,14 +633,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
             />
           </label>
           {searching && (
-            <button
-              className="text-btn"
-              onPointerDown={(e) => e.preventDefault()}
-              onClick={() => {
-                setQuery("");
-                field.current?.blur();
-              }}
-            >
+            <button className="text-btn" onPointerDown={(e) => e.preventDefault()} onClick={leave}>
               {tr("取消")}
             </button>
           )}
@@ -641,7 +643,7 @@ function FolderScreen({ folder, anim, now, onSearching }: { folder: FolderId | n
         <FolderGraph folder={f.id} across={false} now={now} />
       ) : plugin && f ? (
         <PluginViewBody of={plugin} folder={f.id} onLevels={setLevels} />
-      ) : query.trim() && !batch.on ? (
+      ) : query.trim() && (!batch.on || batch.place === "found") ? (
         <SearchResults query={query} now={now} go={navigate} />
       ) : (
         <FolderBody folder={folder} now={now} />

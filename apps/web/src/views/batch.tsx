@@ -1,5 +1,5 @@
-// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, or
-// on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
+// Batch operations (docs/ui/batch.md): tasks chosen on a folder's page, on “接下来” or a filter's page, in the calendar, among
+// those a search found, or on what is done, then completed, reopened, moved to another day, chained, copied, moved, reminded of, assigned or deleted
 // together, as one change that one undo takes back; or exported.
 
 import { CalendarArrowRight, Check as CheckIcon, CopyPlus, FolderInput, Link, ListChecks, type LucideIcon, Pause, Play, RotateCcw, Share, SkipForward, Sparkles } from "lucide-react";
@@ -43,20 +43,24 @@ import { listedIn, nextFilter } from "../next-filter";
 const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 
 
-/** A page batch operations are on: a folder's (`null` for the root), “接下来”, or what is done. */
-type Place = FolderId | null | "next" | "done";
+/** What batch operations are on: a folder's page (`null` for the root), or one of tasks in any folder: “接下来”, those a search found,
+ * ended ones and those in archived folders too, or what is done. */
+type Place = { folder: FolderId | null } | "next" | "found" | "done";
 
 /** As the pages are routed: a page batch operations start on that is neither what is done nor a folder's
  * is as “接下来”: a filter's and the calendar, whose tasks are in any folder too. */
 function placeAt(location: string): Place {
   if (location === "/done") return "done";
-  if (location === "/folders") return null;
-  return folderPageAt(location) ?? "next";
+  if (location === "/folders") return { folder: null };
+  const folder = folderPageAt(location);
+  return folder ? { folder } : "next";
 }
 
 interface Chosen {
   /** The page's address: leaving it ends the batch. */
   at: string;
+  /** Among those a search over that page found: so does leaving the search. */
+  found: boolean;
   ids: ReadonlySet<TaskId>;
   /** The task tapped last, from which Shift + click chooses those in between. */
   anchor: TaskId | null;
@@ -68,6 +72,9 @@ interface BatchState {
   /** The tasks the page lists while choosing, in order, as the page says. */
   listed: TaskId[];
   setListed: Dispatch<SetStateAction<TaskId[]>>;
+  /** How many of the tasks a search found can be chosen, while that is over the page. */
+  finding: number | null;
+  setFinding: Dispatch<SetStateAction<number | null>>;
   /** Starts choosing on this page, with `first` chosen. */
   start(first?: TaskId): void;
 }
@@ -80,24 +87,36 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   const { selected, close } = useSelection();
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [listed, setListed] = useState<TaskId[]>([]);
+  const [finding, setFinding] = useState<number | null>(null);
   // Leaving the page ends it, and so does the folder's being shared with the user only to view from now on.
   const { store } = useSession();
-  const place = chosen && placeAt(chosen.at);
-  const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && place !== "next" && !store.getView().board.editable(place));
+  const folder = chosen && !chosen.found ? folderAt(placeAt(chosen.at)) : undefined;
+  const viewing = useSyncExternalStore(store.subscribe, () => folder !== undefined && !store.getView().board.editable(folder));
   // The tasks a snackbar's 查看 lists cover the panel's page, not leaving it (docs/desktop.md#菜单栏小窗). Quick add asked
   // for (`?add`), which choosing hides, ends it too.
   const [params] = useSearchParams();
-  const left = chosen !== null && ((chosen.at !== location && !(inPanel && addedAt(location) !== undefined)) || params.has("add"));
+  const left = chosen !== null && ((chosen.at !== location && !(inPanel && addedAt(location) !== undefined)) || (chosen.found && finding === null) || params.has("add"));
   if (left || viewing) setChosen(null);
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {
-    // Chosen in the list, with no task open; the view kept for folders isn't “接下来”'s to change.
-    const place = placeAt(location);
-    if (place !== "next" && place !== "done" && view !== "list") setView("list");
+    // Chosen in the list, with no task open; the view kept for folders isn't the other pages' to change, nor a search's over one.
+    if (finding === null && folderAt(placeAt(location)) !== undefined && view !== "list") setView("list");
     if (selected) close();
-    setChosen({ at: location, ids: new Set(first ? [first] : []), anchor: first ?? null });
+    setChosen({ at: location, found: finding !== null, ids: new Set(first ? [first] : []), anchor: first ?? null });
   };
-  return <BatchContext value={{ chosen, setChosen, listed, setListed, start }}>{children}</BatchContext>;
+  return <BatchContext value={{ chosen, setChosen, listed, setListed, finding, setFinding, start }}>{children}</BatchContext>;
+}
+
+/** The folder whose page `place` is; `undefined` for one of tasks in any folder. */
+const folderAt = (place: Place): FolderId | null | undefined => (typeof place === "object" ? place.folder : undefined);
+
+/** Has batch operations, while this shows, be on what a search found rather than the page under it: `count` tasks that can be chosen. */
+export function useFinding(count: number) {
+  const { setFinding } = useContext(BatchContext);
+  useLayoutEffect(() => {
+    setFinding(count);
+    return () => setFinding(null);
+  }, [setFinding, count]);
 }
 
 /** Says which tasks a page lists, in order, for choosing them all or a run of them. */
@@ -146,15 +165,17 @@ export function useChoice() {
 
 /** The batch as the bars show it: the tasks chosen, as listed, and choosing all or none. */
 export function useBatch() {
-  const { chosen, setChosen, listed, start } = useContext(BatchContext);
+  const { chosen, setChosen, listed, finding, start } = useContext(BatchContext);
   const { board } = useView();
   const tasks = chosen ? listed.filter((id) => chosen.ids.has(id)).flatMap((id) => board.task(id) ?? []) : [];
   const all = listed.length > 0 && tasks.length === listed.length;
   return {
     on: chosen !== null,
-    place: chosen && placeAt(chosen.at),
+    place: chosen && (chosen.found ? "found" : placeAt(chosen.at)),
     tasks,
     all,
+    /** Whether a search found any to choose. */
+    found: !!finding,
     start,
     end: () => setChosen(null),
     toggleAll: () => setChosen((c) => c && { ...c, ids: new Set(all ? [] : listed), anchor: null }),
@@ -191,7 +212,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const here = (t: Task, was: Task) => {
       if (place === "done") return t.done_at !== null;
       if (t.folder_id !== was.folder_id) return false;
-      return place === "next" ? b.editable(t.folder_id) && b.archived(t.folder_id) === undefined : b.listedIn(t.folder_id, place);
+      if (typeof place === "object") return b.listedIn(t.folder_id, place.folder);
+      return b.editable(t.folder_id) && (place === "found" || b.archived(t.folder_id) === undefined);
     };
     return tasks.flatMap((was) => {
       const t = b.task(was.id);
@@ -423,11 +445,12 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       panel: exportDialog,
     };
   const allDone = !none && open.length === 0;
-  // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
+  // Those not on a folder's page are of many, to be assigned each in its own; and moved to one of them, not
   // to where they all are.
-  const shared = place !== "next" && board().sharedRoot(place);
+  const folder = folderAt(place);
+  const shared = folder !== undefined && board().sharedRoot(folder);
   const from = new Set(chosen.map((t) => t.folder_id));
-  const current = place !== "next" ? place : from.size === 1 ? [...from][0] : undefined;
+  const current = folder !== undefined ? folder : from.size === 1 ? [...from][0] : undefined;
   return {
     actions: [
       allDone ? reopening : { icon: CheckIcon, label: tr("完成"), disabled: open.every((t) => t.paused), run: complete },

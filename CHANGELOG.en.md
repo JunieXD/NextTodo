@@ -20,6 +20,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Tasks
+
+- Search results support batch actions, with tasks to do and completed ones listed in groups that can be selected at once.
+
 #### Widgets and quick windows
 
 - On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.
@@ -38,10 +42,14 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Fixes
 
+#### Tasks
+
+- Fixed the back button leaving the app during a search on phones; it now ends the search first.
 
 #### Calendar
 
 - Fixed long holiday names reaching past the selected day's outline in the month view.
+
 #### Widgets and quick windows
 
 - Fixed text cut off or overlapping in small Android widgets, or with a large system font.

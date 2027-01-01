@@ -157,7 +157,7 @@ For things that didn't happen and won't, tap "Drop" under "[Later](#later)". Unl
 
 To complete, reschedule, chain, move or delete several tasks at once:
 
-1. Choose "Batch actions" in the "…" menu at the top of a folder page, and of Next on phones; on computers, click the "Batch actions" button by the title of Next or the calendar, which on phones is by the date picked in the calendar. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), in the calendar's days too.
+1. Choose "Batch actions" in the "…" menu at the top of a folder page, and of Next on phones; on computers, click the "Batch actions" button by the title of Next or the calendar, which on phones is by the date picked in the calendar; search results have that button too. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), in the calendar's days too.
 2. Tap the tasks. On computers, Shift-click picks a range. In the calendar you can turn to another week and pick more; those picked before still count.
 3. Tap an action button (at the bottom on phones, at the top on computers).
 
@@ -425,6 +425,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 
 It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
 
+- Change the tasks found together: click "[Batch actions](#batch-actions)" by the title. Those to do and those completed are in groups of their own; click a group's name to pick all of it.
 - Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
 - Know a task's number (`#178` at the top right of its details)? Search for `178` or `#178`: it comes first.
 - Chinese in titles and in folders' and attachments' names is found by its pinyin too, with two letters or more: `shiyan`, `sybg` (each character's first letter) and `shiyanbg` all find "实验报告".

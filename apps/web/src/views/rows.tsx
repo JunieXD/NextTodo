@@ -369,10 +369,10 @@ export function TaskRow({
           {found?.list.length ? (
             <span className="task-col">
               {main}
-              {/* Its own clicks open an attachment, not the task. */}
-              <span className="task-found" onClick={(e) => (e.target as Element).closest(".ref-chip") && e.stopPropagation()}>
+              {/* Its own clicks open an attachment, not the task; while choosing, they choose the task as the rest of the row does. */}
+              <span className="task-found" onClick={(e) => !choosing && (e.target as Element).closest(".ref-chip") && e.stopPropagation()}>
                 {found.list.slice(0, FOUND_SHOWN).map((a) => (
-                  <AttachmentChip key={a.id} a={a} onOpen={found.open} />
+                  <AttachmentChip key={a.id} a={a} onOpen={(a) => choosing || found.open(a)} />
                 ))}
                 {found.list.length > FOUND_SHOWN && <span>{tr("等 {{count}} 个", { count: found.list.length })}</span>}
               </span>

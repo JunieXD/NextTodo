@@ -27,6 +27,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Appearance
 
+- On phones, the page behind the open sidebar is blurred, and swiping left beside the sidebar closes it too.
 - The icons and names on the Glass theme's tab bar are closer together.
 
 #### Accounts and sync

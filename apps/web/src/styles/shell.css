@@ -106,9 +106,12 @@
 .drawer.leave { animation: drawer-out var(--out-panel) var(--ease-exit) forwards; }
 @keyframes drawer-in { from { transform: translateX(-100%); } }
 @keyframes drawer-out { to { transform: translateX(-100%); } }
-/* Swiped sideways, it moves by the finger; up and down, its list scrolls. */
-.drawer.dragging { transition: none; }
-.drawer, .drawer .sb-scroll { touch-action: pan-y; }
+/* What stays in sight beside it, cut off as it is, is out of focus too. */
+.beside-drawer { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity var(--in-panel) var(--ease); }
+@media (prefers-reduced-transparency: reduce) { .beside-drawer { -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* Swiped sideways, on it or beside it, it moves by the finger; up and down, its list scrolls. */
+:is(.drawer, .beside-drawer).dragging { transition: none; }
+.drawer, .drawer .sb-scroll, .beside-drawer { touch-action: pan-y; }
 .drawer .sb-inner { width: 100%; }
 /* Where a finger to the right draws it out. */
 .screen.draws :is(.nav, .scroll) { touch-action: pan-y pinch-zoom; }

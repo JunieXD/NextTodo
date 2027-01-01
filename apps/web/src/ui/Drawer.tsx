@@ -1,5 +1,5 @@
 // What slides in from the left over a phone's page, as its sidebar does (docs/ui/pages.md#手机上的左栏), by itself or drawn out by a
-// finger: a tap beside it, swiping it back to the left, back and Esc close it.
+// finger: a tap beside it, swiping back to the left on it or beside it, back and Esc close it.
 
 import { Dialog } from "radix-ui";
 import { type ReactNode, type Ref, useContext, useImperativeHandle, useLayoutEffect, useRef } from "react";
@@ -8,7 +8,7 @@ import { RootContext } from "./feedback";
 import { useFocusBack } from "./focus";
 import { useLeave } from "./leave";
 import { pressedOutside } from "./over";
-import { useSideways } from "./swipe";
+import { type Sideways, useSideways } from "./swipe";
 
 /** A finger drawing it out: `to` so many px of it, and `end` with it let go, to open or go back. */
 export interface Drawing {
@@ -29,35 +29,38 @@ export function Drawer({ label, drawing, onClose, children }: { label: string; d
     panel.current!.style.transform = px ? `translateX(${-px}px)` : "";
     scrim.current!.style.opacity = px ? `${1 - px / panel.current!.offsetWidth}` : "";
   };
+  /** Whether a finger has it, which both keep up with. */
+  const held = (on: boolean) => [panel, scrim].forEach((part) => part.current!.classList.toggle("dragging", on));
   const enter = drawing ? "" : " enter";
   useImperativeHandle(drawing, () => ({
     to: (px) => out(Math.max(panel.current!.offsetWidth - px, 0)),
     end(open) {
-      panel.current!.classList.remove("dragging");
+      held(false);
       if (open) out(0);
       else onClose();
     },
   }));
   useLayoutEffect(() => {
     if (!drawing) return;
-    panel.current!.classList.add("dragging");
+    held(true);
     out(panel.current!.offsetWidth);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as it opens
   }, []);
-  const swipe = useSideways(panel, {
-    take: () => panel.current!.classList.add("dragging"),
+  const closing: Sideways = {
+    take: () => held(true),
     move: (dx) => out(Math.max(-dx, 0)),
     end(dx, far) {
-      panel.current!.classList.remove("dragging");
+      held(false);
       // Closed, it goes on from where it was let go.
       if (far && dx < 0) onClose();
       else out(0);
     },
-  });
+  };
+  const [on, beside] = [useSideways(panel, closing), useSideways(scrim, closing)];
   return (
     <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
       <Dialog.Portal container={root}>
-        <Dialog.Overlay ref={scrim} className={`scrim${enter}`} />
+        <Dialog.Overlay ref={scrim} className={`scrim beside-drawer${enter}`} {...beside} />
         <Dialog.Content
           ref={(el) => {
             panel.current = el;
@@ -65,7 +68,7 @@ export function Drawer({ label, drawing, onClose, children }: { label: string; d
           }}
           className={`drawer${enter}`}
           aria-describedby={undefined}
-          {...swipe}
+          {...on}
           onCloseAutoFocus={back}
           onInteractOutside={pressedOutside}
         >

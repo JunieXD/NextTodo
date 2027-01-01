@@ -101,7 +101,8 @@ pub fn prune(c: &mut Connection, now: i64) -> rusqlite::Result<usize> {
     for days in LogDays::ALL.map(u16::from) {
         let before = now - i64::from(days) * DAY_MS;
         // Before the first still kept: one made offline long ago has its number after those made since, and goes with them.
-        const CUT: &str = "SELECT coalesce((SELECT min(seq) - 1 FROM mutations WHERE created_at >= ?1), (SELECT max(seq) FROM mutations), 0)";
+        const CUT: &str =
+            "SELECT coalesce((SELECT min(seq) - 1 FROM mutations WHERE created_at >= ?1), (SELECT max(seq) FROM mutations), 0)";
         let cut: i64 = tx.query_row(CUT, [before], |r| r.get(0))?;
         tx.execute(&format!("UPDATE users SET pruned_seq = max(pruned_seq, ?1) WHERE {KEEPS}"), params![cut, unset, days])?;
         tx.execute(

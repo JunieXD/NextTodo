@@ -86,14 +86,14 @@ pub async fn session() -> napi_ohos::Result<String> {
     run(&what, async { Ok(running().await?.session().await?) }.await)
 }
 
-/// Has the server sync through the drive now, when it does, waiting up to `wait_ms` for what is new
+/// Has the server sync through the drive now, when it does by itself, waiting up to `wait_ms` for what is new
 /// there to be read in and what waits here to be written, or for it to be held up
 /// (docs/local/drive.md#立即同步). Nothing while it is not running.
 #[napi]
 pub async fn pull(wait_ms: u32) {
     let server = SERVER.lock().await.clone();
     if let Some(local) = server {
-        local.pull(Duration::from_millis(wait_ms.into())).await;
+        local.pull(Duration::from_millis(wait_ms.into()), false).await;
     }
 }
 

@@ -74,7 +74,7 @@ async function answer(url: string, init: RequestInit) {
     server.removed.push(...ops.filter((o) => o.op === "device.remove").map((o) => o.id));
     return json({});
   }
-  if (path === "/local/sync/now" && init.method === "POST") return json({ drive: server.drive === undefined ? null : {}, status: null, stopped: null });
+  if (path.startsWith("/local/sync/now") && init.method === "POST") return json({ drive: server.drive === undefined ? null : {}, status: null, stopped: null });
   if (path.startsWith("/changes?since=") && server.drive !== undefined) {
     if (Number(path.split("=")[1]) < server.pruned) return json({ code: "resync", message: "本地数据已过期，需要重新下载" }, 410);
     return json({ seq: server.drive, changes: [] });
@@ -531,7 +531,7 @@ test("the desktop app in local mode hands its reminders over once its server has
   // Caught up with the app's server, which has not read the drive in yet.
   socket.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
   await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
-  expect(server.asked).toContain("/local/sync/now");
+  expect(server.asked).toContain("/local/sync/now?auto=true");
   expect(handing.now).toBe(false);
   socket.onmessage!({ data: JSON.stringify({ type: "changes", seq: 7, changes: [] }) });
   await vi.waitFor(() => expect(handing.now).toBe(true));
@@ -582,6 +582,7 @@ test("syncing now ends once the page has what the app's server read in, over a c
   // Caught up with the app's server, which then reads the drive in.
   sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
   await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
+  expect(server.asked).toContain("/local/sync/now");
   expect(done).toBe(false);
   sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 7, changes: [] }) });
   await syncing;

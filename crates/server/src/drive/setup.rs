@@ -33,14 +33,19 @@ use nexttodo_core::tr;
 /// Where the drive's settings are kept, in the data directory: not in the database, so that
 /// backups, snapshots and the drive never have them.
 const CONFIG: &str = "sync.json";
+/// Where they stay once syncing has stopped, for turning it on again with (docs/local/drive.md#留下的账号).
+const LEFT: &str = "sync-off.json";
 /// How this version of the app keeps them, and the newest it reads (docs/local.md#格式版本).
 const CONFIG_FORMAT: i64 = 1;
 
-/// What `CONFIG` holds.
+/// What `CONFIG` holds, and `LEFT`.
 #[derive(Clone, Serialize, Deserialize)]
 pub(super) struct Kept {
     format: i64,
     pub drive: Config,
+    /// Whether it syncs by itself, rather than only when asked (docs/local/drive.md#自动同步).
+    #[serde(default = "yes")]
+    pub auto: bool,
     /// What generations are encrypted with, those this device has the key of (docs/local/drive.md#加密).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keys: BTreeMap<String, DataKey>,
@@ -50,6 +55,10 @@ pub(super) struct Kept {
     /// The generations no device needs any more, each with when it is to be cleared from the drive.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unneeded: BTreeMap<String, i64>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// A generation being made: a history's first, as syncing is turned on, or one to move the history to (docs/local/drive.md#换一代).
@@ -74,7 +83,7 @@ struct Format {
 impl Kept {
     fn new(drive: Config, reached: &Reached) -> Kept {
         let keys = reached.key.iter().map(|key| (reached.generation.clone(), key.clone())).collect();
-        Kept { format: CONFIG_FORMAT, drive, keys, making: None, unneeded: BTreeMap::new() }
+        Kept { format: CONFIG_FORMAT, drive, auto: true, keys, making: None, unneeded: BTreeMap::new() }
     }
 
     /// Where this device is moving the history to, while it is.
@@ -87,9 +96,9 @@ impl Kept {
         self.unneeded.extend(self.making.take().map(|making| (making.place.id, until)));
     }
 
-    /// One a newer version of the app kept is not read, and stays as it is.
-    fn load(dir: &Path) -> anyhow::Result<Option<Kept>> {
-        let bytes = match std::fs::read(dir.join(CONFIG)) {
+    /// What `file` in `dir` holds. One a newer version of the app kept is not read, and stays as it is.
+    fn load(dir: &Path, file: &str) -> anyhow::Result<Option<Kept>> {
+        let bytes = match std::fs::read(dir.join(file)) {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e.into()),
@@ -100,7 +109,7 @@ impl Kept {
         Ok(Some(serde_json::from_slice(&bytes)?))
     }
 
-    /// Keeps it in `dir`, readable by the user alone, in place of what was there in one step.
+    /// Keeps it in `dir`, readable by the user alone, in place of what was there in one step; and of what was left of it.
     fn save(&self, dir: &Path) -> std::io::Result<()> {
         let part = dir.join(format!("{CONFIG}.part"));
         let mut options = std::fs::OpenOptions::new();
@@ -110,13 +119,27 @@ impl Kept {
         let mut file = options.open(&part)?;
         std::io::Write::write_all(&mut file, &serde_json::to_vec(self).expect("JSON"))?;
         file.sync_all()?;
-        std::fs::rename(&part, dir.join(CONFIG))
+        std::fs::rename(&part, dir.join(CONFIG))?;
+        gone(std::fs::remove_file(dir.join(LEFT)))
     }
+}
+
+/// Whether what was to go did: it may not have been there.
+fn gone(went: std::io::Result<()>) -> std::io::Result<()> {
+    went.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
 }
 
 /// What the drive's settings in `dir` are, while there are any.
 pub(super) fn kept(dir: &Path) -> anyhow::Result<Option<Kept>> {
-    Kept::load(dir)
+    Kept::load(dir, CONFIG)
+}
+
+/// What they were when syncing last stopped; one a newer version of the app kept is as good as none.
+fn left(dir: &Path) -> anyhow::Result<Option<Kept>> {
+    match Kept::load(dir, LEFT) {
+        Err(e) if e.is::<crate::db::Newer>() => Ok(None),
+        left => left,
+    }
 }
 
 /// What `generation` is encrypted with, if this device has it.
@@ -128,7 +151,7 @@ pub(super) fn key(dir: &Path, generation: &str) -> anyhow::Result<Option<DataKey
 pub(super) fn amend(dir: &Path, change: impl FnOnce(&mut Kept)) -> anyhow::Result<()> {
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let Some(mut kept) = Kept::load(dir)? else { return Ok(()) };
+    let Some(mut kept) = kept(dir)? else { return Ok(()) };
     change(&mut kept);
     Ok(kept.save(dir)?)
 }
@@ -167,6 +190,35 @@ pub enum View {
 }
 
 impl Config {
+    /// With the password, or secret key, `kept` has, where none is given: only for the same account at the same address, as given another
+    /// this device would send it there (docs/local/drive.md#修改账号).
+    pub(crate) fn completed(mut self, kept: Option<&Config>) -> Result<Config, ApiError> {
+        let at_same = |a: &str, b: &str| a.trim().trim_end_matches('/') == b.trim().trim_end_matches('/');
+        let (secret, had, account, ours, (field, changed)) = match (&mut self, kept) {
+            (Config::Webdav { url, user, password, .. }, Some(Config::Webdav { url: at, user: of, password: had, .. })) => {
+                let ours = at_same(url, at) && user.trim() == of.trim();
+                (password, had, &*user, ours, ("password", tr!("地址或用户名已更改，请重新填写密码")))
+            }
+            (
+                Config::S3 { endpoint, access_key, secret_key, .. },
+                Some(Config::S3 { endpoint: at, access_key: of, secret_key: had, .. }),
+            ) => {
+                let ours = at_same(endpoint, at) && access_key.trim() == of.trim();
+                let changed = tr!("接口地址或 Access Key ID 已更改，请重新填写 Secret Access Key");
+                (secret_key, had, &*access_key, ours, ("secret_key", changed))
+            }
+            _ => return Ok(self),
+        };
+        if secret.is_empty() && !had.is_empty() {
+            if ours {
+                secret.clone_from(had);
+            } else if !account.trim().is_empty() {
+                return Err(ApiError::invalid(changed, Some(field.into())));
+            }
+        }
+        Ok(self)
+    }
+
     /// Pages can't reach the drives (docs/local/web.md#不做).
     #[cfg(target_family = "wasm")]
     pub(crate) fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
@@ -218,6 +270,10 @@ impl Config {
 pub struct Shown {
     /// The drive it syncs through, while it does.
     drive: Option<View>,
+    /// Whether it does by itself (docs/local/drive.md#自动同步).
+    auto: bool,
+    /// The drive it last did, while it doesn't: its password stays here too (docs/local/drive.md#留下的账号).
+    saved: Option<View>,
     /// Since when what is in it is encrypted (docs/local/drive.md#加密), in milliseconds, if it is; and whether that is just being changed.
     encrypted: Option<i64>,
     moving: Option<Moving>,
@@ -248,11 +304,20 @@ pub async fn get(State(st): State<AppState>, auth: Auth) -> Result<Json<Shown>, 
     Ok(Json(shown(&st, &dir).await?))
 }
 
+#[derive(Deserialize)]
+pub struct Asked {
+    /// By the page, not by the user: it comes to nothing where only they have it sync (docs/local/drive.md#自动同步).
+    #[serde(default)]
+    auto: bool,
+}
+
 /// Syncs now, and says how it goes once it has, or is held up, or after `WAIT` (docs/local/drive.md#立即同步).
-pub async fn sync_now(State(st): State<AppState>, auth: Auth) -> Result<Json<Shown>, ApiError> {
+pub async fn sync_now(State(st): State<AppState>, auth: Auth, Query(asked): Query<Asked>) -> Result<Json<Shown>, ApiError> {
     auth.require_device()?;
     let dir = data_dir(&st)?;
-    if let Some(drive) = st.drive.current().await {
+    if let Some(drive) = st.drive.current().await
+        && (drive.auto() || !asked.auto)
+    {
         drive.sync(WAIT).await;
     }
     Ok(Json(shown(&st, &dir).await?))
@@ -260,20 +325,24 @@ pub async fn sync_now(State(st): State<AppState>, auth: Auth) -> Result<Json<Sho
 
 async fn shown(st: &AppState, dir: &Path) -> Result<Shown, ApiError> {
     let syncing = st.drive.current().await;
-    let kept = if syncing.is_some() { kept(dir).map_err(internal)? } else { None };
-    let (drive, to) = kept.map(|k| (k.drive.view(), k.moving().map(|to| to.encrypted))).unzip();
-    let (left, dropped) = st.db.call(|c| Ok((Left::load(c)?, dropped::untold(c)?))).await?;
+    let auto = syncing.as_ref().is_none_or(|d| d.auto());
+    let (kept, left) = if syncing.is_some() { (kept(dir), Ok(None)) } else { (Ok(None), left(dir)) };
+    let (drive, to) = kept.map_err(internal)?.map(|k| (k.drive.view(), k.moving().map(|to| to.encrypted))).unzip();
+    let saved = left.map_err(internal)?.map(|left| left.drive.view());
+    let (waiting, dropped) = st.db.call(|c| Ok((Left::load(c)?, dropped::untold(c)?))).await?;
     let encrypted = syncing.as_ref().map(|d| d.reached()).filter(|here| here.key.is_some());
     let status = syncing.map(|d| d.status());
     let (done, files) = status.as_ref().map(|s: &Status| s.carried).unwrap_or_default();
     Ok(Shown {
         drive,
+        auto,
+        saved,
         encrypted: encrypted.and_then(|here| worker::named_at(&here.generation)),
         moving: to.flatten().map(|encrypted| Moving { encrypted, done, files }),
         status,
         stopped: st.drive.stopped(),
-        unsent: left.changes,
-        uploads: left.files,
+        unsent: waiting.changes,
+        uploads: waiting.files,
         dropped,
     })
 }
@@ -309,6 +378,8 @@ pub struct TurnOn {
 pub async fn put(State(st): State<AppState>, auth: Auth, Json(on): Json<TurnOn>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
     let dir = data_dir(&st)?;
+    let left = left(&dir).map_err(internal)?;
+    let on = TurnOn { config: on.config.completed(left.as_ref().map(|left| &left.drive))?, ..on };
     let remote = on.config.remote()?;
     turn_on(&st, &dir, on, remote).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -321,6 +392,7 @@ pub(super) async fn turn_on(st: &AppState, dir: &Path, on: TurnOn, plain: Arc<dy
         return Err(ApiError::conflict(tr!("借网盘同步已开启，请先停止")));
     }
     let TurnOn { config, check, replace, encryption, password, key } = on;
+    let left = left(dir).map_err(internal)?;
     let probed = plain.clone();
     let found = crate::spawn_blocking(move || -> Result<_, ApiError> {
         Ok(match probe(probed.as_ref())? {
@@ -331,7 +403,8 @@ pub(super) async fn turn_on(st: &AppState, dir: &Path, on: TurnOn, plain: Arc<dy
                 Some((place.clone(), key, Some(Making { place, ring })))
             }
             Some(place) => {
-                let open = || encryption::opened(probed.as_ref(), &place.id, key, password);
+                let known = left.and_then(|mut left| left.keys.remove(&place.id)).filter(|_| key.is_none() && password.is_none());
+                let open = || known.map_or_else(|| encryption::opened(probed.as_ref(), &place.id, key, password), Ok);
                 let key = if place.encrypted { Some(open()?) } else { None };
                 Some((place, key, None))
             }
@@ -353,25 +426,41 @@ pub(super) async fn turn_on(st: &AppState, dir: &Path, on: TurnOn, plain: Arc<dy
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "DriveChange")]
 pub struct Change {
-    config: Config,
+    #[serde(default)]
+    #[ts(optional)]
+    config: Option<Config>,
+    #[serde(default)]
+    #[ts(optional)]
+    auto: Option<bool>,
 }
 
-/// Syncs on through the same folder reached another way: with another password, key or address
-/// (docs/local/drive.md#修改账号).
-pub async fn patch(State(st): State<AppState>, auth: Auth, Json(Change { config }): Json<Change>) -> Result<StatusCode, ApiError> {
+/// Syncs on through the same folder reached another way: with another password, key or address (docs/local/drive.md#修改账号); or from now
+/// on by itself, or only when asked (docs/local/drive.md#自动同步).
+pub async fn patch(State(st): State<AppState>, auth: Auth, Json(to): Json<Change>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
     let dir = data_dir(&st)?;
-    let remote = config.remote()?;
-    change(&st, &dir, config, remote).await?;
+    if let Some(config) = to.config {
+        let config = config.completed(kept(&dir).map_err(internal)?.as_ref().map(|kept| &kept.drive))?;
+        let remote = config.remote()?;
+        change(&st, &dir, config, remote).await?;
+    }
+    if let Some(auto) = to.auto {
+        let _setting = st.drive.setting.lock().await;
+        let drive = st.drive.current().await.ok_or_else(not_on)?;
+        amend(&dir, |kept| kept.auto = auto).map_err(internal)?;
+        drive.set_auto(auto);
+    }
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub(super) fn not_on() -> ApiError {
+    ApiError::conflict(tr!("借网盘同步未开启"))
 }
 
 /// `patch`, with `remote` the drive `config` is.
 pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Arc<dyn Remote>) -> Result<(), ApiError> {
     let _setting = st.drive.setting.lock().await;
-    let Some(drive) = st.drive.current().await else {
-        return Err(ApiError::conflict(tr!("借网盘同步未开启")));
-    };
+    let drive = st.drive.current().await.ok_or_else(not_on)?;
     // Its generation is in `sync_state` once it is made.
     if drive.status().enabling {
         return Err(ApiError::conflict(tr!("正在开启同步，请开启后再修改")));
@@ -480,7 +569,7 @@ pub(crate) async fn resume(st: &AppState, dir: &Path) -> anyhow::Result<()> {
     Drive::start(st, dir.to_owned(), kept.drive.remote()?).await
 }
 
-/// Forgets the drive: this device's place in its history, then its settings, which `resume` goes on
+/// Forgets the drive: this device's place in its history, then its settings, put aside, which `resume` goes on
 /// with should it stop in between.
 pub(crate) async fn forget(db: &Db, dir: &Path, now: i64) -> Result<(), ApiError> {
     db.call(move |c| {
@@ -489,10 +578,15 @@ pub(crate) async fn forget(db: &Db, dir: &Path, now: i64) -> Result<(), ApiError
         Ok(c.execute_batch("DELETE FROM ai_configs;")?)
     })
     .await?;
-    match std::fs::remove_file(dir.join(CONFIG)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(()),
-    }
+    Ok(gone(std::fs::rename(dir.join(CONFIG), dir.join(LEFT)))?)
+}
+
+/// Forgets the settings put aside too.
+pub async fn delete_left(State(st): State<AppState>, auth: Auth) -> Result<StatusCode, ApiError> {
+    auth.require_device()?;
+    let dir = data_dir(&st)?;
+    gone(std::fs::remove_file(dir.join(LEFT)))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Whether syncing through a drive is set up in data directory `dir`.

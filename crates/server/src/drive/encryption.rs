@@ -16,7 +16,7 @@ use super::Drive;
 use super::encrypted::{KEYS, Keyring};
 use super::place::{POINTER, Place};
 use super::remote::Remote;
-use super::setup::{Kept, Making, UNNEEDED_MS, amend, data_dir, failed, internal, kept};
+use super::setup::{Kept, Making, UNNEEDED_MS, amend, data_dir, failed, internal, kept, not_on};
 use crate::AppState;
 use crate::auth::{Auth, typed_code};
 use crate::crypto::{By, CODE, DataKey, Wrapped};
@@ -92,7 +92,7 @@ pub(super) fn opened(r: &dyn Remote, generation: &str, key: Option<String>, secr
 async fn syncing(st: &AppState, auth: &Auth) -> Result<(PathBuf, Arc<Drive>), ApiError> {
     auth.require_device()?;
     let dir = data_dir(st)?;
-    let drive = st.drive.current().await.ok_or_else(|| ApiError::conflict(tr!("借网盘同步未开启")))?;
+    let drive = st.drive.current().await.ok_or_else(not_on)?;
     Ok((dir, drive))
 }
 
@@ -175,7 +175,7 @@ pub async fn unlock(State(st): State<AppState>, auth: Auth, Json(Unlock { passwo
     });
     let key = open.await.expect("opening the drive panicked")?;
     amend(&dir, |kept| kept.keys.extend(key)).map_err(internal)?;
-    drive.pull();
+    drive.ask();
     Ok(StatusCode::NO_CONTENT)
 }
 

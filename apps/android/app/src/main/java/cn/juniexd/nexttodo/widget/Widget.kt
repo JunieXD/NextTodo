@@ -873,10 +873,10 @@ object Widget {
     }
 
     /** In local mode syncing through a drive, reads in what other devices wrote there first, waiting up
-     * to `waitMs` (docs/local/drive.md#运行): what the local server has is not new else. Whether it is
-     * all read in, as it is when not syncing. */
-    suspend fun pull(context: Context, waitMs: Long): Boolean =
-        !Local.on(context) || withContext(Dispatchers.IO) { Local.pull(waitMs) }
+     * to `waitMs` (docs/local/drive.md#运行): what the local server has is not new else. Where it doesn't sync by itself, only when the
+     * user `asked`. Whether it is all read in, as it is when not syncing. */
+    suspend fun pull(context: Context, waitMs: Long, asked: Boolean = false): Boolean =
+        !Local.on(context) || withContext(Dispatchers.IO) { Local.pull(waitMs, asked) }
 
     /** How long a tap on a refresh button waits for the drive, as syncing now in the app does. */
     const val TAPPED_PULL_MS = 15_000L

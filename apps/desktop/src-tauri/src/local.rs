@@ -107,13 +107,13 @@ pub async fn start_local(app: AppHandle, server: State<'_, Server>, renew: bool)
     Ok(Started { url: local.url.clone(), token, user: local.user.clone(), epoch: local.epoch.clone() })
 }
 
-/// Has the server look at the drive now, when it syncs through one, as a window of the app comes to the
+/// Has the server look at the drive now, when it syncs through one by itself, as a window of the app comes to the
 /// front (docs/local/drive.md#运行).
 pub fn focused(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Some(local) = &app.state::<Server>().0.lock().await.local {
-            local.pull(Duration::ZERO).await;
+            local.pull(Duration::ZERO, false).await;
         }
     });
 }
@@ -128,7 +128,7 @@ pub fn leaving(app: &AppHandle) {
             for window in app.webview_windows().values() {
                 let _ = window.hide();
             }
-            local.pull(PATIENCE).await;
+            local.pull(PATIENCE, false).await;
         }
     });
 }

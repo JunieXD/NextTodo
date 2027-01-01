@@ -128,20 +128,21 @@ impl Local {
 
     /// Syncs now, when syncing through a drive, waiting up to `wait` for it (docs/local/drive.md#立即同步):
     /// as the app comes to the front, before the widget lists the tasks, and as the app goes to the
-    /// background. Whether this device has what is in the drive by then, as it has when not syncing.
-    pub async fn pull(&self, wait: Duration) -> bool {
+    /// background, where it syncs by itself; or else when the user `asked`. Whether this device has what it is to have from the drive by
+    /// then, as it has when not syncing.
+    pub async fn pull(&self, wait: Duration, asked: bool) -> bool {
         match self.state.drive.current().await {
-            Some(drive) => matches!(drive.sync(wait).await, crate::drive::Synced::Done),
-            None => true,
+            Some(drive) if asked || drive.auto() => matches!(drive.sync(wait).await, crate::drive::Synced::Done),
+            _ => true,
         }
     }
 
-    /// Whether it syncs through a drive: having the latest then needs the network.
+    /// Whether it syncs through a drive, by itself: having the latest then needs the network.
     pub async fn syncing(&self) -> bool {
-        self.state.drive.current().await.is_some()
+        self.state.drive.current().await.is_some_and(|drive| drive.auto())
     }
 
-    /// Whether something changed here is not in the drive yet.
+    /// Whether something changed here is not in the drive yet, and is to go there by itself.
     pub async fn unsent(&self) -> bool {
         self.syncing().await && self.state.db.call(|c| Ok(!Left::load(c)?.none())).await.unwrap_or(false)
     }

@@ -175,10 +175,11 @@ pub(super) enum Work {
         local: Option<Now>,
         answer: Answer<Output>,
     },
-    /// Answered whether it applied.
+    /// Answered whether it applied. No one waits for a `daily` one, as each day does by itself.
     Step {
         id: MutationId,
         make: StepFn,
+        daily: bool,
         answer: Answer<bool>,
     },
     /// A note for AI organizing.
@@ -205,6 +206,12 @@ pub(super) enum Work {
 }
 
 impl Request {
+    /// Whether no one waits for it: given up, or what each day does by itself, clearing files and updating plugins. Where the user has the
+    /// device sync, that goes along when they next do (docs/local/drive.md#自动同步).
+    pub fn can_wait(&self) -> bool {
+        self.progress.given_up() || matches!(self.work, Work::Purge { .. } | Work::Step { daily: true, .. })
+    }
+
     /// The change it makes, as logged; none for a note, which is not.
     pub fn id(&self) -> Option<MutationId> {
         match &self.work {

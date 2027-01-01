@@ -114,7 +114,7 @@ pub extern "C" fn nexttodo_session() -> *mut c_char {
     })
 }
 
-/// Has the server sync through the drive now, when it does, waiting up to `wait_ms` for what is new
+/// Has the server sync through the drive now, when it does by itself, waiting up to `wait_ms` for what is new
 /// there to be read in and what waits here to be written, or for it to be held up
 /// (docs/local/drive.md#立即同步). Nothing while it is not running. Called off the app's queue too:
 /// stopping the server meanwhile ends the wait.
@@ -124,7 +124,7 @@ pub extern "C" fn nexttodo_pull(wait_ms: u64) {
     if let Ok((runtime, local)) = running() {
         let (done, waited) = std::sync::mpsc::channel();
         runtime.spawn(async move {
-            local.pull(Duration::from_millis(wait_ms)).await;
+            local.pull(Duration::from_millis(wait_ms), false).await;
             let _ = done.send(());
         });
         // An error: the server stopped, and the wait with it.
@@ -132,7 +132,7 @@ pub extern "C" fn nexttodo_pull(wait_ms: u64) {
     }
 }
 
-/// Whether the server syncs through a drive. False when not running.
+/// Whether the server syncs through a drive, by itself. False when not running.
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_syncing() -> bool {

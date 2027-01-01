@@ -51,7 +51,7 @@
 | GET | `/admin/upgrade` | 管理员：[在设置里升级](deploy.md#在设置里升级)的状态 `{state, …}`。`state` 是 `idle`；`downloading`，带 `version`、`received`、`total`（字节数）；`switching`，带 `version`；`failed`，带 `version` 和给用户看的 `message`；不能这样升级的（开发版）是 `unsupported` |
 | POST | `/admin/upgrade` | 管理员：开始升级到 `{version}`，返回状态；正在下载或切换时只返回当前的状态。版本号要比服务端的新，否则 400 |
 | GET | `/admin/snapshots` | 管理员：[每日快照](deploy.md#备份和恢复) `{dir, files, kept, last, upload}`：快照和附件的文件在服务器上的目录，保留几份，最新一份的时间（毫秒，还没有时为空）；`upload` 是[上传到网盘](deploy.md#上传到网盘) `{drive, keep, uploaded, failed, uploading, encrypted}`，`drive` 不含密码和密钥（同 `GET /local/sync`），`uploaded` 是上次上传成功的时间，`failed` 是之后那次失败的原因，没开启时为空 |
-| PUT | `/admin/snapshots/upload` | 管理员：开启上传到网盘或换一个网盘 `{drive, encrypted, encryption?}`，`drive` 同 `PUT /local/sync` 的，含密码或密钥；`encrypted` 是加不加密，已经加密的接着用原来的密钥，还没有的要带 `encryption`（`{password, recovery}`，同 `PUT /local/sync/encryption`），没带时先试网盘，都合适了返回 409 `encryption_needed`；文件夹里有和它不一样的（加密的、没加密的，或用别的密钥加密的）时 400。先试网盘，填得不对时 400（`field` 是出错的那一栏），文件夹里有别的东西时 400，连不上或网盘拒绝时 503；成功后马上开始上传 → 同 `GET /admin/snapshots`。本机模式下这几个都是 404 |
+| PUT | `/admin/snapshots/upload` | 管理员：开启上传到网盘或换一个网盘 `{drive, encrypted, encryption?}`，`drive` 同 `PUT /local/sync` 的，密码或密钥为空时用现在的；`encrypted` 是加不加密，已经加密的接着用原来的密钥，还没有的要带 `encryption`（`{password, recovery}`，同 `PUT /local/sync/encryption`），没带时先试网盘，都合适了返回 409 `encryption_needed`；文件夹里有和它不一样的（加密的、没加密的，或用别的密钥加密的）时 400。先试网盘，填得不对时 400（`field` 是出错的那一栏），文件夹里有别的东西时 400，连不上或网盘拒绝时 503；成功后马上开始上传 → 同 `GET /admin/snapshots`。本机模式下这几个都是 404 |
 | PATCH | `/admin/snapshots/upload` | 管理员：`{keep}`，网盘里保留几份快照，7、30 或 90，下次上传时删掉多的 → 同 `GET /admin/snapshots`；没开启时 404 |
 | POST | `/admin/snapshots/upload` | 管理员：立即上传，复制一份现在的数据库上传 → 202，进度看 `GET /admin/snapshots` 的 `uploading`；正在上传时不另开一次；没开启时 404 |
 | DELETE | `/admin/snapshots/upload` | 管理员：停止上传到网盘，网盘里的不删 → 204 |
@@ -91,17 +91,18 @@
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
 | POST | `/tools/{name}` | 调用一个工具 |
 | | `/ai/…` | AI 整理的服务商、配置和测试，见 [AI 整理](ai.md#接口) |
-| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, encrypted, moving, status, stopped, unsent, uploads, dropped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`encrypted` 是网盘里的数据从什么时候起[加密](local/drive.md#加密)的（毫秒，没加密时为空），`moving` 是这台设备正在开关加密 `{encrypted, done, files}`：换成加密还是不加密、附件传好了几个、共几个；`status` 是 `{enabling, synced_at, problem, locked}`：还在开启、上次同步完的时间、受阻的原因、是不是在等密码；`stopped` 是同步自己停下的原因；`unsent`、`uploads` 是这台设备上还没写进网盘的改动和附件各有几个；`dropped` 是没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动)有几项。`/local/sync` 的这几个接口只能用会话 |
-| POST | `/local/sync/now` | 本机模式：[立即同步](local/drive.md#立即同步)，读完网盘里的提交、写完这台设备的改动，或者受阻了，就返回同步的情况，同 `GET`，最多等 15 秒。没在同步时直接返回 |
+| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, auto, saved, encrypted, moving, status, stopped, unsent, uploads, dropped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`auto` 是[自动同步](local/drive.md#自动同步)开没开；没开同步时 `saved` 是[留下的账号](local/drive.md#留下的账号)，写法同 `drive`；`encrypted` 是网盘里的数据从什么时候起[加密](local/drive.md#加密)的（毫秒，没加密时为空），`moving` 是这台设备正在开关加密 `{encrypted, done, files}`：换成加密还是不加密、附件传好了几个、共几个；`status` 是 `{enabling, synced_at, problem, locked}`：还在开启、上次同步完的时间、受阻的原因、是不是在等密码；`stopped` 是同步自己停下的原因；`unsent`、`uploads` 是这台设备上还没写进网盘的改动和附件各有几个；`dropped` 是没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动)有几项。`/local/sync` 的这几个接口只能用会话 |
+| POST | `/local/sync/now` | 本机模式：[立即同步](local/drive.md#立即同步)，读完网盘里的提交、写完这台设备的改动，或者受阻了，就返回同步的情况，同 `GET`，最多等 15 秒。没在同步时直接返回。带 `?auto=true` 的不是用户点的（页面自己要追上别的设备时）：[自动同步](local/drive.md#自动同步)关着就不同步，直接返回 |
 | POST | `/local/sync/dropped` | 本机模式：没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动) → `[{batch, why}]`，`batch` 是它在改动记录里的批次（AI 配置没有，为空），`why` 是原因。每项只给一次，由来要的那个页面告诉用户 |
-| PUT | `/local/sync` | 本机模式：开启，`{config, check?, replace, encryption?, password?, key?}`。`config` 是 `{kind: "webdav", url, user, password, folder}` 或 `{kind: "s3", endpoint, region, bucket, access_key, secret_key, path_style, folder}`。文件夹里已有数据时，`replace` 为 false 返回 409 `has_data`，为 true 时准备好网盘里的数据，下次启动换上，App 随即重启。`check` 为 true 时只检查：能同步、文件夹是空的返回 204，里面有数据的照样返回 409。`encryption` 是 `{password, recovery}`，在空文件夹上开启时[加密](local/drive.md#加密)；文件夹里的数据加密了的，带 `password`（密码或恢复码）或二维码里的 `key`，没带返回 409 `encrypted`，不对返回 400。成功返回 204 |
+| PUT | `/local/sync` | 本机模式：开启，`{config, check?, replace, encryption?, password?, key?}`。`config` 是 `{kind: "webdav", url, user, password, folder}` 或 `{kind: "s3", endpoint, region, bucket, access_key, secret_key, path_style, folder}`；`password`、`secret_key` 为空时用[留下的账号](local/drive.md#留下的账号)的，地址或用户名和它不同时返回 400（`field` 是这一栏）。文件夹里已有数据时，`replace` 为 false 返回 409 `has_data`，为 true 时准备好网盘里的数据，下次启动换上，App 随即重启。`check` 为 true 时只检查：能同步、文件夹是空的返回 204，里面有数据的照样返回 409。`encryption` 是 `{password, recovery}`，在空文件夹上开启时[加密](local/drive.md#加密)；文件夹里的数据加密了的，带 `password`（密码或恢复码）或二维码里的 `key`，没带、留下的账号里也没有它的密钥时返回 409 `encrypted`，不对返回 400。成功返回 204 |
 | PUT | `/local/sync/encryption` | 本机模式：[加密](local/drive.md#加密)网盘里的数据，`{password, recovery}`：密码至少 8 位，恢复码 16 位。记下就返回 204，断网时也行，连得上网盘时在后台做，进度在 `GET /local/sync` 的 `moving`。没在同步、正在开启或正在开关加密、已经加密时返回 409 |
 | DELETE | `/local/sync/encryption` | 本机模式：关闭加密，同上 |
 | PATCH | `/local/sync/encryption` | 本机模式：换密码、恢复码或两样，`{password?, recovery?}`，旧的随即失效。没加密时返回 409 |
 | DELETE | `/local/sync/moving` | 本机模式：不再开关加密，网盘里照原来的样子；已经做完的不变。返回 204 |
 | POST | `/local/sync/unlock` | 本机模式：别的设备加密了网盘里的数据时，给这台设备密码或恢复码 `{password}`，接着同步。不对时返回 400 |
 | GET | `/local/sync/invite` | 本机模式：给手机扫描、加入同步的[二维码](local/drive.md#加密) `{qr}`，每行一串 `0`、`1`。里面有网盘的密码和密钥，只给这台设备自己的页面，[连接到它的设备](local/lan.md)返回 403 |
-| PATCH | `/local/sync` | 本机模式：[修改账号](local/drive.md#修改账号)，`{config}`，写法同 `PUT`。文件夹里要是正在同步的这一代，否则返回 400 `invalid`，`field` 为 `folder`；没在同步或正在开启时返回 409。成功返回 204 |
+| PATCH | `/local/sync` | 本机模式：`{config?, auto?}`，给了哪样改哪样。`config` 是[修改账号](local/drive.md#修改账号)，写法同 `PUT`，密码为空时用现在的；文件夹里要是正在同步的这一代，否则返回 400 `invalid`，`field` 为 `folder`；正在开启时返回 409。`auto` 是开关[自动同步](local/drive.md#自动同步)。没在同步时返回 409。成功返回 204 |
+| DELETE | `/local/sync/account` | 本机模式：清除停止同步后[留下的账号](local/drive.md#留下的账号)。返回 204 |
 | DELETE | `/local/sync` | 本机模式：[停止同步](local/drive.md#停止)。先把这台设备的改动和附件写进网盘，写不完时返回 409 `not_in_drive`；再下载在用的附件里本机还没有的文件，下载不了时返回 409 `files_not_here`。带 `?force=true` 两样都不等，直接停止：没写进网盘的只留在这台设备上，没下载的附件之后打不开。成功返回 204 |
 
 MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp)。[一句话接入](design/agent-setup.md#给-agent-读的说明)的说明 `/agent.md`、`/agent.en.md`，安装脚本 `/install.sh`、`/install.ps1` 和命令行 `/cli/*` 也不在 `/api/v1` 下，不用登录。

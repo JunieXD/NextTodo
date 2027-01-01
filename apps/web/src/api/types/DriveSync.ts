@@ -12,6 +12,14 @@ export type DriveSync = {
  */
 drive: DriveConfigView | null, 
 /**
+ * Whether it does by itself (docs/local/drive.md#自动同步).
+ */
+auto: boolean, 
+/**
+ * The drive it last did, while it doesn't: its password stays here too (docs/local/drive.md#留下的账号).
+ */
+saved: DriveConfigView | null, 
+/**
  * Since when what is in it is encrypted (docs/local/drive.md#加密), in milliseconds, if it is; and whether that is just being changed.
  */
 encrypted: number | null, moving: DriveMoving | null, status: DriveStatus | null, 

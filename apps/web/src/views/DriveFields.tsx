@@ -18,14 +18,15 @@ const JIANGUOYUN = "https://dav.jianguoyun.com/dav/";
 /** The drive's host, or its bucket. */
 export const driveHost = (d: DriveConfigView) => (d.kind === "webdav" ? new URL(d.url).host : d.bucket);
 
-/** The fields, from `shown`, the settings the drive has, its password or key to be given again; or
- * blank, in `folder`. `error` marks its field, and typing clears it with `clear`. `kinds` picks WebDAV
+/** The fields, from `shown`, the settings there are, whose password or key the app's server has: left blank, it is that one; or
+ * blank, in `folder`. `error` marks its field, and typing clears it with `clear`; `after` goes below the account. `kinds` picks WebDAV
  * or S3. `fill` has them as another device gave them. */
 export function useDriveFields(
   shown: DriveConfigView | undefined,
   folder: string,
   error: FieldError | null,
   clear: () => void,
+  after?: ReactNode,
 ): { config: DriveConfig; kinds: ReactNode; fields: ReactNode; fill(config: DriveConfig): void } {
   const [kind, setKind] = useState<Kind>(shown?.kind ?? "webdav");
   const [dav, setDav] = useState(shown?.kind === "webdav" ? { url: shown.url, user: shown.user, password: "" } : { url: JIANGUOYUN, user: "", password: "" });
@@ -35,6 +36,12 @@ export function useDriveFields(
       : { endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", path_style: false },
   );
   const [at, setAt] = useState(shown?.folder ?? folder);
+  // For the same account at the same address alone (docs/local/drive.md#修改账号), as the server sees it.
+  const [address, user] = kind === "webdav" ? [dav.url, dav.user] : [s3.endpoint, s3.access_key];
+  const [was, whose] = shown?.kind === "webdav" ? [shown.url, shown.user] : shown ? [shown.endpoint, shown.access_key] : ["", ""];
+  const bare = (url: string) => url.trim().replace(/\/+$/, "");
+  const kept = shown?.kind === kind && !!whose && bare(address) === bare(was) && user.trim() === whose.trim();
+  const secret = (hint?: string) => (kept ? tr("已保存，不修改请留空") : hint);
   const field = (name: string, label: string, value: string, set: (v: string) => void, hint?: string, secret = false) => (
     <label className={`field${error?.field === name ? " error" : ""}`}>
       <span>
@@ -73,7 +80,7 @@ export function useDriveFields(
         <>
           {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云无需修改"))}
           {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }), tr("坚果云须填写登录账号"))}
-          {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云须使用应用密码"), true)}
+          {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), secret(tr("坚果云须使用应用密码")), true)}
         </>
       ) : (
         <>
@@ -81,9 +88,10 @@ export function useDriveFields(
           {field("region", tr("区域"), s3.region, (region) => setS3({ ...s3, region }), tr("不填为 us-east-1"))}
           {field("bucket", tr("存储桶"), s3.bucket, (bucket) => setS3({ ...s3, bucket }))}
           {field("access_key", "Access Key ID", s3.access_key, (access_key) => setS3({ ...s3, access_key }))}
-          {field("secret_key", "Secret Access Key", s3.secret_key, (secret_key) => setS3({ ...s3, secret_key }), undefined, true)}
+          {field("secret_key", "Secret Access Key", s3.secret_key, (secret_key) => setS3({ ...s3, secret_key }), secret(), true)}
         </>
       )}
+      {after}
       <MoreFields
         what={[...(kind === "s3" ? [tr("地址风格")] : []), tr("文件夹", { context: "single" })]}
         set={!!shown && (shown.folder !== folder || (shown.kind === "s3" && shown.path_style))}

@@ -38,7 +38,7 @@ class AgendaWidget : ListWidget(Kind.AGENDA, 300.dp, 170.dp) {
  * the next start in it (`Widget.showsReady`). */
 class AgendaRefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshing(context) {
-        Widget.pull(context, Widget.TAPPED_PULL_MS)
+        Widget.pull(context, Widget.TAPPED_PULL_MS, asked = true)
         Agenda.refresh(context)
         if (Widget.showsReady(context)) Widget.refresh(context)
     }

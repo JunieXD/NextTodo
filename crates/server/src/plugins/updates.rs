@@ -146,7 +146,7 @@ async fn apply(st: &AppState, user: &str, step: StepFn) -> Result<(), ApiError> 
     let maker = Maker { user: user.to_owned(), token_id: String::new(), via: Some(super::UPDATE_ACTOR.to_owned()) };
     let id = MutationId(Uuid::now_v7());
     let _direct = match st.drive.route().await {
-        Route::Drive(drive) => return drive.step(maker, id, step).await.map(drop),
+        Route::Drive(drive) => return drive.daily_step(maker, id, step).await.map(drop),
         Route::Direct(held) => held,
     };
     let (now, hub) = (st.clock.now(), st.hub.clone());

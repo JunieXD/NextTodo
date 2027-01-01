@@ -96,7 +96,15 @@ Then fill in:
 - The local mode card in "Settings" shows which drive it syncs to and when it last did, and the reason when something's wrong.
 - The AI setup can sync to every device through the drive, see [AI](./ai); [settings that follow the account](./basics#prefs), like default reminders and the accent color, sync through it too.
 - By default the data on the drive isn't encrypted, so the drive's provider can see it. To keep it from them, turn on [encryption](#drive-encryption).
-- When the drive's password, key or address changes (say a new Nutstore app password), tap "Edit" in "Sync through a cloud drive"; syncing goes on. To use another drive, stop syncing first, then turn it on with the new drive.
+- When the drive's password, key or address changes (say a new Nutstore app password), tap "Edit" in "Sync through a cloud drive"; syncing goes on, and a password that hasn't changed can be left empty. To use another drive, stop syncing first, then turn it on with the new drive.
+
+### Decide when to sync {#drive-auto}
+
+To save data, to stay within a drive's request limits, or to sync a batch of changes together, open "Settings → Local mode → Sync through a cloud drive" and turn off "Automatic sync". Changes then stay on this device and sync with the drive only when you tap "Sync now"; under the large title of Next it says how many are waiting, and tapping that line syncs too. Turn it back on and syncing goes on, with the changes of both sides kept.
+
+- It applies to this device alone; other devices keep syncing automatically.
+- Until it syncs, this device doesn't see other devices' changes, and locking it remotely from another device waits for that too.
+- It syncs once by itself in two cases: when you use AI to organize, and when you've created more than fifty or so tasks since the last sync.
 
 ### Encrypt the data on the drive {#drive-encryption}
 
@@ -119,7 +127,10 @@ The password, the recovery code or any device still syncing: one of the three is
 
 ### Stop syncing
 
-Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; later changes stay on it, and the drive is left alone. Before stopping, it writes this device's changes into the drive and downloads the attachments not yet on this device. If it can't, being offline say, it says so; stopping anyway leaves those changes on this device alone, and those attachments won't open afterwards, so it's best to stop while online. Turning it on again replaces the device's data with the drive's.
+Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; later changes stay on it, and the drive is left alone. Before stopping, it writes this device's changes into the drive and downloads the attachments not yet on this device. If it can't, being offline say, it says so; stopping anyway leaves those changes on this device alone, and those attachments won't open afterwards, so it's best to stop while online.
+
+- Turning it on again replaces the device's data with the drive's, so what was changed in between is gone. To only pause syncing, don't stop it: [turn off automatic sync](#drive-auto).
+- The drive's address, account and password stay on this device, so you don't need to enter them again; leave the password empty. If you'd rather not keep them, tap "Clear the saved account" on the page that turns syncing on.
 
 ## Let other devices connect {#lan}
 

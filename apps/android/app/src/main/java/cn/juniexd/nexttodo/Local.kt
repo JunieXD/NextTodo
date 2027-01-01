@@ -36,7 +36,7 @@ object Local {
     /** What reaching the server needs: no network in local mode. */
     fun network(context: Context) = if (on(context)) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
 
-    /** What having the latest from it needs: the network in local mode too, while it syncs through a drive
+    /** What having the latest from it needs: the network in local mode too, while it syncs through a drive by itself
      * (docs/local/drive.md#运行). */
     fun latest(context: Context) = if (on(context) && !LocalServer.syncing()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
 
@@ -44,9 +44,9 @@ object Local {
      * once its server has started. */
     fun shared(context: Context) = !on(context) || opened != null && (LocalServer.syncing() || Hosting.look(context).getBoolean("on"))
 
-    /** Has the server look at the drive now, when it syncs through one, waiting up to `waitMs` for
+    /** Has the server look at the drive now, when it syncs through one by itself or the user `asked`, waiting up to `waitMs` for
      * what is new there to be read in (docs/local/drive.md#运行): whether it was. */
-    fun pull(waitMs: Long) = LocalServer.pull(waitMs)
+    fun pull(waitMs: Long, asked: Boolean = false) = LocalServer.pull(waitMs, asked)
 
     private fun dir(context: Context) = File(context.filesDir, "local").path
 
@@ -159,7 +159,7 @@ private object LocalServer {
 
     @JvmStatic external fun session(): String
 
-    @JvmStatic external fun pull(waitMs: Long): Boolean
+    @JvmStatic external fun pull(waitMs: Long, asked: Boolean): Boolean
 
     @JvmStatic external fun syncing(): Boolean
 

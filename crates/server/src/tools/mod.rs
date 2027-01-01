@@ -513,15 +513,23 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
         Synced::Pending => false,
         Synced::HeldUp(problem) if left.none() => return Err(ApiError::unavailable(tr!("同步受阻：{{problem}}", problem = problem))),
         Synced::HeldUp(problem) => {
-            let message =
-                tr!("同步受阻：{{problem}}；{{left}}已保存在这台设备上，恢复后自动写入网盘", problem = problem, left = left.said());
-            return Err(ApiError::unavailable(message));
+            return Err(ApiError::unavailable(if drive.auto() {
+                tr!("同步受阻：{{problem}}；{{left}}已保存在这台设备上，恢复后自动写入网盘", problem = problem, left = left.said())
+            } else {
+                tr!("同步受阻：{{problem}}；{{left}}已保存在这台设备上，再次同步时写入网盘", problem = problem, left = left.said())
+            }));
         }
         Synced::Stopped => return Err(stopped()),
     };
-    let text = if done { tr!("已同步。") } else { tr!("仍在同步，读到的可能不是最新的。") };
-    let data =
-        json!({ "syncing": true, "done": done, "synced_at": drive.status().synced_at, "unsent": left.changes, "uploads": left.files });
+    let mut text = if done { tr!("已同步。") } else { tr!("仍在同步，读到的可能不是最新的。") };
+    if !drive.auto() {
+        text.push('\n');
+        text.push_str(&tr!("这台设备关闭了自动同步：之后的改动再次同步才写入网盘，其他设备的改动也要同步后才能读到。"));
+    }
+    let data = json!({
+        "syncing": true, "done": done, "synced_at": drive.status().synced_at, "unsent": left.changes, "uploads": left.files,
+        "auto": drive.auto(),
+    });
     Ok(Output { text, data })
 }
 

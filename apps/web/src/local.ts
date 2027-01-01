@@ -242,10 +242,17 @@ export async function backup(store: Store): Promise<string | null> {
  * files of the attachments in use. */
 const SETTING_MS = 10 * 60_000;
 
-/** Syncs on through the same folder, reached with `config` from now on (docs/local/drive.md#修改账号). */
+/** Syncs on through the same folder, reached with `config` from now on (docs/local/drive.md#修改账号): with no password in it, by the one
+ * the app keeps, as `syncThrough` turns syncing on. */
 export async function changeDrive(config: DriveConfig): Promise<void> {
   await api<void>("PATCH", "/local/sync", { config } satisfies DriveChange, SETTING_MS);
 }
+
+/** Has the app sync by itself from now on, or only when asked (docs/local/drive.md#自动同步). */
+export const setAutoSync = (auto: boolean) => api<void>("PATCH", "/local/sync", { auto } satisfies DriveChange);
+
+/** Forgets the account kept since syncing stopped (docs/local/drive.md#留下的账号). */
+export const forgetDrive = () => api<void>("DELETE", "/local/sync/account");
 
 /** Looks whether the drive `config` says can be synced through, and what its folder has, as `syncThrough` finds it, with nothing turned on. */
 export async function lookAtDrive(config: DriveConfig): Promise<void> {

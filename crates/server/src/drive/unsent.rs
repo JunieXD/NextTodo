@@ -146,6 +146,14 @@ pub(super) fn count(c: &Connection) -> rusqlite::Result<usize> {
     c.query_row("SELECT count(*) FROM unsent", [], |r| r.get(0)).map(|n: i64| usize::try_from(n).expect("a count"))
 }
 
+/// How many of them the user would know of: not those of nothing but what each device says of itself as it starts and is locked,
+/// `device.set`.
+pub(super) fn theirs(c: &Connection) -> rusqlite::Result<usize> {
+    const THEIRS: &str = "SELECT count(*) FROM unsent LEFT JOIN log USING (seq)
+        WHERE ops IS NULL OR EXISTS (SELECT 1 FROM json_each(ops) WHERE json_extract(value, '$.op') <> 'device.set')";
+    c.query_row(THEIRS, [], |r| r.get(0)).map(|n: i64| usize::try_from(n).expect("a count"))
+}
+
 /// The first `most` changes made here and not in the drive yet, as they go into a commit.
 pub(super) fn first(c: &Connection, most: usize) -> rusqlite::Result<Vec<Item>> {
     c.prepare_cached("SELECT item FROM unsent ORDER BY n")?.query_map([], |r| Ok(item(r)?.sent()))?.take(most).collect()

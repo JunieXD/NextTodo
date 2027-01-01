@@ -2,6 +2,7 @@
 
 mod encryption;
 mod random;
+mod settings;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::PathBuf;

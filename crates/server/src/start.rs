@@ -107,6 +107,8 @@ pub fn background(state: AppState) {
 /// checks plugins from GitHub for updates. A failure is logged and tried again the next day.
 async fn daily(state: AppState) {
     let mut tick = crate::rt::interval(Duration::from_secs(24 * 3600));
+    #[cfg(not(target_family = "wasm"))]
+    let mut sharing: Option<tokio::task::JoinHandle<()>> = None;
     loop {
         tick.tick().await;
         let now = state.clock.now();
@@ -123,9 +125,7 @@ async fn daily(state: AppState) {
         }
         let (files, now) = (state.files.clone(), state.clock.now());
         match state.drive.route().await {
-            Route::Drive(drive) => {
-                // Cleared on every device at once, through the drive (docs/local/drive.md#附件).
-                crate::spawn(drive.purge(attachments::unused_before(now)));
+            Route::Drive(_) => {
                 if let Ok(swept) = state.db.call(move |c| attachments::sweep(c, &files)).await {
                     tracing::info!(swept, "swept files");
                 }
@@ -141,15 +141,23 @@ async fn daily(state: AppState) {
         if let Some(daily) = &state.snapshots {
             crate::snapshots::take(&state, daily).await;
         }
-        // Not waited for: a change through a drive waits for it.
+        // Not waited for, as it waits for a drive; nor begun again while the day before's still does.
         #[cfg(not(target_family = "wasm"))]
-        crate::spawn({
-            let state = state.clone();
-            async move {
-                if let Err(e) = crate::plugins::updates::check(&state).await {
-                    tracing::warn!(error = %e.describe(), "checking plugins for updates failed");
-                }
-            }
-        });
+        if sharing.as_ref().is_none_or(|before| before.is_finished()) {
+            sharing = Some(crate::spawn(shared(state.clone())));
+        }
+    }
+}
+
+/// What the day has to do that goes through a drive: clears the files no longer used, on every device at once (docs/local/drive.md#附件), and
+/// checks plugins for updates. Once it was looked at next, which may take the user to ask for it (docs/local/drive.md#自动同步).
+#[cfg(not(target_family = "wasm"))]
+pub(crate) async fn shared(state: AppState) {
+    if let Some(drive) = state.drive.current().await {
+        drive.looked_at().await;
+        crate::spawn(drive.purge(attachments::unused_before(state.clock.now())));
+    }
+    if let Err(e) = crate::plugins::updates::check(&state).await {
+        tracing::warn!(error = %e.describe(), "checking plugins for updates failed");
     }
 }

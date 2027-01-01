@@ -189,9 +189,10 @@ pub async fn get(State(st): State<AppState>, auth: Auth) -> Result<Json<Snapshot
 pub async fn put_upload(State(st): State<AppState>, auth: Auth, Json(to): Json<UploadTo>) -> Result<Json<Snapshots>, ApiError> {
     let daily = uploads(&st, &auth)?;
     let UploadTo { drive, encrypted, encryption } = to;
-    let remote = drive.remote()?;
     let _setting = daily.setting.lock().await;
     let before = st.db.call(|c| Ok(kept(c)?)).await?;
+    let drive = drive.completed(before.as_ref().map(|u| &u.drive))?;
+    let remote = drive.remote()?;
     // Another way than an upload under way goes, that could end up in the same folder.
     let held = if before.as_ref().is_some_and(|u| u.key.is_some() == encrypted) { None } else { Some(daily.hold()?) };
     let key = before.and_then(|u| u.key).filter(|_| encrypted);

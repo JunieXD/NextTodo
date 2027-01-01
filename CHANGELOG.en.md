@@ -14,6 +14,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The command line exports and imports folders: nexttodo export --folder, and nexttodo import.
 
+#### Accounts and sync
+
+- Syncing through a cloud drive has an "Automatic sync" switch: with it off, changes stay on this device and sync only with "Sync now".
+
 ### Improvements
 
 #### Widgets and quick windows
@@ -25,6 +29,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
 - Syncing through a cloud drive uses less data: looking for new changes no longer connects to the drive anew each time.
+- After you stop syncing through a cloud drive, its account and password stay on this device, so turning it on again doesn't ask for them; changing the drive's settings, a password that stays the same can be left empty. The same goes for a server's "Upload to a cloud drive".
 
 ### Fixes
 

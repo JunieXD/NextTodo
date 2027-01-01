@@ -519,6 +519,18 @@ export function Info({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** A row that does what it says at once, rather than open something, with what there is to do on its right. */
+export function Act({ label, value, disabled, onClick }: { label: string; value?: string; disabled: boolean; onClick(): void }) {
+  return (
+    <button className="row" disabled={disabled} onClick={onClick}>
+      <div className="row-inner">
+        <span className="row-name act">{label}</span>
+        <span className="row-value long">{value}</span>
+      </div>
+    </button>
+  );
+}
+
 export function Action({ label, sub, value, onClick }: { label: string; sub?: string; value?: string; onClick(): void }) {
   return (
     <button className="row" onClick={onClick}>

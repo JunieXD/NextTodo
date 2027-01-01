@@ -67,14 +67,12 @@
    system's text by 15% at most, which leaves the buttons their room. */
 .large-title { --size: 32px; margin: 0; font-size: calc(var(--size) * min(1, 1.15 / var(--text-scale))); line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
 .subtitle { margin: 4px 16px 6px; font-size: 15px; color: var(--on-surface-variant); }
-/* How syncing through a drive goes, under the date; the padding makes it easier to tap. */
-.sync-line { display: flex; align-items: center; gap: 5px; max-width: calc(100% - 32px); margin: -6px 16px 0; padding: 6px 0; font-size: 13px; color: var(--on-surface-faint); }
-.sync-line > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sync-line svg { flex: none; }
-/* Held up, the reason is written out whole, the icon by its first line: it says what to do. */
-.sync-line.warn { align-items: flex-start; color: var(--warn); }
-.sync-line.warn > span { white-space: normal; }
-.sync-line.warn svg { margin-top: calc((13px * var(--leading) - 14px) / 2); }
+/* How syncing through a drive goes, under the date, written out whole, the icon by its first line: held up, it says what to do. The
+   padding makes it easier to tap. */
+.sync-line { display: flex; align-items: flex-start; gap: 5px; max-width: calc(100% - 32px); margin: -6px 16px 0; padding: 6px 0; font-size: 13px; color: var(--on-surface-faint); }
+.sync-line > span { min-width: 0; }
+.sync-line svg { flex: none; margin-top: calc((13px * var(--leading) - 14px) / 2); }
+.sync-line.warn { color: var(--warn); }
 .avatar { width: 36px; height: 36px; border-radius: 18px; background: var(--primary); color: var(--on-primary); font-weight: 600; font-size: 15px; display: grid; place-items: center; flex: none; }
 
 /* ---------- tab bar ---------- */

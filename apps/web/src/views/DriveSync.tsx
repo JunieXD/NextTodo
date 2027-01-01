@@ -14,13 +14,13 @@ import { ago } from "../domain/dates";
 import * as local from "../local";
 import { NextTodo } from "../native";
 import { useSession, useView } from "../session";
-import { Action, Password, Switch } from "../ui/controls";
+import { Act, Action, Password, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { EncryptPanels, EncryptionPanel, InvitePanel, OpenPanel, dataWords } from "./DriveEncryption";
 import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Icon } from "../ui/icons";
-import { BETWEEN, tr } from "../i18n";
+import { BETWEEN, sentences, tr } from "../i18n";
 import { settingsUrl } from "./nav";
 import { ON_THE_WAY_MS, UnsentNote, useLasting, useUnsent } from "./status";
 
@@ -40,7 +40,7 @@ async function droppedSaid(): Promise<string | null> {
 
 /** How syncing goes, as the app's server says, looked at again every few seconds when `watch`, while the
  * page is in front. */
-export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<void>, () => Promise<void>] {
+export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<void>, (byItself?: boolean) => Promise<void>] {
   const session = useSession();
   const { snack } = useFeedback();
   const [, navigate] = useLocation();
@@ -70,11 +70,14 @@ export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<v
         .then(() => void (failed.current = false), failing),
     [heard, failing],
   );
-  /** Syncs now, and has how it went then (docs/local/drive.md#立即同步). */
-  const now = useCallback(async () => {
-    const s = await session.syncNow();
-    await heard(s).catch(failing);
-  }, [session, heard, failing]);
+  /** Syncs now, as the user asks or `byItself`, and has how it went then (docs/local/drive.md#立即同步). */
+  const now = useCallback(
+    async (byItself?: boolean) => {
+      const s = await session.syncNow(byItself);
+      await heard(s).catch(failing);
+    },
+    [session, heard, failing],
+  );
   useEffect(() => {
     // The app page syncs through no drive (docs/local/web.md#不做).
     if (webLocal) return;
@@ -125,7 +128,7 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
   const onTheWay = useLasting(!!state?.unsent, ON_THE_WAY_MS);
   useEffect(() => {
     // Back online, the drive is looked at at once, not at the next retry (docs/local/drive.md#运行).
-    const back = () => void now().catch((e) => snack(forUser(tr("同步"), e)));
+    const back = () => void now(true).catch((e) => snack(forUser(tr("同步"), e)));
     addEventListener("online", back);
     return () => removeEventListener("online", back);
   }, [now, snack]);
@@ -142,22 +145,29 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
     }
   };
   if (!state.status) return { text: tr("同步已停止"), warn: true, busy, stopped: true, sync };
-  const { enabling, problem, synced_at, locked } = state.status;
+  const { enabling, problem, locked } = state.status;
   const text = busy
     ? tr("正在同步…")
     : problem
       ? heldUp(state, problem)
       : enabling
         ? tr("正在开启同步…")
-        : onTheWay
-          ? tr("正在同步 {{count}} 项改动…", { count: state.unsent })
-          : state.uploads
-            ? tr("正在上传 {{count}} 个附件…", { count: state.uploads })
-            : synced_at === null
-              ? tr("尚未同步")
-              : tr("{{v1}}同步", { v1: ago(synced_at, new Date()) });
+        : !state.auto
+          ? tr("自动同步已关闭 · {{v1}}", { v1: waiting(state) || lastSynced(state) })
+          : onTheWay
+            ? tr("正在同步 {{count}} 项改动…", { count: state.unsent })
+            : state.uploads
+              ? tr("正在上传 {{count}} 个附件…", { count: state.uploads })
+              : lastSynced(state);
   return { text, warn: !busy && !!problem, busy, stopped: locked, sync };
 }
+
+/** When it last synced. */
+const lastSynced = ({ status }: DriveSync) => (status?.synced_at == null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(status.synced_at, new Date()) }));
+
+/** What was made here and waits to be synced, if anything: the changes, or the files of those synced already. */
+const waiting = ({ unsent, uploads }: DriveSync) =>
+  unsent ? tr("{{count}} 项改动待同步", { count: unsent }) : uploads ? tr("{{count}} 个附件待上传", { count: uploads }) : "";
 
 /** Why syncing is held up, and how much waits for it here: it is kept on this device. */
 const heldUp = ({ unsent }: DriveSync, problem: string) =>
@@ -191,28 +201,27 @@ export function useSyncLine(sync: DriveSync | null): { text: string; warn: boole
   if (unsent) return unsent;
   if (!sync) return { text: " ", warn: false };
   if (!sync.drive || !sync.status) return sync.stopped ? { text: tr("同步已停止：{{stopped}}", { stopped: sync.stopped }), warn: true } : { text: tr("数据仅保存在这台设备上，不同步"), warn: false };
-  const { enabling, problem, synced_at } = sync.status;
+  const { enabling, problem } = sync.status;
   if (problem) return { text: heldUp(sync, problem), warn: true };
   if (enabling) return { text: tr("正在上传数据到网盘 {{v1}}", { v1: where(sync.drive) }), warn: false };
   if (sync.moving) return { text: sync.moving.encrypted ? tr("正在加密网盘中的数据…") : tr("正在关闭网盘中数据的加密…"), warn: false };
-  const last = synced_at === null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(synced_at, new Date()) });
-  return { text: tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: last }), warn: false };
+  return { text: tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: lastSynced(sync) }), warn: false };
 }
 
 /** Turning syncing on, or how it goes, changing how to reach the drive and stopping it while it is on. */
 export function DriveSyncDialog({ onClose }: { onClose(): void }) {
-  const [sync, load] = useDriveSync(true);
+  const [sync, load, now] = useDriveSync(true);
   const [open, setOpen] = useState<"drive" | "encryption" | "invite" | null>(null);
   // Encrypted by another device meanwhile, it waits for what opens it: the others say what no longer holds.
   if (sync?.status?.locked && (open === "encryption" || open === "invite")) setOpen(null);
   if (!sync) return null;
   const back = () => setOpen(null);
   // Each a panel of its own, its buttons in the footer.
-  if (!sync.drive) return <DriveForm stopped={sync.stopped} onCancel={onClose} onDone={onClose} />;
+  if (!sync.drive) return <DriveForm key={`${!!sync.saved}`} saved={sync.saved} stopped={sync.stopped} onForgotten={load} onCancel={onClose} onDone={onClose} />;
   if (open === "drive") return <DriveForm shown={sync.drive} onCancel={back} onDone={() => (back(), void load())} />;
   if (open === "encryption") return <EncryptionPanel sync={sync} load={load} onBack={back} onClose={onClose} />;
   if (open === "invite") return <InvitePanel encrypted={sync.encrypted !== null} onBack={back} onClose={onClose} />;
-  return <Syncing sync={sync} onOpen={setOpen} onChanged={() => void load()} onClose={onClose} />;
+  return <Syncing sync={sync} now={now} onOpen={setOpen} onChanged={load} onClose={onClose} />;
 }
 
 /** What opens the drive's data, asked for by a device it was encrypted without. */
@@ -253,22 +262,30 @@ function Unlock({ onDone }: { onDone(): void }) {
   );
 }
 
-function Syncing({ sync, onOpen, onChanged, onClose }: { sync: DriveSync; onOpen(what: "drive" | "encryption" | "invite"): void; onChanged(): void; onClose(): void }) {
+function Syncing({ sync, now, onOpen, onChanged, onClose }: { sync: DriveSync; now(): Promise<void>; onOpen(what: "drive" | "encryption" | "invite"): void; onChanged(): Promise<void>; onClose(): void }) {
   const { confirm, snack } = useFeedback();
   const { text, warn } = useSyncLine(sync);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"stop" | "auto" | "now" | null>(null);
+  const run = async (what: "stop" | "auto" | "now", name: string, act: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await act();
+    } catch (e) {
+      snack(forUser(name, e));
+    } finally {
+      setBusy(null);
+    }
+  };
   const stop = async () => {
-    const body = tr("这台设备的数据保留，之后的改动不再同步，网盘中的数据不变。再次开启时，将用网盘中的数据替换这台设备的数据。");
+    const body = sentences([
+      tr("这台设备的数据保留，之后的改动不再同步，网盘中的数据不变。再次开启时，账号和密码无须重新填写，但这台设备的数据将替换为网盘中的数据。"),
+      sync.auto ? tr("如仅需暂停同步，关闭“自动同步”即可。") : "",
+    ]);
     if (!(await confirm({ title: tr("停止同步？"), body, ok: tr("停止同步"), danger: true }))) return;
     const anyway = (body: string) => confirm({ title: tr("仍然停止同步？"), body, ok: tr("仍然停止"), danger: true });
-    setBusy(true);
-    try {
-      if (await local.stopSyncing(anyway)) onChanged();
-    } catch (e) {
-      snack(forUser(tr("停止同步"), e));
-    } finally {
-      setBusy(false);
-    }
+    await run("stop", tr("停止同步"), async () => {
+      if (await local.stopSyncing(anyway)) await onChanged();
+    });
   };
   return (
     <Modal
@@ -276,10 +293,10 @@ function Syncing({ sync, onOpen, onChanged, onClose }: { sync: DriveSync; onOpen
       onClose={onClose}
       footer={
         <>
-          <button className="text-btn danger-text" onClick={stop} disabled={busy}>
-            {busy ? tr("正在停止…") : tr("停止同步")}
+          <button className="text-btn danger-text" onClick={stop} disabled={busy !== null}>
+            {busy === "stop" ? tr("正在停止…") : tr("停止同步")}
           </button>
-          <button className="text-btn" onClick={() => onOpen("drive")} disabled={busy || sync.status?.enabling}>
+          <button className="text-btn" onClick={() => onOpen("drive")} disabled={busy !== null || sync.status?.enabling}>
             {tr("修改")}
           </button>
         </>
@@ -287,10 +304,20 @@ function Syncing({ sync, onOpen, onChanged, onClose }: { sync: DriveSync; onOpen
     >
       <p className={warn ? "form-error" : "empty"}>{text}</p>
       {sync.status?.locked ? (
-        <Unlock onDone={onChanged} />
+        <Unlock onDone={() => void onChanged()} />
       ) : (
         !sync.status?.enabling && (
           <div className="group">
+            <Switch
+              label={tr("自动同步")}
+              sub={tr("关闭后改动保存在这台设备上，点按“立即同步”时才同步")}
+              on={sync.auto}
+              disabled={busy !== null}
+              onChange={(auto) => void run("auto", auto ? tr("开启自动同步") : tr("关闭自动同步"), () => local.setAutoSync(auto).then(onChanged))}
+            />
+            {!sync.auto && (
+              <Act label={tr("立即同步")} value={busy === "now" ? tr("正在同步…") : waiting(sync)} disabled={busy !== null} onClick={() => void run("now", tr("同步"), now)} />
+            )}
             <Action label={tr("加密")} value={encryptionValue(sync)} onClick={() => onOpen("encryption")} />
             <Action label={tr("添加设备")} onClick={() => onOpen("invite")} />
           </div>
@@ -307,14 +334,41 @@ const encryptionValue = ({ moving, encrypted }: DriveSync) =>
  * turning syncing on takes them. */
 const DRIVE_LINK = "nexttodo://drive?";
 
-/** The drive's settings: to turn syncing on with, or, `shown` those it has, to reach it with from now on,
- * its password or key given again. */
-function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveConfigView; stopped?: string | null; onCancel(): void; onDone(): void }) {
+/** The drive's settings: to turn syncing on with, from the account `saved` since it stopped, if one is (docs/local/drive.md#留下的账号);
+ * or, `shown` those it has, to reach it with from now on. */
+function DriveForm({
+  shown,
+  saved = null,
+  stopped = null,
+  onForgotten,
+  onCancel,
+  onDone,
+}: {
+  shown?: DriveConfigView;
+  saved?: DriveConfigView | null;
+  stopped?: string | null;
+  onForgotten?(): Promise<void>;
+  onCancel(): void;
+  onDone(): void;
+}) {
   const session = useSession();
   const { confirm, snack } = useFeedback();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FieldError | null>(stopped ? { message: tr("同步已停止：{{stopped}}", { stopped }) } : null);
-  const drive = useDriveFields(shown, "NextTodo", error, () => setError(null));
+  const forget = async () => {
+    const body = tr("网盘的地址、用户名和密码将从这台设备上删除，再次开启时须重新填写。");
+    if (!(await confirm({ title: tr("清除保存的账号？"), body, ok: tr("清除"), danger: true }))) return;
+    await local
+      .forgetDrive()
+      .then(onForgotten)
+      .catch((e: unknown) => snack(forUser(tr("清除保存的账号"), e)));
+  };
+  const clears = saved && (
+    <button type="button" className="text-btn" onClick={() => void forget()}>
+      {tr("清除保存的账号")}
+    </button>
+  );
+  const drive = useDriveFields(shown ?? saved ?? undefined, "NextTodo", error, () => setError(null), clears);
   const [encrypts, setEncrypts] = useState(false);
   // What is asked next: what is to open the data, or what does.
   const [next, setNext] = useState<"encrypt" | "open" | null>(null);
@@ -346,7 +400,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
     void run(async () => {
       if (shown) {
         await local.changeDrive(drive.config);
-        snack(tr("已保存，照常同步"));
+        snack(tr("已保存"));
         return onDone();
       }
       if (encrypts) {
@@ -399,7 +453,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
       <form id={form} onSubmit={submit}>
         <p className="empty">
           {shown ? (
-            tr("网盘的密码、密钥或地址变更时在此处修改，同步照常进行。密码和 Secret Access Key 须重新填写。如需更换网盘，请先停止同步，再在新网盘上开启。")
+            tr("网盘的密码、密钥或地址变更时在此处修改，同步照常进行。如需更换网盘，请先停止同步，再在新网盘上开启。")
           ) : (
             <>
               {tr("多台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。请先在数据最全的设备上开启；其他设备开启时，本机数据将被网盘中的数据替换，不合并。")}

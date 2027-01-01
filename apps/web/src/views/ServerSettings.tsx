@@ -24,7 +24,7 @@ import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Action, Copyable, Info, Password, Seg, Select, Switch } from "../ui/controls";
+import { Act, Action, Copyable, Info, Password, Seg, Select, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { MoreFields } from "../ui/fold";
 import { Help } from "../ui/help";
@@ -139,11 +139,7 @@ function Backups() {
               onChange={keep}
             />
             <Info label={tr("上次上传")} value={upload.uploading ? tr("正在上传…") : upload.uploaded === null ? tr("暂无") : ago(upload.uploaded, new Date())} />
-            <button className="row" disabled={upload.uploading} onClick={now}>
-              <div className="row-inner">
-                <span>{tr("立即上传")}</span>
-              </div>
-            </button>
+            <Act label={tr("立即上传")} disabled={upload.uploading} onClick={now} />
           </>
         )}
         <Action label={tr("存放位置")} value={dir} onClick={() => setOpen("places")} />

@@ -84,6 +84,8 @@ pub(super) struct Worker {
     pub(super) used: Instant,
     pub(super) status: Arc<Mutex<Status>>,
     pub(super) asked: Arc<AtomicU64>,
+    /// Whether it looks at the drive by itself, rather than only for who waits for it (docs/local/drive.md#自动同步).
+    pub(super) auto: watch::Receiver<bool>,
     /// Told the last time it was asked to sync before it last read in all there was, or was held up.
     pub(super) looked: watch::Sender<Looked>,
     /// Set to stop: the task stops at the next request to the drive, or before the next thing it
@@ -214,6 +216,14 @@ impl Worker {
             }
             // Told they were not made.
             self.queue.retain(|r| !r.progress.given_up());
+            if !self.wanted(asked) {
+                // However long it rests, it starts as afresh then.
+                (self.rested, backoff) = (Duration::ZERO, BACKOFF);
+                if self.wait(&mut requests, &wake, &made, None, false).await {
+                    continue;
+                }
+                return self.end(requests);
+            }
             let stepped = match self.step().await {
                 Err(Trouble::Moved(to)) => {
                     self.elsewhere = Some(to);
@@ -270,39 +280,71 @@ impl Worker {
                 self.looked.send_replace((asked, problem));
             }
             self.rested = wait;
-            let stopping = self.stopping();
-            tokio::select! {
-                // Taken in at once, but where the drive asked for a wait: a change is no reason to cut it short.
-                r = requests.recv(), if !limited => match r {
-                    Some(r) => self.queue.push_back(r),
-                    None => return self.end(requests),
-                },
-                () = made.notified(), if !limited => self.used = Instant::now(),
-                done = self.uploads.next(), if self.uploads.going() => match done {
-                    Some((Going::Over(id, _), there)) => {
-                        if let Some(carried) = &mut self.carried {
-                            carried.went(id, there);
-                        }
-                    }
-                    Some((done, _)) => {
-                        // A failure is logged as it is made: found in the drive then, it is not sent again.
-                        let _ = self.db.call(move |c| Ok(uploads::forget(c, done)?)).await;
-                    }
-                    None => {}
-                },
-                () = wake.notified() => {
-                    (self.free, self.used) = (None, Instant::now());
-                    self.uploads.hurry();
-                }
-                // A page came in sight, or went: looked at now, and then as often as that has it.
-                seen = self.sight.changed() => {
-                    seen.expect("held by the server's state");
-                    self.leaving = *self.sight.borrow() == 0;
-                }
-                () = stopping => return self.end(requests),
-                () = crate::rt::sleep(wait) => self.free = None,
+            if !self.wait(&mut requests, &wake, &made, Some(wait), limited).await {
+                return self.end(requests);
             }
         }
+    }
+
+    /// Whether the drive is to be looked at: always, where that goes by itself; or else while someone waits for it, having asked to sync, for
+    /// what is to be in the drive first, sent without an answer maybe, or for the history to be moved (docs/local/drive.md#自动同步).
+    fn wanted(&self, asked: u64) -> bool {
+        let waiting = || self.queue.iter().chain(self.sent.iter().flat_map(|s| &s.requests)).any(|r| !r.can_wait());
+        let moving = || setup::kept(&self.dir).is_ok_and(|kept| kept.is_some_and(|kept| kept.moving().is_some()));
+        *self.auto.borrow() || asked != self.looked.borrow().0 || waiting() || moving()
+    }
+
+    /// Waits for something to do, `wait` at most where it is given; no change is a reason to cut it short where the drive is `limited`, asking
+    /// for it. Whether to go on: not once the task is to stop.
+    async fn wait(
+        &mut self,
+        requests: &mut mpsc::UnboundedReceiver<Request>,
+        wake: &Notify,
+        made: &Notify,
+        wait: Option<Duration>,
+        limited: bool,
+    ) -> bool {
+        let stopping = self.stopping();
+        let over = async {
+            match wait {
+                Some(wait) => crate::rt::sleep(wait).await,
+                None => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            // Taken in at once, but where the drive asked for a wait: a change is no reason to cut it short.
+            r = requests.recv(), if !limited => match r {
+                Some(r) => self.queue.push_back(r),
+                None => return false,
+            },
+            () = made.notified(), if !limited => self.used = Instant::now(),
+            done = self.uploads.next(), if self.uploads.going() => match done {
+                Some((Going::Over(id, _), there)) => {
+                    if let Some(carried) = &mut self.carried {
+                        carried.went(id, there);
+                    }
+                }
+                Some((done, _)) => {
+                    // A failure is logged as it is made: found in the drive then, it is not sent again.
+                    let _ = self.db.call(move |c| Ok(uploads::forget(c, done)?)).await;
+                }
+                None => {}
+            },
+            () = wake.notified() => {
+                (self.free, self.used) = (None, Instant::now());
+                self.uploads.hurry();
+            }
+            // A page came in sight, or went: looked at now, and then as often as that has it.
+            seen = self.sight.changed() => {
+                seen.expect("held by the server's state");
+                self.leaving = *self.sight.borrow() == 0;
+            }
+            // By itself again, it is looked at at once. An error: the handle is gone, and the task is to stop.
+            _ = self.auto.changed() => self.free = None,
+            () = stopping => return false,
+            () = over => self.free = None,
+        }
+        true
     }
 
     /// How long the drive is left alone, `quiet` looks at it after something was read in or written

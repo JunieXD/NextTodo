@@ -352,6 +352,7 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
         .route("/local/sync/dropped", post(drive::dropped::tell))
+        .route("/local/sync/account", axum::routing::delete(drive::setup::delete_left))
         .route(
             "/local/sync/encryption",
             axum::routing::put(drive::encryption::put).patch(drive::encryption::patch).delete(drive::encryption::delete),

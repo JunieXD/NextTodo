@@ -36,7 +36,7 @@ class NextWidget : ListWidget(Kind.NEXT, 300.dp, 170.dp) {
 
 class RefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshing(context) {
-        Widget.pull(context, Widget.TAPPED_PULL_MS)
+        Widget.pull(context, Widget.TAPPED_PULL_MS, asked = true)
         Widget.refresh(context)
     }
 }

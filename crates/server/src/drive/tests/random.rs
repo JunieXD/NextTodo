@@ -112,6 +112,9 @@ async fn at_random(rng: &mut ChaCha8Rng) {
             15 => _ = d.unlock(PASSWORD).await,
             16 => d.view.fail_writes([Fault::Late]),
             17 => store.late_ones_come(),
+            // Left to sync only when asked, and by itself again.
+            18 => d.set_auto(rng.random_bool(0.5)).await,
+            19 => d.drive().ask(),
             _ => {
                 let (task, folder) = (any(rng, &tasks), any(rng, &folders));
                 let (mut undoes, mut plugin) = (None, None);
@@ -170,6 +173,7 @@ async fn at_random(rng: &mut ChaCha8Rng) {
         }
     }
     for d in &devices {
+        d.set_auto(true).await;
         d.view.set_offline(false);
         d.view.fail_no_more();
         // Opened again, it sees whether another asks for a snapshot.

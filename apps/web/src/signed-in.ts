@@ -365,12 +365,13 @@ export class Session {
    * proxy say, passes no WebSocket on. Not after the first, which a network just back may have missed. */
   syncBarred = () => this.connection === "offline" && this.barred > 1;
 
-  /** Syncs through the drive now, as asked by the user, and what has not got to the server goes again (docs/local/drive.md#立即同步):
-   * how it went, once the page has what was read in. Over a connection made anew: one may have died without a word. */
-  async syncNow(): Promise<DriveSync> {
+  /** Syncs through the drive now, as asked by the user or `byItself`, and what has not got to the server goes again
+   * (docs/local/drive.md#立即同步): how it went, once the page has what was read in. Over a connection made anew: one may have died
+   * without a word. */
+  async syncNow(byItself = false): Promise<DriveSync> {
     this.files.retryNow();
     await this.catchUp();
-    return this.throughDrive();
+    return this.throughDrive(byItself);
   }
 
   /** Connects anew: once the copy here has all the server has by then, or the server is found out of reach. */
@@ -383,16 +384,17 @@ export class Session {
   connected = () => this.until(() => this.connection !== "connecting");
 
   /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
-   * drive catches up with the other devices after the page does with it: then once it has read in what
+   * drive by itself catches up with the other devices after the page does with it: then once it has read in what
    * the drive has, and the page has what it read. */
   private settled = async () => {
     await this.connected();
-    if (connectedLocally() && this.connection === "online") await this.throughDrive();
+    if (connectedLocally() && this.connection === "online") await this.throughDrive(true);
   };
 
-  /** Has the app's own server sync through its drive, if it does: how that went, once the page has all it read in. */
-  private async throughDrive() {
-    const went = await api<DriveSync>("POST", "/local/sync/now");
+  /** Has the app's own server sync through its drive, if it does; `byItself`, where that goes without the user asking, as it is then: how
+   * that went, once the page has all it read in. */
+  private async throughDrive(byItself: boolean) {
+    const went = await api<DriveSync>("POST", `/local/sync/now${byItself ? "?auto=true" : ""}`);
     if (went.drive) await this.upToDate();
     return went;
   }

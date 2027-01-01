@@ -259,6 +259,8 @@ struct Look {
     asked: Arc<AtomicU64>,
     looked: watch::Receiver<Looked>,
     status: Arc<Mutex<Status>>,
+    /// Whether the task looks by itself, rather than only when asked (docs/local/drive.md#自动同步).
+    auto: Arc<watch::Sender<bool>>,
 }
 
 impl Look {
@@ -266,17 +268,27 @@ impl Look {
         self.status.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
+    /// Whether it may be looked at without the user asking for it: not while its first generation is still being made either.
+    fn by_itself(&self) -> bool {
+        *self.auto.borrow() && !self.status().enabling
+    }
+
     /// Whether the drive was last looked at a while ago, as with no page in sight: what is here may be behind.
     fn stale(&self) -> bool {
-        let status = self.status();
-        !status.enabling && status.looked.is_none_or(|at| at.elapsed() >= FRESH)
+        self.by_itself() && self.status().looked.is_none_or(|at| at.elapsed() >= FRESH)
+    }
+
+    /// Has the drive looked at now, until what is new there is read in and what was made here is written: the number of this asking.
+    fn ask(&self) -> u64 {
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
+        self.wake.notify_one();
+        asked
     }
 
     /// Looks at the drive now, and waits up to `wait` until what is new there is read in and what was made
     /// here is written, or syncing is held up (docs/local/drive.md#立即同步): how far it got.
     async fn now(&self, wait: Duration) -> Synced {
-        let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
-        self.wake.notify_one();
+        let asked = self.ask();
         let mut looked = self.looked.clone();
         match crate::rt::timeout(wait, looked.wait_for(|(n, _)| *n >= asked)).await {
             Ok(Ok(looked)) => looked.1.clone().map_or(Synced::Done, Synced::HeldUp),
@@ -332,7 +344,7 @@ impl Making {
                 // It may rest on one of those before it.
                 Here::Failed(r, _) if self.in_line.load(Ordering::SeqCst) > 0 => return self.to_drive(r),
                 // It may rest on what another device wrote and this one has not read in yet: looked for once for several in a row.
-                Here::Failed(back, _) if self.looked.is_none_or(|at| at.elapsed() > FRESH_WAIT) && !self.look.status().enabling => {
+                Here::Failed(back, _) if self.looked.is_none_or(|at| at.elapsed() > FRESH_WAIT) && self.look.by_itself() => {
                     self.look.now(FRESH_WAIT).await;
                     self.looked = Some(Instant::now());
                     r = back;
@@ -430,6 +442,7 @@ impl Drive {
         let (wake, made, (stop, stopping)) = (Arc::new(Notify::new()), Arc::new(Notify::new()), watch::channel(false));
         let (asked, (told, looked)) = (Arc::new(AtomicU64::new(0)), watch::channel((0, None)));
         let status = Arc::new(Mutex::new(Status { enabling, ..Status::default() }));
+        let auto = Arc::new(watch::channel(setup::kept(&dir)?.is_none_or(|kept| kept.auto)).0);
         let reaches = Arc::new(watch::channel(reached).0);
         st.files.set_origin(Some(Arc::new(InDrive(reaches.subscribe()))));
         let worker = Worker {
@@ -462,6 +475,7 @@ impl Drive {
             used: Instant::now(),
             status: status.clone(),
             asked: asked.clone(),
+            auto: auto.subscribe(),
             looked: told,
             stop: stopping,
             queue: VecDeque::new(),
@@ -476,7 +490,7 @@ impl Drive {
             comparing: None,
             carried: None,
         };
-        let look = Look { wake: wake.clone(), asked, looked, status };
+        let look = Look { wake: wake.clone(), asked, looked, status, auto };
         let making = Making {
             db: st.db.clone(),
             hub: st.hub.clone(),
@@ -520,7 +534,16 @@ impl Drive {
     /// Syncs on through `plain`, the same folder reached another way (docs/local/drive.md#修改账号).
     pub(crate) fn reach(&self, plain: Arc<dyn Remote>) {
         self.reached.send_modify(|r| r.plain = plain);
-        self.look.wake.notify_one();
+        self.ask();
+    }
+
+    /// Whether the drive is looked at, and written into, without the user asking for it (docs/local/drive.md#自动同步).
+    pub(crate) fn auto(&self) -> bool {
+        *self.look.auto.borrow()
+    }
+
+    pub(crate) fn set_auto(&self, auto: bool) {
+        self.look.auto.send_replace(auto);
     }
 
     pub fn status(&self) -> Status {
@@ -554,7 +577,13 @@ impl Drive {
 
     /// Queues the change `make` works out, as change `id`, answered once it is in the drive and here.
     pub(crate) fn step(&self, maker: Maker, id: MutationId, make: StepFn) -> impl Future<Output = Result<bool, ApiError>> + use<> {
-        self.queue(maker, |answer| Work::Step { id, make, answer }).answered(None)
+        self.queue(maker, |answer| Work::Step { id, make, daily: false, answer }).answered(None)
+    }
+
+    /// As `step`, for what each day does by itself.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn daily_step(&self, maker: Maker, id: MutationId, make: StepFn) -> impl Future<Output = Result<bool, ApiError>> + use<> {
+        self.queue(maker, |answer| Work::Step { id, make, daily: true, answer }).answered(None)
     }
 
     /// Puts `text` in place of the note for `folder_id`, as `mutate` does.
@@ -602,9 +631,23 @@ impl Drive {
         Queued { id, answer: receiver, progress, status: self.look.status.clone() }
     }
 
-    /// Looks at the drive now, as when the app comes to the front.
+    /// Has the task look for something to do now.
     pub fn pull(&self) {
         self.look.wake.notify_one();
+    }
+
+    /// Syncs now, where the drive is only looked at when asked too.
+    pub(crate) fn ask(&self) {
+        self.look.ask();
+    }
+
+    /// Once the drive was looked at next: soon, where that goes by itself; or else as the user has it sync.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) async fn looked_at(&self) {
+        let mut looked = self.look.looked.clone();
+        looked.mark_unchanged();
+        // An error: the task has ended.
+        let _ = looked.changed().await;
     }
 
     /// Has the drive looked at for an agent about to read or change what is here, when it was not for a while: what it names may be from
@@ -622,7 +665,7 @@ impl Drive {
     }
 }
 
-/// What was made here and is not in the drive yet: how many changes, and files of attachments and plugins.
+/// What the user has here that is not in the drive yet: how many changes, and files of attachments and plugins.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Left {
     pub changes: usize,
@@ -632,7 +675,7 @@ pub(crate) struct Left {
 impl Left {
     pub(crate) fn load(c: &Connection) -> rusqlite::Result<Left> {
         let files = uploads::left(c)?.iter().filter(|f| matches!(f, Going::Up(_))).count();
-        Ok(Left { changes: unsent::count(c)?, files })
+        Ok(Left { changes: unsent::theirs(c)?, files })
     }
 
     pub(crate) fn none(self) -> bool {

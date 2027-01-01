@@ -2,13 +2,13 @@
 
 import { app, beside } from "../api/http";
 import type { Mutation } from "../api/types/Mutation";
+import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import { atNextChange, badgeFrom } from "../badge";
 import { digestTime } from "../builtins";
 import type { Board } from "../domain/board";
 import { deviceDigests, deviceReminders } from "../domain/reminders";
 import { movedFromCard } from "../domain/reschedule";
-import { widgetsHere } from "../mobile";
 import { NextTodo } from "../native";
 import { onFilters } from "../next-filter";
 import type { DeviceNotice } from "../plugins/here";
@@ -35,7 +35,7 @@ export interface Notices {
   on(changed: () => void): () => void;
 }
 
-/** Keeps the reminders, the plugins' `notices`, and on Android and HarmonyOS the widgets and the calendar, in
+/** Keeps the reminders, the plugins' `notices` and the widgets, and on Android and HarmonyOS the calendar, in
  * step with the copy of the user's data `signedIn` has, also when the app comes back to the front: the time has moved on,
  * and the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile, and on Android `commit`s the tasks Android's
@@ -56,6 +56,8 @@ export function watch(
   /** An update asked for and not begun, which has what changes until then. */
   let queued = false;
   const feed = widgetFeed(signedIn);
+  /** On an iPhone, the changes taken over, until the server has taken or refused them: kept natively too till then, to be sent from there. */
+  const taken = new Set<MutationId>();
   // On HarmonyOS, when to hand the number over again, which it doesn't keep the times of; none once stopped,
   // lest a handover under way then hand over the old session's again later.
   let recount: ReturnType<typeof setTimeout> | undefined;
@@ -65,7 +67,10 @@ export function watch(
     // fetched since, should the copy be behind the server.
     const { board } = store.getView();
     const seq = store.since;
-    if (widgetsHere) await feed(board, seq);
+    const settled = [...taken].filter((id) => store.standing(id) !== "waiting");
+    if (settled.length) await NextTodo.settleChanges({ ids: settled });
+    for (const id of settled) taken.delete(id);
+    await feed(board, seq);
     const says = telling(false);
     const again = remindAgain() ?? undefined;
     const time = digestTime(board);
@@ -93,8 +98,12 @@ export function watch(
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {
-    const { changes } = await NextTodo.takeChanges({ user });
-    store.adopt(JSON.parse(changes) as Mutation[]);
+    const changes = JSON.parse((await NextTodo.takeChanges({ user })).changes) as Mutation[];
+    store.adopt(changes);
+    if (app !== "ios" || stopped || !changes.length) return;
+    for (const { id } of changes) taken.add(id);
+    // One answered already, as this came late, changes nothing in the copy.
+    changed();
   };
   // The calendar in a turn of its own: failing, it holds back neither the reminders nor the widget.
   const run = () => {
@@ -132,7 +141,7 @@ export function watch(
   const unsubscribe = store.subscribe(changed);
   const unpicked = onFilters(changed);
   const unset = onRemindSettings(changed);
-  const unlooked = widgetsHere ? onTaskColors(changed) : () => {};
+  const unlooked = onTaskColors(changed);
   const unnoticed = notices.on(changed);
   document.addEventListener("visibilitychange", shown);
   // A page beside the app's is not the one the reminder card hands its tasks to move.
@@ -177,17 +186,16 @@ export function watch(
   };
 }
 
-/** Takes away every reminder, those shown already too, and on Android and HarmonyOS deletes the events
- * written in the calendar, emptying the widgets too; after the updates under way. The calendar failing goes to
+/** Takes away every reminder, those shown already too, empties the widgets, and on Android and HarmonyOS deletes the events
+ * written in the calendar; after the updates under way. The calendar failing goes to
  * `failed` and holds back neither the rest nor the sign-out: what is left there stays noted, and the
  * next session's first update deletes it, reporting should it fail again. Before a session there is no one to tell, and
  * that update alone reports. */
 export const clear = async (made: number, failed: (e: unknown) => void = () => {}) => {
-  if (app === "ios") return await inTurn(() => NextTodo.clearReminders({ made }));
-  const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
+  const calendar = app === "ios" ? undefined : inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
     try {
-      if (widgetsHere) await NextTodo.clearWidgets();
+      await NextTodo.clearWidgets();
     } finally {
       await NextTodo.clearReminders({ made });
     }

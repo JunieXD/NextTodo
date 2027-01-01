@@ -5,9 +5,12 @@ import Foundation
 enum Zone {
     private static let KEY = "timeZone"
 
+    /// The account's, none for the phone's.
+    static var fixed: String? { UserDefaults.standard.string(forKey: KEY) }
+
     /// Has every local time in this process be in it. One this phone doesn't know is as none.
     static func apply() {
-        NSTimeZone.default = UserDefaults.standard.string(forKey: KEY).flatMap(TimeZone.init(identifier:)) ?? .autoupdatingCurrent
+        NSTimeZone.default = fixed.flatMap(TimeZone.init(identifier:)) ?? .autoupdatingCurrent
     }
 
     /// Keeps `id`, `nil` for the phone's.

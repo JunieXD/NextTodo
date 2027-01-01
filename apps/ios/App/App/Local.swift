@@ -19,6 +19,7 @@ enum Local {
     }
 
     static var on: Bool { Prefs.string(MODE) == "local" }
+    static var epoch: String? { Prefs.string(EPOCH) }
 
     static let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("local")
 
@@ -41,9 +42,10 @@ enum Local {
         var started = try start()
         let epoch = started["epoch"] as! String
         if Prefs.string(EPOCH) != epoch {
-            // The reminders and the changes not sent are of data that is not there any more.
+            // The reminders, the changes not sent and what the widgets show are of data that is not there any more.
             Reminders.queue.sync { Reminders.clear() }
             Changes.queue.sync { Changes.forget() }
+            do { try Widgets.queue.sync(execute: Widgets.clear) } catch { RunLog.failed("the widgets not emptied", error) }
             Prefs.set(EPOCH, epoch)
         }
         started["token"] = try LocalServer.session()

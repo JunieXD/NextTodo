@@ -15,7 +15,7 @@
 | 部分 | 包括 | 用哪种语言 |
 |---|---|---|
 | 网页端，App 和桌面 App 的界面 | 全部文字；日期、星期、月份；复制时加的“副本”、附件的默认名、备份的文件名、自带的快捷指令 | 上面的设置 |
-| Android 小组件和通知，iOS 的通知，桌面 App 的托盘、原生部分的错误 | 全部 | 同界面 |
+| Android 小组件和通知，iOS 的小组件和通知，桌面 App 的托盘、原生部分的错误 | 全部 | 同界面 |
 | 服务端 | 返回的错误；它起的名字（agent 复制时的“副本”、导出备份的文件名，本机模式的用户“我”和电脑的会话“主机”）；提醒邮件；日历订阅里的文字；命令行和 agent 工具拿到的列表、日程等结果 | 账号设了语言就用它；跟随系统的，有请求时用请求带的语言（App 带上界面的语言），没有请求的（邮件、订阅）用最近一次打开或回到前台的设备的语言 |
 | 命令行 | 帮助、提示和它自己的错误 | 系统的 `LC_ALL`、`LC_MESSAGES`、`LANG`；请求带上它，服务端回来的文字按上一行 |
 | AI 整理 | 它写的修改理由 | 账号的语言，提示词里告诉模型；新建事项的标题照用户写的原文 |
@@ -58,7 +58,7 @@
 - 写给用户看的错误用 `UserError` 抛出（或服务端的 `ApiError`），由统一的地方原样告诉用户；别的错误只说“{操作}失败，请稍后重试”。
 - 新加或改了文案后在 `apps/web` 运行 `pnpm i18n`：把新的中文写进各语言的文件（先照抄中文），列出还没翻译的。`pnpm check`（`check.sh` 也跑）在译文缺了代码里的文案、留着用不到的、或者还有中文时不通过。
 - Android 的原生部分用字符串资源：`values` 是英文（系统语言没有译文时用它），`values-zh` 是中文，单复数用 `plurals`，Android lint 查各语言的条目齐全。网页每次启动用 `setLanguage` 把界面的语言告诉原生部分，小组件、通知和原生的页面都照它说，原生发的请求也带上它（`Accept-Language`）；还没告诉过时按网页的规则取系统的。启动器里小组件的名字、说明和固定的预览图（`drawable-nodpi` 是英文的，`drawable-zh-nodpi` 是中文的），快捷方式和快速设置的名字由系统读，跟系统的语言。
-- iOS 的原生部分用 String Catalog：`Localizable.xcstrings`（英文是源语言，另有 `zh-Hans`），按网页告诉的语言取对应的 `.lproj`（`Language.swift` 的 `tr`），没告诉过时同 Android；系统读的权限说明在 `InfoPlist.xcstrings`，跟系统的语言。
+- iOS 的原生部分用 String Catalog：`Localizable.xcstrings`（英文是源语言，另有 `zh-Hans`），按网页告诉的语言取对应的 `.lproj`（`Language.swift` 的 `tr`），没告诉过时同 Android；系统读的权限说明在 `InfoPlist.xcstrings`，跟系统的语言。小组件的在 `Shared/Widgets.xcstrings`，同样取 App 的语言，添加和编辑小组件时系统列出的名称跟系统的语言。
 - 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生部分的失败都当作写给用户的（`NativeError`，手机插件和桌面 App 的命令都是）。
 - Rust（服务端、命令行、桌面 App 和手机本机模式的原生部分）共用 `nexttodo_core::i18n`，和网页端同一种写法：中文原文作键，写 `tr!("还有 {{count}} 项", count = n)`，`count` 写在第一个（`pnpm check` 查）；译文在 `crates/core/locales/<语言>.json`，格式同网页端，单复数的规则取自 ICU4X 的 `icu_plurals`。不用 rust-i18n：它不分单复数，还把键里的“.”当成层级。
 - Rust 的文字按当前的语言写：服务端每个请求的语言放在任务局部变量里，先是请求要的（`Accept-Language`，网页端的请求都带上界面的语言，WebSocket 写成 `?language=`，[App 自己的页面的同步连接](../local.md#页面直连)用进程的语言），认证后换成账号的（`auth::language_of`）；请求里派生的任务和阻塞线程用 `crate::spawn`、`crate::spawn_blocking` 带上它（clippy 禁用 tokio 自己的这两个），MCP 的每次调用在 rmcp 另起的任务里，单独设成账号的。没有请求的后台工作（排队的 AI 整理、重启时中断的整理、提醒邮件）按各自用户的语言写（`store::language`），各用户共用的（每天检查插件更新记下的失败原因）按第一个账号的（`store::first_language`）。别处用进程的语言：桌面 App 由页面告诉，记在配置目录的 `language` 文件里，下次启动在页面告诉它之前先用；手机本机模式的库由原生部分告诉（Android 每次调用前，iOS 启动时和换语言时）；命令行取系统的。
@@ -70,6 +70,6 @@
 
 1. Rust 的语言枚举（账号设置里的 `Language`）加一项，`pnpm gen` 生成类型；`apps/web/src/i18n.ts` 的 `NAMES` 写上它自己的名字，`crates/core/src/i18n.rs` 载入它的译文，`crates/core/src/model/tidy-prompts.json` 加上自带的快捷指令（漏了这几处编译都会报错；Rust 里其他按语言分的 `match` 也一样）。
 2. `apps/web/i18next.config.ts` 的 `locales` 加上它，运行 `pnpm i18n` 生成网页端的 `src/locales/<语言>.json` 和 Rust 的 `crates/core/locales/<语言>.json`，都译完；`pnpm check` 会列出还留着中文的（看有没有汉字和中文标点：日文这类也用它们的语言，要给 `scripts/untranslated.js` 另想办法）。
-3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；iOS 的两份 `.xcstrings` 加这种语言（工程的 `knownRegions` 也加上）。
+3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；iOS 的三份 `.xcstrings` 加这种语言（工程的 `knownRegions` 也加上）。
 4. `regions.py` 取这种语言的假期名。
 5. 官网、README 和更新日志不用加。

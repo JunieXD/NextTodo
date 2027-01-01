@@ -751,6 +751,23 @@
         }
       }
     },
+    "updating_widgets": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating the widgets"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新小组件"
+          }
+        }
+      }
+    },
     "vibrating": {
       "extractionState": "manual",
       "localizations": {

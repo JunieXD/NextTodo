@@ -5,7 +5,7 @@ import type { Plugin } from "../api/types/Plugin";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "../domain/board";
-import { widgetAgenda, widgetLists } from "./widget-data";
+import { everyList, widgetAgenda, widgetLists } from "./widget-data";
 import { ALL, type WidgetFilter, chosenFilter, showing } from "../next-filter";
 import { emptySnapshot } from "../domain/data";
 
@@ -149,6 +149,26 @@ test("a “接下来” widget showing a filter's page lists what can be done, t
   expect(shown("p1")).toEqual([[["买菜", false], ["做饭", true]], { page: { id: "p1", name: "家里", adds: true } }]);
   expect(shown("p2")).toEqual([[["做饭", true]], { page: { id: "p2", name: "卡住的", adds: false } }]);
   expect(shown("p3")).toEqual([[], { page: { id: "p3" } }]);
+});
+
+test("an iPhone's widgets are handed all they can be set to show: what is in the folders hidden from “接下来” too, each folder and filter's page, a long one's first tasks, and this month's weeks and the next's", () => {
+  const daily = { date: "2026-11-30", repeat: { every: 1, unit: "month", from: "due" } } as const;
+  const snapshot: Snapshot = {
+    ...emptySnapshot(),
+    folders: [folder(200, "工作"), folder(201, "书单", id(200)), folder(202, "生活")],
+    tasks: [task(1, "交报告", { folder_id: id(200) }), task(2, "读完一本", { folder_id: id(201) }), task(3, "交房租", { folder_id: id(202), due: daily }), ...Array.from({ length: 60 }, (_, i) => task(10 + i, `家务 ${i}`, { tags: ["家"] }))],
+    prefs: { hidden_from_next: [id(201)], filters: [{ name: "家里", page: "p1", tags: ["家"] }, { name: "卡住的", page: "p2", state: "waiting" }] },
+  };
+  const { tasks, agenda, pages, folders } = everyList(new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME), []);
+  expect(tasks.filter((t) => t.folder !== "/").map((t) => [t.title, t.folder])).toEqual([["交房租", "/生活"], ["交报告", "/工作"], ["读完一本", "/工作/书单"]]);
+  expect(folders).toEqual([
+    { id: id(200), path: "/工作", name: "工作" },
+    { id: id(201), path: "/工作/书单", name: "工作 / 书单", hidden: true },
+    { id: id(202), path: "/生活", name: "生活" },
+  ]);
+  expect(pages.map(({ tasks, ...p }) => [p, tasks.length])).toEqual([[{ id: "p1", name: "家里", adds: true, total: 60 }, 50], [{ id: "p2", name: "卡住的", adds: false, total: 0 }, 0]]);
+  // December's six weeks end on Sunday 10 January.
+  expect(agenda.days.map((d) => d.date)).toEqual(["2026-11-30", "2026-12-31"]);
 });
 
 test("a “接下来” widget showing a plugin's card lists its tasks as the plugin has them, by its title; nothing once it is gone", () => {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Changes made natively, without the app's page: tasks marked done on a reminder, and reminders put off
+/// Changes made natively, without the app's page: tasks marked done on a reminder or a widget, and reminders put off
 /// there, for the user's other devices to follow (docs/ios.md#原生发出的改动). They go to the server in the order made; offline they are kept, and sent
 /// with the next one or as the app comes to the front; the page takes them in too when it opens. One
 /// thing at a time, on `queue`.
@@ -68,13 +68,29 @@ enum Changes {
 
     private static var user: String? { UserDefaults.standard.string(forKey: USER) }
 
-    /// Marks `task`, titled `title`, done from a reminder of its time `occurrence`, should it repeat; a
-    /// repeating one moves on from today here. Done or kept, those reminders go. Nothing, should that
-    /// time be done already, from another of its reminders still shown say: a repeating task would move
-    /// on twice.
-    static func complete(task: String, title: String, occurrence: Occurrence?) -> Outcome? {
+    /// Does `work`, which makes a change, on `queue`, and has the widgets show what came of it: in local mode with the server to answer
+    /// it, started, or started again where it was should the system have taken its port while the app was suspended. Should it not be,
+    /// the change is kept for later.
+    static func make(_ work: @escaping () -> Void) async {
+        await withCheckedContinuation { done in
+            Local.queue.async {
+                if Local.on {
+                    if Local.running { _ = Local.resume() } else { _ = try? Local.open() }
+                }
+                queue.async {
+                    work()
+                    done.resume()
+                }
+            }
+        }
+        await Widgets.refresh()
+    }
+
+    /// Marks `task`, titled `title`, done from here, at its time `occurrence` should it repeat; a
+    /// repeating one moves on from today here. Done or kept, its reminders go, and the widgets are without it; turned
+    /// down, a notification says why.
+    static func complete(task: String, title: String, occurrence: Occurrence?) {
         dispatchPrecondition(condition: .onQueue(queue))
-        guard Reminders.queue.sync(execute: { Reminders.listed(task: task, occurrence: occurrence) }) else { return nil }
         let token = Server.token
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
@@ -83,11 +99,12 @@ enum Changes {
         kept.append(change)
         // Once kept, before it may be sent: a list handed over behind it leaves that time out.
         Reminders.queue.sync { Reminders.completing(id: change.id, task: task, occurrence: occurrence) }
-        let outcome = send(mine: change.id)
-        if case .refused = outcome { return outcome }
+        Widgets.queue.sync { Widgets.mark(task, occurrence, doneBy: -1) }
+        if case let .refused(message) = send(mine: change.id) {
+            return Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: change.what, message: message) }
+        }
         // Unless signed in again meanwhile, maybe as someone else, whose reminders these are.
         if token != nil, Server.token == token { Reminders.queue.sync { Reminders.completed(task: task, occurrence: occurrence) } }
-        return outcome
     }
 
     /// Tells the user's other devices the reminder of `task`, titled `title`, at `at` was put off `until` then
@@ -115,6 +132,7 @@ enum Changes {
             do {
                 let seq = try Server.mutate(url: url, token: token, id: id, ops: change.ops)
                 Reminders.queue.sync { Reminders.sent(id: id, seq: seq) }
+                if change.handle == nil { Widgets.queue.sync { Widgets.mark(change.task, change.occurrence, doneBy: seq) } }
                 kept.removeAll { $0.id == id }
                 if id == mine { outcome = .sent }
             } catch let e as HttpError where e.status == 401 || e.status == 408 || e.status == 429 || e.status >= 500 {
@@ -124,6 +142,7 @@ enum Changes {
             } catch let e as HttpError {
                 // Before it goes from the queue: stopped in between, nothing is left out that is not sent.
                 Reminders.queue.sync { Reminders.unmark(id: id) }
+                if change.handle == nil { Widgets.queue.sync { Widgets.mark(change.task, change.occurrence, doneBy: nil) } }
                 kept.removeAll { $0.id == id }
                 // A reminder put off here all the same, only not followed elsewhere, as by an older server:
                 // nothing to tell (docs/ios.md#原生发出的改动).
@@ -165,6 +184,17 @@ enum Changes {
         UserDefaults.standard.set(user, forKey: USER)
         let changes: [[String: Any]] = theirs.map { ["id": $0.id, "ops": $0.ops] }
         return String(data: try! JSONSerialization.data(withJSONObject: changes), encoding: .utf8)!
+    }
+
+    /// The server has answered the changes `ids` that the page had taken over, which it knows the outcome of: they are not to be sent
+    /// from here again, a refused one maybe taken by then, and its lists are as they left them.
+    static func settle(_ ids: [String]) {
+        dispatchPrecondition(condition: .onQueue(queue))
+        for change in kept where ids.contains(change.id) {
+            Reminders.queue.sync { Reminders.unmark(id: change.id) }
+            if change.handle == nil { Widgets.queue.sync { Widgets.mark(change.task, change.occurrence, doneBy: nil) } }
+        }
+        kept.removeAll { ids.contains($0.id) }
     }
 
     /// Deletes the changes kept, and who is signed in: signed out, or the data is gone.

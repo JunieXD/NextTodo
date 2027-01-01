@@ -10,7 +10,7 @@ import { lockable, thisDevice } from "../devices";
 import { tr } from "../i18n";
 import * as local from "../local";
 import { usePrivacyLock } from "../lock";
-import { widgetsHere } from "../mobile";
+import { setsWidgets } from "../mobile";
 import { useRunning } from "../plugins/here";
 import { useBuiltIn, useSession, useView } from "../session";
 import { Bell, Paperclip, Puzzle, Tag } from "../ui/icons";
@@ -76,7 +76,7 @@ export function useSections(): SettingsSection[][] {
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "harmony" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
-  const widgets = widgetsHere || (app === "desktop" && desktopOs !== "Linux");
+  const widgets = setsWidgets || (app === "desktop" && desktopOs !== "Linux");
   // The privacy lock's settings while it is on here, and the user's web and desktop apps to lock
   // (docs/ui/lock.md).
   const locks = usePrivacyLock() !== null || devices?.some((d) => d.id !== me && lockable(d, user.local));

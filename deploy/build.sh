@@ -297,6 +297,7 @@ plist=apps/ios/build/release/NextTodo.xcarchive/Products/Applications/App.app/In
 jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   --arg url "$release/NextTodo-ios.ipa" --argjson size "$(stat -f %z "$assets/NextTodo-ios.ipa")" \
   --argjson privacy "$(plutil -convert json -o - "$plist" | jq 'with_entries(select(.key | endswith("UsageDescription")))')" \
+  --argjson entitlements "$(plutil -convert json -o - apps/ios/App/Group.entitlements | jq keys)" \
   '{name: "NextTodo", identifier: "cn.juniexd.nexttodo.source",
     sourceURL: "https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json",
     website: "https://juniexd.github.io/NextTodo/", tintColor: "#2E8E6C",
@@ -305,7 +306,7 @@ jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -
       iconURL: "https://raw.githubusercontent.com/JunieXD/NextTodo/main/apps/web/public/icon-maskable-512.png",
       tintColor: "#2E8E6C", category: "utilities",
       versions: [{version: $version, buildVersion: $build, date: $date, downloadURL: $url, size: $size, minOSVersion: "16.0"}],
-      appPermissions: {entitlements: [], privacy: $privacy}}],
+      appPermissions: {entitlements: $entitlements, privacy: $privacy}}],
     news: []}' > "$assets/sidestore.json"
 # The server without Docker (docs/deploy.md#不用-docker): what the image holds, under `nexttodo/`; owned by
 # root, without macOS's extended attributes, which GNU tar warns of. Signed with the update key, as a

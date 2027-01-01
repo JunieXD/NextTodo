@@ -1,17 +1,17 @@
 # iOS
 
-iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外壳加载打包在安装包里的网页端，加上提醒和[本机模式](local.md)，不做小组件。不上架 App Store：发布不签名的 IPA，用户用自己的 Apple ID 签名[安装](#构建和发布)。总体要求见[总体设计](design.md#ios)。
+iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外壳加载打包在安装包里的网页端，加上提醒、[小组件](#小组件)和[本机模式](local.md)。不上架 App Store：发布没有用任何账号签名的 IPA，用户用自己的 Apple ID 签名[安装](#构建和发布)。总体要求见[总体设计](design.md#ios)。
 
 ## 结构
 
 | 位置 | 内容 |
 |---|---|
 | `apps/web/capacitor.config.ts` | Capacitor 配置，和 Android 共用（`ios.path` 指到 `apps/ios`） |
-| `apps/ios` | Xcode 工程：外壳、提醒、给网页调用的插件（Swift）。依赖用 Swift Package Manager，不用 CocoaPods |
+| `apps/ios` | Xcode 工程：外壳、提醒、给网页调用的插件和小组件（Swift）。依赖用 Swift Package Manager，不用 CocoaPods |
 | `crates/ios` | 本机模式的服务端，编译成静态库链接进 App，见[本机模式](#本机模式) |
 
 - 最低支持 iOS 16.0：页面跑在系统的 WKWebView 里，内核随 iOS 更新，网页端的[最低要求](web.md#浏览器)因此也是 Safari 16.0。能装 iOS 16 的是 iPhone 8 及以后的机型。
-- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、原生发出的改动、本机模式、备份恢复、附件、版本、打开系统设置和查服务器的证书。小组件、写入系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
+- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、小组件的数据、原生发出的改动、本机模式、备份恢复、附件、版本、打开系统设置和查服务器的证书。小组件的设置、写入系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
 
 ## 连接服务器
 
@@ -71,12 +71,48 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 ### 原生发出的改动
 
-通知上的“完成”不经过网页，由原生调用 `POST /mutations`，规则同 [Android](android.md#原生发出的改动)：原生生成改动 ID，按用户记下；连不上服务器、5xx、超时或限流（408、429）时先存下（`UserDefaults`）；App 打开会话和回到前台时把它们接过去；补发时才被拒绝的，发一条通知写明是哪一项、为什么。
+通知和[小组件](#在小组件上勾)上的“完成”不经过网页，由原生调用 `POST /mutations`，规则同 [Android](android.md#原生发出的改动)：原生生成改动 ID，按用户记下；连不上服务器、5xx、超时或限流（408、429）时先存下（`UserDefaults`）；App 打开会话和回到前台时把它们接过去；补发时才被拒绝的，发一条通知写明是哪一项、为什么。
 
 - 通知上的推迟也这样发出（`reminder.handle`），条件和被拒绝时同 [Android](android.md#原生发出的改动)。
 - 存下的格式：`UserDefaults` 里一份 JSON `{"format": 2, "changes": [{id, task, today, occurrence, handle, what, user}]}`，`handle` 是推迟（`{at, until}`，提醒的时刻和推迟到的时刻），有它的没有 `today`、`occurrence`；`format` 为 1 的照样读入（那时只有完成）。`task` 是完成或推迟的事项，`today` 是点完成那天，`occurrence` 是完成的这一次（重复的事项才有，旧版本存的没有），`what` 是通知里写的“完成“交房租””，`user` 是当时登录的人。读不了的（格式不对，或 `format` 不是 1、2）当作没有，不会让 App 崩溃，也不会照旧的意思发出新版本存的改动；以后改格式时升 `format`，把旧的读进来。
-- 存下的在下次点“完成”和 App 回到前台时补发。iOS 没有 WorkManager 那样联网后叫醒 App 的办法，不在后台自己补发；App 回到前台时页面也会接过去发出，两边由服务端按 ID 去重。
+- 存下的在下次点“完成”和 App 回到前台时补发。iOS 没有 WorkManager 那样联网后叫醒 App 的办法，不在后台自己补发；App 回到前台时页面也会接过去发出，两边由服务端按 ID 去重；页面得知服务端收下或拒绝了的，交列表和提醒前先告诉原生（`settleChanges`），原生不再发它，免得被拒绝的过后又生效。
 - 系统在后台处理通知操作时给 App 约 30 秒。本机模式下，这时服务端还没启动的，先启动它。
+
+## 小组件
+
+主屏幕上有“接下来”“日程”（各有小、中、大三种）和“月历”（大），锁屏上有“接下来”（圆形、矩形和时钟上面的一行）。用 WidgetKit 写，是 App 带的扩展 `Widgets`（`apps/ios/App/Widgets`，bundle ID 是 App 的加 `.widgets`），和 App 共用的代码在 `Shared`，两边都编译进去。列什么、日期怎么写、颜色同 [Android](android/widgets.md) 的同名小组件，外观照 iOS 的习惯。不同在：
+
+- 系统的小组件不能滚动：放得下几项列几项（小、中各约 4 项，大约 12 项），“接下来”列不全时标题后面写一共几项。小号只写标题（“日程”有时间的另写时间，跨天的时段只写那天的一头，“22:00–”“–02:00”），不画插件的小标签；中号、大号另写截止时间，小标签最多占标题那一段的一半，放得下几个画几个。在哪个文件夹看圆圈的颜色，不另写。
+- 圆圈点了就完成，“日程”里也能，见[在小组件上勾](#在小组件上勾)；iOS 16 没有这个能力，点了打开 App。等待中的、重复事项以后的几次和不能编辑的不能勾，前两样是虚线圆圈。
+- 长按小组件选“编辑小组件”改显示的内容（iOS 17 起）：“接下来”换成一个文件夹或一个[筛选页面](ui/pages.md#筛选页面)，“日程”“月历”只看一个文件夹。[从“接下来”隐藏](ui/next.md#接下来的筛选)的文件夹选了照样列出，同在筛选里单独勾它。选的不在了，写“所选的文件夹或筛选已不可用，长按可重新选择”。设置由系统存，App 里没有“小组件”这一类设置；背景、单色和透明也由系统管。
+- 点标题和空白打开对应的页面；中号、大号点一项打开它的详情，小号系统只认整个小组件。`+` 打开 App 并展开快速添加栏（iOS 没有[快速添加小窗](android.md#快速添加小窗)），加到显示的文件夹或筛选；“月历”的加到今天。“月历”只有本月，点一天打开 App 的月视图、选中那天。锁屏上的只能点开。
+- 字号跟着系统的“文字大小”，最大到 xxxLarge；“月历”的格子小，不跟着变。主屏幕设成单色或透明时系统去掉底色、全画成一种颜色：事项块和小标签的底变淡，不挡住上面的字。
+
+### 小组件的数据
+
+小组件在自己的进程里运行，读不到 App 的数据，两边经 App Group 的目录共用。侧载工具用用户的 Apple ID 重新签名时，把 `group.cn.juniexd.nexttodo` 登记成另一个名字，所以运行时去找（`AppGroup.swift`）：先看签名工具写在 `Info.plist` 里的 `ALTAppGroups` 和描述文件（`embedded.mobileprovision`）里的，名字含原名的优先，App 的先于扩展的，两边找到的是同一个。没有登记的，小组件写“安装时未取得共用数据的权限（App Group）……”，App 照常用；[运行日志](#运行日志)里也写着有没有。
+
+| 文件 | 内容 | 谁写 |
+|---|---|---|
+| `lists.json` | 页面交来的（`everyList`）：“接下来”的事项，连同从它隐藏的文件夹里的；本月和下个月各 6 周的日程；每个筛选页面的前 50 项和总数；文件夹。带着改动序号、是谁的数据、什么时候交的和下一个可做时刻 | App |
+| `fetched-*.json` | 小组件自己取的，每份列表一个，照 `next`、`agenda` 工具的回复原样存 | 小组件；本机模式下是 App |
+| `state.json` | 服务器地址和令牌，是不是本机模式，语言，时区，倒数日，有小标签和日历标记的插件，在小组件和通知上完成、列表里还没去掉的 | App |
+| `days.json`、`colors.json` | 每天写的节日、农历，和颜色，同 Android | App |
+| `ended.json` | 服务器说已失效的令牌：小组件改写“打开 NextTodo 登录”，App 再交列表时删掉 | 小组件 |
+
+- 每次都把能选的全交去，不问放了哪些：每个小组件怎么设只有系统知道，刚放上的、刚改了设置的来不及等 App 打开，本机模式下它也没有别处可取。一共 300 项的账号约 170 KB，页面算一次约 2 毫秒；4000 项约 1 MB、20 毫秒，扩展读它多占约 8 MB 内存，离系统给的 30 MB 还远（都在 Mac 上量的）。
+- 每份列表带着改动序号，取交来的和自己取的里较新的一份，同 [Android](android/widgets.md#接下来)。“是谁的数据”按令牌，本机模式按[数据代号](local.md#数据代号)：换了账号、恢复了备份，旧的不再用。
+- 时间到了自己变：排好到零点以前每个截止时刻的样子，“今天”变“昨天”、逾期变红、第二天再列的出现，都不用取数据。系统再来问时（连服务器的约半小时一次，或到了下一个可做时刻；什么时候真的来问由系统按电量和使用情况定），列表超过 10 分钟、早于一次完成的，用令牌向服务器取，取不到就用现有的；取回来时已经退出登录或换了账号的丢掉。
+- 本机模式的服务端在 App 的进程里，小组件连不到：列表只在 App 运行时变，在小组件和通知上完成时 App 会在后台运行一下。
+- 退出登录时，目录里只留语言和时区。
+
+### 在小组件上勾
+
+圆圈是 `Toggle`，动作 `DoTask` 遵循 `LiveActivityIntent`：这种动作系统在 App 的进程里运行，App 没开着就在后台启动它（[苹果的说明](https://developer.apple.com/documentation/appintents/configuring-the-runtime-behavior-of-your-app-intents)），不用真的有实时活动，也不用声明 `NSSupportsLiveActivities`。普通的 `AppIntent` 在小组件的进程里运行，那里没有本机模式的服务端，也看不到 App 排好的通知。
+
+- 点下去系统立即画成打勾的样子，做完后重画。完成经[原生发出的改动](#原生发出的改动)提交，和通知上的“完成”是同一套：本机模式先启动服务端；发不出去的存下，先不再列出；提醒收回；被拒绝的恢复原样，发一条通知写明原因。
+- 存下的列表早于这次完成的，把完成的这一次另外记下、不再列出（“月历”画成已完成），直到列表不早于它，同 Android。断网时勾的，打开 App 后由页面接过去发，有了结果（`settleChanges`）就不再另外记着：被拒绝、又恢复成没做完的随即重新列出。
+- 完成后要解锁的事项随即出现：连服务器的由小组件取新列表，本机模式由 App 把放着的那几个要的列表（`WidgetCenter` 说放着哪些）取好存下，再叫小组件重画。
 
 ## 本机模式
 
@@ -127,22 +163,22 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 ## 运行日志
 
-同 [Android](android.md#运行日志)：`RunLog.swift` 写 `Library/Application Support/log/` 里的 `nexttodo.log`，本机模式的服务端写旁边的 `server.log`，设置“关于”里的“分享”合成一个文件，交给系统的分享面板。记的不同在：权限是通知的各项设置和后台刷新，提醒记排给系统几条、最近一条在什么时候，出错记错误的域和代码。没有小组件，也问不到上次为什么结束。
+同 [Android](android.md#运行日志)：`RunLog.swift` 写 `Library/Application Support/log/` 里的 `nexttodo.log`，本机模式的服务端写旁边的 `server.log`，设置“关于”里的“分享”合成一个文件，交给系统的分享面板。记的不同在：权限是通知的各项设置和后台刷新，提醒记排给系统几条、最近一条在什么时候，出错记错误的域和代码，另记小组件的 App Group 有没有。问不到上次为什么结束。
 
 ## 构建和发布
 
 - 需要 Xcode（不必设为当前的开发者目录，脚本默认用 `/Applications/Xcode.app`，可以用 `DEVELOPER_DIR` 另指）、`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`。
-- `pnpm ios:build`（在 `apps/web` 下）：构建网页端、`cap sync ios`，再由 `apps/ios/build.sh` 用 `xcodebuild archive` 构建不签名的正式版（`CODE_SIGNING_ALLOWED=NO`），打成 `apps/ios/build/NextTodo.ipa`。
+- `pnpm ios:build`（在 `apps/web` 下）：构建网页端、`cap sync ios`，再由 `apps/ios/build.sh` 用 `xcodebuild archive` 构建不签名的正式版（`CODE_SIGNING_ALLOWED=NO`），小组件和 App 各做一次不属于任何人的临时签名（`codesign --sign -`），打成 `apps/ios/build/NextTodo.ipa`。临时签名只为带上权限声明 `Group.entitlements`：侧载工具从签名里读出要登记哪个 App Group。
 - `xcodebuild` 都带 `-packageAuthorizationProvider netrc`：依赖都是公开的，不加的话 SwiftPM 去钥匙串里找 GitHub 的账号，可能停在一个看不见的授权弹窗上。
-- `deploy/build.sh` 把 IPA（`NextTodo-ios.ipa`）和 `sidestore.json` 放进 Release 的文件，见[部署](deploy.md#构建发布)。`sidestore.json` 是 SideStore（AltStore 格式）的软件源，只列这一个版本，下载地址写成这个 Release 的完整地址；权限（`appPermissions`）从构建出的 App 的 `Info.plist` 读：和 IPA 对不上的，SideStore 拒绝安装。
-- **安装**：用用户自己的 Apple ID 给 App 签名，免费账号签的 7 天后到期，过期了 App 打不开，重新签名、覆盖安装后数据还在。两种办法，步骤见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install#ios)：
+- `deploy/build.sh` 把 IPA（`NextTodo-ios.ipa`）和 `sidestore.json` 放进 Release 的文件，见[部署](deploy.md#构建发布)。`sidestore.json` 是 SideStore（AltStore 格式）的软件源，只列这一个版本，下载地址写成这个 Release 的完整地址；权限（`appPermissions`）从构建出的 App 的 `Info.plist` 和 `Group.entitlements` 读：和 IPA 对不上的，SideStore 拒绝安装。
+- **安装**：用用户自己的 Apple ID 给 App 签名，免费账号签的 7 天后到期，过期了 App 打不开，重新签名、覆盖安装后数据还在。小组件是单独的一个 App ID，免费账号 7 天里最多登记 10 个；侧载工具问要不要去掉扩展时要留着。两种办法，步骤见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install#ios)：
   - 在电脑上用 [iloader](https://github.com/nab138/iloader) 装下载好的 IPA，到期前和更新时连上电脑再装一次。官网先教这一种：不用别的 App，国内也能照做。
   - 用 SideStore，加入软件源 `sidestore.json` 的地址，在手机上安装、更新，到期前续签（打开 SideStore 或它在后台续签）。它要靠一个只连到手机自己的 VPN 工作：LocalDevVPN 2026 年 12 月从 App Store 下架，没装着的改用 WireGuard，中国大陆的 App Store 没有。
 - 不做 App Store 和 TestFlight，不付费开发者账号：上架要审核和年费，TestFlight 每 90 天要重新发。
 
 ## 不做
 
-- 小组件。
+- 小组件里的“一周”“时间轴”“插件卡片”，“月历”翻到别的月份。
 - 弹窗提醒、精确闹钟、自启动和省电设置：iOS 没有，也不需要。
 - 写入系统日历：第一版不做。
 - 网页热更新、App 自己安装新版本。
@@ -161,4 +197,6 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 用数据线连着 Mac 时：经 usbmuxd 连手机上 `127.0.0.1` 的端口（同 `iproxy`），直接访问本机的服务端；崩溃日志用 `xcrun devicectl device info files --domain-type systemCrashLogs` 列出，`device copy from` 取回。
 
-还要在真机上验证：软件源能不能加入（要等 Release 里有 `sidestore.json`）。
+小组件在模拟器上验证过的（2027-01-01，iOS 27.2）：主屏幕的“接下来”“日程”“月历”和锁屏的两种，浅色、深色和单色；换成文件夹和筛选；本机模式和连服务器时勾选，App 开着、没开着、服务器没有回应时；本机模式下解锁的事项随即出现；`+` 和点一天打开的页面；没有 App Group 时的说明；退出登录清空。
+
+还要在真机上验证：软件源能不能加入（要等 Release 里有 `sidestore.json`）；侧载工具有没有登记 App Group、小组件读不读得到数据；从多任务里划掉 App 以后在小组件上勾。iOS 16 的小组件没有试过：现在的 Xcode 装不了那么旧的模拟器。

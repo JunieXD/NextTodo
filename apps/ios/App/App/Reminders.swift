@@ -1,15 +1,5 @@
 import UserNotifications
 
-/// A time of a repeating task, as `Occurrence` in `apps/web/src/api/types`: the one due on `due` after
-/// it was done `completions` times (docs/api.md#改动).
-struct Occurrence: Codable, Equatable {
-    let due: String
-    let completions: Int
-
-    /// As JSON has it, in a change or a notification.
-    var json: [String: Any] { ["due": due, "completions": completions] }
-}
-
 extension Optional where Wrapped == Occurrence {
     /// Whether a time marked `self`, every time of the task without one, is time `o`.
     func covers(_ o: Occurrence?) -> Bool { self == nil || self == o }
@@ -686,26 +676,20 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
             return done()
         }
         let task = Reminders.task(of: request.content)
-        // A change sent from here: in local mode the server answers, started, or started again where it was
-        // should the system have taken its port while the app was suspended. Should it not, the change is
-        // kept for later.
-        let change = { (send: @escaping () -> Void) in
-            Local.queue.async {
-                if Local.on {
-                    if Local.running { _ = Local.resume() } else { _ = try? Local.open() }
-                }
-                Changes.queue.async {
-                    send()
-                    DispatchQueue.main.async(execute: done)
-                }
+        let change = { (send: @escaping () -> Void) -> Void in
+            Task {
+                await Changes.make(send)
+                DispatchQueue.main.async { done() }
             }
         }
         switch response.actionIdentifier {
         case "done":
             change {
-                if case let .refused(message)? = Changes.complete(task: task, title: request.content.title, occurrence: Reminders.occurrence(of: request.content)) {
-                    Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: tr("completing", request.content.title), message: message) }
-                }
+                let occurrence = Reminders.occurrence(of: request.content)
+                // Nothing, should that time be done already, from another of its reminders still shown say: a repeating task would
+                // move on twice.
+                guard Reminders.queue.sync(execute: { Reminders.listed(task: task, occurrence: occurrence) }) else { return }
+                Changes.complete(task: task, title: request.content.title, occurrence: occurrence)
             }
         case let action where action.hasPrefix("snooze-"):
             Reminders.queue.async {

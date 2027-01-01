@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Widgets and quick windows
+
+- Widgets on iPhone: Next, Agenda and Month on the home screen, and Next on the lock screen. On iOS 17 and later, tap a circle to complete a task; hold a widget to have it show a folder or a page of your own.
+
 #### Accounts and sync
 
 - An Android phone can let other devices connect too: turn it on in "Settings → Local mode", open the phone's address in a computer's browser and enter the pairing code for the full web version, the data staying on the phone, with no server or cloud drive; apps on other phones and computers can connect as well.

@@ -32,6 +32,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "systemCalendars", "systemEvents",
+        "settleChanges", "updateLists", "clearWidgets", "updateDays", "updateColors", "updateCountdown",
         "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
@@ -113,6 +114,50 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         work(call, tr("reading_changes"), on: Changes.queue) { ["changes": Changes.takeOver(user: call.getString("user")!)] }
     }
 
+    /// The server has answered the changes `ids` the page took in, which it knows the outcome of.
+    @objc func settleChanges(_ call: CAPPluginCall) {
+        work(call, tr("deleting_changes"), on: Changes.queue) {
+            Changes.settle(call.getArray("ids", String.self)!)
+            return [:]
+        }
+    }
+
+    /// All the widgets can be set to show, as JSON (docs/ios.md#小组件).
+    @objc func updateLists(_ call: CAPPluginCall) {
+        work(call, tr("updating_widgets"), on: Widgets.queue) {
+            try Widgets.hand(lists: call.getString("lists")!, seq: Int64(call.getInt("seq")!), nextStart: call.getString("nextStart"), plugins: call.getArray("plugins", String.self)!)
+            return [:]
+        }
+    }
+
+    @objc func clearWidgets(_ call: CAPPluginCall) {
+        work(call, tr("updating_widgets"), on: Widgets.queue) {
+            try Widgets.clear()
+            return [:]
+        }
+    }
+
+    @objc func updateDays(_ call: CAPPluginCall) {
+        work(call, tr("updating_widgets"), on: Widgets.queue) {
+            try Widgets.keep(DayLabels.file, call.getString("days")!)
+            return [:]
+        }
+    }
+
+    @objc func updateColors(_ call: CAPPluginCall) {
+        work(call, tr("updating_widgets"), on: Widgets.queue) {
+            try Widgets.keep(WidgetFiles.colors, call.getString("colors")!)
+            return [:]
+        }
+    }
+
+    @objc func updateCountdown(_ call: CAPPluginCall) {
+        work(call, tr("updating_widgets"), on: Widgets.queue) {
+            try Widgets.countdown(all: call.getBool("on")!, tags: call.getArray("tags", String.self)!)
+            return [:]
+        }
+    }
+
     /// Signed out: the changes made natively and not sent yet go.
     @objc func forgetChanges(_ call: CAPPluginCall) {
         work(call, tr("deleting_changes"), on: Changes.queue) {
@@ -172,7 +217,10 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// The web app's language, `language` as its `Language` has it, which the notifications and the app's
     /// own screens speak too (docs/design/languages.md#用哪种).
     @objc func setLanguage(_ call: CAPPluginCall) {
-        if Language.set(call.getString("language")!) { Reminders.queue.sync { Reminders.register() } }
+        if Language.set(call.getString("language")!) {
+            Reminders.queue.sync { Reminders.register() }
+            Widgets.queue.async { Widgets.speak() }
+        }
         call.resolve()
     }
 
@@ -180,6 +228,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// (docs/design/dates.md#时区).
     @objc func setTimeZone(_ call: CAPPluginCall) {
         Zone.set(call.getString("zone"))
+        Widgets.queue.async { Widgets.speak() }
         call.resolve()
     }
 

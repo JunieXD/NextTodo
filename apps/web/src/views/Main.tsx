@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocalRunner } from "../ai";
 import { aiTap, tellEnded, undoes } from "../ai-notices";
 import { Redirect, useLocation, useSearchParams } from "wouter";
-import { app, beside, inCard, webLocal } from "../api/http";
+import { app, beside, inCard, phoneApp, webLocal } from "../api/http";
 import { windowless } from "../capacitor";
 import { inLocalMode } from "../local";
 import { fetchServerSettings } from "../attach";
@@ -23,7 +23,6 @@ import { callsLeft, ended, endedSaid, handedOver, restSaid } from "../domain/cal
 import { AI_ACTOR } from "../domain/jobs";
 import { useRunCalls } from "./calls";
 import { inPanel } from "../desktop";
-import { widgetsHere } from "../mobile";
 import { takeUnlockedBy } from "../devices";
 import { SessionContext, useSession, useUndo, useView } from "../session";
 import type { Session } from "../signed-in";
@@ -217,7 +216,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       },
       unsaved: () => snack(tr("无法保存到本机，关闭页面前请保持联网")),
       told: (text) => snack(text),
-      appFailed: (e) => snack(forUser(widgetsHere ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
+      appFailed: (e) => snack(forUser(phoneApp ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
       arrived(entries) {
         const board = session.store.getView().board;
         // Not a job starting or failing: its row shows that; nor settings, which show as they are; nor what undoing

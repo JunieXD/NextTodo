@@ -1,4 +1,4 @@
-// The home-screen widgets: how each is set, and what they are handed (docs/android/widgets.md).
+// The home-screen widgets: how each is set, and what they are handed (docs/android/widgets.md, docs/ios.md#小组件).
 
 import { app, beside, inCard } from "../api/http";
 import { windowless } from "../capacitor";
@@ -12,7 +12,7 @@ import type { Board } from "../domain/board";
 import type { FolderPalette } from "../domain/folder-color";
 import { countdownTags, markedTags } from "../domain/tags";
 import { type NativeLook, TEXT_SCALES, type WidgetLook, widgetColors } from "../domain/widget-look";
-import { type PlacedWidget, widgetsHere } from "../mobile";
+import { type PlacedWidget, setsWidgets } from "../mobile";
 import { NextTodo } from "../native";
 import { type WidgetFilter, chosenFilter, nextFilter, widgetFilter } from "../next-filter";
 import { pluginsHere } from "../plugins/on-device";
@@ -25,7 +25,7 @@ import type { PublicVariables } from "../theme";
 import { installedName } from "../views/plugin-switches";
 import { type PictureButton, cardButtons, cardPicture } from "./card-picture";
 import { inTurn, session } from "./session";
-import { type Calendars, type CardLook, facesOf, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
+import { type Calendars, type CardLook, everyList, facesOf, labelledFrom, nativeColors, serverFilter, widgetAsks, widgetCards, widgetDays, widgetLists } from "./widget-data";
 
 /** Has the “插件卡片” widget `id` show card `name` of `plugin`. */
 export async function setWidgetCard(id: PlacedWidget["id"], plugin: PluginId, name: string) {
@@ -51,7 +51,7 @@ export async function setWidgetFilter(board: Board, id: PlacedWidget["id"], chos
  * Returns how to put them back as they were, as the renaming is undone, each unless changed since. A
  * failure goes to `failed`. */
 export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unknown) => void): () => void {
-  if (!widgetsHere) return () => {};
+  if (!setsWidgets) return () => {};
   const renamed = (tags: Tag[], a: Tag, b: Tag) => [...new Set(tags.map((g) => (g === a ? b : g)))];
   const retag = (f: WidgetFilter, a: Tag, b: Tag) => ({ ...f, tags: renamed(f.tags, a, b), except_tags: renamed(f.except_tags, a, b) });
   // In turn, as another renaming may follow before this one is through.
@@ -168,13 +168,9 @@ export function widgetFeed(signedIn: Session) {
   };
   // And which due dates they were last told to write as the days left, as JSON.
   let counted: string | undefined;
-  return async (board: Board, seq: number) => {
-    const start = board.nextStart();
+  /** Hands those on the home screen their lists and cards. */
+  const placed = async (board: Board, plugins: Plugin[], more: { seq: number; nextStart?: string; plugins: PluginId[] }) => {
     const widgets = await placedWidgets(board);
-    // The widgets fetch with the plugins whose badges and marks they draw: only those that have some, for a server
-    // from before, which turns `plugins` down, to be asked as before where there are none.
-    const plugins = pluginsHere(board, pausedNow());
-    const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
     // The cards as the plugins draw them, where a widget shows one; not from the quick add card, which goes as soon as it can.
     const draws = widgets.some((w) => w.kind === "card");
     let dress = dressed;
@@ -193,13 +189,21 @@ export function widgetFeed(signedIn: Session) {
       cardsHtml: givesCardHtml(),
       // All of them: one may put a card up on another device.
       names: JSON.stringify(Object.fromEntries(plugins.map((p) => [p.id, installedName(p.package!.manifest)]))),
-      seq,
-      nextStart: start ? [start.date, start.time].filter(Boolean).join(" ") : undefined,
-      plugins: drawn.map((p) => p.id),
       acting: plugins.filter((p) => p.package!.manifest.background).map((p) => p.id),
+      ...more,
       ...drawing,
     });
     dressed = dress;
+  };
+  return async (board: Board, seq: number) => {
+    const start = board.nextStart();
+    const plugins = pluginsHere(board, pausedNow());
+    // The widgets fetch with the plugins whose badges and marks they draw: only those that have some, for a server
+    // from before, which turns `plugins` down, to be asked as before where there are none.
+    const drawn = plugins.filter((p) => board.snapshot.plugin_badges.some((b) => b.plugin === p.id && b.place === "title") || board.snapshot.plugin_marks.some((m) => m.plugin === p.id));
+    const more = { seq, nextStart: start ? [start.date, start.time].filter(Boolean).join(" ") : undefined, plugins: drawn.map((p) => p.id) };
+    if (app === "ios") await NextTodo.updateLists({ lists: JSON.stringify(everyList(board, plugins)), ...more });
+    else await placed(board, plugins, more);
     // Not a page beside the app's, whose copy may be behind: the days last the widgets 400 days.
     if (beside) return;
     const prefs = prefsOf(board);

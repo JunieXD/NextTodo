@@ -517,17 +517,17 @@ Yes. Turn on "Countdown" in "Settings → Plugins", then "Count down for every t
 
 ### Can widgets be made transparent or resized? {#widgets}
 
-Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". HarmonyOS has no opacity: its home screen puts a ground of its own under a card, so no wallpaper shows through. On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
+Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". HarmonyOS has no opacity: its home screen puts a ground of its own under a card, so no wallpaper shows through. On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows. On iPhone, hold a widget to change its size; for its look, see [Are there widgets on iPhone?](#ios-widgets)
 
 ### Are there widgets on iPhone? {#ios-widgets}
 
-Not yet: Android, HarmonyOS, Windows and macOS have them. Connected to a server, you can [subscribe to your tasks](#calendar-apps) in the iPhone's calendar and use its widget.
+Yes: Next, Agenda and Month for the home screen, and Next for the lock screen; see [Widgets](./install.md#ios-widgets) for how to add them. Their background and transparency are up to the iPhone: hold the home screen and tap "Edit → Customize", which changes every app's together.
 
 ### Can a widget be 2×2? {#widget-size}
 
-Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
+Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall. On iPhone, the small size of Next and Agenda is 2×2.
 
-To keep a few countdowns in a small widget: give those tasks one tag, then place a Next widget, and in "Settings → Widgets" have it show only that tag with "Due date" set to "Days left". Then shrink it to 2×2.
+To keep a few countdowns in a small widget: give those tasks one tag, then place a Next widget, and in "Settings → Widgets" have it show only that tag with "Due date" set to "Days left". Then shrink it to 2×2. On iPhone, turn on "Countdown" in "Settings → Plugins", then for the tag in "Settings → Tags", make a [page](./basics#pages) of it, and have the Next widget show that page; the small size writes only titles, so use the medium one to see the days left.
 
 ### Too many all-day tasks for a widget {#many-all-day}
 
@@ -543,7 +543,7 @@ NextTodo's widgets are ordinary Android widgets, not vivo's atomic widgets, so s
 
 ### Can I see my tasks on the lock screen? {#lock-screen}
 
-It depends on the phone. Newer Android versions (16 and later) can show widgets on the lock screen, and NextTodo's need no setup of their own, but the phone's maker has to include the feature: look for a switch like "Widgets on lock screen" under "Lock screen" in the system's settings, then add one from the lock screen. Where there is none, as on phones that take only the maker's own, NextTodo can't be added.
+On iPhone, yes: put the Next widget [on the lock screen](./install.md#ios-widgets). On Android it depends on the phone: newer versions (16 and later) can show widgets on the lock screen, and NextTodo's need no setup of their own, but the phone's maker has to include the feature: look for a switch like "Widgets on lock screen" under "Lock screen" in the system's settings, then add one from the lock screen. Where there is none, as on phones that take only the maker's own, NextTodo can't be added.
 
 Otherwise, go by notifications: reminders show on the lock screen as they come, and with the [Daily digest](#digest) on, you are notified once a day of what is still to do. To keep others from reading them there, turn on "Hide notification content".
 

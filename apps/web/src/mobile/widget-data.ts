@@ -82,12 +82,29 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
       ...(chosen !== undefined && { filter: chosen }),
       ...widgetAsks(board, chosen, plugins),
       ...(by.some((w) => w.kind === "next") && {
-        tasks: !shows ? widgetTasks(board, filter, plugins) : "card" in shows ? cardTasks(board, cardOf(board, shows.card, plugins), plugins) : pageTasks(board, pageOf(board, shows.page), plugins),
+        tasks: !shows ? widgetTasks(board, filter, plugins) : "card" in shows ? cardTasks(board, cardOf(board, shows.card, plugins), plugins) : pageTasks(board, pageOf(board, shows.page), plugins).tasks,
         tasks_switch: shows ? { folders: [] } : switchOf(board, filter, true),
       }),
       ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),
     };
   });
+}
+
+/** The most tasks an iPhone's widget is handed of a filter's page: more than it has room for, those done from it gone too. */
+const MOST = 50;
+
+/** What an iPhone's widgets can be set to show, all of it: how each is set, only the system knows (docs/ios.md#小组件). The tasks “接下来”
+ * lists, with those in the folders `hidden` from it, for a widget showing one of them; the agenda, this month's weeks and the next's; the
+ * first tasks of each filter's page, `total` with the rest; and the folders. */
+export function everyList(board: Board, plugins: Plugin[]) {
+  const prefs = prefsOf(board);
+  const hidden = prefs.hidden_from_next ?? [];
+  return {
+    tasks: widgetTasks(board, { ...ALL, folders: [null, ...hidden] }, plugins),
+    agenda: widgetAgenda(board, ALL, plugins, [0, 1]),
+    pages: pagedFilters(prefs.filters).map((f) => ({ id: f.page, name: f.name, adds: takesNew(pageFilter(board, f)), ...pageTasks(board, f, plugins, MOST) })),
+    folders: board.folderTree().flatMap((f) => (f === null ? [] : [{ id: f, path: board.folderPath(f), name: board.place(f), ...(hidden.includes(f) && { hidden: true }) }])),
+  };
 }
 
 /** The cards of `plugins`, as the `cards` tool gives them; with their HTML where a widget `draws` some, as it is: they draw
@@ -120,12 +137,14 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task, due = t.due?.date
 }
 
 /** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示内容): what can be done, then what can't yet,
- * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. */
-function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[]) {
-  if (!of) return [];
+ * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. The first `most` of `total`. */
+function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[], most?: number) {
+  if (!of) return { tasks: [], total: 0 };
   const filter = pageFilter(board, of);
-  const waiting = waitingIn(board, filter).map((t) => ({ ...listedTask(board, filter, t, plugins), ...(t.paused && NO_DEADLINE), waiting: true }));
-  return [...(filter.state === "waiting" ? [] : widgetTasks(board, filter, plugins)), ...waiting];
+  const ready = filter.state === "waiting" ? [] : board.next().filter(letsThrough(board, filter));
+  const all = [...ready, ...waitingIn(board, filter)];
+  const tasks = all.slice(0, most).map((t, i) => ({ ...listedTask(board, filter, t, plugins), ...(i >= ready.length && { ...(t.paused && NO_DEADLINE), waiting: true }) }));
+  return { tasks, total: all.length };
 }
 
 /** What a widget showing the tasks of a plugin's `card` lists: as the plugin has them, those that can't be done yet too, `waiting`, and
@@ -177,18 +196,18 @@ function dueBy(board: Board, t: Task) {
 
 /** The days the widgets' data has: from the first of last month's six weeks to the last of the month
  * after next's, which the “月历” widget turns through (docs/android/widgets.md#月历), its weeks from
- * `start`. The widgets ask the server for as many (`Agenda.span`). */
-function agendaSpan(today: string, start: WeekStart) {
+ * `start`; or from the month `from`, this one 0, to the month `to`. The widgets ask the server for as many (`Agenda.span`). */
+function agendaSpan(today: string, start: WeekStart, [from, to] = [-1, 2]) {
   const d = parseDay(today);
-  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() - 1, start)[0], monthGrid(d.getFullYear(), d.getMonth() + 2, start)[41]];
+  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() + from, start)[0], monthGrid(d.getFullYear(), d.getMonth() + to, start)[41]];
   return { from: isoDate(first), to: isoDate(last), days: Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1 };
 }
 
 /** What the agenda widgets list: what is due in the folders “接下来” lists, and what was due and has
  * ended, as the `agenda` tool gives it with `done` and `plugins`; with whether each can be done now, and the times a
- * repeating one was done, for “一周” to tick them off. */
-export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]) {
-  const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
+ * repeating one was done, for “一周” to tick them off. Of the `months` of `agendaSpan`. */
+export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[], months?: [from: number, to: number]) {
+  const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)), months);
   const shows = showsAll(board, (t) => board.onCalendar(t) && passes(board, filter, t));
   const { overdue, days: due } = agenda(board, from, days, shows);
   const ended = endedBetween(board, from, to, shows);

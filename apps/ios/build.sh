@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the iOS app's release, unsigned, as apps/ios/build/NextTodo.ipa (docs/ios.md#构建和发布):
+# Builds the iOS app's release, signed by no one, as apps/ios/build/NextTodo.ipa (docs/ios.md#构建和发布):
 # SideStore signs it on the phone with the user's Apple ID. Takes the web app as `cap sync ios` last
 # copied it; `pnpm ios:build` in apps/web builds and copies it first.
 set -euo pipefail
@@ -19,5 +19,10 @@ xcodebuild archive -quiet -project App/App.xcodeproj -scheme App -configuration 
   CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$commits"
 mkdir -p "$out/Payload"
 cp -R "$out/NextTodo.xcarchive/Products/Applications/App.app" "$out/Payload/"
+# Signed ad hoc, only to say which group the app and its widgets share: the sideloading tools read it from the signature, and
+# register it as they sign both anew (docs/ios.md#小组件). What is inside first.
+for bundle in "$out/Payload/App.app/PlugIns/Widgets.appex" "$out/Payload/App.app"; do
+  codesign --force --sign - --entitlements App/Group.entitlements "$bundle"
+done
 (cd "$out" && zip -qr ../NextTodo.ipa Payload)
 echo "已构建 build/NextTodo.ipa（${version}）"

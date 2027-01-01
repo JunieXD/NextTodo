@@ -11,7 +11,6 @@ import { app, beside, desktopOs, harmonyComputer, loadServer, native, phoneApp }
 import { badgesHere } from "./remind-settings";
 import { showBadge } from "./badge";
 import { refuseStrayDrops } from "./attach";
-import { widgetsHere } from "./mobile";
 import * as links from "./mobile/links";
 import { paintWith } from "./mobile/widgets";
 import * as desktop from "./desktop";
@@ -62,7 +61,7 @@ keepShown();
 followChosenFont();
 applyTheme();
 if (!beside && !desktop.inReminderCard) followSystemAccent();
-if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
+if (phoneApp) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();
 if (!beside && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());
 if (app === "desktop") takeOverWithin();

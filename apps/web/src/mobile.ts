@@ -63,8 +63,8 @@ export type IconBase = "dark" | "white";
 export type AppIcon = `${IconColour}-${IconBase}`;
 export type IconColour = "emerald" | Preset | "mono";
 
-/** Whether the app has home-screen widgets: Android's, and HarmonyOS's cards. */
-export const widgetsHere = app === "android" || app === "harmony";
+/** Whether the app keeps how each widget on the home screen is set: Android's, and HarmonyOS's cards; how an iPhone's are, the system does. */
+export const setsWidgets = app === "android" || app === "harmony";
 
 export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month" | "card";
 
@@ -170,6 +170,9 @@ export interface NextTodoPlugin {
    * JSON `[{id, ops}]`, for the app to take in as its own; they go from there too, the server taking
    * each once (docs/android.md#原生发出的改动). */
   takeChanges(o: { user: string }): Promise<{ changes: string }>;
+  /** The iPhone app alone: the server has taken or refused the changes `ids` of those, and they go from there too: not sent again, nor what they
+   * did left out of the lists and the reminders handed over from now on. */
+  settleChanges(o: { ids: string[] }): Promise<void>;
   /** Deletes those changes: signed out. */
   forgetChanges(): Promise<void>;
   /** The widgets on the home screen, in the order they were put there, each with what it lists as
@@ -207,6 +210,9 @@ export interface NextTodoPlugin {
     cardLook?: string;
     cardPictures?: string;
   }): Promise<void>;
+  /** The iPhone app alone, in place of `updateWidgets`: hands the widgets all they can be set to show, `lists` as JSON (`everyList`), as of the
+   * change `seq`; `nextStart` and `plugins` as there (docs/ios.md#小组件). */
+  updateLists(o: { lists: string; seq: number; nextStart?: string; plugins: string[] }): Promise<void>;
   /** Empties the widgets: signed out. */
   clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */

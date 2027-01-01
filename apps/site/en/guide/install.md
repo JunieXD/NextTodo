@@ -121,6 +121,24 @@ The first time you set a reminder, the app asks to send notifications; tap "Allo
 
 If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" and turn on "Allow Notifications" in the system settings that open.
 
+### Widgets {#ios-widgets}
+
+Hold an empty part of the home screen, tap "Edit → Add Widget" at the top left (the + there on iOS 17 and earlier), search for NextTodo, pick one and its size, and tap "Add Widget":
+
+- **Next**: what you can do now. Tap a circle to complete a task, or + to open the app and add one.
+- **Agenda**: what is due in the 7 days from today, by day, with overdue tasks first; circles work here too.
+- **Month**: what is due each day this month, with done tasks struck through. Tap a day to open it in the app.
+
+Completing tasks by their circles takes iOS 17 or later; on iOS 16 a tap opens the app. Without a connection a tick is kept, and goes through once you open the app online.
+
+Hold a widget and choose "Edit Widget" (iOS 17 or later): Next can show a folder instead, or a [page](./basics.md#pages) of your own; Agenda and Month can show one folder.
+
+Next also goes on the lock screen: hold the lock screen, tap "Customize", then the box saying "Add Widgets", and pick NextTodo. The rectangular one lists the first three tasks, the round one says how many there are.
+
+Connected to a server, widgets update by themselves every so often, as often as the iPhone lets them; used [on this device](./local.md) alone, they update when you open the app.
+
+A widget saying it was "Installed without the permission to share data" can't read the app's data, as the tool that installed it didn't let the two share any: update iloader or SideStore to the latest version and install NextTodo again, keeping app extensions if it asks. Widgets take one more App ID; a free Apple ID can use up to 10 in 7 days.
+
 ## HarmonyOS {#harmonyos}
 
 Requires a phone, tablet or computer on HarmonyOS 5 or later (HarmonyOS NEXT). Huawei phones on HarmonyOS 4 and earlier take the Android installer, see [Android](#android).

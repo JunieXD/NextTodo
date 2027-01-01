@@ -28,6 +28,10 @@ fn refused(r: Refusal) -> Failed {
         // By more than a quarter of an hour.
         (_, Some("RequestTimeTooSkewed")) => Failed::Unsent(tr!("设备的时间与网盘相差过大，请校准设备时间后重试")),
         (_, Some("NoSuchBucket")) => Failed::Unsent(tr!("找不到该存储桶，请检查名称、接口地址和区域")),
+        // Alibaba Cloud's, for the accounts that turned OSS on since then.
+        (_, Some("PublicEndpointForbidden")) => Failed::Unsent(tr!(
+            "2025 年 3 月 20 日起开通阿里云 OSS 的账号，无法用默认域名访问中国内地的存储桶，请将存储桶建在中国香港等内地以外的地域，或改用其他网盘"
+        )),
         (_, Some("SlowDown")) => Failed::Limited(tr!("网盘暂时限制了请求")),
         (400, _) => Failed::Unsent(tr!("网盘拒绝了请求（HTTP 400），请检查接口地址、区域和存储桶")),
         (401, _) => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查 Access Key ID 和 Secret Access Key")),

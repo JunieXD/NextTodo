@@ -45,6 +45,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Accounts and sync
 
+- When Alibaba Cloud OSS doesn't let a newer account reach a bucket in the Chinese mainland, the message says why and what to do.
 - Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
 - History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.
 

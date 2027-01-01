@@ -19,7 +19,7 @@ Choose "Use on this device" the first time the app opens. If you're signed in to
 
 ## Sync through a cloud drive {#drive}
 
-When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore, or OpenList 4.2.8 or newer) and S3-compatible object storage (like Qiniu, Tencent Cloud COS, Aliyun OSS and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
+When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore, or OpenList 4.2.8 or newer) and S3-compatible object storage (like Qiniu, Tencent Cloud COS, Alibaba Cloud OSS and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
 
 <img class="light-only" src="../../../../docs/images/en/steps-drive-light.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">
 <img class="dark-only" src="../../../../docs/images/en/steps-drive-dark.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">
@@ -29,7 +29,7 @@ When phones and computers all work on their own, a cloud drive can sync them, wi
 1. Open "Settings", tap "Local mode" at the top, then "Sync through a cloud drive".
 2. Pick the drive and fill in:
    - **WebDAV**: the address, username and password. Nutstore's address is filled in already; its password must be an app password, not your sign-in password, see below. For a WebDAV server on your own computer without a password, leave the username and password empty.
-   - **S3**: the API URL, region, bucket, Access Key ID and Secret Access Key. "Address style", under "More options", can usually stay as it is; for self-hosted ones like MinIO, pick "Path". An Alibaba Cloud OSS bucket can't have versioning on, or syncing won't work. For Qiniu and Tencent Cloud COS, see below.
+   - **S3**: the API URL, region, bucket, Access Key ID and Secret Access Key. "Address style", under "More options", can usually stay as it is; for self-hosted ones like MinIO, pick "Path". For Qiniu, Tencent Cloud COS and Alibaba Cloud OSS, see below.
    - **Folder**, under "More options": the folder on the drive the data goes in, `NextTodo` by default, made if it doesn't exist. Use an empty one.
 3. Tap "Turn on sync". This device's data goes up to the drive.
 
@@ -70,6 +70,22 @@ For Tencent Cloud's object storage, pick S3 and fill in:
 - **Address style**: leave it as it is.
 
 Set the bucket's access to private read and write.
+
+### Alibaba Cloud OSS {#oss}
+
+For Alibaba Cloud's object storage, pick S3. First see that the bucket will do, and make another if it won't:
+
+- **Region**: accounts that turned OSS on since March 20, 2025 can't upload to or download from buckets in the Chinese mainland by the default domain ([what Alibaba Cloud says](https://www.alibabacloud.com/help/en/oss/user-guide/access-oss-via-bucket-domain-name)), which NextTodo needs: make the bucket outside the mainland, in Hong Kong (China) say. For older accounts, one near you is fine. A domain of your own bound to the bucket doesn't work either.
+- **Versioning**: must be off; suspended after having been on won't do, so make another bucket.
+- **ACL**: private.
+
+Then fill in:
+
+- **API URL**: `https://s3.oss-<region ID>.aliyuncs.com`, e.g. `https://s3.oss-cn-hongkong.aliyuncs.com` for Hong Kong (China), or `https://s3.oss-cn-hangzhou.aliyuncs.com` for Hangzhou.
+- **Region**: the region ID, such as `cn-hongkong` or `cn-hangzhou`, without `oss-` before it.
+- **Bucket**: the bucket's name.
+- **Access Key ID** and **Secret Access Key**: point at your picture at the top right of the console and click "AccessKey"; better those of a RAM user that can only use this bucket.
+- **Address style**: leave it as it is.
 
 ### While syncing
 

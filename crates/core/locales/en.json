@@ -2,6 +2,7 @@
   "--name 只能与单个文件一起指定": "--name goes with one file only",
   "--request-id 只能与单个文件一起指定：每个文件是一次改动": "--request-id goes with one file only: each file is a change of its own",
   "/（适用于所有文件夹）": "/ (for every folder)",
+  "2025 年 3 月 20 日起开通阿里云 OSS 的账号，无法用默认域名访问中国内地的存储桶，请将存储桶建在中国香港等内地以外的地域，或改用其他网盘": "Alibaba Cloud accounts that turned OSS on since March 20, 2025 can't reach buckets in the Chinese mainland by the default domain: make the bucket outside the mainland, in Hong Kong (China) say, or use another drive",
   "AI 判断": "AI decides",
   "AI 总结": "AI summary",
   "AI 整理": "AI",

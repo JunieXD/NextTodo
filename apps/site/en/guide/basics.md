@@ -245,7 +245,7 @@ On iPhone, the system pops up reminders too, without the app open. Long-press a 
 
 Notifications for tasks still waiting for prerequisites or not available yet, and for set-time reminders on repeating tasks, have no "Done": tap to open the app and deal with them there.
 
-The app icon can show how many tasks there are to do: in "Number on the app icon" in "Settings → Reminders", pick "Overdue", "Due today and overdue" (the default) or "All in Next". On Android, only Huawei's and Honor's home screens show the number; the web app added to a desktop or home screen shows it where the browser supports it.
+The app icon can show how many tasks there are to do: in "Number on the app icon" in "Settings → Reminders", pick "Overdue", "Due today and overdue" (the default) or "All in Next". On Android, only Huawei's and Honor's home screens show this number: Xiaomi's and Samsung's show how many notifications there are, and OPPO's only those of apps it approved, which NextTodo can't change. The web app added to a desktop or home screen shows it where the browser supports it.
 
 How Next groups and orders tasks by due time: see [Order](#order).
 

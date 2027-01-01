@@ -120,7 +120,7 @@ Syncing through a cloud drive needs no signing in. Tap "Use on this device" at t
 This drive overwrites files that are already there. When several devices sync at once, the later write replaces the earlier one and the devices' data drift apart, so it can't be used to sync.
 
 - OpenList: 4.2.7 and earlier overwrite; upgrade to 4.2.8 or newer.
-- An Alibaba Cloud OSS bucket with versioning enabled or suspended does the same.
+- An Alibaba Cloud OSS bucket with versioning enabled or suspended does the same: [make another](./local#oss) that never had it.
 - Otherwise, switch to a drive that has been tested: Nutstore, Qiniu or MinIO, see [Sync through a cloud drive](./local#drive). You can also [let other devices connect](./local#lan) to this computer, or deploy a [server](./server).
 
 ### OpenList gives "Drive error (HTTP 500)", though other apps work {#openlist-500}
@@ -402,7 +402,13 @@ From Outlook, Google Calendar, Apple Calendar and others that export .ics files,
 
 ### Can events from another calendar keep syncing in? {#calendar-in}
 
-Not by themselves. With the "Calendar import" plugin above, export and import again when there are new events: those already in are skipped, only new ones are added; a time changed in the other calendar has to be changed in NextTodo by hand. To have it kept up to date, a connected [agent](./agent) can read that calendar on a schedule and change the tasks here. The other way round, to see NextTodo in another calendar, see [Can I see my tasks in the iPhone's calendar or Google Calendar?](#calendar-apps)
+Yes. Open the "Calendar import" plugin above and tap "Subscribe to a calendar":
+
+- **Calendars on this phone**, in the Android and iPhone apps: pick which of those in the system's calendar, that of the accounts signed in to there too.
+- **An account**: iCloud, WeCom, DingTalk, Feishu, QQ Mail, NetEase Mail, Alibaba Mail and others, by user name and an app password; where to get it is beside the fields.
+- **A link**: those Google Calendar, Outlook and others give, mostly ending in `.ics`.
+
+New, moved and canceled events follow by themselves, every 30 minutes while NextTodo is open. They are in the calendar and remind on time; to tick them off, turn on "In Next too" on that calendar's page. The other way round, to see NextTodo in another calendar, see [Can I see my tasks in the iPhone's calendar or Google Calendar?](#calendar-apps)
 
 ### Can I add tasks straight from WeChat? {#wechat}
 

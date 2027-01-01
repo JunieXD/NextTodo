@@ -528,7 +528,7 @@ fn deadline(zone: &impl Zone, u: &Until) -> Option<i64> {
 
 /// `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`, as of `today`, in the language spoken
 /// as the web app's `formatDue` writes them: `today 18:00`, `Fri`, `Mar 15, 2027`.
-fn format_due(date: &Date, time: Option<&Time>, today: &Date) -> String {
+pub(crate) fn format_due(date: &Date, time: Option<&Time>, today: &Date) -> String {
     let time = time.map_or_else(String::new, |t| format!(" {}", t.as_str()));
     // From Monday, 0; 1970-01-01 was a Thursday.
     let weekday = |d: &Date| (day_number(parts(d)) + 3).rem_euclid(7);

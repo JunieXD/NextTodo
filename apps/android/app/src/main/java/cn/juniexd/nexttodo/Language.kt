@@ -3,7 +3,6 @@ package cn.juniexd.nexttodo
 import android.content.Context
 import android.content.res.Configuration
 import android.text.format.DateFormat
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -59,13 +58,6 @@ fun Context.formatDate(skeleton: String, date: TemporalAccessor): String {
 
 /** `11月20日`, `Nov 20`; with the year when it is not `today`'s: `2027年3月15日`, `Mar 15, 2027`. */
 fun Context.dateOf(date: LocalDate, today: LocalDate) = formatDate(if (date.year == today.year) "MMMd" else "yMMMd", date)
-
-/** The days of a week from Monday, named as short as still tells them apart: the narrow names in Chinese,
- * `五`; in English, where two are `T`, the short ones, `Fri`. */
-fun Context.weekdays(): List<String> {
-    val narrow = DayOfWeek.entries.map { formatDate("EEEEE", it) }
-    return if (narrow.toSet().size == 7) narrow else DayOfWeek.entries.map { formatDate("EEE", it) }
-}
 
 /** `18:05`, in every language, with these digits whatever the system's are: as the web app's `isoTime`. */
 fun LocalTime.hhmm() = "%02d:%02d".format(Locale.ROOT, hour, minute)

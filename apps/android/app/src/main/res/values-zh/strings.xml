@@ -31,9 +31,6 @@
     <string name="nothing_due_tomorrow">明天暂无要截止的可做事项</string>
     <string name="nothing_undated">暂无没有截止时间的可做事项</string>
     <string name="nothing_due_in_week">7 天内暂无要截止的可做事项</string>
-    <string name="done_today">今天已完成</string>
-    <string name="follow_up_due">后续 %1$s</string>
-    <string name="later_than_follow_up">晚于后续</string>
     <string name="done">已完成</string>
     <string name="mark_done">标为完成</string>
     <string name="refresh">刷新</string>
@@ -42,31 +39,11 @@
     <string name="all_folders">全部</string>
     <string name="card_comma">"，"</string>
     <string name="shown_now">正在显示</string>
-    <plurals name="more">
-        <item quantity="other">另有 %d 项</item>
-    </plurals>
-    <plurals name="tasks">
-        <item quantity="other">%d 项</item>
-    </plurals>
-    <plurals name="nothing_due_in_days">
-        <item quantity="other">这 %d 天内无截止的事项</item>
-    </plurals>
-    <string name="nothing_due_on_day">这天无截止的事项</string>
-    <string name="nothing_open_on_day">这天无未完成的事项</string>
-    <string name="overdue">已逾期</string>
-    <plurals name="overdue_count">
-        <item quantity="other">逾期 %d</item>
-    </plurals>
     <string name="today">今天</string>
     <string name="previous_week">上一周</string>
     <string name="next_week">下一周</string>
     <string name="previous_month">上个月</string>
     <string name="next_month">下个月</string>
-    <string name="tomorrow">明天</string>
-    <string name="today_in_week">今</string>
-    <string name="weekday_date">%1$s %2$s</string>
-    <string name="a_later_time">之后的一次</string>
-    <string name="all_day">全天</string>
     <string name="day_off_mark">休</string>
     <string name="workday_mark">班</string>
     <string-array name="sample_titles">
@@ -90,11 +67,6 @@
     <string name="due_today">今天%1$s</string>
     <string name="due_yesterday">昨天%1$s</string>
     <string name="due_tomorrow">明天%1$s</string>
-    <string name="left">剩余 %1$s</string>
-    <string name="overdue_by">逾期 %1$s</string>
-    <plurals name="days">
-        <item quantity="other">%d 天</item>
-    </plurals>
     <plurals name="minutes">
         <item quantity="other">%d 分钟</item>
     </plurals>

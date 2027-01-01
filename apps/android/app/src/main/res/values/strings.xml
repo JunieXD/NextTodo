@@ -37,9 +37,6 @@
     <string name="nothing_due_tomorrow">Nothing ready is due tomorrow</string>
     <string name="nothing_undated">Nothing ready is without a due date</string>
     <string name="nothing_due_in_week">Nothing ready is due in the next 7 days</string>
-    <string name="done_today">Done today</string>
-    <string name="follow_up_due">Follow-up %1$s</string>
-    <string name="later_than_follow_up">Later than follow-up</string>
     <string name="done">Done</string>
     <string name="mark_done">Mark done</string>
     <string name="refresh">Refresh</string>
@@ -48,37 +45,11 @@
     <string name="all_folders">All</string>
     <string name="card_comma">", "</string>
     <string name="shown_now">Shown now</string>
-    <plurals name="more">
-        <item quantity="one">%d more</item>
-        <item quantity="other">%d more</item>
-    </plurals>
-    <plurals name="tasks">
-        <item quantity="one">%d task</item>
-        <item quantity="other">%d tasks</item>
-    </plurals>
-    <plurals name="nothing_due_in_days">
-        <item quantity="one">Nothing due in this %d day</item>
-        <item quantity="other">Nothing due in these %d days</item>
-    </plurals>
-    <string name="nothing_due_on_day">Nothing due this day</string>
-    <string name="nothing_open_on_day">Nothing left open this day</string>
-    <string name="overdue">Overdue</string>
-    <plurals name="overdue_count">
-        <item quantity="one">%d overdue</item>
-        <item quantity="other">%d overdue</item>
-    </plurals>
     <string name="today">Today</string>
     <string name="previous_week">Previous week</string>
     <string name="next_week">Next week</string>
     <string name="previous_month">Previous month</string>
     <string name="next_month">Next month</string>
-    <string name="tomorrow">Tomorrow</string>
-    <!-- A calendar's day under it: `Today` in a column of weekdays. -->
-    <string name="today_in_week">Today</string>
-    <!-- A weekday, then a date: `Fri, Dec 4`. -->
-    <string name="weekday_date">%1$s, %2$s</string>
-    <string name="a_later_time">A later time</string>
-    <string name="all_day">All day</string>
     <!-- On a day off and on a working day made up for one, in a circle a letter wide. -->
     <string name="day_off_mark">H</string>
     <string name="workday_mark">W</string>
@@ -105,12 +76,6 @@
     <string name="due_today">today%1$s</string>
     <string name="due_yesterday">yesterday%1$s</string>
     <string name="due_tomorrow">tomorrow%1$s</string>
-    <string name="left">%1$s left</string>
-    <string name="overdue_by">%1$s overdue</string>
-    <plurals name="days">
-        <item quantity="one">%d day</item>
-        <item quantity="other">%d days</item>
-    </plurals>
     <plurals name="minutes">
         <item quantity="one">%d min</item>
         <item quantity="other">%d min</item>

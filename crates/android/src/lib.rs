@@ -15,7 +15,7 @@ use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, jni_str};
 use log::LevelFilter;
 use nexttodo_core::model::FileName;
-use nexttodo_core::{i18n, reminding, tr};
+use nexttodo_core::{i18n, reminding, tr, widgets};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::lan::{self, Address, Host, WebFiles};
@@ -187,6 +187,23 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_remind<'a>(
     run(env, &tr!("设置提醒"), |env| {
         let kept = if kept.is_null() { None } else { Some(kept.try_to_string(env)?) };
         Ok(JString::from_str(env, reminding::run(kept.as_deref(), &call.try_to_string(env)?)?)?)
+    })
+}
+
+/// What a widget says of `list`, which it keeps, as `ask` has it, the days as the page has them `written`, none before it gave any
+/// (docs/android/widgets.md).
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_says<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    ask: JString<'a>,
+    list: JString<'a>,
+    written: JString<'a>,
+) -> JString<'a> {
+    run(env, &tr!("更新小组件"), |env| {
+        let written = if written.is_null() { None } else { Some(written.try_to_string(env)?) };
+        Ok(JString::from_str(env, widgets::says(&ask.try_to_string(env)?, &list.try_to_string(env)?, written.as_deref())?)?)
     })
 }
 

@@ -92,7 +92,7 @@ data class Reminder(
         val day = Due(start!!, startTime)
         return when {
             startTime == null -> context.getString(R.string.available_on, day.label(context, now))
-            day.today(now) -> context.getString(R.string.available_at, startTime.hhmm())
+            start == now.toLocalDate() -> context.getString(R.string.available_at, startTime.hhmm())
             else -> context.getString(R.string.available_at, day.label(context, now))
         }
     }

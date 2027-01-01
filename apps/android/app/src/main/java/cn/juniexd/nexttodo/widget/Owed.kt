@@ -35,7 +35,7 @@ enum class Kind(val receiver: Class<out GlanceAppWidgetReceiver>, internal val w
 
 /** Draws the widgets of `kinds` again, what they show having changed: owed to the home screen until they have been (`Owed`). */
 internal suspend fun redraw(context: Context, vararg kinds: Kind) {
-    val ids = kinds.associateWith { Widget.ids(context, it.receiver) }
+    val ids = kinds.associateWith { Widget.ids(context, it) }
     Owed.add(context, ids.values.flatten())
     for ((kind, its) in ids) draw(context, kind, its)
 }
@@ -111,7 +111,7 @@ internal object Owed {
 
     /** Draws the widgets still owed it; whether there were any. */
     internal suspend fun catchUp(context: Context): Boolean {
-        val left = Kind.entries.associateWith { Widget.ids(context, it.receiver).filter { id -> of(context, id) != 0 } }.filterValues { it.isNotEmpty() }
+        val left = Kind.entries.associateWith { Widget.ids(context, it).filter { id -> of(context, id) != 0 } }.filterValues { it.isNotEmpty() }
         if (left.isEmpty()) return false
         RunLog.say("widgets drawn, cut short before: " + left.entries.joinToString { (kind, ids) -> "${kind.name.lowercase()} ${ids.size}" })
         for ((kind, ids) in left) draw(context, kind, ids)

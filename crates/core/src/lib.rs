@@ -22,3 +22,4 @@ pub mod reschedule;
 pub mod search;
 pub mod sort_key;
 pub mod tags;
+pub mod widgets;

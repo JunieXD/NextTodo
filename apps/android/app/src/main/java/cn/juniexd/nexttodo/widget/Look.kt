@@ -220,6 +220,9 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
     fun mark(path: String) = of { tint(path)?.mark ?: primary } to of { tint(path)?.onMark ?: onPrimary }
     val overdue = of { error }
 
+    /** That of a task in little. */
+    fun of(dot: Dot) = (if (dot.mine) this else theirs).let { if (dot.overdue) it.overdue else it.mark(dot.path).first }
+
     /** A tag's name written with a day (docs/design/tags.md#颜色和日历标记): in its colour, should it have one,
      * or else the primary. */
     fun tag(name: String) = of { tags[name] ?: primary }
@@ -309,7 +312,19 @@ internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EM
  * in it, only the space above the list, which does too: the list's own padding would take a tap there
  * and do nothing. */
 @Composable
-internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?, switch: Switch = Switch(), by: Int? = null) {
+internal fun Header(context: Context, asked: Look, title: String, onTitle: Action, refresh: Action, add: Action?, switch: Switch = Switch(), by: Int? = null) {
+    val scale = capped(context, asked.scale, HEADER_GROWS)
+    val face = LocalColors.current.face(FontWeight.Bold)
+    val lists = switch.folders.isNotEmpty()
+    // While the folders are listed, no days are there to turn.
+    val away = by != null && by != 0 && !switch.picking
+    val beside = (if (by == null) EDGE else BACK + ON) + (if (away) todayWide(context, scale) else 0.dp) + (if (lists) ARROW else 0.dp)
+    val width = LocalSize.current.width
+    // Without the refresh button where the title has no room beside both: what it lists comes by itself.
+    val least = minOf(wide(context, title, TITLE_SP * scale * SMALLER, face), em(context, TITLE_SP * scale) * 3)
+    val look = if (asked.title && width - beside - buttonsWide(asked, add != null) < least) asked.copy(refresh = false) else asked
+    val room = width - beside - buttonsWide(look, add != null)
+    val size = fitting(context, title, TITLE_SP * scale, face, room, SMALLER)
     val height = headerHeight(look, add != null && look.add)
     if (height == TOP) {
         Box(GlanceModifier.fillMaxWidth().height(TOP).clickable(onTitle)) {}
@@ -319,18 +334,14 @@ internal fun Header(context: Context, look: Look, title: String, onTitle: Action
     val bottom = if (look.title) UNDER_HEADER else 0.dp
     val colors = LocalColors.current
     val said = @Composable { modifier: GlanceModifier ->
-        Text(title, modifier, style = TextStyle(color = colors.text, fontSize = TITLE_SP.sp * look.scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
+        Text(title, modifier, style = TextStyle(color = colors.text, fontSize = size.sp, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
     }
     Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
         val rest = GlanceModifier.defaultWeight().fillMaxHeight()
-        val lists = switch.folders.isNotEmpty()
         if (look.title && (lists || by != null)) {
-            // While the folders are listed, no days are there to turn.
-            val away = by != null && by != 0 && !switch.picking
-            val beside = (if (by == null) EDGE else BACK + ON) + (if (away) todayWide(context, look.scale) else 0.dp) + (if (lists) ARROW else 0.dp)
             // As wide as it is written; cut off, it takes all there is.
-            val fits = beside + wide(context, title, TITLE_SP * look.scale, colors.face(FontWeight.Bold)) <= LocalSize.current.width - buttonsWide(look, add != null)
-            by?.let { TurnArrow(context, Pages.WEEKS, it, -1, look.scale, top, bottom, still = switch.picking) }
+            val fits = wide(context, title, size, face) <= room
+            by?.let { TurnArrow(context, Pages.WEEKS, it, -1, scale, top, bottom, still = switch.picking) }
             Row(
                 (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = if (by == null) EDGE else 0.dp, top = top, bottom = bottom)
                     .clickable(if (lists) actionRunCallback<PickFolderAction>() else onTitle),
@@ -339,8 +350,8 @@ internal fun Header(context: Context, look: Look, title: String, onTitle: Action
                 said(if (fits) GlanceModifier else GlanceModifier.defaultWeight())
                 if (lists) Arrow(context, switch.picking)
             }
-            by?.let { TurnArrow(context, Pages.WEEKS, it, 1, look.scale, top, bottom, still = switch.picking) }
-            if (away) BackToday(context, look.scale, top, bottom)
+            by?.let { TurnArrow(context, Pages.WEEKS, it, 1, scale, top, bottom, still = switch.picking) }
+            if (away) BackToday(context, scale, top, bottom)
             if (fits) Box(rest.clickable(onTitle)) {}
         } else {
             Box(rest.padding(start = EDGE, top = top, bottom = bottom).clickable(onTitle), contentAlignment = Alignment.CenterStart) { if (look.title) said(GlanceModifier) }
@@ -349,8 +360,14 @@ internal fun Header(context: Context, look: Look, title: String, onTitle: Action
     }
 }
 
-/** How large the header's title is. */
+/** Below the header. */
+private val UNDER_HEADER = 4.dp
+
+/** How large the header's title is; how much smaller where that has it whole; and how much larger what is in the header is at most, which is as high
+ * whatever the size of the text. */
 private const val TITLE_SP = 17f
+private const val SMALLER = 0.8f
+internal const val HEADER_GROWS = 1.35f
 
 /** How high `Header` is, `adding` should it have the add button: only the room above the list, `TOP`,
  * with nothing in it or in a widget too small for it. */
@@ -371,7 +388,7 @@ internal fun Buttons(context: Context, look: Look, refresh: Action, add: Action?
 }
 
 /** How wide `Buttons` is. */
-private fun buttonsWide(look: Look, adds: Boolean): Dp {
+internal fun buttonsWide(look: Look, adds: Boolean): Dp {
     val adding = adds && look.add
     return (if (look.refresh) AROUND + ICON + (if (adding) AROUND else REFRESH_END) else 0.dp) + (if (adding) AROUND + ICON + ADD_END else 0.dp)
 }

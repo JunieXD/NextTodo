@@ -140,11 +140,15 @@ fun fileName(context: Context, name: String): String = server(context).fileName(
 /** What the rules every phone shares have the reminders do after `call`, with what they gave to be `kept`, none at first (docs/reminders.md). */
 fun remind(context: Context, kept: String?, call: String): String = server(context).remind(kept, call)
 
+/** What a widget says of `list`, which it keeps, as `ask` has it, by the rules every phone shares (crates/core/src/widgets.rs); the days as the
+ * page has them `written`, none before it gave any. */
+fun says(context: Context, ask: String, list: String, written: String?): String = server(context).says(ask, list, written)
+
 /** The server's library, speaking the app's language: what it throws goes to the user. */
 private fun server(context: Context) = LocalServer.apply { speak(Language.of(context)) }
 
 /** The server's library (`crates/android`), loaded the first time it is used: in local mode, for the
- * reminders, or to name a file. Its methods throw with a message for the user. */
+ * reminders and the widgets, or to name a file. Its methods throw with a message for the user. */
 private object LocalServer {
     init {
         System.loadLibrary("nexttodo_android")
@@ -168,6 +172,8 @@ private object LocalServer {
     @JvmStatic external fun fileName(name: String): String
 
     @JvmStatic external fun remind(kept: String?, call: String): String
+
+    @JvmStatic external fun says(ask: String, list: String, written: String?): String
 
     @JvmStatic external fun host(dir: String, apk: String, what: String, found: String): String
 

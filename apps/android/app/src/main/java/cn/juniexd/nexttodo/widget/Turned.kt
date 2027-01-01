@@ -1,14 +1,11 @@
 package cn.juniexd.nexttodo.widget
 
-import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.action.ActionParameters
@@ -17,8 +14,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxHeight
@@ -31,45 +26,39 @@ import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.R
 import java.time.LocalDate
 
-/** What the arrows in a calendar's header turn through, and how far from this one: all of it in the data (`Agenda.span`). */
+/** What the arrows in a calendar's header turn through, and how far from this one: all of it in the data (`span` in crates/core/src/widgets.rs). */
 internal enum class Pages(val reach: IntRange, val back: Int, val on: Int) {
     WEEKS(-4..8, R.string.previous_week, R.string.next_week),
     MONTHS(-1..2, R.string.previous_month, R.string.next_month),
 }
 
-/** What a calendar is turned to, so many weeks or months from this one, and the day picked: kept in the widget's own state. */
-internal data class Turned(val by: Int, val picked: LocalDate?)
+/** What a calendar is turned to, so many weeks or months from this one, and the day picked: kept with the widget, and for the day it was turned or
+ * a day picked on; past midnight it is this one again, and no day is picked. */
+data class Turned(val by: Int, val picked: LocalDate?) {
+    companion object {
+        private const val ON = "turned_on"
+        private const val BY = "turned_by"
+        private const val PICKED = "picked"
+        val NOT = Turned(0, null)
 
-/** The day it was turned, or a day picked, on: past midnight it is this one again, and no day is picked. */
-private val TURNED_ON = stringPreferencesKey("turned_on")
-private val TURNED_BY = intPreferencesKey("turned_by")
-private val PICKED = stringPreferencesKey("picked")
+        /** As of `today`: this one with its title turned off, which leaves no arrows. */
+        fun read(prefs: SharedPreferences, today: LocalDate, look: Look): Turned {
+            if (prefs.getString(ON, null) != "$today") return NOT
+            return Turned(if (look.title) prefs.getInt(BY, 0) else 0, prefs.getString(PICKED, null)?.let(LocalDate::parse))
+        }
 
-private fun Preferences.turned(today: LocalDate) =
-    if (this[TURNED_ON] == today.toString()) Turned(this[TURNED_BY] ?: 0, this[PICKED]?.let(LocalDate::parse)) else Turned(0, null)
+        fun write(edit: SharedPreferences.Editor, today: LocalDate, turned: Turned): SharedPreferences.Editor =
+            edit.putString(ON, "$today").putInt(BY, turned.by).putString(PICKED, turned.picked?.toString())
 
-/** What the widget is turned to as it shows `week`: this one with its title turned off, which leaves no arrows. */
-@Composable
-internal fun turnedOf(week: Week): Turned {
-    val turned = currentState<Preferences>().turned(week.now.toLocalDate())
-    return if (week.look.title) turned else turned.copy(by = 0)
-}
-
-private suspend fun turn(context: Context, id: GlanceId, to: (LocalDate, Turned) -> Turned) {
-    updateAppWidgetState(context, id) {
-        val today = LocalDate.now()
-        val (by, picked) = to(today, it.turned(today))
-        it[TURNED_ON] = today.toString()
-        it[TURNED_BY] = by
-        if (picked == null) it.remove(PICKED) else it[PICKED] = picked.toString()
+        fun forget(edit: SharedPreferences.Editor): SharedPreferences.Editor = edit.remove(ON)
     }
-    val receiver = AppWidgetManager.getInstance(context).getAppWidgetInfo(GlanceAppWidgetManager(context).getAppWidgetId(id)).provider.className
-    Kind.entries.first { it.receiver.name == receiver }.widget().update(context, id)
 }
 
 private val PagesKey = ActionParameters.Key<String>("pages")
 private val ByKey = ActionParameters.Key<Int>("by")
 private val DayKey = ActionParameters.Key<String>("day")
+
+private suspend fun turn(context: Context, id: GlanceId, to: (LocalDate, Turned) -> Turned) = Widget.turn(context, GlanceAppWidgetManager(context).getAppWidgetId(id), to)
 
 /** Turns the widget, and picks a day there: of a week the one that was in the last, as the app's does; of a month its first,
  * or today in this one. */
@@ -94,7 +83,7 @@ class PickDayAction : ActionCallback {
 
 /** Back to today, from whatever the widget was turned to, whenever that was. */
 class TodayAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = turn(context, glanceId) { _, _ -> Turned(0, null) }
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = turn(context, glanceId) { _, _ -> Turned.NOT }
 }
 
 internal fun pick(day: LocalDate) = actionRunCallback<PickDayAction>(actionParametersOf(DayKey to day.toString()))

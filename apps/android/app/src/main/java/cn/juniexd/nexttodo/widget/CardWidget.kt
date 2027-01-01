@@ -136,7 +136,7 @@ object Cards {
     private const val PLUGIN = "card_plugin"
     private const val NAME = "card_name"
 
-    fun ids(context: Context) = Widget.ids(context, CardWidgetReceiver::class.java)
+    fun ids(context: Context) = Widget.ids(context, Kind.CARD)
 
     fun placed(context: Context) = ids(context).isNotEmpty()
 
@@ -171,7 +171,7 @@ object Cards {
     }
 
     /** Has the widgets drawn again as the first of the cards they show comes to say something else, offline too: not waking the phone for
-     * it, none seeing them meanwhile, as `Agenda.redrawAt`. Each time one is drawn, as also after the phone starts. */
+     * it, none seeing them meanwhile, as `Widget.redrawAt`. Each time one is drawn, as also after the phone starts. */
     private fun drawAgain(context: Context) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val alarm = PendingIntent.getBroadcast(context, 0, Intent(context, CardWidgetReceiver::class.java).setAction(CardWidgetReceiver.CHANGES), PendingIntent.FLAG_IMMUTABLE)
@@ -179,7 +179,7 @@ object Cards {
         when {
             at == null -> alarms.cancel(alarm)
             Reminders.exact(context) -> alarms.setExact(AlarmManager.RTC, at, alarm)
-            else -> alarms.setWindow(AlarmManager.RTC, at, Agenda.WINDOW_MS, alarm)
+            else -> alarms.setWindow(AlarmManager.RTC, at, Widget.WINDOW_MS, alarm)
         }
     }
 
@@ -332,12 +332,12 @@ class CardWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun CardContent(context: Context, widget: Int, shown: CardShown) {
+internal fun CardContent(context: Context, widget: Int, shown: CardShown) {
     val card = shown.card
     Card {
         when {
-            !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
-            card == null -> Note(context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), picking(context, widget))
+            !shown.signedIn -> Note(context, context.getString(R.string.open_to_sign_in), LocalSize.current.height, open(context, "nexttodo://home"))
+            card == null -> Note(context, context.getString(if (shown.chosen == null) R.string.pick_card else R.string.card_gone), LocalSize.current.height, picking(context, widget))
             else -> {
                 if (LocalSize.current in shown.pictures.orEmpty()) CardImage(context, widget, shown, card) else CardBody(context, card, shown.look.scale, open(context, opened(card)))
             }
@@ -436,6 +436,9 @@ private val NO_TITLE_BELOW = 100.dp
 /** Lower than this, about a cell, the text goes: the value and the progress tell what the card is about. */
 private val NO_TEXT_BELOW = 110.dp
 
+/** How large the value is, where it is whole so. */
+private const val VALUE_SIZE = 28f
+
 /** As the app draws a card without its HTML (docs/ui/plugins.md#卡片): the title, the value, the text, and the
  * progress, as much as fits; tapped, it opens `onClick`. */
 @Composable
@@ -446,7 +449,8 @@ private fun ColumnScope.CardBody(context: Context, card: PluginCard, scale: Floa
     // title, then lines of text; less padding where even the first don't fit.
     val fonts = context.resources.configuration.fontScale * scale
     val title = 18.dp * fonts
-    val value = if (card.value != null) 2.dp + 38.dp * fonts else 0.dp
+    val large = fitting(context, card.value.orEmpty(), VALUE_SIZE * scale, colors.face(FontWeight.Bold), size.width - edge() * 2)
+    val value = if (card.value != null) 2.dp + em(context, large) * 1.35f else 0.dp
     // Where it doesn't fit under the value, as with large fonts a cell high, the progress goes: the value tells more.
     val bar = card.progress?.takeIf { card.value == null || size.height - PADDING * 2 >= value + PROGRESS_TOP + PROGRESS }
     val progress = if (bar != null) PROGRESS_TOP + PROGRESS else 0.dp
@@ -455,15 +459,15 @@ private fun ColumnScope.CardBody(context: Context, card: PluginCard, scale: Floa
     val lines = if (size.height < NO_TEXT_BELOW) 0 else ((room - (if (titled) title else 0.dp) - 4.dp) / (19.dp * fonts)).toInt()
     val content = value + progress + (if (titled) title else 0.dp) + (if (lines > 0) 4.dp + 19.dp * fonts * lines else 0.dp)
     val padding = ((size.height - content) / 2).coerceIn(0.dp, PADDING)
-    Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = EDGE, vertical = padding).clickable(onClick)) {
+    Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(horizontal = edge(), vertical = padding).clickable(onClick)) {
         if (titled) Text(card.title, style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale, fontFamily = colors.font), maxLines = 1)
-        card.value?.let { Text(it, GlanceModifier.padding(top = 2.dp), style = TextStyle(color = colors.text, fontSize = 28.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1) }
+        card.value?.let { Text(it, GlanceModifier.padding(top = 2.dp), style = TextStyle(color = colors.text, fontSize = large.sp, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1) }
         if (lines > 0) {
             Text(card.text, GlanceModifier.defaultWeight().padding(top = 4.dp), style = TextStyle(color = colors.text, fontSize = 14.sp * scale, fontFamily = colors.font), maxLines = lines)
         } else {
             Spacer(GlanceModifier.defaultWeight())
         }
-        bar?.let { Progress(it, size.width - EDGE * 2) }
+        bar?.let { Progress(it, size.width - edge() * 2) }
     }
 }
 

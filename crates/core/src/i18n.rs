@@ -10,7 +10,7 @@ use std::sync::{LazyLock, RwLock};
 use icu_calendar::Gregorian;
 use icu_datetime::FixedCalendarDateTimeFormatter;
 use icu_datetime::fieldsets::enums::DateFieldSet;
-use icu_datetime::fieldsets::{E, M, MD, YMD};
+use icu_datetime::fieldsets::{D, E, M, MD, YMD};
 use icu_datetime::input::Date as Day;
 use icu_datetime::pattern::{DateTimePattern, FixedCalendarDateTimeNames, WeekdayNameLength};
 use icu_locale_core::Locale;
@@ -134,10 +134,24 @@ pub fn weekday_of(date: &Date) -> String {
     FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), E::short()).expect("compiled in").format(&day(date)).to_string()
 }
 
+/// The day of the month of `date`, in the language spoken: `4日`, `4`.
+pub fn day_of_month(date: &Date) -> String {
+    FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), D::short()).expect("compiled in").format(&day(date)).to_string()
+}
+
 /// Month `m`, 1–12, in the language spoken: `五月`, `May`.
 pub fn month(m: u32) -> String {
+    of_month(m, M::long())
+}
+
+/// `month`, short: `5月`, `May`.
+pub fn month_short(m: u32) -> String {
+    of_month(m, M::medium())
+}
+
+fn of_month(m: u32, written: M) -> String {
     let day = Day::try_new_gregorian(2023, u8::try_from(m).expect("1–12"), 1).expect("a date");
-    FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), M::long()).expect("compiled in").format(&day).to_string()
+    FixedCalendarDateTimeFormatter::try_new(locale(speaking()).into(), written).expect("compiled in").format(&day).to_string()
 }
 
 /// Day `i` of a week from Monday, 0–6, in the language spoken, by the shortest names that tell the

@@ -31,17 +31,12 @@ import cn.juniexd.nexttodo.reminders.Badge
 import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
-import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
 import cn.juniexd.nexttodo.widget.CardCalls
-import cn.juniexd.nexttodo.widget.CardWidgetReceiver
 import cn.juniexd.nexttodo.widget.Cards
 import cn.juniexd.nexttodo.widget.Countdown
 import cn.juniexd.nexttodo.widget.Filter
+import cn.juniexd.nexttodo.widget.Kind
 import cn.juniexd.nexttodo.widget.Look
-import cn.juniexd.nexttodo.widget.MonthWidgetReceiver
-import cn.juniexd.nexttodo.widget.NextWidgetReceiver
-import cn.juniexd.nexttodo.widget.TimelineWidgetReceiver
-import cn.juniexd.nexttodo.widget.WeekWidgetReceiver
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -94,18 +89,8 @@ private val movesLock = Any()
 /** In the cache, the attachments' files written to be opened or saved. */
 private const val ATTACHMENTS = "attachments"
 
-/** The kinds of widgets, as the page names them. */
-private val WIDGETS = mapOf(
-    "next" to NextWidgetReceiver::class.java,
-    "agenda" to AgendaWidgetReceiver::class.java,
-    "week" to WeekWidgetReceiver::class.java,
-    "timeline" to TimelineWidgetReceiver::class.java,
-    "month" to MonthWidgetReceiver::class.java,
-    "card" to CardWidgetReceiver::class.java,
-)
-
 /** What each kind of the calendar's shows or not, as set (`Widget.shows`). */
-private val SHOWS = listOf("agenda", "week", "timeline").associateWith { listOf(Widget.LATER) } + ("month" to listOf(Widget.LATER, Widget.TITLED, Widget.ENDED))
+private val SHOWS = listOf(Kind.AGENDA, Kind.WEEK, Kind.TIMELINE).associateWith { listOf(Widget.LATER) } + (Kind.MONTH to listOf(Widget.LATER, Widget.TITLED, Widget.ENDED))
 
 /** How long the home screen has to answer as asked for a widget (`addWidget`). */
 private const val ANSWER_MS = 2000L
@@ -393,19 +378,19 @@ open class NextTodoPlugin : Plugin() {
     }
 
     /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, name?, filter?,
-     * inherits?, card?, later?, titled?, ended?}], adds}`, `kind` one of `WIDGETS`, `name` the one the app gave it, `filter` what it
+     * inherits?, card?, later?, titled?, ended?}], adds}`, `kind` one of `Kind`, `name` the one the app gave it, `filter` what it
      * lists as the app picked it, none for all, `inherits` there as the version with one list for all of
      * them was left, to list what “接下来” did, `card` the one a card widget shows, `{plugin, name}`, once picked, and
      * `later`, `titled` and `ended` what one of the calendar's shows (`Widget.shows`); `adds`, whether the home screen takes widgets from the app (`addWidget`)
      * (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
     fun widgets(call: PluginCall) {
-        val placed = WIDGETS.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
+        val placed = Kind.entries.flatMap { kind -> Widget.ids(context, kind).map { it to kind } }.sortedBy { it.first }
         val widgets = JSONArray(
             placed.map { (id, kind) ->
                 val prefs = Widget.of(context, id)
                 val card = Cards.chosen(context, id)?.let { (plugin, name) -> JSONObject().put("plugin", plugin).put("name", name) }
-                JSONObject().put("id", id).put("kind", kind).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
+                JSONObject().put("id", id).put("kind", kind.name.lowercase()).putOpt("name", Widget.name(prefs)).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it }).putOpt("card", card)
                     .apply { SHOWS[kind].orEmpty().forEach { put(it, Widget.shows(prefs, it)) } }
             },
         )
@@ -417,11 +402,11 @@ open class NextTodoPlugin : Plugin() {
      * (docs/android/widgets.md#从-app-里添加). */
     @PluginMethod
     fun addWidget(call: PluginCall) {
-        val receiver = WIDGETS.getValue(call.getString("kind")!!)
+        val kind = Kind.valueOf(call.getString("kind")!!.uppercase())
         work(call, R.string.adding_widget) {
-            val had = Widget.ids(context, receiver)
-            val added = { Widget.ids(context, receiver) != had }
-            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, receiver), null, null)
+            val had = Widget.ids(context, kind)
+            val added = { Widget.ids(context, kind) != had }
+            AppWidgetManager.getInstance(context).requestPinAppWidget(ComponentName(context, kind.receiver), null, null)
             withTimeoutOrNull(ANSWER_MS) { while (activity.hasWindowFocus() && !added()) delay(100) }
             val asked = bridge.webView.refocused()
             JSObject().put("answered", asked || added())
@@ -517,8 +502,8 @@ open class NextTodoPlugin : Plugin() {
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
                 val filter = Filter.of(list)
-                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
-                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, listOf(Kind.NEXT), chosen, filter, JSONObject().put("tasks", it).toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
+                list.optJSONObject("agenda")?.let { kept = Widget.show(context, Widget.CALENDARS, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)
             cards?.let { Cards.show(context, it, names!!, acting, cardsHtml, cardLook, seq, token) }

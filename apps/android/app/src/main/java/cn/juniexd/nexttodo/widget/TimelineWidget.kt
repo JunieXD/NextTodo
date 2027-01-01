@@ -2,7 +2,6 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
 import android.text.SpannableString
@@ -11,28 +10,24 @@ import android.text.style.TypefaceSpan
 import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.ColorFilter
-import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
+import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
@@ -47,52 +42,53 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.formatDate
-import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** The home-screen time grid: the week's seven days side by side, what is due on them by the hour. See
  * docs/android/widgets.md#时间轴. */
-class TimelineWidget : GlanceAppWidget() {
-    // One size, which is laid out to fill: the widget is drawn for each size it is given otherwise.
-    override val sizeMode = SizeMode.Single
-
-    override val previewSizeMode = previewAt(300.dp, 250.dp)
-
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
-        val changes = Agenda.weekChanges(context, widget)
-        val first = Widget.firstShown(context, widget) { Agenda.week(context, widget) }
-        provideContent {
-            val week = Owed.shown(widget, first, changes)
-            val by = turnedOf(week).by
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { AtItsSize(widget) { TimelineContent(week.speaking, week.turned(by), by) } }
+class TimelineWidget : ListWidget(Kind.TIMELINE, 300.dp, 250.dp) {
+    @Composable
+    override fun ColumnScope.Content(context: Context, shown: Shown) {
+        val look = shown.look
+        val scale = gridScale(context, look.scale)
+        val by = shown.turned.by
+        val week = shown.said as Hours
+        val into = shown.switch.into
+        val grid = open(context, "nexttodo://calendar/time/${shown.day}")
+        Header(context, look, shown.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, into, shown.today), shown.switch, by)
+        if (!shown.signedIn) return Note(context, context.getString(R.string.open_to_sign_in), LocalSize.current.height - headerHeight(look, look.add), open(context, "nexttodo://home"))
+        if (shown.switch.picking) return Folders(context, shown.switch, look.scale)
+        val gutter = gutter(context, week.rows.map { it.text }, scale, LocalColors.current.face(FontWeight.Bold))
+        // Heights in dp as the text in them grows, with the system's font size too, as in the month.
+        val grow = em(context, 12f * scale) / 12.dp
+        val wide = (LocalSize.current.width - gutter) / 7
+        // No day is picked: the grid shows all seven, and a widget redrawn opens at its list's top.
+        val month = if (by == 0) "" else context.formatDate("MMM", week.days.first().date)
+        Days(context, week.days, null, look.scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = Gutter(gutter, month, grid))
+        // A widget's list opens at its top, and can't be scrolled to now as the app's: it has the hours the settings give, or from as early and as late
+        // as anything is due or it is.
+        val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
+        // Under the list, all the rest of the widget, as in the “接下来” widget.
+        Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
+            Box(GlanceModifier.fillMaxSize().clickable(grid)) {}
+            LazyColumn(GlanceModifier.fillMaxWidth()) {
+                items(week.rows) { row ->
+                    Row((if (row.hour == null) GlanceModifier else line).fillMaxWidth().height((if (row.hour == null) 22.dp else 40.dp) * grow)) {
+                        Hour(row.text, row.now, gutter, grid, scale)
+                        week.days.forEachIndexed { i, day -> Cell(GlanceModifier.defaultWeight(), context, day, row.hour, row.cells[i], into, wide, scale) }
+                    }
+                }
+            }
         }
     }
-
-    override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
-        val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week, 0) }
-    }
 }
 
-/** How a block looks, by what is in it, as in the app's time grid: also how much it matters, the first
- * most, which a block of a few takes. Also the “月历” widget's labels. */
-internal enum class State { OVERDUE, READY, WAITING, LATER, DONE }
-
-internal fun stateOf(entry: Entry, now: LocalDateTime) = when {
-    entry.ended -> State.DONE
-    entry.later -> State.LATER
-    entry.due.overdue(now) -> State.OVERDUE
-    entry.ready -> State.READY
-    else -> State.WAITING
-}
-
-/** A block of `state`: its ground, an image tinted, and the colour of the text on it; of a task in the
- * folder at `path`, or of several, none; fainter when all are `theirs`, someone else's. */
+/** A block: its ground, an image tinted, and the colour of the text on it; of a task in its
+ * folder's, or of several, none; fainter when all are someone else's. */
 @Composable
-internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<ImageProvider, ColorProvider, ColorProvider> {
-    val colors = LocalColors.current.let { if (theirs) it.theirs else it }
+internal fun blockOf(block: Block): Triple<ImageProvider, ColorProvider, ColorProvider> {
+    val colors = LocalColors.current.let { if (block.mine) it else it.theirs }
+    val (state, path) = block.state to block.path
     val (ground, text) = when (state) {
         State.OVERDUE -> colors.late(path)
         State.READY -> colors.ready(path)
@@ -103,86 +99,10 @@ internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<Image
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }
 
-/** The hours' column, on the left: as wide as the widest hour drawn bold, or “全天”, in the size and `face` they
+/** The hours' column, on the left: as wide as the widest of `labels` drawn bold, in the size and `face` they
  * are drawn in, which grows with the system's font size too (not in step, from Android 14), and then its
  * margin. */
-private fun gutter(context: Context, scale: Float, face: Typeface): Dp {
-    val metrics = context.resources.displayMetrics
-    val paint = Paint().apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
-        typeface = face
-    }
-    return (maxOf(paint.measureText("20:00"), paint.measureText(context.getString(R.string.all_day))) / metrics.density).dp + 6.dp
-}
-
-@Composable
-private fun TimelineContent(context: Context, week: Week, by: Int) {
-    val now = week.now
-    val today = now.toLocalDate()
-    val look = week.look
-    val scale = look.scale
-    val grid = open(context, "nexttodo://calendar/time/${today.plusWeeks(by.toLong())}")
-    Card {
-        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), quickAdd(context, week.switch.into, today), week.switch, by)
-        if (!week.signedIn) {
-            Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
-            return@Card
-        }
-        if (week.switch.picking) {
-            Folders(context, week.switch, scale)
-            return@Card
-        }
-        val gutter = gutter(context, scale, LocalColors.current.face(FontWeight.Bold))
-        // Heights in dp as the text in them grows, with the system's font size too, as in the month.
-        val grow = scale * context.resources.configuration.fontScale
-        // No day is picked: the grid shows all seven, and a widget redrawn opens at its list's top.
-        val month = if (by == 0) "" else context.formatDate("MMM", week.days.first())
-        Days(week, null, today, scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = Gutter(gutter, month, grid))
-        val allDay = week.days.map { d -> week.due[d].orEmpty().filter { hoursOf(it, d) == null } }
-        val timed = week.days.map { d -> week.due[d].orEmpty().mapNotNull { e -> hoursOf(e, d)?.let { e to it } } }
-        // A widget's list opens at its top, and can't be scrolled to now as the app's: from the first of `week.hours`, or
-        // earlier for what is due then, to the last, or later; with the hour now, in this week.
-        val hourNow = now.hour.takeIf { by == 0 }
-        val hours = timed.flatten().flatMap { it.second } + listOfNotNull(hourNow) + listOf(week.hours.first, week.hours.last)
-        val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
-        // Under the list, all the rest of the widget, as in the “接下来” widget.
-        Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
-            Box(GlanceModifier.fillMaxSize().clickable(grid)) {}
-            LazyColumn(GlanceModifier.fillMaxWidth()) {
-                if (allDay.any { it.isNotEmpty() }) {
-                    item {
-                        Row(GlanceModifier.fillMaxWidth().height(22.dp * grow)) {
-                            Hour(context.getString(R.string.all_day), false, gutter, grid, scale)
-                            week.days.forEachIndexed { i, d -> Cell(GlanceModifier.defaultWeight(), context, d, null, allDay[i], week.switch.into, d == today, now, scale) }
-                        }
-                    }
-                }
-                items((hours.min()..hours.max()).toList()) { hour ->
-                    Row(line.fillMaxWidth().height(40.dp * grow)) {
-                        Hour("$hour:00", hour == hourNow, gutter, grid, scale)
-                        week.days.forEachIndexed { i, d ->
-                            Cell(GlanceModifier.defaultWeight(), context, d, hour, timed[i].filter { hour in it.second }.map { it.first }, week.switch.into, d == today, now, scale)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Of `e`, listed on `day`, the hours of that day it is drawn in, as the app's time grid draws it
- * (docs/android/widgets.md#时间轴): the one it is due in; of a span within a day, those it overlaps, cut at midnight
- * where it goes on from the day before or into the next; none on the day a span ends at its midnight. Null for one
- * drawn in the row of whole days: of dates, or a span of a day or more. */
-private fun hoursOf(e: Entry, day: LocalDate): IntRange? {
-    val time = e.due.time ?: return null
-    val from = e.due.spanStart ?: return time.hour..time.hour
-    val start = from.time ?: return null
-    if (day == e.due.date && time == LocalTime.MIDNIGHT) return IntRange.EMPTY
-    if (!from.date.atTime(start).plusDays(1).isAfter(e.due.date.atTime(time))) return null
-    val minutes = if (day == e.due.date) time.hour * 60 + time.minute else 24 * 60
-    return (if (day == from.date) start.hour else 0)..(minutes - 1) / 60
-}
+private fun gutter(context: Context, labels: List<String>, scale: Float, face: Typeface) = labels.maxOf { wide(context, it, 10f * scale, face) } + 6.dp
 
 /** An hour's label, `now` in the primary colour, on the left of its row; it opens the time grid, as
  * the title does. */
@@ -204,31 +124,32 @@ private fun Hour(label: String, now: Boolean, width: Dp, grid: Action, scale: Fl
 }
 
 /** A day's `hour`, or its row of what is due that day with no time: empty, it adds to the hour, or to
- * the day, `into` the folder the widget shows; with what is due in it, a block of one opens it, of a few, the time grid on that day. */
+ * the day, `into` the folder the widget shows; with what is due in it, a block of one opens it, of a few, the time grid on that day. It is so `wide`. */
 @Composable
-private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hour: Int?, entries: List<Entry>, into: String?, today: Boolean, now: LocalDateTime, scale: Float) {
+private fun Cell(modifier: GlanceModifier, context: Context, day: DayHead, hour: Int?, block: Block?, into: String?, wide: Dp, scale: Float) {
     val colors = LocalColors.current
     // One element each, few as they are: the widget's views go to the launcher at once, which takes so much.
-    if (entries.isEmpty()) {
-        Box(modifier.background(if (today) colors.todayColumn else colors.none).fillMaxHeight().clickable(quickAdd(context, into, day, hour?.let { LocalTime.of(it, 0) }))) {}
+    if (block == null) {
+        Box(modifier.background(if (day.today) colors.todayColumn else colors.none).fillMaxHeight().clickable(quickAdd(context, into, day.date, hour?.let { LocalTime.of(it, 0) }))) {}
         return
     }
-    val one = entries.singleOrNull()
-    val (block, ground, text) = blockOf(entries.minOf { stateOf(it, now) }, one?.folder, entries.none { it.mine })
+    val (image, ground, text) = blockOf(block)
+    // How many there are, whole.
+    val (side, sp) = if (block.id != null) 4.dp to 10f * scale else 1.dp to fitting(context, block.text, 10f * scale, colors.face(FontWeight.Bold), wide - 3.dp)
     Box(
-        modifier.fillMaxHeight().background(block, colorFilter = ColorFilter.tint(ground)).padding(horizontal = 4.dp)
-            .clickable(if (one != null) open(context, "nexttodo://task/${one.id}") else open(context, "nexttodo://calendar/time/$day")),
+        modifier.fillMaxHeight().background(image, colorFilter = ColorFilter.tint(ground)).padding(horizontal = side)
+            .clickable(open(context, if (block.id != null) "nexttodo://task/${block.id}" else "nexttodo://calendar/time/${day.date}")),
         contentAlignment = Alignment.Center,
     ) {
         // With no time, a label of a line, as the app's.
-        CutText(context, one?.title ?: context.resources.getQuantityString(R.plurals.tasks, entries.size, entries.size), text, bold = one == null, lines = if (hour == null) 1 else 2, scale)
+        CutText(context, block.text, text, bold = block.id == null, lines = if (hour == null) 1 else 2, sp)
     }
 }
 
-/** `text` in a block, 10sp, centred, `lines` at most, cut where they end as the app's: Glance's `Text` ends
+/** `text` in a block, `sp` large, centred, `lines` at most, cut where they end as the app's: Glance's `Text` ends
  * what doesn't fit with “…”. A view more than a `Text`, which the few blocks afford. */
 @Composable
-private fun CutText(context: Context, text: String, color: ColorProvider, bold: Boolean, lines: Int, scale: Float) {
+private fun CutText(context: Context, text: String, color: ColorProvider, bold: Boolean, lines: Int, sp: Float) {
     val views = RemoteViews(context.packageName, R.layout.widget_cut_text)
     // In the theme's font, a serif one with no medium; bold over it.
     val face = if (LocalColors.current.font != null) "serif" else if (!bold) "sans-serif-medium" else null
@@ -239,7 +160,7 @@ private fun CutText(context: Context, text: String, color: ColorProvider, bold: 
             if (bold) setSpan(StyleSpan(Typeface.BOLD), 0, length, 0)
         },
     )
-    views.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, 10f * scale)
+    views.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, sp)
     views.setInt(R.id.text, "setMaxLines", lines)
     // As Glance colours its own: by day and by night from Android 12, before as it is now.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -254,20 +175,4 @@ private fun CutText(context: Context, text: String, color: ColorProvider, bold: 
     AndroidRemoteViews(views, GlanceModifier.fillMaxWidth())
 }
 
-class TimelineWidgetReceiver : WidgetReceiver() {
-    override val glanceAppWidget = TimelineWidget()
-
-    override fun onEnabled(context: Context) {
-        super.onEnabled(context)
-        Widget.schedule(context)
-        Agenda.placedChanged(context)
-        // The list now, which has when the next task starts, for the alarm: there may have been none.
-        Widget.started(context)
-    }
-
-    override fun onDisabled(context: Context) {
-        super.onDisabled(context)
-        Widget.unschedule(context)
-        Agenda.placedChanged(context)
-    }
-}
+class TimelineWidgetReceiver : WidgetReceiver(Kind.TIMELINE)

@@ -6,9 +6,20 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### Improvements
 
+#### Widgets and quick windows
+
+- On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.
+- The Next widget on Android updates as soon as a task falls due and at midnight, even offline.
+
 #### Accounts and sync
 
 - With a server, syncing takes less data: many changes at once come to about a sixth of what they did, and a plugin that updates a large record sends only the parts that changed.
+
+### Fixes
+
+#### Widgets and quick windows
+
+- Fixed text cut off or overlapping in small Android widgets, or with a large system font.
 
 ## 1.10.1596 · 2027-01-01
 

@@ -7,7 +7,7 @@ import org.json.JSONObject
 /** Tasks done here that a list kept still has, being from before, by the change that did each: hidden
  * from it until a list as of that change comes; by none while the change waits to be sent
  * (docs/android.md#原生发出的改动). Kept in each widget's preferences apart from its list, which
- * stays what it was as of its change: the “接下来” widgets' (`Widget`), and the others' (`Agenda`). A
+ * stays what it was as of its change (`Widget`), for the core to leave them out (`done` in crates/core/src/widgets.rs). A
  * repeating task by the time done, `<id> 2026-11-25 3` as its `Occurrence` says, as a list may already
  * have the next, handed over by the app with the change in it before it is sent; one done at no time
  * in particular, by its id alone, every time of it then. */
@@ -16,10 +16,7 @@ internal object Done {
 
     fun of(prefs: SharedPreferences) = JSONObject(prefs.getString(KEY, "{}"))
 
-    private fun key(task: String, occurrence: Occurrence?) = occurrence?.let { "$task ${it.due} ${it.completions}" } ?: task
-
-    /** Whether `done`, as `of` gives it, hides `task` at its time `occurrence`. */
-    fun hides(done: JSONObject, task: String, occurrence: Occurrence?) = done.has(task) || done.has(key(task, occurrence))
+    fun key(task: String, occurrence: Occurrence?) = occurrence?.let { "$task ${it.due} ${it.completions}" } ?: task
 
     /** Hides `task` at its time `occurrence`, done by the change `seq`, or by one not sent yet without
      * it, unless the list is as of the change `kept`, not before it. */

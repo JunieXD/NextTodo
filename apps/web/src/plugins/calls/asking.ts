@@ -7,7 +7,6 @@ import type { Op } from "../../api/types/Op";
 import type { Package } from "../../api/types/Package";
 import type { Permission } from "../../api/types/Permission";
 import type { Plugin } from "../../api/types/Plugin";
-import type { PluginId } from "../../api/types/PluginId";
 import type { RunId } from "../../api/types/RunId";
 import type { TaskId } from "../../api/types/TaskId";
 import { ApiError } from "../../api/http";
@@ -87,9 +86,9 @@ export interface Asking extends Pick<Session, "user" | "files" | "store">, Pick<
   tapped(): void;
   /** Turns down a change in the run of an action that changes nothing. */
   writing(): void;
-  /** Makes `ops`, in the plugin's name when `by`; `unnamed`: it doesn't read all the tasks, which a loop going
-   * through them would name. */
-  commit(ops: Op[], by?: PluginId, unnamed?: boolean): ReturnType<Store["commit"]>;
+  /** Makes `ops` in the plugin's name, of what it keeps too: undoing what it did for AI takes that back with the rest. `unnamed`: it
+   * doesn't read all the tasks, which a loop going through them would name. */
+  commit(ops: Op[], unnamed?: boolean): ReturnType<Store["commit"]>;
   /** Has the server make `ops`, which only it does, in the plugin's name. */
   online(ops: Op[]): Promise<Applied>;
   /** NextTodo's page at `path`, over what is open. */

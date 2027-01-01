@@ -78,6 +78,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Plugins
 
+- Fixed what a plugin had noted for itself staying behind when what AI did with it was undone.
 - Fixed a notice that a plugin "deleted" some tasks as a subscribed calendar was updated, whose "Undo" did nothing; it no longer shows.
 
 ## 1.10.1565 · 2027-01-01

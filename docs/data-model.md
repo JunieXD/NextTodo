@@ -475,7 +475,7 @@ agent 和 App 里的 AI 让插件运行的[动作](design/plugins/agent.md)：�
 | owner_id | TEXT → users | 提交改动的用户 |
 | token_id | TEXT | 提交改动的令牌；服务端自己做的改动（AI 整理）为空字符串 |
 | actor | TEXT | 来源显示名的快照：会话为空，API 令牌为令牌名，AI 整理为“AI 整理”，插件为 agent 运行动作时做的为让它运行的令牌名 |
-| plugin | TEXT，可空 | 插件用 `nt.apply` 做的改动：[插件](design/plugins/data.md) ID，由主体填 |
+| plugin | TEXT，可空 | 插件做的改动，改事项和存自己的数据都算：[插件](design/plugins/data.md) ID，由主体填 |
 | created_at | INTEGER | |
 | packed | BLOB，可空 | 提交的操作 `ops` 和实际产生的全部实体变化 `effects`（见 [API](api.md#变化)），各一行 JSON，用 zlib 压缩在一起：改前改后的内容大多相同，平常的小改动变成四成多，导入几千项的不到一成 |
 | reply | TEXT（JSON），可空 | 通过工具做的改动：工具的回复，同一个幂等键重发时原样返回 |

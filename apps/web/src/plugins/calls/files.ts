@@ -34,7 +34,7 @@ export const fileCalls = {
     if (!live()) return void dropFiles(user.id, [planned.id]);
     try {
       if (!reached()) throw unreached();
-      commit(addOps([{ id: planned.id, name: planned.name, type: planned.type, size: bytes.size }], { task_id: task }), plugin.id);
+      commit(addOps([{ id: planned.id, name: planned.name, type: planned.type, size: bytes.size }], { task_id: task }));
     } catch (e) {
       void dropFiles(user.id, [planned.id]);
       throw e;

@@ -240,7 +240,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 改动
 
-`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作（最多 1000 个，写成 JSON 不超过 8 MB），在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是插件用 `nt.apply` 做的改动的[插件](design/plugins/data.md) ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins/folders.md)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。可选的 `run` 是插件给 agent 的[动作](design/plugins/agent.md)运行时做的改动的运行 ID（同步协议的 `run` 消息的 `id`），由 App 填，要和 `plugin` 一起：来源写成插件和让它运行的令牌。运行不是这个用户的、这个插件的，或者已经结束（设备回答过）的，返回 409。
+`POST /mutations` 的请求体，也是同步协议里 `mutate` 消息的内容。一个改动包含一个或多个操作（最多 1000 个，写成 JSON 不超过 8 MB），在一个事务里全部生效或全部不生效。可选的 `today`、`time` 是发出改动的设备上的日期和时间，见[前置完成后的截止](#前置完成后的截止)；给了 `time` 就要给 `today`。可选的 `plugin` 是做这个改动的[插件](design/plugins/data.md)的 ID，由 App 填：在改动记录里写明来源，也定下谁能改[插件的文件夹](design/plugins/folders.md)。它要是这个用户装着的插件，只有登录的会话能带，API 令牌带了返回 403。插件的文件夹里，`plugin` 不是它的改动：`view` 的同只读的成员，返回 403；`hidden` 的同不存在，返回 404。可选的 `run` 是插件给 agent 的[动作](design/plugins/agent.md)运行时做的改动的运行 ID（同步协议的 `run` 消息的 `id`），由 App 填，要和 `plugin` 一起：来源写成插件和让它运行的令牌。运行不是这个用户的、这个插件的，或者已经结束（设备回答过）的，返回 409。
 
 ```json
 { "id": "<uuidv7>", "today": "2026-11-24", "time": "23:30", "ops": [

@@ -209,11 +209,11 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
   // The run of an action for an agent going on in the background: what the plugin asks for meanwhile is in it, its
   // changes made in it, and one that changes nothing changes nothing (docs/design/plugins/agent.md).
   const inRun = useRef<Run | null>(null);
-  // In the run still going: one asked for in it and made once it is over, its result in, is not.
-  const commit = (ops: Op[], signal: AbortSignal, run: Run | null, by?: PluginId, unnamed = false) => {
+  // In the plugin's name, and in the run still going: one asked for in it and made once it is over, its result in, is not.
+  const commit = (ops: Op[], signal: AbortSignal, run: Run | null, unnamed = false) => {
     if (signal.aborted) throw signal.reason;
     try {
-      const made = store.commit(ops, by, run && run === inRun.current ? run.id : undefined);
+      const made = store.commit(ops, plugin.id, run && run === inRun.current ? run.id : undefined);
       noteAsked(user.id, made.effects);
       return made;
     } catch (e) {
@@ -255,7 +255,7 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
         writing() {
           if (run && !run.changes) throw new Refused("forbidden", tr("只读的动作运行时不能修改数据"));
         },
-        commit: (ops, by, unnamed) => commit(ops, signal, run, by, unnamed),
+        commit: (ops, unnamed) => commit(ops, signal, run, unnamed),
         online: (ops) => online(ops, signal, run),
         swiped: (s) => setSwiped({ ...s, n: ++swipes.current }),
       },

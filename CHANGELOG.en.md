@@ -36,6 +36,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.
 
+### Fixes
+
+#### Plugins
+
+- Fixed a notice that a plugin "deleted" some tasks as a subscribed calendar was updated, whose "Undo" did nothing; it no longer shows.
+
 ## 1.10.1565 · 2027-01-01
 
 ### Improvements

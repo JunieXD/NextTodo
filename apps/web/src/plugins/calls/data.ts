@@ -79,8 +79,8 @@ export const dataCalls = {
     if (!read.ops.length) return;
     if (needs.has("share")) return void (await online(read.ops));
     const { id, effects } = commit(read.ops, plugin.id, !may("read") || !!limit);
-    // What the user sees go, not what goes in the plugin's hidden folders.
-    const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id)).length;
+    // What the user sees go, not what goes in the plugin's hidden folders; nor in those only it changes, which undoing leaves alone.
+    const deleted = effects.filter((e) => e.kind === "task" && !e.after && was.board.task(e.before!.id) && !was.board.viewed(e.before!.folder_id)).length;
     if (deleted) snack({ text: tr("{{actor}} 删除了 {{count}} 项", { actor: tr("插件“{{name}}”", { name: said(m.name) }), count: deleted }), action: tr("撤销"), onAction: () => undo(id) });
   },
   history: async ({ user, may, plugin }, args) => {

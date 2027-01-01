@@ -143,6 +143,8 @@
     <string name="complete">Done</string>
     <string name="snooze">Snooze</string>
     <string name="got_it">Got it</string>
+    <string name="got_it_all">Got them all</string>
+    <string name="snooze_all">Snooze all</string>
     <string name="open">Open</string>
     <string name="back">Back</string>
     <string name="close">Close</string>

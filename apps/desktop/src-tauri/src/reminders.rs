@@ -788,10 +788,31 @@ fn handle(app: &AppHandle, task: Option<&str>, at: i64, then: impl FnOnce(&mut Q
     follow(app);
 }
 
-/// “知道了”: the reminder has been seen.
+/// One on the card, as its page names it: a plugin's notification, or a reminder.
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Which {
+    Notice { key: String, made: i64 },
+    Reminder { task: Option<String>, at: i64 },
+}
+
+/// “知道了” on each of `cards`: seen, a plugin's notification without its plugin told (docs/design/plugins/runtime.md).
 #[tauri::command]
-pub fn dismiss_card(app: AppHandle, task: Option<String>, at: i64) {
-    handle(&app, task.as_deref(), at, |_, r| handled(&app, &r, None));
+pub fn dismiss_cards(app: AppHandle, state: State<Reminders>, cards: Vec<Which>) {
+    let mut queue = state.queue.lock().expect("never poisoned");
+    for card in cards {
+        match card {
+            Which::Notice { key, made } => drop(queue.notice_handled(&key, made)),
+            Which::Reminder { task, at } => {
+                if let Some(r) = queue.handled(task.as_deref(), at) {
+                    handled(&app, &r, None);
+                }
+            }
+        }
+    }
+    state.changed.notify_one();
+    queue.keep_cards();
+    follow(&app);
 }
 
 /// Tells the main window's page that `r`, a task's, was seen, or put off `until` then.
@@ -822,14 +843,20 @@ pub fn move_card(app: AppHandle, task: String, at: i64, date: String) {
     });
 }
 
-/// Puts the reminder off `until` (ms), in place of the task's put off before.
+/// Puts each of the reminders `cards`, of tasks, off `until` (ms), in place of its task's put off before.
 #[tauri::command]
-pub fn snooze_card(app: AppHandle, task: String, at: i64, until: i64) {
-    handle(&app, Some(&task), at, |queue, reminder| {
+pub fn snooze_cards(app: AppHandle, state: State<Reminders>, cards: Vec<(String, i64)>, until: i64) {
+    let mut queue = state.queue.lock().expect("never poisoned");
+    for (task, at) in cards {
+        // Gone meanwhile, as done elsewhere.
+        let Some(reminder) = queue.handled(Some(&task), at) else { continue };
         handled(&app, &reminder, Some(until));
         queue.cards.snoozed.retain(|s| s.reminder.task.as_deref() != Some(&task));
         queue.cards.snoozed.push(Snoozed { reminder, until, listed: false });
-    });
+    }
+    state.changed.notify_one();
+    queue.keep_cards();
+    follow(&app);
 }
 
 /// Opens the reminder's task in the main window, or 接下来 for a daily digest.
@@ -847,12 +874,6 @@ fn handle_notice(app: &AppHandle, key: &str, made: i64, then: impl FnOnce(Notice
     then(n);
     queue.keep_cards();
     follow(app);
-}
-
-/// “知道了” on a plugin's notification: off the card, its plugin not told (docs/design/plugins/runtime.md).
-#[tauri::command]
-pub fn dismiss_notice(app: AppHandle, key: String, made: i64) {
-    handle_notice(&app, &key, made, |_| {});
 }
 
 /// Opens the page of a plugin's notification in the main window, as a click on the notification does: the page

@@ -12,7 +12,6 @@ import {
   cardHere,
   setBadgeCounts,
   setCardShown,
-  setCardsStacked,
   setDailyDigest,
   setHideReminders,
   setRemindAgain,
@@ -20,7 +19,6 @@ import {
   defaultReminders,
   useBadgeCounts,
   useCardShown,
-  useCardsAtOnce,
   useDailyDigest,
   useHideReminders,
   useRemindAgain,
@@ -55,7 +53,6 @@ function Page({ phone }: { phone: ReturnType<typeof usePhoneReminders> }) {
   const digest = useDailyDigest();
   const again = useRemindAgain();
   const card = useCardShown();
-  const atOnce = useCardsAtOnce();
   const badge = useBadgeCounts();
   const pushed = useBuiltIn("push");
   const badges = badgesHere || !!phone?.badge;
@@ -93,16 +90,13 @@ function Page({ phone }: { phone: ReturnType<typeof usePhoneReminders> }) {
             </>
           )}
           {cardHere && (
-            <>
-              <Switch
-                label={tr("弹窗提醒")}
-                // Windows shows the notifications of installed apps only (docs/desktop.md#便携版).
-                sub={portable ? tr("到时在屏幕角落弹出卡片。便携版无系统通知，关闭后不再提醒") : tr("到时在屏幕角落弹出卡片，直到手动关闭")}
-                on={card}
-                onChange={setCardShown}
-              />
-              {card && <Switch label={tr("叠放卡片")} sub={tr("同时有多条提醒时最多显示 3 张")} on={atOnce > 1} onChange={setCardsStacked} />}
-            </>
+            <Switch
+              label={tr("弹窗提醒")}
+              // Windows shows the notifications of installed apps only (docs/desktop.md#便携版).
+              sub={portable ? tr("到时在屏幕角落弹出卡片。便携版无系统通知，关闭后不再提醒") : tr("到时在屏幕角落弹出卡片，直到手动关闭")}
+              on={card}
+              onChange={setCardShown}
+            />
           )}
           {app && (
             <Select

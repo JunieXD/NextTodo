@@ -21,7 +21,7 @@ const NOTES = "nexttodo.remindNotes";
 
 /** Calls `f` each time these settings change; returns how to stop. */
 export const onRemindSettings = (f: () => void) =>
-  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN || key === CARD || key === STACK || key === BADGE) && f());
+  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN || key === CARD || key === BADGE) && f());
 
 /** Reads what is kept under `key`, or else `none`: the same object until what is kept changes, here
  * or in another window, as React wants of what it subscribes to. */
@@ -126,13 +126,6 @@ export const cardShown = () => cardHere && localStorage.getItem(CARD) !== "off";
 
 export const setCardShown = (on: boolean) => keep(CARD, on ? null : "off");
 
-const STACK = "nexttodo.reminderCardStack";
-
-/** How many reminders the card shows at once: up to 3, stacked, unless turned off for one at a time. */
-export const cardsAtOnce = () => (localStorage.getItem(STACK) === "off" ? 1 : 3);
-
-export const setCardsStacked = (on: boolean) => keep(STACK, on ? null : "off");
-
 /** Whether the app's icon can show a number here: the apps' can, Android's where the launcher says it does, and a web
  * app put on the desktop or home screen where the browser lets it (docs/ui.md#应用图标上的数字). */
 export const badgesHere = (app !== null && app !== "android") || ("setAppBadge" in navigator && standalone());
@@ -152,5 +145,4 @@ export const useRemindNotes = () => useSyncExternalStore(onRemindSettings, remin
 export const useDailyDigest = () => useSyncExternalStore(onRemindSettings, dailyDigest);
 export const useRemindAgain = () => useSyncExternalStore(onRemindSettings, remindAgain);
 export const useCardShown = () => useSyncExternalStore(onRemindSettings, cardShown);
-export const useCardsAtOnce = () => useSyncExternalStore(onRemindSettings, cardsAtOnce);
 export const useBadgeCounts = () => useSyncExternalStore(onRemindSettings, badgeCounts);

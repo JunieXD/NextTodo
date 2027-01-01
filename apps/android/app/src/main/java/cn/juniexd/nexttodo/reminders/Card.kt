@@ -26,16 +26,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -46,8 +50,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +60,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -68,10 +74,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
@@ -101,7 +109,7 @@ import kotlinx.coroutines.withContext
  * The reminder card (docs/android/reminders.md#弹窗提醒): a window over whatever is on screen, which needs only
  * the permission to draw over other apps; an activity started from the background would need HyperOS's
  * own permission too. It takes no focus, so touches around it and the back key go to the app below.
- * One reminder or plugin's notification at a time, the others queued behind it. On the main thread.
+ * A reminder or a plugin's notification, or those come together, a row each. On the main thread.
  */
 object Card {
     private val queue = mutableStateListOf<OnCard>()
@@ -111,8 +119,8 @@ object Card {
 
     private var window: Open? = null
 
-    /** The task being done on the card: it stays its moment there, whatever comes meanwhile. */
-    private var completing: String? = null
+    /** The tasks being done on the card: each stays its moment there, whatever comes meanwhile. */
+    private val completing = mutableStateListOf<String>()
 
     /** When the card shows the reminders as of, which may wait for a start date: as of each new list,
      * past midnight say, and each time it opens. */
@@ -121,13 +129,13 @@ object Card {
     /** Changes go on after the card has gone. */
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Shows `came` on the card, behind those on it already; one of a task there takes the place of the one
+    /** Shows `came` on the card, after those on it already; one of a task there takes the place of the one
      * before, as in the notification, and so does a plugin's of the same ID. */
     fun show(context: Context, came: List<OnCard>) {
         now = LocalDateTime.now()
         for (c in came) {
             val i = queue.indexOfFirst { same(it, c) }
-            if (i < 0) queue.add(c) else if (c !is Reminder || c.task != completing) queue[i] = c
+            if (i < 0) queue.add(c) else if (c !is Reminder || c.task !in completing) queue[i] = c
         }
         if (queue.isNotEmpty() && window == null) {
             RunLog.say("the reminder card opens, ${queue.size} on it")
@@ -154,51 +162,9 @@ object Card {
         view.setViewTreeSavedStateRegistryOwner(owner)
         view.setContent {
             NextTodoTheme {
-                val first = queue.firstOrNull() ?: return@NextTodoTheme
-                AnimatedContent(first, contentKey = ::keyOf, transitionSpec = { swap() }, label = "reminder") { c ->
-                    when (c) {
-                        is Reminders.Notice -> NoticeCard(
-                            c,
-                            more = queue.size - 1,
-                            close = ::close,
-                            open = { url ->
-                                openNotice(context, url)
-                                close()
-                            },
-                            dismiss = {
-                                Reminders.dismiss(context, c)
-                                next(c)
-                            },
-                        )
-                        is Reminder -> ReminderCard(
-                            c,
-                            now,
-                            more = queue.size - 1,
-                            snoozeFirst = false,
-                            close = ::close,
-                            open = {
-                                openTask(context, c.task)
-                                close()
-                            },
-                            complete = {
-                                completing = c.task
-                                complete(context, c)
-                            },
-                            snooze = {
-                                snooze(context, c, it)
-                                next(c)
-                            },
-                            move = {
-                                move(context, c)
-                                next(c)
-                            }.takeIf { c.completable },
-                            dismiss = {
-                                dismiss(context, c)
-                                next(c)
-                            },
-                            next = { next(c) },
-                        )
-                    }
+                if (queue.isEmpty()) return@NextTodoTheme
+                AnimatedContent(queue.singleOrNull(), contentKey = { it?.let(::keyOf) }, transitionSpec = { swap() }, label = "reminder") { one ->
+                    CardSurface { if (one == null) Several(context) else One(context, one, Place.Alone(::close)) }
                 }
             }
         }
@@ -215,9 +181,105 @@ object Card {
         window = Open(view, owner, Reminders.watch(context) { retain(context) })
     }
 
+    /** `c` in its `place` on the card. */
+    @Composable
+    private fun One(context: Context, c: OnCard, place: Place) = when (c) {
+        is Reminders.Notice -> NoticeContent(
+            c,
+            place,
+            open = { url ->
+                openNotice(context, url)
+                close()
+            },
+            dismiss = {
+                Reminders.dismiss(context, c)
+                next(c)
+            },
+        )
+        is Reminder -> ReminderContent(
+            c,
+            now,
+            c.task in completing,
+            place,
+            open = {
+                openTask(context, c.task)
+                close()
+            },
+            complete = {
+                completing += c.task
+                complete(context, c)
+                background.launch(Dispatchers.Main) {
+                    delay(LINGER_MS)
+                    next(c)
+                }
+            },
+            snooze = {
+                snooze(context, c, it)
+                next(c)
+            },
+            move = {
+                move(context, c)
+                next(c)
+            }.takeIf { c.completable },
+            dismiss = {
+                dismiss(context, c)
+                next(c)
+            },
+        )
+    }
+
+    /** Those come together, a row each, one at a time opened; how many above, and what is done with all of them below. */
+    @Composable
+    private fun ColumnScope.Several(context: Context) {
+        var opened by remember { mutableStateOf<String?>(null) }
+        var snoozing by remember { mutableStateOf(false) }
+        val tasks = queue.filterIsInstance<Reminder>()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (snoozing) IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+            Text(
+                if (snoozing) stringResource(R.string.snooze_all) else pluralStringResource(R.plurals.reminders_together, queue.size, queue.size),
+                Modifier.weight(1f).padding(start = if (snoozing) 4.dp else 12.dp),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            CloseButton(::close)
+        }
+        // Half the screen's at most, the others scrolled to; less where what is below needs the room, on a phone on its side say.
+        val half = (LocalConfiguration.current.screenHeightDp / 2).dp
+        Column(Modifier.weight(1f, fill = false).padding(end = 4.dp).heightIn(max = half).verticalScroll(rememberScrollState())) {
+            for (c in queue) key(keyOf(c)) { One(context, c, Place.Row(opened == keyOf(c) && !snoozing) { opened = keyOf(c) }) }
+        }
+        HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 12.dp, end = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        AnimatedContent(snoozing, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "all") { s ->
+            if (s) {
+                SnoozeOptions(
+                    { until ->
+                        snoozing = false
+                        // One done just now goes by itself.
+                        for (r in tasks.filter { it.task !in completing }) {
+                            snooze(context, r, until)
+                            next(r)
+                        }
+                    },
+                    null,
+                )
+                return@AnimatedContent
+            }
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+                TextButton({
+                    for (c in queue.toList()) if (c is Reminder) dismiss(context, c) else if (c is Reminders.Notice) Reminders.dismiss(context, c)
+                    close()
+                }) { Text(stringResource(R.string.got_it_all)) }
+                Spacer(Modifier.weight(1f))
+                if (tasks.size > 1) FilledTonalButton({ snoozing = true }) { Text(stringResource(R.string.snooze_all)) }
+            }
+        }
+    }
+
     private fun next(c: OnCard) {
         queue.removeAll { same(it, c) }
-        completing = null
+        if (c is Reminder) completing -= c.task
         if (queue.isEmpty()) close()
     }
 
@@ -233,7 +295,7 @@ object Card {
                 is Reminder -> {
                     // Of the same time: the next may have a reminder at the same moment.
                     val r = Reminders.shown(context, c.task, c.at)?.takeIf { it.occurrence == c.occurrence }
-                    if (r != null) queue[i] = r else if (c.task != completing) queue.removeAt(i)
+                    if (r != null) queue[i] = r else if (c.task !in completing) queue.removeAt(i)
                 }
                 is Reminders.Notice -> {
                     val n = Reminders.notice(context, c.key, c.made)
@@ -252,7 +314,7 @@ object Card {
         open.unwatch()
         window = null
         queue.clear()
-        completing = null
+        completing.clear()
     }
 
     /** Puts `r` off `until` (ms), on the user's other devices too. */
@@ -325,7 +387,7 @@ class SnoozeActivity : ComponentActivity() {
         val task = uri.lastPathSegment!!
         var r by mutableStateOf(Reminders.notified(this, task)?.let { Reminders.shown(this, task, it) } ?: return finish())
         var now by mutableStateOf(LocalDateTime.now())
-        var completing = false
+        var completing by mutableStateOf(false)
         // As the card: gone once done, deleted, moved or put off meanwhile, from the notification say;
         // shown as it is now otherwise.
         unwatch = Reminders.watch(this) {
@@ -335,34 +397,39 @@ class SnoozeActivity : ComponentActivity() {
         }
         setContent {
             NextTodoTheme {
-                ReminderCard(
-                    r,
-                    now,
-                    more = 0,
-                    snoozeFirst = true,
-                    close = ::finish,
-                    open = {
-                        Card.openTask(this, r.task)
-                        finish()
-                    },
-                    complete = {
-                        completing = true
-                        Card.complete(applicationContext, r)
-                    },
-                    snooze = {
-                        Card.snooze(applicationContext, r, it)
-                        finish()
-                    },
-                    move = {
-                        Card.move(applicationContext, r)
-                        finish()
-                    }.takeIf { r.completable },
-                    dismiss = {
-                        Card.dismiss(applicationContext, r)
-                        finish()
-                    },
-                    next = ::finish,
-                )
+                CardSurface {
+                    ReminderContent(
+                        r,
+                        now,
+                        completing,
+                        Place.Alone(::finish),
+                        snoozeFirst = true,
+                        open = {
+                            Card.openTask(this@SnoozeActivity, r.task)
+                            finish()
+                        },
+                        complete = {
+                            completing = true
+                            Card.complete(applicationContext, r)
+                            lifecycleScope.launch {
+                                delay(LINGER_MS)
+                                finish()
+                            }
+                        },
+                        snooze = {
+                            Card.snooze(applicationContext, r, it)
+                            finish()
+                        },
+                        move = {
+                            Card.move(applicationContext, r)
+                            finish()
+                        }.takeIf { r.completable },
+                        dismiss = {
+                            Card.dismiss(applicationContext, r)
+                            finish()
+                        },
+                    )
+                }
             }
         }
         // After the content: a floating window takes its size from the theme until then.
@@ -391,125 +458,154 @@ private const val LINGER_MS = 1200L
 private fun <S> AnimatedContentTransitionScope<S>.swap(): ContentTransform =
     fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) using SizeTransform { _, _ -> snap() }
 
-/** The card for `r` as of `now`, `more` behind it: “完成” or, for one that waits, “打开”, and “稍后提醒”,
- * whose options it can open at (`snoozeFirst`), with `move` below them should its task be one to move.
- * `close` takes the card away, `dismiss` the reminder and its notification, `next` goes on to the next. */
+/** Where something is on the card: alone, with the × that `close`s it; or a row among several, `opened` by a `press`, what can be done
+ * with it then below it. */
+private sealed interface Place {
+    class Alone(val close: () -> Unit) : Place
+
+    class Row(val opened: Boolean, val press: () -> Unit) : Place
+}
+
 @Composable
-private fun ReminderCard(
+private fun CardSurface(content: @Composable ColumnScope.() -> Unit) = Surface(
+    Modifier.fillMaxWidth().padding(12.dp),
+    shape = RoundedCornerShape(28.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shadowElevation = 6.dp,
+) { Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 16.dp), content = content) }
+
+@Composable
+private fun CloseButton(close: () -> Unit) = IconButton(close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
+
+/** What is in `place`: its `lead`, `text`, which `open`s it, but for a row not opened yet, and below them, once it is, its `buttons`. */
+@Composable
+private fun Placed(place: Place, lead: @Composable () -> Unit, text: @Composable ColumnScope.() -> Unit, open: () -> Unit, buttons: @Composable () -> Unit) {
+    val opened = place !is Place.Row || place.opened
+    val ground by animateColorAsState(if (place is Place.Row && opened) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent, label = "row")
+    Column(if (place is Place.Row) Modifier.clip(RoundedCornerShape(16.dp)).background(ground) else Modifier) {
+        Row(verticalAlignment = Alignment.Top) {
+            lead()
+            Column(
+                Modifier.weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = if (place is Place.Row && !opened) place.press else open)
+                    .padding(horizontal = 4.dp, vertical = if (place is Place.Row) 6.dp else 10.dp),
+                content = text,
+            )
+            if (place is Place.Alone) CloseButton(place.close)
+        }
+        if (!opened) return@Column
+        Spacer(Modifier.height(if (place is Place.Row) 4.dp else 12.dp))
+        buttons()
+        if (place is Place.Row) Spacer(Modifier.height(12.dp))
+    }
+}
+
+/** The size of a title, smaller in a row. */
+private val Place.title get() = if (this is Place.Row) 15.sp else 17.sp
+
+/** `r` in its `place` on the card, as of `now`, or `done` there: “完成” or, for one that waits, “打开”, and “稍后提醒”,
+ * whose options it can open at (`snoozeFirst`), with `move` below them should its task be one to move.
+ * `dismiss` lets the reminder and its notification go. */
+@Composable
+private fun ReminderContent(
     r: Reminder,
     now: LocalDateTime,
-    more: Int,
-    snoozeFirst: Boolean,
-    close: () -> Unit,
+    done: Boolean,
+    place: Place,
+    snoozeFirst: Boolean = false,
     open: () -> Unit,
     complete: () -> Unit,
     snooze: (until: Long) -> Unit,
     move: (() -> Unit)?,
     dismiss: () -> Unit,
-    next: () -> Unit,
 ) {
-    var snoozing by remember { mutableStateOf(snoozeFirst) }
-    var done by remember { mutableStateOf(false) }
+    val opened = place !is Place.Row || place.opened
+    // A row opened again starts from its buttons.
+    var snoozing by remember(opened) { mutableStateOf(snoozeFirst) }
     val ready = r.ready(now)
     val titleColor by animateColorAsState(if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface, label = "title")
-    val completing = {
-        done = true
-        complete()
-    }
-    LaunchedEffect(done) {
-        if (!done) return@LaunchedEffect
-        delay(LINGER_MS)
-        next()
-    }
-    Surface(
-        Modifier.fillMaxWidth().padding(12.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Crossfade(snoozing, label = "lead") { s ->
-                    if (s) {
-                        IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
-                    } else if (ready) {
-                        // As in the app's lists, the circle ticks it off.
-                        val label = stringResource(R.string.complete)
-                        IconButton(completing, Modifier.semantics { contentDescription = label }, enabled = !done) { Check(true, done, Modifier) }
-                    } else {
-                        Check(false, done, Modifier.padding(12.dp))
-                    }
-                }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open).padding(horizontal = 4.dp, vertical = 10.dp)) {
-                    Text(
-                        r.title,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        color = titleColor,
-                        textDecoration = if (done) TextDecoration.LineThrough else null,
-                    )
-                    Text(r.meta(LocalContext.current, now), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    r.note?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                }
-                if (more > 0) Text(pluralStringResource(R.plurals.more, more, more), Modifier.padding(top = 14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
-            }
-            Spacer(Modifier.height(12.dp))
-            // The card grows or shrinks to what takes the place of what was there.
-            AnimatedContent(snoozing, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "actions") { s ->
+    Placed(
+        place,
+        lead = {
+            Crossfade(snoozing, label = "lead") { s ->
                 if (s) {
-                    SnoozeOptions(snooze, move)
-                    return@AnimatedContent
+                    IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                } else if (ready) {
+                    // As in the app's lists, the circle ticks it off.
+                    val label = stringResource(R.string.complete)
+                    IconButton(complete, Modifier.semantics { contentDescription = label }, enabled = !done) { Check(true, done, Modifier) }
+                } else {
+                    Check(false, done, Modifier.padding(12.dp))
                 }
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    TextButton(dismiss, enabled = !done) { Text(stringResource(R.string.got_it)) }
-                    Spacer(Modifier.weight(1f))
-                    FilledTonalButton({ snoozing = true }, enabled = !done) { Text(stringResource(R.string.snooze)) }
-                    if (ready) {
-                        Button(completing, enabled = !done) { Text(stringResource(R.string.complete)) }
-                    } else {
-                        Button(open) { Text(stringResource(R.string.open)) }
-                    }
+            }
+        },
+        text = {
+            Text(
+                r.title,
+                fontSize = place.title,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = titleColor,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            )
+            Text(r.meta(LocalContext.current, now), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (opened) r.note?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        },
+        open,
+    ) {
+        // The card grows or shrinks to what takes the place of what was there.
+        AnimatedContent(snoozing, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "actions") { s ->
+            if (s) {
+                SnoozeOptions(snooze, move)
+                return@AnimatedContent
+            }
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
+                TextButton(dismiss, enabled = !done) { Text(stringResource(R.string.got_it)) }
+                Spacer(Modifier.weight(1f))
+                FilledTonalButton({ snoozing = true }, enabled = !done) { Text(stringResource(R.string.snooze)) }
+                if (ready) {
+                    Button(complete, enabled = !done) { Text(stringResource(R.string.complete)) }
+                } else {
+                    Button(open) { Text(stringResource(R.string.open)) }
                 }
             }
         }
     }
 }
 
-/** The card for plugin notification `n`, `more` behind it: whose it is and what it says, “知道了”, and its buttons
+/** Plugin notification `n` in its `place` on the card: whose it is and what it says, “知道了”, and its buttons
  * or “打开”. `open` opens its page by the address it or a button has, as the notification does; `dismiss` lets it
- * go; `close` takes the card away. Buttons as long as the plugin wrote them end in an ellipsis. */
+ * go. Buttons as long as the plugin wrote them end in an ellipsis. */
 @Composable
-private fun NoticeCard(n: Reminders.Notice, more: Int, close: () -> Unit, open: (url: String) -> Unit, dismiss: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().padding(12.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
-    ) {
-        Column(Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { open(n.open) }.padding(horizontal = 4.dp, vertical = 10.dp)) {
-                    n.from?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    Text(n.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
-                    if (n.body.isNotEmpty()) Text(n.body, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
-                if (more > 0) Text(pluralStringResource(R.plurals.more, more, more), Modifier.padding(top = 14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
+private fun NoticeContent(n: Reminders.Notice, place: Place, open: (url: String) -> Unit, dismiss: () -> Unit) {
+    val row = place is Place.Row
+    val said = @Composable { text: String, size: TextUnit, lines: Int -> Text(text, fontSize = size, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = lines, overflow = TextOverflow.Ellipsis) }
+    Placed(
+        place,
+        lead = { if (row) Icon(painterResource(R.drawable.ic_puzzle), null, Modifier.padding(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+        text = {
+            if (!row) n.from?.let { said(it, 12.sp, 1) }
+            Text(n.title, fontSize = place.title, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+            if (place is Place.Row && !place.opened) {
+                listOfNotNull(n.from, n.body.ifEmpty { null }).joinToString(" · ").ifEmpty { null }?.let { said(it, 13.sp, 1) }
+            } else {
+                if (row) n.from?.let { said(it, 13.sp, 1) }
+                if (n.body.isNotEmpty()) said(n.body, 13.sp, 3)
             }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
-                TextButton(dismiss) { Text(stringResource(R.string.got_it)) }
-                Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    val actions = n.actions?.let { a -> (0 until a.length()).map(a::getJSONObject) }.orEmpty()
-                    if (actions.isEmpty()) Button({ open(n.open) }) { Text(stringResource(R.string.open)) }
-                    for ((i, a) in actions.withIndex()) {
-                        val label = @Composable { Text(a.getString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                        val tap = { open(a.getString("open")) }
-                        if (i == actions.lastIndex) Button(tap, Modifier.weight(1f, fill = false)) { label() } else FilledTonalButton(tap, Modifier.weight(1f, fill = false)) { label() }
-                    }
+        },
+        open = { open(n.open) },
+    ) {
+        Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
+            TextButton(dismiss) { Text(stringResource(R.string.got_it)) }
+            Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp, Alignment.End)) {
+                val actions = n.actions?.let { a -> (0 until a.length()).map(a::getJSONObject) }.orEmpty()
+                if (actions.isEmpty()) Button({ open(n.open) }) { Text(stringResource(R.string.open)) }
+                for ((i, a) in actions.withIndex()) {
+                    val label = @Composable { Text(a.getString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    val tap = { open(a.getString("open")) }
+                    if (i == actions.lastIndex) Button(tap, Modifier.weight(1f, fill = false)) { label() } else FilledTonalButton(tap, Modifier.weight(1f, fill = false)) { label() }
                 }
             }
         }

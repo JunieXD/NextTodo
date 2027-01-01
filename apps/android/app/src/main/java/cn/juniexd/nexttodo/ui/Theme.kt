@@ -30,13 +30,15 @@ fun NextTodoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable ()
         darkColorScheme(
             primary = p.primary, onPrimary = p.onPrimary, secondaryContainer = p.secondaryContainer, onSecondaryContainer = p.onSecondaryContainer,
             surface = p.surface, onSurface = p.onSurface, onSurfaceVariant = p.onSurfaceVariant, surfaceContainer = p.surfaceContainer,
-            surfaceContainerHigh = p.surfaceHigh, outline = p.outline, error = p.error,
+            surfaceContainerHigh = p.surfaceHigh, surfaceContainerHighest = p.surfaceHighest, outline = p.outline, outlineVariant = p.divider,
+            error = p.error,
         )
     } else {
         lightColorScheme(
             primary = p.primary, onPrimary = p.onPrimary, secondaryContainer = p.secondaryContainer, onSecondaryContainer = p.onSecondaryContainer,
             surface = p.surface, onSurface = p.onSurface, onSurfaceVariant = p.onSurfaceVariant, surfaceContainer = p.surfaceContainer,
-            surfaceContainerHigh = p.surfaceHigh, outline = p.outline, error = p.error,
+            surfaceContainerHigh = p.surfaceHigh, surfaceContainerHighest = p.surfaceHighest, outline = p.outline, outlineVariant = p.divider,
+            error = p.error,
         )
     }
     val type = Typography()

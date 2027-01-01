@@ -119,6 +119,8 @@
     <string name="complete">完成</string>
     <string name="snooze">稍后提醒</string>
     <string name="got_it">知道了</string>
+    <string name="got_it_all">全部知道了</string>
+    <string name="snooze_all">全部稍后提醒</string>
     <string name="open">打开</string>
     <string name="back">返回</string>
     <string name="close">关闭</string>

@@ -169,16 +169,16 @@
 /* Linux and Windows 10 draw no shadow around it: a border a whole pixel wide marks its edge. */
 :is(.linux, .windows10) .panel { border-radius: 12px; border: 1px solid var(--outline-variant); }
 /* ---------- the desktop app's reminder card (docs/desktop.md#弹窗提醒) ---------- */
-/* The window is as high as the cards and clear around them, as the widget's, 12 wider each way: room for
-   their shadow, and their margin from the screen's edges (src-tauri/src/card.rs). Stacked, the newest,
-   first, is nearest the corner: the bottom on Windows, the top on macOS; scrolled there from the start. */
+/* The window is as high as the card and clear around it, as the widget's, 12 wider each way: room for
+   its shadow, and its margin from the screen's edges (src-tauri/src/card.rs). */
 :root.in-reminder-card, .in-reminder-card body { background: transparent; }
 /* Higher than the screen, a scroll bar too: the wheel may not reach a window other than the one in use. */
-.reminder-cards { display: flex; flex-direction: column-reverse; max-height: 100vh; overflow: hidden auto; scrollbar-width: thin; }
+.reminder-cards { max-height: 100vh; overflow: hidden auto; }
+/* Seen where a mouse has no other way to tell there is more, without Windows' white track. */
+.reminder-cards, .rc-list { scrollbar-width: thin; scrollbar-color: var(--outline) transparent; }
 /* As wide as the window whether a scroll bar shows or not, which goes over the margin: its height, which the
    window is made, stays the same. */
-.reminder-stack { flex: none; width: 100vw; display: flex; flex-direction: column-reverse; gap: 8px; padding: 12px; }
-.macos :is(.reminder-cards, .reminder-stack) { flex-direction: column; }
+.reminder-room { width: 100vw; padding: 12px; }
 .reminder-card { padding: 8px 8px 16px 12px; overflow: hidden; border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--surface-low); box-shadow: 0 2px 8px rgb(0 0 0 / .22); }
 .macos .reminder-card { border-width: .5px; }
 .rc-head { display: flex; align-items: flex-start; gap: 4px; }
@@ -197,7 +197,6 @@
 /* Its buttons, as long as the plugin wrote them, end in “…” rather than go past the card, as on Android. */
 .rc-buttons > .text-btn { flex: none; }
 .rc-buttons > button:not(.text-btn) { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.rc-more { font-size: 13px; line-height: 44px; color: var(--on-surface-variant); white-space: nowrap; }
 .rc-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-right: 8px; }
 .rc-gap { flex: 1; }
 .rc-snooze { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding: 0 8px 0 4px; }
@@ -211,10 +210,28 @@
 /* Another reminder after the first slides in from the right; on the same one, what takes the place of what
    was there fades in: the snooze choices, the circle and the back button. The card is as high as it at once. */
 .rc-next > * { animation: page-forth .3s var(--ease); }
+.rc-turned > * { animation: fade .2s var(--ease); }
 .reminder-card .rc-swap { animation: fade .2s var(--ease); }
 /* Put off: said in place of the buttons, as long as one done stays ticked. */
 .rc-later { display: flex; align-items: center; gap: 8px; min-height: 40px; margin: 12px 0 0; padding: 0 8px 0 10px; font-size: 15px; color: var(--on-surface-variant); }
 .rc-later svg { color: var(--primary); }
+/* Several come together, a row each, the one pressed with its buttons below it; how many above, and what is done with all of them below.
+   About seven show, the others scroll; fewer on a screen without the room. */
+.reminder-card.several { display: flex; flex-direction: column; max-height: calc(100vh - 24px); padding: 6px 8px 14px; }
+.several > :not(.rc-list) { flex: none; }
+.rc-count { flex: 1; padding-inline-start: 10px; font-size: 17px; line-height: 44px; font-weight: 600; }
+.rc-list { min-height: 0; max-height: 384px; overflow: hidden auto; }
+.rc-rows { display: flow-root; }
+.rc-row { border-radius: 12px; }
+.rc-row.open { margin-block: 4px; padding-bottom: 12px; background: var(--surface-container); }
+.rc-row .rc-check { height: 40px; color: var(--on-surface-variant); }
+.rc-row .rc-text { padding-block: 8px; gap: 0; }
+.rc-row .rc-title { font-size: 15px; }
+.rc-row .rc-later { min-height: 0; gap: 4px; margin: 0; padding: 0; font-size: 13px; }
+.rc-row .rc-actions, .rc-row .rc-snooze { margin-top: 6px; }
+.rc-row .rc-actions:not(.rc-buttons) { padding-inline-start: 34px; }
+.rc-all { margin-top: 8px; border-top: 1px solid var(--outline-variant); }
+.rc-all .rc-actions { margin-top: 12px; }
 /* The desktop widget (docs/desktop.md#桌面小组件): a card in the colour and opacity chosen (widget.ts),
    its lists and fields clear on it, in its text colour. Menus and dialogs keep the theme's. */
 .in-widget, .in-widget body { background: transparent; }

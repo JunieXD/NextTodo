@@ -20,6 +20,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A folder can be made at the foot of the folder picker while adding or moving tasks, and is picked at once.
 
+#### Reminders
+
+- Reminders that come at once share one card, a line each: tap one to deal with it alone, or all of them with "Got them all" and "Snooze all". So it is on Android and on computers, whose "Stack cards" setting is gone, no longer needed.
+
 #### Appearance
 
 - On phones, swiping right across a page opens the sidebar.

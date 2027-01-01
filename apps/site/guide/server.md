@@ -452,10 +452,10 @@ docker compose pull && docker compose up -d
 
 它们和服务器在同一块盘上，要真正算备份，得放到别处：
 
-- **上传到网盘**：在“设置 → 服务器 → 备份 → 上传到网盘”里填 WebDAV 或 S3 网盘，填法同[借网盘同步](./local#drive)，文件夹要是空的或新的。之后每天快照后，把快照和新增的附件传上去；“保留”选网盘里留几份快照（7、30 或 90 份），“立即上传”马上传一份现在的。
+- **上传到网盘**：在“设置 → 服务器 → 备份 → 上传到网盘”里填 WebDAV 或 S3 网盘，填法同[借网盘同步](./local#drive)，文件夹要是空的或新的。之后每天快照后，把快照和新增的附件传上去；“保留”选网盘里留几份快照（7、30 或 90 份），“立即上传”马上传一份现在的。快照里有所有人的数据和几处密码，建议打开“加密网盘中的备份”：设一个密码，存好恢复码，两样都要放在服务器以外的地方，服务器坏了要靠它们打开备份。已经在上传的，打开加密时要在“更多选项”里换一个文件夹名。
 - **自己复制**：把 `data/snapshots/` 和 `data/files/` 定期复制到别处，`data` 只有 root 进得去，用 `sudo` 复制。
 
-从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)；从网盘恢复时，先把要用的快照下载到 `data/snapshots/`，网盘里 `files/` 的文件下载到 `data/files/`。
+从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)；从网盘恢复时，先把要用的快照下载到 `data/snapshots/`，网盘里 `files/` 的文件下载到 `data/files/`；加密了的，把整个文件夹下载到 `data/from-drive/`，运行 `docker compose run --rm nexttodo decrypt /data/from-drive`，输入密码或恢复码，它会解密后放到这两处。
 
 每个用户也可以在设置里导出自己的数据，用来搬到本机或别的服务器，见[搬到服务器和搬回本机](./local#move)；它不能代替整台服务器的备份。
 

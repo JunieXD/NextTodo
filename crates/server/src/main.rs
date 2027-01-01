@@ -12,7 +12,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, local, push, qq, settings, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, VERSION, accounts, app, auth, db, local, push, qq, settings, snapshots, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The arguments stay as they are: a version downloaded from the settings is run with the ones the
@@ -39,6 +39,9 @@ enum Command {
     },
     /// Replace the database with a snapshot, the server stopped; the data replaced is kept beside it
     Restore { snapshot: PathBuf },
+    /// Decrypt the folder a server uploaded to a drive, downloaded whole, into the data directory: its snapshots and the attachments'
+    /// files; asks for the password or the recovery code, or reads it from stdin
+    Decrypt { folder: PathBuf },
     /// Create an administrator account; asks for the password, or reads it from stdin
     CreateAdmin {
         username: String,
@@ -163,6 +166,12 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+        Command::Decrypt { folder } => {
+            let _lock = lock(&cli.data, false)?;
+            let (snapshots, files) = snapshots::decrypt(&folder, &cli.data, &ask_once(tr!("密码或恢复码："))?)?;
+            println!("{}", tr!("已解密 {{snapshots}} 份快照和 {{files}} 个附件", snapshots = snapshots, files = files));
+            Ok(())
+        }
         Command::CreateAdmin { username, display_name } => {
             let _lock = lock(&cli.data, false)?;
             let state = AppState::new(Db::open(&db)?, Clock::system(), Files::new(cli.data.join(files::DIR)));
@@ -229,17 +238,22 @@ fn lock(data: &Path, alone: bool) -> anyhow::Result<File> {
     }
 }
 
-/// Asks twice on a terminal; reads one line when the password is piped in (scripts, `docker exec -i`).
-fn read_password() -> anyhow::Result<String> {
-    if !std::io::stdin().is_terminal() {
-        let mut line = String::new();
-        if std::io::stdin().read_line(&mut line)? == 0 {
-            anyhow::bail!(tr!("未读到密码：在终端里用 docker exec 运行时须加 -it"));
-        }
-        return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
+/// Asks for a secret on a terminal as `what`; reads one line when it is piped in (scripts, `docker exec -i`).
+fn ask_once(what: String) -> anyhow::Result<String> {
+    if std::io::stdin().is_terminal() {
+        return Ok(rpassword::prompt_password(what)?);
     }
-    let password = rpassword::prompt_password(tr!("密码："))?;
-    if rpassword::prompt_password(tr!("再输入一次："))? != password {
+    let mut line = String::new();
+    if std::io::stdin().read_line(&mut line)? == 0 {
+        anyhow::bail!(tr!("未读到密码：在终端里用 docker exec 运行时须加 -it"));
+    }
+    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
+}
+
+/// As `ask_once`, twice on a terminal.
+fn read_password() -> anyhow::Result<String> {
+    let password = ask_once(tr!("密码："))?;
+    if std::io::stdin().is_terminal() && ask_once(tr!("再输入一次："))? != password {
         anyhow::bail!(tr!("两次输入的密码不一致"));
     }
     Ok(password)

@@ -16,6 +16,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Phones can join by QR code: open "Sync through a cloud drive → Add a device" on a device that syncs and scan the code with the phone, with none of the drive's settings to fill in.
 - An Android phone can let other devices connect too: turn it on in "Settings → Local mode", open the phone's address in a computer's browser and enter the pairing code for the full web version, the data staying on the phone, with no server or cloud drive; apps on other phones and computers can connect as well.
 
+#### Server
+
+- Backups uploaded to a cloud drive can be encrypted: turn on "Encrypt the backups on the drive" with the upload, set a password and save the recovery code, and the drive's provider can't read what's in them. If it is uploading already, encryption needs another folder. To restore, decrypt them with `nexttodo-server decrypt`.
+
 ### Improvements
 
 #### Tasks

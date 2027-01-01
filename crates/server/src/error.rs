@@ -149,6 +149,12 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "encrypted", tr!("该文件夹中的数据已加密，请输入密码或恢复码"))
     }
 
+    /// What is uploaded to the drive, which was found fit, is to be encrypted, and nothing says with what yet
+    /// (docs/deploy.md#上传到网盘).
+    pub fn encryption_needed() -> Self {
+        Self::new(StatusCode::CONFLICT, "encryption_needed", tr!("请为网盘中的备份设置密码"))
+    }
+
     /// `left` can't be written into the drive now: stopping syncing anyway leaves it on this device alone, which is asked first
     /// (docs/local/drive.md#停止).
     pub fn not_in_drive(left: &str) -> Self {

@@ -341,6 +341,7 @@ pub fn app(state: AppState) -> Router {
             "/admin/snapshots/upload",
             post(snapshots::post_upload).put(snapshots::put_upload).patch(snapshots::patch_upload).delete(snapshots::delete_upload),
         )
+        .route("/admin/snapshots/upload/encryption", axum::routing::patch(snapshots::patch_encryption))
         .route("/sync", get(ws::sync))
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))

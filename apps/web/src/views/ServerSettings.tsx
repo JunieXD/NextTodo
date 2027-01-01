@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, serverUrl } from "../api/http";
 import type { Account } from "../api/types/Account";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
+import type { DriveEncryption } from "../api/types/DriveEncryption";
 import type { Invite } from "../api/types/Invite";
 import type { MailboxTested } from "../api/types/MailboxTested";
 import type { QqBotSettings } from "../api/types/QqBotSettings";
@@ -30,6 +31,7 @@ import { Help } from "../ui/help";
 import { Icon, Trash2 } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { newer } from "../updates";
+import { EncryptPanels, type Words, useSecrets } from "./DriveEncryption";
 import { type FieldError, driveHost, useDriveFields } from "./DriveFields";
 import { Avatar } from "./share";
 import { BETWEEN, tr } from "../i18n";
@@ -166,6 +168,7 @@ function Backups() {
       {open === "upload" && (
         <UploadEditor
           shown={upload?.drive}
+          encrypted={!!upload?.encrypted}
           onSaved={changed}
           onStopped={() => changed({ ...snapshots, upload: null })}
           onClose={() => setOpen(null)}
@@ -175,10 +178,24 @@ function Backups() {
   );
 }
 
+/** Of the backups a server has on a drive. */
+const BACKUP_WORDS = (): Words => ({
+  title: tr("加密网盘中的备份"),
+  about: tr("加密后，网盘服务商也无法查看备份的内容。恢复备份时须输入密码，请保存在服务器以外的位置。"),
+  code: tr("忘记密码时用于恢复备份。仅显示这一次，请保存到密码管理器或另行记录"),
+  risk: tr("如服务器损坏，且无密码和恢复码，任何人均无法打开网盘中的备份。"),
+  changed: tr("保存后，旧密码随即失效。"),
+});
+
 /** Turns uploading to a drive on, or reaches the drive `shown` anew, its password or key given again, or
- * another; or stops it. */
-function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConfigView | undefined; onSaved(s: Snapshots): void; onStopped(): void; onClose(): void }) {
+ * another; or stops it. What it has there is `encrypted`, or is to be. */
+function UploadEditor({ shown, encrypted, onSaved, onStopped, onClose }: { shown: DriveConfigView | undefined; encrypted: boolean; onSaved(s: Snapshots): void; onStopped(): void; onClose(): void }) {
   const { confirm, snack } = useFeedback();
+  const [encrypts, setEncrypts] = useState(encrypted);
+  /** Asking for what is to open it. */
+  const [asking, setAsking] = useState(false);
+  const words = BACKUP_WORDS();
+  const { rows, panel } = useSecrets(words, (to) => api("PATCH", "/admin/snapshots/upload/encryption", to), onClose);
   const [busy, setBusy] = useState<"save" | "stop" | null>(null);
   const [error, setError] = useState<FieldError | null>(null);
   // A folder's name with neither Chinese nor a space, which some drives and the scripts at them trip on.
@@ -195,12 +212,19 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
       setBusy(null);
     }
   };
+  const put = async (encryption?: DriveEncryption) => {
+    onSaved(await api<Snapshots>("PUT", "/admin/snapshots/upload", { drive: drive.config, encrypted: encrypts, encryption } satisfies UploadTo));
+    onClose();
+  };
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    void run("save", async () => {
-      onSaved(await api<Snapshots>("PUT", "/admin/snapshots/upload", { drive: drive.config } satisfies UploadTo));
-      onClose();
-    });
+    void run("save", () =>
+      put().catch((e: unknown) => {
+        // The drive will do: a password is thought of for it now.
+        if (!(e instanceof ApiError && e.code === "encryption_needed")) throw e;
+        setAsking(true);
+      }),
+    );
   };
   const stop = async () => {
     if (!(await confirm({ title: tr("停止上传到网盘？"), body: tr("网盘中已上传的快照和附件将保留。"), ok: tr("停止上传"), danger: true }))) return;
@@ -212,6 +236,8 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
     });
   };
   const form = useId();
+  if (panel) return panel;
+  if (asking) return <EncryptPanels words={words} onDone={put} onBack={() => setAsking(false)} onClose={onClose} />;
   return (
     <Modal
       title={tr("上传到网盘")}
@@ -242,6 +268,10 @@ function UploadEditor({ shown, onSaved, onStopped, onClose }: { shown: DriveConf
         {drive.kinds}
         {drive.fields}
       </form>
+      <div className="group">
+        <Switch label={words.title} sub={tr("网盘服务商也无法查看其中的内容")} on={encrypts} onChange={setEncrypts} />
+        {encrypted && encrypts && rows}
+      </div>
     </Modal>
   );
 }

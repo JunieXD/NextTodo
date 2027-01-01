@@ -16,4 +16,8 @@ uploaded: number | null,
 /**
  * Why the one after failed.
  */
-failed: string | null, uploading: boolean, };
+failed: string | null, uploading: boolean, 
+/**
+ * Whether what goes there is encrypted.
+ */
+encrypted: boolean, };

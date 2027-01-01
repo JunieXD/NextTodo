@@ -452,10 +452,10 @@ If `NEXTTODO_IMAGE` in `.env` pins a version, change its version number to the n
 
 They're on the same disk as the server; to make a real backup, keep them somewhere else:
 
-- **Upload to a cloud drive**: in "Settings → Server → Backup → Upload to a cloud drive", fill in a WebDAV or S3 drive as for [syncing through a cloud drive](./local#drive), with an empty or new folder. From then on, after each daily snapshot, the snapshot and new attachments go up; "Keep" sets how many snapshots the drive keeps (7, 30 or 90), and "Upload now" sends one of the data as it is now.
+- **Upload to a cloud drive**: in "Settings → Server → Backup → Upload to a cloud drive", fill in a WebDAV or S3 drive as for [syncing through a cloud drive](./local#drive), with an empty or new folder. From then on, after each daily snapshot, the snapshot and new attachments go up; "Keep" sets how many snapshots the drive keeps (7, 30 or 90), and "Upload now" sends one of the data as it is now. The snapshots hold everyone's data and a few passwords, so better turn on "Encrypt the backups on the drive": set a password and save the recovery code, both somewhere other than the server, as they are what opens the backups once the server is gone. If it is uploading already, turning encryption on needs another folder name, under "More options".
 - **Copy them yourself**: copy `data/snapshots/` and `data/files/` elsewhere regularly, with `sudo`: only root can get into `data`.
 
-How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese); to restore from the drive, first download the snapshot you want into `data/snapshots/`, and the drive's `files/` into `data/files/`.
+How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese); to restore from the drive, first download the snapshot you want into `data/snapshots/`, and the drive's `files/` into `data/files/`. If they're encrypted, download the whole folder into `data/from-drive/` and run `docker compose run --rm nexttodo decrypt /data/from-drive`: given the password or the recovery code, it decrypts them into both places.
 
 Each user can also export their own data in the settings, to move it to a device or another server; see [Moving to a server and back](./local#move). It's no substitute for backing up the whole server.
 

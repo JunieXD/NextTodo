@@ -19,6 +19,8 @@ import { type SettingsSection, addPluginUrl, channelUrl, pluginSettingsUrl, plug
 import { ABOUT, type BuiltInPlugin, installedName } from "./plugin-switches";
 
 export const SettingsPage = later(() => import("./Settings").then((m) => m.SettingsPage));
+/** Beside the title of the change log's page. */
+export const LogMenu = later(() => import("./Log").then((m) => m.LogMenu));
 
 const TITLES: Record<SettingsSection, string> = {
   account: tr("账号"),

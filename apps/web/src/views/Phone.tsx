@@ -37,7 +37,7 @@ import { EditFilterButton, FilterButton, FilterNote } from "./filter";
 import { QuickAdd } from "./quick-add";
 import { type PagedFilter, pageLine, readyIn, takesNew, useFilter, useListedBy, waitingIn } from "../next-filter";
 import { addedAt, attachmentsAt, byItem, folderPageAt, folderUrl, searchUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
-import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
+import { LogMenu, type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
 import { UnsentNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
@@ -464,6 +464,11 @@ function SettingsScreen({ at, anim, onSignOut }: { at: SettingsAt; anim: string;
     <Screen title={title} up={up ? { to: up[0], label: up[1] } : undefined} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
+        {at.section === "log" && (
+          <span className="hero-actions">
+            <LogMenu />
+          </span>
+        )}
       </div>
       <SettingsPage at={at} onSignOut={onSignOut} />
     </Screen>

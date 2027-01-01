@@ -1,7 +1,7 @@
-use crate::common::{TestApp, id};
+use crate::common::{LOG_KEPT_MS, TestApp, id};
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use nexttodo_server::{MUTATION_RETENTION_MS, auth, db};
+use nexttodo_server::{auth, log};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
@@ -464,9 +464,8 @@ async fn changes_since_and_resync_after_pruning() {
     assert_eq!(newer["changes"].as_array().unwrap().len(), 1);
     assert_eq!(newer["seq"], all["seq"]);
 
-    t.advance(MUTATION_RETENTION_MS + 1);
-    let cutoff = t.state.clock.now() - MUTATION_RETENTION_MS;
-    t.state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await.unwrap();
+    t.advance(LOG_KEPT_MS + 1);
+    t.prune_log().await;
     let stale = t.call("GET", "/changes?since=0", Some(&s), None).await;
     assert_eq!((stale.status, stale.body["code"].as_str()), (StatusCode::GONE, Some("resync")));
     let current = t.call("GET", &format!("/changes?since={}", all["seq"]), Some(&s), None).await;
@@ -483,9 +482,8 @@ async fn old_mutations_are_recognised_after_pruning() {
     let old = json!({ "id": id(), "ops": [{ "op": "task.update", "id": a, "title": "旧编辑" }] });
     let first = t.call("POST", "/mutations", Some(&s), Some(old.clone())).await.body;
 
-    t.advance(MUTATION_RETENTION_MS + 1);
-    let cutoff = t.state.clock.now() - MUTATION_RETENTION_MS;
-    t.state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await.unwrap();
+    t.advance(LOG_KEPT_MS + 1);
+    t.prune_log().await;
     t.mutate(&s, json!([{ "op": "task.update", "id": a, "title": "最新编辑" }])).await;
 
     let again = t.call("POST", "/mutations", Some(&s), Some(old)).await;
@@ -501,7 +499,7 @@ async fn the_log_is_cut_at_a_seq_that_only_moves_forward() {
     let first = t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "一" }])).await.body["seq"].as_i64().unwrap();
     t.advance(-10);
     t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "二" }])).await;
-    let prune = |cutoff: i64| t.state.db.call(move |c| Ok(db::prune(c, cutoff)?));
+    let prune = |before: i64| t.state.db.call(move |c| Ok(log::prune(c, before + LOG_KEPT_MS)?));
 
     let now = t.state.clock.now();
     prune(now + 5).await.unwrap();

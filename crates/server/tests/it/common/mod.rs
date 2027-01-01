@@ -14,10 +14,13 @@ use nexttodo_server::mail::Mail;
 use nexttodo_server::snapshots::Daily;
 #[cfg(unix)]
 use nexttodo_server::upgrade::Upgrade;
-use nexttodo_server::{AppState, Clock, Db, app, auth};
+use nexttodo_server::{AppState, Clock, Db, app, auth, log};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
+
+/// How long the log is kept unless set otherwise.
+pub const LOG_KEPT_MS: i64 = 90 * 24 * 3600 * 1000;
 
 pub struct TestApp {
     pub app: Router,
@@ -153,6 +156,12 @@ impl TestApp {
         let code = self.call("POST", "/invites", Some(admin), None).await.body["code"].as_str().unwrap().to_owned();
         let reg = json!({ "invite": code, "username": username, "password": "password123", "display_name": username, "device": "手机" });
         self.call("POST", "/auth/register", None, Some(reg)).await.body["secret"].as_str().unwrap().to_owned()
+    }
+
+    /// Clears of the log what is past its days, as is done once a day.
+    pub async fn prune_log(&self) {
+        let now = self.state.clock.now();
+        self.state.db.call(move |c| Ok(log::prune(c, now)?)).await.unwrap();
     }
 
     pub async fn mutate(&self, secret: &str, ops: Value) -> Reply {

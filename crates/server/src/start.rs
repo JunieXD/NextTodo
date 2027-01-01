@@ -26,7 +26,7 @@ use crate::error::ApiError;
 use crate::files::{self, Files};
 #[cfg(not(target_family = "wasm"))]
 use crate::github::GitHub;
-use crate::{AppState, MUTATION_RETENTION_MS, attachments, auth, db};
+use crate::{AppState, attachments, auth, db, log};
 #[cfg(not(target_family = "wasm"))]
 use crate::{Clock, Db, plugins::counts::Counts, snapshots::Daily};
 
@@ -109,9 +109,9 @@ async fn daily(state: AppState) {
     let mut tick = crate::rt::interval(Duration::from_secs(24 * 3600));
     loop {
         tick.tick().await;
-        let cutoff = state.clock.now() - MUTATION_RETENTION_MS;
+        let now = state.clock.now();
         // a failure is already logged by the error conversion
-        if let Ok(cleared) = state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await {
+        if let Ok(cleared) = state.db.call(move |c| Ok(log::prune(c, now)?)).await {
             tracing::info!(cleared, "pruned mutation log");
         }
         let (now, hub, local) = (state.clock.now(), state.hub.clone(), state.local.is_some());
@@ -136,6 +136,7 @@ async fn daily(state: AppState) {
                 }
             }
         }
+        let _ = state.db.call(|c| Ok(db::shrink(c)?)).await;
         #[cfg(not(target_family = "wasm"))]
         if let Some(daily) = &state.snapshots {
             crate::snapshots::take(&state, daily).await;

@@ -373,13 +373,13 @@ impl Cx<'_> {
         if before.as_ref() == Some(&after) {
             return Ok(());
         }
-        store::put_plugin(self.c, self.user, before.as_ref(), &after, self.now)?;
+        store::put_plugin(self.c, self.user, before.as_ref(), &after)?;
         self.push_own(Effect::Plugin, before, after);
         Ok(())
     }
 
     pub(super) fn delete_plugin(&mut self, p: Plugin) -> Result<(), ApiError> {
-        store::delete_plugin(self.c, self.user, &p, self.now)?;
+        store::delete_plugin(self.c, self.user, &p)?;
         self.push(Effect::Plugin(Change::Deleted(p)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }

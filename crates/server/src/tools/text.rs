@@ -197,6 +197,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let words = |v: bool| if v { tr!("开") } else { tr!("关") };
     let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
+    let log_days = u16::from(p.log_days.unwrap_or_default());
     // A folder fixed and since deleted, archived, no longer shared or out of the folder tree: nothing goes there.
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| !b.in_tree(id)));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
@@ -287,6 +288,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("节假日的地区：{{region}}", region = p.region().name()),
         tr!("所有事项显示倒数日：{{on}}", on = words(p.countdown_all == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
+        tr!("改动记录保留：{{count}} 天", count = log_days),
         tr!(
             "一串结束前保留在原处：{{place}}",
             place = match KeepChains::from(p.keep_chains) {
@@ -330,6 +332,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "holiday_region": p.region(),
         "countdown_all": p.countdown_all == Some(true),
         "keep_done": keep_done,
+        "log_days": log_days,
         "keep_chains": KeepChains::from(p.keep_chains),
         "rest_repeats": p.rest_repeats == Some(true),
         "add_to": add_to,

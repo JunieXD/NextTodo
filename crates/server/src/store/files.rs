@@ -112,10 +112,10 @@ pub(super) fn in_use(c: &Connection, file: FileId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// A plugin's package no longer kept: nor one to install as downloaded from GitHub, so that a request to
-/// install it made while it was offered, put in after the blocklist had it dropped, is refused.
-pub(super) fn unused(c: &Connection, file: FileId, now: i64) -> rusqlite::Result<()> {
-    c.execute("UPDATE files SET unused_at = ?2, release = NULL WHERE id = ?1", params![file, now])?;
+/// A plugin's package no longer kept, cleared next: undoing leaves plugins as they are. Nor one to install as downloaded from
+/// GitHub, so that a request to install it made while it was offered, put in after the blocklist had it dropped, is refused.
+pub(super) fn unused(c: &Connection, file: FileId) -> rusqlite::Result<()> {
+    c.execute("UPDATE files SET unused_at = 0, release = NULL WHERE id = ?1", [file])?;
     Ok(())
 }
 

@@ -28,6 +28,7 @@ export function prefsSet(cx: Cx, op: OpOf<"prefs.set">) {
     task_colors: to(was.task_colors, op.task_colors),
     countdown_all: to(to(was.countdown_all, op.countdown), op.countdown_all),
     keep_done: to(was.keep_done, op.keep_done),
+    log_days: to(was.log_days, op.log_days),
     keep_chains: to(was.keep_chains, op.keep_chains),
     rest_repeats: to(was.rest_repeats, op.rest_repeats),
     add_to: to(was.add_to, op.add_to),

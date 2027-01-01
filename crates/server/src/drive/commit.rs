@@ -76,7 +76,7 @@ use crate::ai::settings::Synced;
 /// job may tidy some tasks alone, `tasks`, and none is left for tidying any more, `to_tidy`.
 /// 41: a plugin's badge may say something else of each time of a repeating task, `times`; its card, something else from some
 /// times on, `later`, and the tasks it is of, `tasks`; and the choices of its theme's options may give `empty`, `header` and `icons`.
-/// 42: the account's settings have `time_grid_hours`.
+/// 42: the account's settings have `time_grid_hours` and `log_days`; a commit may clear the log, `clear_log`.
 pub(crate) const FORMAT: i64 = 42;
 
 /// The first format whose items are packed.
@@ -124,6 +124,15 @@ pub(crate) enum Item {
     /// None as they are cleared.
     AiSettings(Option<Synced>),
     Purge(Vec<Cleared>),
+    /// The log there is by then is cleared (docs/design/history.md#保留和清理).
+    ClearLog(LogCleared),
+}
+
+/// A clearing of the log, which takes a number as a change does: its id, and when.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct LogCleared {
+    pub id: MutationId,
+    pub at: i64,
 }
 
 impl Item {
@@ -131,7 +140,7 @@ impl Item {
     pub(crate) fn attached(&self) -> impl Iterator<Item = FileId> + '_ {
         let effects = match self {
             Item::Mutation(m) => m.effects.as_slice(),
-            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) => &[],
+            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::ClearLog(_) => &[],
         };
         effects.iter().flat_map(|e| match e {
             Effect::Attachment(Change::Created(a)) => vec![a.file],

@@ -22,6 +22,7 @@ pub mod ical;
 #[cfg(feature = "lan")]
 pub mod lan;
 pub mod local;
+pub mod log;
 #[cfg(not(target_family = "wasm"))]
 pub mod log_file;
 #[cfg(feature = "mail")]
@@ -94,9 +95,6 @@ use nexttodo_core::model::Language;
 use nexttodo_core::ops::MAX_BYTES;
 use nexttodo_core::tr;
 pub use rt::{spawn, spawn_blocking};
-
-/// How long the mutation log is kept.
-pub const MUTATION_RETENTION_MS: i64 = 90 * 24 * 3600 * 1000;
 
 /// Milliseconds since the Unix epoch; replaceable so that tests control time.
 #[derive(Clone)]
@@ -308,6 +306,7 @@ pub fn app(state: AppState) -> Router {
         .route("/snapshot", get(sync::snapshot))
         .route("/changes", get(sync::changes))
         .route("/mutations", post(sync::mutate).layer(DefaultBodyLimit::max(MAX_BYTES)))
+        .route("/log", get(log::get).delete(log::delete))
         .route("/reminders", post(reminders::device))
         .route("/plugins/check", post(plugins::check))
         .route("/plugins/manifest", post(plugins::manifest))

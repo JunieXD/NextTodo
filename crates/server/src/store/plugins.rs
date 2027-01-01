@@ -72,7 +72,7 @@ pub fn set_plugin(c: &Connection, owner: &str, b: BuiltIn, on: Enabled) -> rusql
     if before.as_ref() == Some(&after) {
         return Ok(None);
     }
-    put_plugin(c, owner, before.as_ref(), &after, 0)?;
+    put_plugin(c, owner, before.as_ref(), &after)?;
     Ok(Some(match before {
         Some(before) => Change::Updated { before, after },
         None => Change::Created(after),
@@ -85,12 +85,12 @@ fn plugin_files(p: Option<&Plugin>) -> HashSet<FileId> {
 }
 
 /// Puts plugin `after` in place of `before`: the files of the packages it keeps are in use, those only
-/// `before` kept no longer from `now` on.
-pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &Plugin, now: i64) -> rusqlite::Result<()> {
+/// `before` kept no longer.
+pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &Plugin) -> rusqlite::Result<()> {
     put(c, "plugins", "owner_id, id", owner, after)?;
     let (was, is) = (plugin_files(before), plugin_files(Some(after)));
     for &f in was.difference(&is) {
-        unused(c, f, now)?;
+        unused(c, f)?;
     }
     for &f in is.difference(&was) {
         in_use(c, f)?;
@@ -98,12 +98,12 @@ pub fn put_plugin(c: &Connection, owner: &str, before: Option<&Plugin>, after: &
     Ok(())
 }
 
-/// Deletes plugin `p`: the files of its packages are unused from `now` on.
-pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin, now: i64) -> rusqlite::Result<()> {
+/// Deletes plugin `p`, the files of its packages no longer kept.
+pub fn delete_plugin(c: &Connection, owner: &str, p: &Plugin) -> rusqlite::Result<()> {
     c.execute("DELETE FROM plugins WHERE owner_id = ?1 AND id = ?2", params![owner, p.id])?;
     // What agents asked of it goes too: none of it runs when it comes back.
     c.execute("DELETE FROM plugin_runs WHERE owner_id = ?1 AND plugin_id = ?2", params![owner, p.id])?;
-    plugin_files(Some(p)).into_iter().try_for_each(|f| unused(c, f, now))
+    plugin_files(Some(p)).into_iter().try_for_each(|f| unused(c, f))
 }
 
 /// Whether plugin `plugin` keeps anything, installed or removed with its data kept: data, or hidden

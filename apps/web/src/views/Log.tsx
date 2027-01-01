@@ -6,20 +6,24 @@
 import { Archive, ArchiveRestore, ArrowRight, Ban, Check, type LucideIcon, Pause, Pencil, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "wouter";
-import { api } from "../api/http";
+import { ApiError, api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
+import type { LogDays } from "../api/types/LogDays";
 import type { LogItem } from "../api/types/LogItem";
+import type { LogSize } from "../api/types/LogSize";
 import { dateOf, formatMoment, isoDate, isoTime, upperFirst } from "../domain/dates";
-import { useSession, useView } from "../session";
+import { usePrefs, useSession, useSetPrefs, useView } from "../session";
 import { Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { useNow } from "../ui/hooks";
-import { Downward, Icon, Plus, Repeat, Search, Trash2, Undo2 } from "../ui/icons";
+import { Clock, Downward, Icon, Plus, Repeat, Search, Trash2, Undo2 } from "../ui/icons";
+import { MenuButton } from "../ui/menu";
+import { sizeLabel } from "./attachments";
 import { type LogGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { LookValue } from "./folder-look";
-import { tr } from "../i18n";
+import { sentences, tr } from "../i18n";
 
 const PAGE = 50;
 
@@ -43,6 +47,60 @@ const same = <T extends Of>(a: T | null | undefined, b: Of): a is T => a?.delete
 
 const page = ({ deleted, query }: Of, before?: number) => log({ limit: PAGE, deleted, ...(query && { query }), before });
 
+const KEPT: LogDays = 90;
+const keptFor = (days: LogDays) => (days === 365 ? tr("1 年") : tr("{{count}} 天", { count: days, context: "kept" }));
+
+/** What the log takes, in bytes, as the server last told the page, for the menu beside its title too; null from an older one, which has it
+ * for `KEPT` days and can't clear it. */
+let logSize: number | null | undefined;
+const watchers = new Set<() => void>();
+const watch = (f: () => void) => {
+  watchers.add(f);
+  return () => void watchers.delete(f);
+};
+const tell = (size: number | null) => {
+  logSize = size;
+  for (const f of watchers) f();
+};
+const useLogSize = () => useSyncExternalStore(watch, () => logSize);
+
+/** For how long the log is kept, and clearing it (docs/ui/history.md): beside the page's title. */
+export function LogMenu() {
+  const { snack, confirm } = useFeedback();
+  const { board } = useView();
+  const setPrefs = useSetPrefs();
+  const kept = usePrefs().log_days ?? KEPT;
+  if (useLogSize() === null) return null;
+  const keep = async (days: LogDays) => {
+    const body = tr("更早的改动记录将在一天内清理，之后不能再撤销，已删除的事项、文件夹和附件也无法找回。");
+    const ok = tr("仅保留 {{time}}", { time: keptFor(days) });
+    if (days < kept && !(await confirm({ title: tr("改动记录仅保留 {{time}}？", { time: keptFor(days) }), body, ok, danger: true }))) return;
+    setPrefs({ log_days: days === KEPT ? null : days });
+  };
+  const clear = async () => {
+    const body = sentences([
+      tr("清理后，之前的改动不能再撤销，已删除的事项、文件夹和附件也无法找回。"),
+      ...(board.snapshot.shares.length ? [tr("共享文件夹中，其他人的改动记录不受影响。")] : []),
+    ]);
+    if (!(await confirm({ title: tr("清理改动记录？"), body, ok: tr("清理"), danger: true }))) return;
+    // The page fetches it again as the data is downloaded anew, which clearing has every device do.
+    await api("DELETE", "/log").then(
+      () => snack(tr("已清理改动记录")),
+      (e: unknown) => snack(forUser(tr("清理改动记录"), e)),
+    );
+  };
+  const times = ([7, 30, 90, 180, 365] satisfies LogDays[]).map((days) => ({ icon: Clock, label: keptFor(days), checked: days === kept, onSelect: () => void keep(days) }));
+  return (
+    <MenuButton
+      label={tr("更多")}
+      items={[
+        { icon: Clock, label: tr("保留时间"), hint: keptFor(kept), items: times },
+        { icon: Trash2, label: tr("清理改动记录…"), danger: true, onSelect: () => void clear() },
+      ]}
+    />
+  );
+}
+
 /** The address may ask for what was deleted alone, searched for `q` (`deletedUrl`). */
 export function LogPage() {
   const { store } = useSession();
@@ -51,6 +109,8 @@ export function LogPage() {
   const now = useNow();
   const { board } = useView();
   const closed = useClosedGroups(board.me);
+  const days = usePrefs().log_days ?? KEPT;
+  const size = useLogSize();
   const [params] = useSearchParams();
   const [deleted, setDeleted] = useState(params.has("deleted"));
   const [typed, setTyped] = useState(params.get("q") ?? "");
@@ -119,6 +179,13 @@ export function LogPage() {
       },
     );
   }, [deleted, query, seq, tries]);
+  useEffect(() => {
+    api<LogSize>("GET", "/log").then(
+      ({ size }) => tell(size),
+      // Not said meanwhile where it can't be asked: the list says why.
+      (e: unknown) => e instanceof ApiError && e.status === 404 && tell(null),
+    );
+  }, [seq, tries]);
 
   const loadMore = (list: LogBatch[]) => {
     const at = asked.current;
@@ -212,14 +279,14 @@ export function LogPage() {
         !recent.length && (
           <p className="empty">
             {query
-              ? tr("90 天内未找到符合“{{query}}”的改动。", { query })
+              ? tr("{{days}} 天内未找到符合“{{query}}”的改动。", { days, query })
               : hidden
                 ? deleted
                   ? tr("7 天内暂无删除")
                   : tr("7 天内暂无改动")
                 : deleted
-                  ? tr("90 天内暂无删除")
-                  : tr("90 天内暂无改动")}
+                  ? tr("{{days}} 天内暂无删除", { days })
+                  : tr("{{days}} 天内暂无改动", { days })}
           </p>
         )
       )}
@@ -280,7 +347,9 @@ export function LogPage() {
           </button>
         )
       )}
-      {current && !hidden && !shown.more && shown.batches.length > 0 && <p className="group-note">{tr("改动记录保留 90 天")}</p>}
+      {current && !hidden && !shown.more && shown.batches.length > 0 && (
+        <p className="group-note">{size ? tr("改动记录保留 {{time}}，占用 {{size}}", { time: keptFor(days), size: sizeLabel(size) }) : tr("改动记录保留 {{time}}", { time: keptFor(days) })}</p>
+      )}
       {open !== null && (
         <LogDetail
           key={open}

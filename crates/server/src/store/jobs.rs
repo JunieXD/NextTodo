@@ -66,8 +66,8 @@ pub fn load_job(c: &Connection, owner: &str, id: AiJobId) -> rusqlite::Result<Op
 pub fn postponements(c: &Connection, user: &str) -> rusqlite::Result<Vec<(TaskId, i64, Date, Date)>> {
     c.prepare(
         "SELECT json_extract(e.value, '$.after.id'), m.created_at, json_extract(e.value, '$.before.due.date'), json_extract(e.value, '$.after.due.date')
-         FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
-         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND json_extract(e.value, '$.kind') = 'task'
+         FROM deliveries d JOIN log m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
+         WHERE d.user_id = ?1 AND json_extract(e.value, '$.kind') = 'task'
            AND json_extract(e.value, '$.after.due.date') > json_extract(e.value, '$.before.due.date')
            AND json_extract(e.value, '$.before.due.repeat') IS NULL AND json_extract(e.value, '$.after.due.repeat') IS NULL
          ORDER BY d.seq",

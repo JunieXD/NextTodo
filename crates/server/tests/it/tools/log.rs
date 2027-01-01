@@ -1,11 +1,10 @@
 //! The log of changes, read as each batch was, and undone.
 
 use axum::http::StatusCode;
-use nexttodo_server::{MUTATION_RETENTION_MS, db};
 use serde_json::{Value, json};
 
 use super::text;
-use crate::common::{self, TestApp};
+use crate::common::{self, LOG_KEPT_MS, TestApp};
 
 #[tokio::test]
 async fn the_log_reads_each_batch_with_the_folders_of_its_time() {
@@ -511,14 +510,13 @@ async fn an_undo_heads_with_what_it_takes_back() {
         (h["kind"].as_str(), h["title"].as_str(), h["detail"].as_str()),
         (Some("undo"), Some("撤销：完成 3 项"), Some("甲、乙、丙"))
     );
-    t.advance(MUTATION_RETENTION_MS);
+    t.advance(LOG_KEPT_MS);
     t.ok(&s, "undo", json!({ "batch": undo })).await;
     assert_eq!(head().await["title"], "撤销：重新打开 3 项");
 
     // As it is still once what it undid is kept no longer.
     t.advance(1);
-    let cutoff = t.state.clock.now() - MUTATION_RETENTION_MS;
-    t.state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await.unwrap();
+    t.prune_log().await;
     let log = t.ok(&s, "log", json!({})).await["data"].clone();
     assert_eq!((log.as_array().unwrap().len(), &log[0]["head"]["title"]), (1, &json!("撤销：重新打开 3 项")));
 }

@@ -17,16 +17,22 @@ use tower::ServiceExt;
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::AppState;
 use crate::auth::Auth;
 use crate::drive::Route;
 use crate::error::{ApiError, Json};
 use crate::files::{Files, Part, ReceiveError};
 use crate::store::{self, StoredFile};
-use crate::{AppState, MUTATION_RETENTION_MS};
 
-/// How long a file no attachment uses is kept: as long as a change that deleted its attachment can
-/// be undone.
-const UNUSED_KEPT_MS: i64 = MUTATION_RETENTION_MS;
+/// How long a file uploaded and never attached is kept.
+const UNUSED_KEPT_MS: i64 = 90 * 24 * 3600 * 1000;
+/// Which files nothing can need any more, those never attached unused since before `?1`: an attachment's once no change that took it,
+/// which undoing brings it back from, is kept by anyone. The last to, made at that very moment, tells most; the whole log, read only
+/// where that one is gone, whether an earlier one is there still. In the log of older versions an attachment's one file goes by its id.
+pub(crate) const GONE: &str = "(unused_at = 0 OR iif(old_of IS NULL, unused_at < ?1,
+    unused_at NOT IN (SELECT created_at FROM mutations WHERE packed IS NOT NULL)
+    AND id NOT IN (SELECT coalesce(e.value ->> '$.before.file', e.value ->> '$.before.id') FROM log m, json_each(m.effects) e
+                   WHERE e.value ->> '$.kind' = 'attachment' AND e.value ->> '$.before' IS NOT NULL)))";
 /// What an upload cut short or a server stopped left behind is cleared after this, well past any
 /// upload still going on.
 const STRAY_AGE: Duration = Duration::from_secs(24 * 3600);
@@ -227,18 +233,17 @@ pub(crate) fn encode(s: &str) -> String {
     out
 }
 
-/// Files no attachment has used since before this are cleared: undoing can't need them any more.
+/// Files uploaded before this and never attached are cleared.
 pub fn unused_before(now: i64) -> i64 {
     now - UNUSED_KEPT_MS
 }
 
-/// Deletes the files no attachment has used for as long as undoing could need them, and what
-/// uploads cut short and stops left behind. Holding the database all along, so that nothing is
+/// Deletes the files nothing can need any more, and what uploads cut short and stops left behind. Holding the database all along, so that nothing is
 /// attached, restored or published meanwhile. Returns how many of each went.
 pub fn clear(c: &mut Connection, files: &Files, now: i64) -> Result<(usize, usize), ApiError> {
     let tx = c.transaction()?;
     let expired: Vec<FileId> = tx
-        .prepare("DELETE FROM files WHERE unused_at < ?1 RETURNING id")?
+        .prepare(&format!("DELETE FROM files WHERE {GONE} RETURNING id"))?
         .query_map([unused_before(now)], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
     tx.commit()?;

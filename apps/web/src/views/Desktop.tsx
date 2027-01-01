@@ -31,7 +31,7 @@ import { type Levels, levelNames } from "../plugins/shown";
 import { said } from "./plugin-switches";
 import { type PagedFilter, pageLine, takesNew, useListedBy } from "../next-filter";
 import { addedAt, attachmentsAt, folderPageAt, folderUrl, settingsUrl, useRevealRequest, useSelection } from "./nav";
-import { type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
+import { LogMenu, type SettingsAt, SettingsPage, settingsHead, useSettingsAt } from "./settings-pages";
 import { ArchivedNote } from "./archived";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
@@ -438,6 +438,13 @@ function SettingsMain({ at, onSignOut }: { at: SettingsAt; onSignOut(): void }) 
             <Icon of={Back} size={16} />
             {up[1]}
           </Link>
+        )
+      }
+      actions={
+        at.section === "log" && (
+          <div className="head-actions">
+            <LogMenu />
+          </div>
         )
       }
       narrow="settings"

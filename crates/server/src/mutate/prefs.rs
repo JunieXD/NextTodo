@@ -27,6 +27,7 @@ impl Cx<'_> {
             countdown,
             countdown_all,
             keep_done,
+            log_days,
             keep_chains,
             rest_repeats,
             add_to,
@@ -66,6 +67,7 @@ impl Cx<'_> {
         set(&mut p.countdown_all, countdown, *if_unset);
         set(&mut p.countdown_all, countdown_all, *if_unset);
         set(&mut p.keep_done, keep_done, *if_unset);
+        set(&mut p.log_days, log_days, *if_unset);
         set(&mut p.keep_chains, keep_chains, *if_unset);
         set(&mut p.rest_repeats, rest_repeats, *if_unset);
         set(&mut p.add_to, add_to, *if_unset);

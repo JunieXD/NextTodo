@@ -753,14 +753,17 @@ async fn undoing_a_time_done_again_as_an_earlier_version_kept_it_brings_the_reco
     t.state
         .db
         .call(move |c| {
-            let effects: String = c.query_row("SELECT effects FROM mutations WHERE seq = ?1", [again], |r| r.get(0))?;
+            let effects: String = c.query_row("SELECT effects FROM log WHERE seq = ?1", [again], |r| r.get(0))?;
             let mut effects: Vec<Value> = serde_json::from_str(&effects).unwrap();
             let task = effects[0]["after"]["id"].clone();
             let record = |done: &str| json!({ "task_id": task, "due": "2026-11-13", "done": done });
             effects.truncate(1);
             effects.push(json!({ "kind": "completion", "before": record("2026-11-12"), "after": null }));
             effects.push(json!({ "kind": "completion", "before": null, "after": record("2026-11-13") }));
-            c.execute("UPDATE mutations SET effects = ?1 WHERE seq = ?2", rusqlite::params![Value::from(effects).to_string(), again])?;
+            c.execute(
+                "UPDATE mutations SET packed = packed(ops_in(packed), ?1) WHERE seq = ?2",
+                rusqlite::params![Value::from(effects).to_string(), again],
+            )?;
             c.execute("DELETE FROM completions WHERE again = 0", [])?;
             c.execute("UPDATE completions SET again = 0", [])?;
             Ok(())

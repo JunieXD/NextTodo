@@ -68,6 +68,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub keep_done: Option<KeepDone>,
+    /// For how many days the change log keeps what is done (docs/design/history.md); 90 unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub log_days: Option<LogDays>,
     /// Whether ended tasks linked by dependencies, directly or through others, to one not ended stay in place until all
     /// of them have ended (docs/ui/settings.md): in folders and “接下来”, or nowhere; by default in folders alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -220,6 +224,7 @@ impl Prefs {
             task_colors: self.task_colors.or(backup.task_colors),
             countdown_all: self.countdown_all.or(backup.countdown_all),
             keep_done: self.keep_done.or(backup.keep_done),
+            log_days: self.log_days.or(backup.log_days),
             keep_chains: self.keep_chains.or(backup.keep_chains),
             rest_repeats: self.rest_repeats.or(backup.rest_repeats),
             add_to: self.add_to.or(backup.add_to),
@@ -354,6 +359,36 @@ impl TryFrom<u8> for KeepDone {
 impl From<KeepDone> for u8 {
     fn from(k: KeepDone) -> u8 {
         k.0
+    }
+}
+
+/// For how many days the change log keeps what is done, and with it what undoing brings back: a week, one, three or six months, or a year.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "u16", into = "u16")]
+#[ts(export, type = "7 | 30 | 90 | 180 | 365")]
+pub struct LogDays(u16);
+
+impl LogDays {
+    pub const ALL: [LogDays; 5] = [LogDays(7), LogDays(30), LogDays(90), LogDays(180), LogDays(365)];
+}
+
+impl Default for LogDays {
+    fn default() -> Self {
+        LogDays(90)
+    }
+}
+
+impl TryFrom<u16> for LogDays {
+    type Error = String;
+
+    fn try_from(n: u16) -> Result<Self, Self::Error> {
+        Self::ALL.into_iter().find(|d| d.0 == n).ok_or_else(|| tr!("改动记录的保留天数须为 7、30、90、180 或 365"))
+    }
+}
+
+impl From<LogDays> for u16 {
+    fn from(d: LogDays) -> u16 {
+        d.0
     }
 }
 

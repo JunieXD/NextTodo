@@ -86,7 +86,7 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     tx.execute(
         "UPDATE files SET owner_id = taken.owner_id
          FROM (SELECT json_extract(e.value, '$.before.id') AS id, m.owner_id, max(m.seq)
-               FROM mutations m, json_each(m.effects) e
+               FROM log m, json_each(m.effects) e
                WHERE m.owner_id != ?1 AND json_extract(e.value, '$.kind') = 'attachment' AND json_extract(e.value, '$.after') IS NULL
                GROUP BY 1) AS taken
          WHERE files.old_of = taken.id AND files.owner_id = ?1 AND files.id NOT IN (SELECT file_id FROM attachments)",

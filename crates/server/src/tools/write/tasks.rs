@@ -365,7 +365,7 @@ pub fn dep_remove(w: &WriteCx, a: DepArgs) -> Result<Write, ApiError> {
 pub fn undo(w: &WriteCx, a: UndoArgs) -> Result<Write, ApiError> {
     let mutation: MutationId =
         w.c.query_row(
-            "SELECT m.id FROM deliveries d JOIN mutations m ON m.seq = d.seq WHERE d.seq = ?1 AND d.user_id = ?2 AND m.effects IS NOT NULL",
+            "SELECT m.id FROM deliveries d JOIN mutations m ON m.seq = d.seq WHERE d.seq = ?1 AND d.user_id = ?2",
             params![a.batch, w.user],
             |r| r.get(0),
         )

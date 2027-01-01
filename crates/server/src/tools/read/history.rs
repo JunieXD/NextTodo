@@ -65,8 +65,8 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     let mut stmt = c.prepare(&format!(
         "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id, m.plugin,
            CASE WHEN m.hidden IS NOT NULL AND d.effects IS NOT NULL THEN m.effects END, m.hidden
-         FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
-         WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5) AND (?6 IS NULL OR m.plugin = ?6)
+         FROM deliveries d JOIN log m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
+         WHERE d.user_id = ?1 AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5) AND (?6 IS NULL OR m.plugin = ?6)
            AND (m.hidden IS NULL OR CASE WHEN d.effects IS NULL THEN json_array_length(m.hidden) < json_array_length(m.effects)
              ELSE EXISTS (SELECT 1 FROM json_each(d.effects) e WHERE NOT ({HIDDEN})) END)
            AND (json_array_length(m.ops) = 0 AND EXISTS (SELECT 1 FROM json_each(m.effects) e WHERE json_extract(e.value, '$.kind') NOT IN ('plugin', 'plugin_data', 'plugin_badge', 'plugin_mark', 'plugin_card'))
@@ -123,7 +123,10 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     }
     if rows.is_empty() {
         let text = match &a.query {
-            Some(q) if query.is_some() => tr!("90 天内未找到符合“{{query}}”的改动。", query = q.trim()),
+            Some(q) if query.is_some() => {
+                let days = store::prefs(c, cx.user)?.log_days.unwrap_or_default();
+                tr!("{{days}} 天内未找到符合“{{query}}”的改动。", days = u16::from(days), query = q.trim())
+            }
             _ => tr!("暂无改动记录。"),
         };
         return Ok(Output { text, data: json!([]) });
@@ -158,7 +161,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         let undoes = match r.ops.as_slice() {
             [Op::Undo { mutation }] => {
                 let undone: Option<(i64, Option<String>)> =
-                    c.query_row("SELECT seq, ops FROM mutations WHERE id = ?1", [mutation], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+                    c.query_row("SELECT seq, ops FROM log WHERE id = ?1", [mutation], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
                 let undoes = undone.as_ref().map(|(batch, _)| *batch);
                 // None once it is past the retention period, which the undoing is not yet.
                 if let Some(ops) = undone.and_then(|(_, ops)| ops) {
@@ -256,7 +259,7 @@ pub struct LogBatch {
 /// the latest first.
 fn folder_changes(c: &Connection, user: &str, seq: i64) -> Result<Vec<(i64, Effect)>, ApiError> {
     let mut stmt = c.prepare(
-        "SELECT d.seq, e.value FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
+        "SELECT d.seq, e.value FROM deliveries d JOIN log m ON m.seq = d.seq, json_each(coalesce(d.effects, m.effects)) e
          WHERE d.user_id = ?1 AND d.seq > ?2 AND json_extract(e.value, '$.kind') = 'folder'
          ORDER BY d.seq DESC, e.key DESC",
     )?;
@@ -278,8 +281,8 @@ fn folder_changes(c: &Connection, user: &str, seq: i64) -> Result<Vec<(i64, Effe
 fn undone(c: &Connection, user: &str, from: i64) -> Result<impl Fn(&str) -> bool, ApiError> {
     // An undo that changed nothing, of a change undone already or all changed since, undoes nothing.
     const UNDOING: &str = "SELECT m.id, json_extract(o.value, '$.mutation'), json_array_length(m.ops)
-         FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(m.ops) o
-         WHERE d.user_id = ?1 AND json_array_length(m.effects) > 0 AND json_extract(o.value, '$.op') = 'undo'";
+         FROM deliveries d JOIN log m ON m.seq = d.seq, json_each(m.ops) o
+         WHERE d.user_id = ?1 AND iif(json_extract(o.value, '$.op') = 'undo', json_array_length(m.effects) > 0, 0)";
     // What each undo of one change alone undoes, and those from `from` on in order; the batches
     // undoing several, by what they undo.
     let mut parent: HashMap<String, Option<String>> = HashMap::new();
@@ -325,7 +328,7 @@ fn undone(c: &Connection, user: &str, from: i64) -> Result<impl Fn(&str) -> bool
     // What a job's calls made, by the change that ended those, which undoes it too (docs/ai.md#确认和执行).
     let mut ending: HashMap<String, String> = HashMap::new();
     let mut made = c.prepare(
-        "SELECT m.id, made.value FROM deliveries d JOIN mutations m ON m.seq = d.seq, json_each(m.effects) e,
+        "SELECT m.id, made.value FROM deliveries d JOIN log m ON m.seq = d.seq, json_each(m.effects) e,
            json_each(e.value, '$.after.plugins.calls') call,
            json_each(coalesce(call.value -> '$.state.done.made', call.value -> '$.state.failed.made', '[]')) made
          WHERE d.user_id = ?1 AND d.seq >= ?2 AND m.actor = ?3 AND json_extract(e.value, '$.kind') = 'ai_job'",

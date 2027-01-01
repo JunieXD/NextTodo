@@ -88,6 +88,8 @@ const BIG_BACKOFF_MAX: Duration = Duration::from_secs(3600);
 /// reads the latest instead of them (docs/local/drive.md#网盘里的文件).
 const SNAPSHOT_EVERY: i64 = 200;
 const DAY_MS: i64 = 24 * 3600 * 1000;
+/// How long the commits a snapshot stands for stay, for a device away as long to go on from where it was.
+const KEPT_MS: i64 = 90 * DAY_MS;
 
 /// What one told that their change is not made hears: why syncing is held up, if it is.
 fn not_made(status: &Mutex<Status>) -> String {
@@ -353,16 +355,39 @@ enum Work {
         answer: Answer<Applied>,
     },
     /// A write tool, built anew each time it is tried: from the data as it is then.
-    Tool { id: MutationId, build: WriteFn, local: Option<Now>, answer: Answer<Output> },
+    Tool {
+        id: MutationId,
+        build: WriteFn,
+        local: Option<Now>,
+        answer: Answer<Output>,
+    },
     /// Answered whether it applied.
-    Step { id: MutationId, make: StepFn, answer: Answer<bool> },
+    Step {
+        id: MutationId,
+        make: StepFn,
+        answer: Answer<bool>,
+    },
     /// A note for AI organizing.
-    Note { folder_id: Option<FolderId>, text: NoteText, answer: Answer<()> },
+    Note {
+        folder_id: Option<FolderId>,
+        text: NoteText,
+        answer: Answer<()>,
+    },
     /// AI configs synced through the drive, or none to clear them; those without a key take the one
     /// kept for them as they are put in place.
-    AiSettings { settings: Option<ai::settings::Synced>, answer: Answer<()> },
-    /// Clearing the files no attachment has used since before `before`.
-    Purge { before: i64, answer: Answer<()> },
+    AiSettings {
+        settings: Option<ai::settings::Synced>,
+        answer: Answer<()>,
+    },
+    /// Clearing the files nothing can need any more, those never attached unused since before `before`.
+    Purge {
+        before: i64,
+        answer: Answer<()>,
+    },
+    ClearLog {
+        id: MutationId,
+        answer: Answer<()>,
+    },
 }
 
 impl Request {
@@ -370,7 +395,7 @@ impl Request {
     fn id(&self) -> Option<MutationId> {
         match &self.work {
             Work::Mutation { mutation, .. } => Some(mutation.id),
-            Work::Tool { id, .. } | Work::Step { id, .. } => Some(*id),
+            Work::Tool { id, .. } | Work::Step { id, .. } | Work::ClearLog { id, .. } => Some(*id),
             Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => None,
         }
     }
@@ -391,7 +416,9 @@ impl Request {
             Work::Mutation { answer, .. } => send(answer, Err(e)),
             Work::Tool { answer, .. } => send(answer, Err(e)),
             Work::Step { answer, .. } => send(answer, Err(e)),
-            Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } => send(answer, Err(e)),
+            Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } | Work::ClearLog { answer, .. } => {
+                send(answer, Err(e))
+            }
         }
     }
 
@@ -407,7 +434,7 @@ impl Request {
         match &mut self.work {
             Work::Step { answer, .. } => send(answer, Ok(false)),
             Work::Purge { answer, .. } => send(answer, Ok(())),
-            Work::Mutation { .. } | Work::Tool { .. } | Work::Note { .. } | Work::AiSettings { .. } => {
+            Work::Mutation { .. } | Work::Tool { .. } | Work::Note { .. } | Work::AiSettings { .. } | Work::ClearLog { .. } => {
                 unreachable!("they make something or fail")
             }
         }
@@ -569,7 +596,13 @@ impl Drive {
         self.queue(maker, |answer| Work::AiSettings { settings, answer }).answered(deadline)
     }
 
-    /// Queues clearing the files no attachment has used since before `before`, on every device.
+    /// Queues clearing the log, on every device, as `mutate` does.
+    pub(crate) fn clear_log(&self, maker: Maker, deadline: Option<Instant>) -> impl Future<Output = Result<(), ApiError>> + use<> {
+        let id = MutationId(Uuid::now_v7());
+        self.queue(maker, |answer| Work::ClearLog { id, answer }).answered(deadline)
+    }
+
+    /// Queues clearing the files nothing can need any more, those never attached unused since before `before`, on every device.
     pub(crate) fn purge(&self, before: i64) -> impl Future<Output = Result<(), ApiError>> + use<> {
         let maker = Maker { user: self.user.clone(), token_id: String::new(), via: None };
         self.queue(maker, |answer| Work::Purge { before, answer }).answered(None)

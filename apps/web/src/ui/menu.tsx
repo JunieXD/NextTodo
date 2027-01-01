@@ -175,13 +175,11 @@ export function MenuButton({
   disabled,
   children = <Icon of={Ellipsis} />,
 }: {
-  label?: string;
   items: MenuItem[];
   className?: string;
   align?: "start" | "end";
   disabled?: boolean;
-  children?: ReactNode;
-}) {
+} & ({ label: string; children?: ReactNode } | { label?: undefined; children: ReactNode })) {
   const root = useContext(RootContext);
   const safe = useContext(SafeAreaContext);
   const [menu, setMenu] = useState(false);

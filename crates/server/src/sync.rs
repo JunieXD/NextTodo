@@ -14,6 +14,7 @@ use crate::AppState;
 use crate::auth::Auth;
 use crate::drive::{self, Maker, Route};
 use crate::error::{ApiError, Json};
+use crate::log;
 use crate::mutate::{self, Applied};
 use crate::runs;
 use crate::store;
@@ -86,23 +87,23 @@ pub async fn changes(
     st.db.call(move |c| changes_since(c, &auth.user_id, since)).await.map(Json)
 }
 
-/// The changes `user` is to see after `since`, or a `resync` error when they are no longer kept, or
+/// The changes `viewer` is to see after `since`, or a `resync` error when they are no longer kept, or
 /// the user has joined or left a shared folder since, or `since` is of another history, a number not given yet.
-pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, ApiError> {
+pub fn changes_since(c: &Connection, viewer: &str, since: i64) -> Result<Changes, ApiError> {
     // One read: the `delete-user` command may write between two, past the point it has copies download
     // everything again (docs/design.md#账号).
     let c = &c.unchecked_transaction()?;
-    let pruned: i64 = c.query_row("SELECT pruned_seq FROM users WHERE id = ?1", [user], |r| r.get(0))?;
-    let latest = store::latest_seq(c, user)?;
+    let pruned: i64 = c.query_row("SELECT pruned_seq FROM users WHERE id = ?1", [viewer], |r| r.get(0))?;
+    let latest = store::latest_seq(c, viewer)?;
     if since < pruned || since > latest {
         return Err(ApiError::resync());
     }
     let mut stmt = c.prepare_cached(
         "SELECT m.seq, m.id, m.owner_id, m.actor, m.plugin, coalesce(d.effects, m.effects), m.created_at,
            CASE WHEN m.hidden IS NOT NULL AND d.effects IS NOT NULL THEN m.effects END, m.hidden
-         FROM deliveries d JOIN mutations m ON m.seq = d.seq WHERE d.user_id = ?1 AND d.seq > ?2 ORDER BY d.seq",
+         FROM deliveries d JOIN log m ON m.seq = d.seq WHERE d.user_id = ?1 AND d.seq > ?2 ORDER BY d.seq",
     )?;
-    let rows = stmt.query_map(params![user, since], |r| {
+    let rows = stmt.query_map(params![viewer, since], |r| {
         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get::<_, String>(5)?, r.get(6)?, r.get(7)?, r.get(8)?))
     })?;
     let mut changes = Vec::new();
@@ -110,6 +111,7 @@ pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, 
         let (seq, id, user, actor, plugin, effects, created_at, all, hidden) = row?;
         let effects: Vec<Effect> = serde_json::from_str(&effects)?;
         let hidden = mutate::hidden_seen(&effects, all, hidden)?;
+        let effects = log::current(c, viewer, effects)?;
         changes.push(LogEntry { seq, id, user, actor, plugin, effects, hidden, created_at });
     }
     Ok(Changes { seq: latest, changes })

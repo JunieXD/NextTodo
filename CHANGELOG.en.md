@@ -32,6 +32,11 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones, swiping right across a page opens the sidebar.
 
+#### Accounts and sync
+
+- Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
+- History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.
+
 #### Apps
 
 - The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.

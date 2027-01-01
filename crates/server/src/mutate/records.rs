@@ -35,7 +35,7 @@ impl Cx<'_> {
             return Ok(None);
         }
         let mut rows = self.c.prepare(
-            "SELECT m.id, m.effects, d.effects, m.plugin, m.hidden FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
+            "SELECT m.id, m.effects, d.effects, m.plugin, m.hidden FROM log m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
              WHERE m.effects LIKE ?1 ORDER BY m.seq",
         )?;
         let logged = rows
@@ -89,7 +89,7 @@ impl Cx<'_> {
     /// How often task `id` was done, as each change after the mutation numbered `seq` changed it (`counted`), in order,
     /// then as this one did in what it did before undoing that one, `so_far` parts.
     pub(super) fn completions_since(&self, seq: i64, id: TaskId, so_far: usize) -> Result<Vec<Vec<Counted>>, ApiError> {
-        let mut since = self.c.prepare("SELECT effects FROM mutations WHERE seq > ?1 AND effects LIKE ?2 ORDER BY seq")?;
+        let mut since = self.c.prepare("SELECT effects FROM log WHERE seq > ?1 AND effects LIKE ?2 ORDER BY seq")?;
         let mut changes = Vec::new();
         for logged in since.query_map(params![seq, format!("%{id}%")], |r| r.get::<_, String>(0))? {
             let effects: Vec<Effect> = serde_json::from_str(&logged?)?;

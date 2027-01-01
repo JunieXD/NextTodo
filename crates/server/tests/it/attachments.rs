@@ -8,7 +8,7 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use nexttodo_server::attachments;
+use nexttodo_server::{attachments, log};
 use serde_json::{Value, json};
 
 const DAY: i64 = 24 * 3600 * 1000;
@@ -305,7 +305,11 @@ async fn unused_files_go_after_ninety_days_and_what_was_left_behind_after_a_day(
 
     let clear = |days: i64| {
         let (db, files, now) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now() + days * DAY);
-        async move { db.call(move |c| attachments::clear(c, &files, now)).await.unwrap() }
+        let clear = move |c: &mut rusqlite::Connection| {
+            log::prune(c, now)?;
+            attachments::clear(c, &files, now)
+        };
+        async move { db.call(clear).await.unwrap() }
     };
     assert_eq!(clear(89).await, (0, 2));
     assert!(!old.exists() && !part.exists() && new.exists());

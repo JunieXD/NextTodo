@@ -4,8 +4,8 @@ use super::typed::{DoneWhen, DueAfterText, DueText, LaterText, RemindInput, Remi
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiPictures, AiUse, AttachmentId, BadgeText, CardName, Date, Description, DeviceName, DeviceNote, FileName, FilterDays, FilterDue,
-    FilterName, FilterState, FolderColor, FolderIcon, Hours, IdleDays, KeepDone, Language, MediaType, NewTasks, NoteText, PauseNote,
-    PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
+    FilterName, FilterState, FolderColor, FolderIcon, Hours, IdleDays, KeepDone, Language, LogDays, MediaType, NewTasks, NoteText,
+    PauseNote, PluginId, QuickPrompts, RepeatFrom, SortBy, Tag, TagGroup, TimeZone, Title, WeekStart,
 };
 use nexttodo_core::search::task_ref;
 use nexttodo_core::tr;
@@ -775,6 +775,11 @@ pub struct SetPrefsArgs {
     pub countdown_all: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹中最近完成的几项划掉后保留在原处，0–20，默认 0", range(max = 20))]
     pub keep_done: Option<KeepDone>,
+    #[schemars(
+        with = "Option<u16>",
+        description = "改动记录保留几天：7、30、90（默认）、180 或 365；更早的改动不能再撤销，删掉的事项、文件夹和附件也找不回来，改短时先和用户确认；未提供则不修改"
+    )]
+    pub log_days: Option<LogDays>,
     #[schemars(
         description = "有先后关系的一串事项全部结束前，做完的在哪里保留在原处：folders 仅文件夹中（默认），all 文件夹和“接下来”中，none 都不保留；未提供则不修改"
     )]

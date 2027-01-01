@@ -42,7 +42,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::error::ApiError;
-use crate::store;
+use crate::{log, store};
 
 use done::{Seen, Side};
 
@@ -119,7 +119,7 @@ pub fn apply(conn: &mut Connection, actor: &Actor, m: &Mutation, now: i64) -> Re
 pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<Applied>, ApiError> {
     let row: Option<(String, i64, Option<String>)> = c
         .query_row(
-            "SELECT m.owner_id, m.seq, coalesce(d.effects, m.effects) FROM mutations m
+            "SELECT m.owner_id, m.seq, iif(d.seq IS NULL, NULL, coalesce(d.effects, m.effects)) FROM log m
              LEFT JOIN deliveries d ON d.seq = m.seq AND d.user_id = m.owner_id WHERE m.id = ?1",
             [id],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
@@ -129,19 +129,19 @@ pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<A
     if user != actor.user {
         return Err(ApiError::conflict(tr!("改动 ID 重复")));
     }
-    // past the retention period only the receipt is left
+    // Once it is kept no longer only the receipt is left, though others it was shared with may still have it.
     let effects = effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default();
-    Ok(Some(Applied { seq, effects }))
+    Ok(Some(Applied { seq, effects: log::current(c, actor.user, effects)? }))
 }
 
 /// What `user` was given of what mutation `id` did, while it is kept.
 pub(crate) fn delivered(c: &Connection, user: &str, id: MutationId) -> Result<Vec<Effect>, ApiError> {
     let effects: Option<String> = c.query_row(
-        "SELECT coalesce(d.effects, m.effects) FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2 WHERE m.id = ?1",
+        "SELECT coalesce(d.effects, m.effects) FROM log m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2 WHERE m.id = ?1",
         params![id, user],
         |r| r.get(0),
     )?;
-    Ok(effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default())
+    Ok(log::current(c, user, effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default())?)
 }
 
 /// The day and time on the device that made `m` (docs/api.md#改动): as given with it, or with a task
@@ -297,19 +297,32 @@ pub(crate) fn hidden(c: &Connection, user: &str, effects: &[Effect]) -> Result<V
 /// it, and returns its sequence number. Those who joined or left a shared folder download everything again
 /// from it on. Its ops go in as they went (`Done::ops`).
 pub fn record(c: &Connection, actor: &Actor, id: MutationId, ops: &[Op], done: &Done, now: i64) -> Result<Recorded, ApiError> {
-    let ops = done.ops(ops);
+    let mut ops = done.ops(ops);
     let effects = done.effects();
     for effect in &effects {
         if let Effect::AiJob(Change::Updated { before, after }) = effect {
             store::set_round(c, id, before, after)?;
         }
     }
-    let plugin = actor.plugin;
     let hidden = hidden(c, actor.user, &effects)?;
     let hidden = (!hidden.is_empty()).then(|| serde_json::to_string(&hidden)).transpose()?;
+    let mut logged = effects.clone();
+    // Not where an agent had the plugin do it, which undoing takes back with what the plugin keeps.
+    if actor.plugin.is_some() && actor.via.is_none() {
+        log::keys_alone(&mut ops, &mut logged);
+    }
     c.execute(
-        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, ops, effects, created_at, hidden) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![id, actor.user, actor.token_id, actor.via, plugin, serde_json::to_string(&ops)?, serde_json::to_string(&effects)?, now, hidden],
+        "INSERT INTO mutations (id, owner_id, token_id, actor, plugin, created_at, hidden, packed) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            id,
+            actor.user,
+            actor.token_id,
+            actor.via,
+            actor.plugin,
+            now,
+            hidden,
+            log::pack(&serde_json::to_string(&ops)?, &serde_json::to_string(&logged)?)
+        ],
     )?;
     let seq = c.last_insert_rowid();
     let mut to = Vec::new();

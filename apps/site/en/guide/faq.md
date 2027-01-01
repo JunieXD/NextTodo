@@ -267,7 +267,7 @@ Choose "Pause" under "[Later](./basics#later)": it stays in its folder, greyed o
 
 ### Throwaway tasks: I don't want them in "Done" once done {#no-record}
 
-Delete them instead of completing them. On phones, set swiping left or right to "Delete" in "Swiping tasks" in "Settings → Lists and adding", and a swipe deletes. Deleted tasks stay in History for 90 days, so a mistake can be undone; see [Can I get a deleted task back?](#restore)
+Delete them instead of completing them. On phones, set swiping left or right to "Delete" in "Swiping tasks" in "Settings → Lists and adding", and a swipe deletes. Deleted tasks stay in History, for 90 days unless you choose otherwise, so a mistake can be undone; see [Can I get a deleted task back?](#restore)
 
 ## Reminders
 
@@ -565,11 +565,11 @@ Tasks repeating every day or week are drawn on NextTodo's calendar each time. To
 
 ### Can I get a deleted task back? {#restore}
 
-Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, search for words from its title or description, and tap "Restore" on the right; see [History](./basics#log). When a search finds nothing and it may have been deleted, "Look among what was deleted" under it takes you there. History keeps only 90 days: what was deleted earlier can't be brought back.
+Yes. Tap "Undo" on the bar after deleting; missed it? Go to "Settings → History", switch to "Deleted" at the top, search for words from its title or description, and tap "Restore" on the right; see [History](./basics#log). When a search finds nothing and it may have been deleted, "Look among what was deleted" under it takes you there. History keeps 90 days unless you choose otherwise: what was deleted earlier can't be brought back.
 
 ### Can I put everything back as it was a few days ago? {#go-back}
 
-For a few changes gone wrong, undo them one by one in "Settings → History": 90 days of them are there, and undoing one leaves your other changes alone.
+For a few changes gone wrong, undo them one by one in "Settings → History": 90 days of them are there by default, and undoing one leaves your other changes alone.
 
 To put everything back you need a backup from that day. With a server, it keeps a snapshot each day for the last 7, which an admin restores, see [the server's backup](./server#backup); in local mode, restore a [backup](./local#backup) you made yourself in "Settings → Local mode", so make one before big changes. While syncing through a drive, stop syncing before restoring; the drive keeps no earlier versions.
 

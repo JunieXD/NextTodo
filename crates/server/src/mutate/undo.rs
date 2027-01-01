@@ -195,6 +195,7 @@ fn restore_prefs(step: Step<Prefs>) -> Result<Prefs, String> {
         task_colors: step.back(false, |p| p.task_colors),
         countdown_all: step.back(false, |p| p.countdown_all),
         keep_done: step.back(false, |p| p.keep_done),
+        log_days: step.back(false, |p| p.log_days),
         keep_chains: step.back(false, |p| p.keep_chains),
         rest_repeats: step.back(false, |p| p.rest_repeats),
         add_to: step.back(false, |p| p.add_to.clone()),
@@ -256,8 +257,8 @@ impl Cx<'_> {
         let row: Option<Logged> = self
             .c
             .query_row(
-                "SELECT m.seq, m.effects, d.effects, m.ops, m.plugin, m.hidden FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
-                 WHERE m.id = ?1 AND m.effects IS NOT NULL",
+                "SELECT m.seq, m.effects, d.effects, m.ops, m.plugin, m.hidden FROM log m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
+                 WHERE m.id = ?1",
                 params![id, self.user],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
             )
@@ -736,7 +737,7 @@ impl Cx<'_> {
     /// has been put in place of what it changed, the plugin rolled back or installed anew.
     fn undo_whole(&mut self, id: MutationId) -> Result<(), ApiError> {
         let made = "SELECT plugin, (SELECT value ->> '$.generation' FROM json_each(ops) WHERE value ->> '$.generation' NOTNULL LIMIT 1)
-                    FROM mutations WHERE id = ?1";
+                    FROM log WHERE id = ?1";
         let (plugin, data): (Option<PluginId>, Option<FileId>) =
             self.c.query_row(made, [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?.unwrap_or_default();
         let package = plugin.as_ref().map(|p| store::load_plugin(self.c, self.user, p)).transpose()?.flatten().and_then(|p| p.package);

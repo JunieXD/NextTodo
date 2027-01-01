@@ -1842,3 +1842,21 @@ table plugin_cards:
         PRIMARY KEY (owner_id, plugin_id, name)
     ) STRICT, WITHOUT ROWID
 -- migration 102
+-- migration 103
+index mutations_owner:
+    CREATE INDEX mutations_owner ON mutations (owner_id, seq)
+table mutations:
+    CREATE TABLE "mutations" (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+        id TEXT NOT NULL UNIQUE,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        token_id TEXT NOT NULL,
+        actor TEXT,
+        plugin TEXT,
+        created_at INTEGER NOT NULL,
+        hidden TEXT,
+        -- both cleared once no one keeps the change; the row stays so the id is still recognised
+        packed BLOB,
+        -- what the tool that made the change answered, given again when the same call is retried
+        reply TEXT
+    ) STRICT

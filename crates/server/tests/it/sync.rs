@@ -1,13 +1,13 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use crate::common::{TestApp, id};
+use crate::common::{LOG_KEPT_MS, TestApp, id};
 use axum::http::{Request, StatusCode};
 use futures_util::{SinkExt, StreamExt};
 use nexttodo_core::i18n;
 use nexttodo_core::model::Language;
 use nexttodo_core::ops::MAX_BYTES;
-use nexttodo_server::{MUTATION_RETENTION_MS, db, ws};
+use nexttodo_server::ws;
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -241,9 +241,8 @@ async fn a_client_too_far_behind_is_told_to_resync() {
     let s = t.admin().await;
     let me = t.me(&s).await;
     t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "一" }])).await;
-    t.advance(MUTATION_RETENTION_MS + 1);
-    let cutoff = t.state.clock.now() - MUTATION_RETENTION_MS;
-    t.state.db.call(move |c| Ok(db::prune(c, cutoff)?)).await.unwrap();
+    t.advance(LOG_KEPT_MS + 1);
+    t.prune_log().await;
     let addr = serve(&t).await;
 
     let mut c = Client::connect(addr, Some(&s)).await;

@@ -147,17 +147,17 @@ async fn a_plugin_from_a_file_is_installed_updated_and_removed_with_its_package(
     assert_eq!(plugin["package"]["installed_at"], installed_at);
     assert_ne!(plugin["package"]["updated_at"], installed_at);
 
-    let clear = |days: i64| {
-        let (db, files, now) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now() + days * DAY);
+    let clear = || {
+        let (db, files, now) = (t.state.db.clone(), t.state.files.clone(), t.state.clock.now());
         async move { db.call(move |c| attachments::clear(c, &files, now)).await.unwrap() }
     };
-    clear(91).await;
+    clear().await;
     let file = |v: &Value| v["file"].as_str().unwrap().to_owned();
     assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::OK, "the version updated from is kept to go back to");
     let (_, v3) = check(&t, &s, &package("1.2.0")).await;
     assert_eq!(t.mutate(&s, json!([install(&v3)])).await.status, StatusCode::OK);
-    clear(182).await;
-    assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::NOT_FOUND, "the one before goes in time");
+    clear().await;
+    assert_eq!(t.download(&s, &file(&v1)).await.0, StatusCode::NOT_FOUND, "the one before goes the same day");
     assert_eq!(t.download(&s, &file(&v2)).await.0, StatusCode::OK);
 
     assert_eq!(t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "calendar" }])).await.status, StatusCode::BAD_REQUEST);
@@ -165,7 +165,7 @@ async fn a_plugin_from_a_file_is_installed_updated_and_removed_with_its_package(
     assert_eq!(t.snapshot(&s).await["plugins"], json!([]));
     let r = t.mutate(&s, json!([{ "op": "plugin.enable", "plugin": "file/pomodoro", "on": "all" }])).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
-    clear(273).await;
+    clear().await;
     assert_eq!(t.download(&s, &file(&v2)).await.0, StatusCode::NOT_FOUND);
     assert_eq!(t.download(&s, &file(&v3)).await.0, StatusCode::NOT_FOUND);
     // Not changes to the todos: the history leaves them out.
@@ -656,6 +656,29 @@ async fn only_an_installed_plugin_makes_changes_and_only_in_the_app() {
     let r = by_plugin(&t, token["secret"].as_str().unwrap(), create.clone()).await;
     assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("API 令牌不能代插件改动")));
     assert_eq!(by_plugin(&t, &s, create).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn what_a_plugin_sets_is_sent_as_it_is_now_not_kept_in_the_log() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    installed(&t, &s).await;
+    let generation = t.snapshot(&s).await["plugins"][0]["package"]["generation"].clone();
+    let set = |key: &str, value: Value| json!([{ "op": "plugin.set", "plugin": "file/pomodoro", "generation": generation, "key": key, "value": value }]);
+    let since = t.snapshot(&s).await["seq"].as_i64().unwrap();
+    let first = by_plugin(&t, &s, set("rounds", json!({ "done": "一个番茄" }))).await.body;
+    assert_eq!(first["effects"][0]["after"]["value"], json!({ "done": "一个番茄" }));
+    by_plugin(&t, &s, set("rounds", json!({ "done": "两个番茄" }))).await;
+    by_plugin(&t, &s, set("gone", json!(1))).await;
+    by_plugin(&t, &s, set("gone", Value::Null)).await;
+
+    let changes = t.call("GET", &format!("/changes?since={since}"), Some(&s), None).await.body["changes"].clone();
+    let after: Vec<&Value> = changes.as_array().unwrap().iter().map(|c| &c["effects"][0]["after"]["value"]).collect();
+    assert_eq!(after, [&json!({ "done": "两个番茄" }), &json!({ "done": "两个番茄" }), &Value::Null, &Value::Null]);
+    assert_eq!(changes[2]["effects"][0]["before"]["key"], "gone", "gone since, the devices take it off");
+    let log: String =
+        t.state.db.call(|c| Ok(c.query_row("SELECT group_concat(ops || effects) FROM log", [], |r| r.get(0))?)).await.unwrap();
+    assert!(log.contains("rounds") && !log.contains("番茄\""), "{log}");
 }
 
 #[tokio::test]

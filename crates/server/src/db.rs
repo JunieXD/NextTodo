@@ -12,6 +12,8 @@ use crate::error::ApiError;
 use crate::error::{Said, Say};
 use nexttodo_core::tr;
 
+use crate::log;
+
 pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_init.sql"),
     include_str!("../migrations/002_ai.sql"),
@@ -115,6 +117,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/100_jobs_of_tasks.sql"),
     include_str!("../migrations/101_plugin_card_tasks.sql"),
     include_str!("../migrations/102_time_grid_hours.sql"),
+    include_str!("../migrations/103_log.sql"),
 ];
 
 #[derive(Clone)]
@@ -174,6 +177,7 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", true)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         migrate(&mut conn)?;
+        log::view(&conn)?;
         Ok(Db(Arc::new(Mutex::new(conn))))
     }
 
@@ -199,6 +203,7 @@ impl Db {
 /// again is dropped (SQLite's way to change a table, https://sqlite.org/lang_altertable.html#otheralter): with them
 /// on, that would delete the rows referring to it. They are checked before it commits.
 pub(crate) fn migrate(conn: &mut Connection) -> anyhow::Result<()> {
+    log::functions(conn)?;
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let keys: bool = conn.pragma_query_value(None, "foreign_keys", |r| r.get(0))?;
     conn.pragma_update(None, "foreign_keys", false)?;
@@ -218,20 +223,14 @@ pub fn epoch(conn: &Connection) -> rusqlite::Result<String> {
     conn.query_row("SELECT value FROM epoch", [], |r| r.get(0))
 }
 
-/// Clears the operations and effects of mutations older than `cutoff`, and what each user saw of
-/// them. The rows stay, so that a resubmitted old mutation is recognised instead of applied again.
-/// The log is cut at a sequence number: everything up to it is cleared, nothing after it. Each
-/// user's cut only moves forward.
-pub fn prune(conn: &mut Connection, cutoff: i64) -> rusqlite::Result<usize> {
-    let tx = conn.transaction()?;
-    let cut: i64 =
-        tx.query_row("SELECT coalesce(max(seq), 0) FROM mutations WHERE created_at < ?1 AND effects IS NOT NULL", [cutoff], |r| r.get(0))?;
-    tx.execute("UPDATE users SET pruned_seq = max(pruned_seq, ?1)", [cut])?;
-    tx.execute("DELETE FROM deliveries WHERE seq <= ?1", [cut])?;
-    let cleared =
-        tx.execute("UPDATE mutations SET ops = NULL, effects = NULL, reply = NULL WHERE effects IS NOT NULL AND seq <= ?1", [cut])?;
-    tx.commit()?;
-    Ok(cleared)
+/// Makes the file smaller by what was cleared from it, once that is a quarter of it: SQLite keeps the room for what comes.
+pub(crate) fn shrink(c: &Connection) -> rusqlite::Result<()> {
+    let count = |pragma| c.pragma_query_value(None, pragma, |r| r.get::<_, i64>(0));
+    if count("freelist_count")? * 4 > count("page_count")? {
+        // The log of the write is as large as the database, and would stay so.
+        c.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    }
+    Ok(())
 }
 
 /// Writes a consistent copy of the database `c` has open to `path`. The copy is written under a
@@ -306,6 +305,7 @@ pub(crate) fn ours(c: &Connection) -> anyhow::Result<bool> {
     let version: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let done = MIGRATIONS.len() - pending(version)?.len();
     let empty = Connection::open_in_memory()?;
+    log::functions(&empty)?;
     for sql in &MIGRATIONS[..done] {
         empty.execute_batch(sql)?;
     }
@@ -384,8 +384,8 @@ pub fn restore(db: &Path, from: &Path, now_ms: i64) -> anyhow::Result<Option<Pat
 
     let tx = c.transaction()?;
     cut_seq(&tx, now_ms.max(given + 1))?;
-    // Cleared up to the cut, as `prune` leaves it.
-    tx.execute("UPDATE mutations SET ops = NULL, effects = NULL, reply = NULL WHERE effects IS NOT NULL", [])?;
+    // Cleared up to the cut, as `log::prune` leaves it.
+    tx.execute("UPDATE mutations SET packed = NULL, reply = NULL, hidden = NULL WHERE packed IS NOT NULL", [])?;
     tx.execute("DELETE FROM deliveries", [])?;
     tx.execute("UPDATE epoch SET value = lower(hex(randomblob(16)))", [])?;
     tx.commit()?;
@@ -440,6 +440,7 @@ mod tests {
     /// with `-- migration`.
     fn schema_changes() -> Vec<String> {
         let c = Connection::open_in_memory().unwrap();
+        log::functions(&c).unwrap();
         let mut before = BTreeMap::new();
         let mut changes = Vec::new();
         for (i, sql) in MIGRATIONS.iter().enumerate() {
@@ -539,6 +540,45 @@ mod tests {
         // What a deletion takes with it, as before.
         c.execute("DELETE FROM tasks WHERE id = 'a'", []).unwrap();
         assert_eq!((count("dependencies"), count("completions")), (0, 0));
+    }
+
+    #[test]
+    fn the_log_is_packed_and_its_numbers_go_on() {
+        let mut c = Connection::open_in_memory().unwrap();
+        c.pragma_update(None, "foreign_keys", true).unwrap();
+        let at = MIGRATIONS.iter().position(|m| m.contains("CREATE TABLE packed_mutations")).unwrap();
+        for sql in &MIGRATIONS[..at] {
+            c.execute_batch(sql).unwrap();
+        }
+        c.pragma_update(None, "user_version", i64::try_from(at).unwrap()).unwrap();
+        c.execute_batch(
+            r#"INSERT INTO users (id, username, display_name, password_hash, created_at) VALUES ('u', 'u', 'u', 'x', 0);
+             INSERT INTO mutations (seq, id, owner_id, token_id, actor, ops, effects, reply, created_at) VALUES
+                 (3, 'old', 'u', 't', NULL, NULL, NULL, NULL, 1), (7, 'kept', 'u', 't', 'agent', '[{"op":"论文\n"}]', '[{"kind":"task"}]', '{}', 2);
+             INSERT INTO deliveries (user_id, seq) VALUES ('u', 7);
+             UPDATE sqlite_sequence SET seq = 50 WHERE name = 'mutations';
+             INSERT INTO files (id, owner_id, type, size, created_at, unused_at, old_of) VALUES
+                 ('package', 'u', 'application/zip', 1, 1, 5, NULL), ('offered', 'u', 'application/zip', 1, 1, 1, NULL),
+                 ('attached', 'u', 'application/zip', 1, 1, 5, 'a'), ('picture', 'u', 'image/png', 1, 1, 5, NULL);"#,
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        log::view(&c).unwrap();
+        let row = |id: &str| {
+            c.query_row("SELECT seq, ops, effects, reply, actor FROM log WHERE id = ?1", [id], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+        };
+        let text = |s: &str| Some(s.to_owned());
+        assert_eq!(row("old"), (3, None, None, None, None));
+        assert_eq!(row("kept"), (7, text("[{\"op\":\"论文\\n\"}]"), text("[{\"kind\":\"task\"}]"), text("{}"), text("agent")));
+        c.execute("INSERT INTO mutations (id, owner_id, token_id, created_at) VALUES ('new', 'u', 't', 3)", []).unwrap();
+        assert_eq!(row("new").0, 51);
+        let told: i64 = c.query_row("SELECT count(*) FROM deliveries", [], |r| r.get(0)).unwrap();
+        assert_eq!(told, 1);
+        let mut q = c.prepare("SELECT id FROM files WHERE unused_at = 0").unwrap();
+        assert_eq!(q.query_map([], |r| r.get::<_, String>(0)).unwrap().collect::<Result<Vec<_>, _>>().unwrap(), ["package"]);
     }
 
     #[test]

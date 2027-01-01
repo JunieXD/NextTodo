@@ -76,7 +76,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT id, owner_id, type, size, unused_at, purged, old_of FROM files WHERE NOT staged ORDER BY id",
     "SELECT * FROM ai_jobs ORDER BY id",
     "SELECT id, next_task_number, prefs FROM users",
-    "SELECT id, owner_id, actor, plugin, ops, effects, created_at, hidden FROM mutations ORDER BY id",
+    "SELECT id, owner_id, actor, plugin, ops, effects, created_at, hidden FROM log ORDER BY id",
     "SELECT * FROM ai_notes ORDER BY folder_id",
     "SELECT * FROM ai_configs ORDER BY id",
     "SELECT * FROM plugins ORDER BY owner_id, id",
@@ -1085,7 +1085,7 @@ async fn what_a_plugin_keeps_in_its_hidden_folders_goes_through_the_drive_as_its
     assert_same(&devices);
     assert_eq!(b.count("SELECT count(*) FROM folders WHERE plugin = 'file/habit-tracker' AND access = 'hidden'"), 1);
     assert_eq!(
-        b.count("SELECT count(*) FROM mutations WHERE json_array_length(hidden) = json_array_length(effects)"),
+        b.count("SELECT count(*) FROM log WHERE json_array_length(hidden) = json_array_length(effects)"),
         1,
         "left out of the history there too"
     );
@@ -1408,9 +1408,14 @@ async fn files_cleared_through_the_drive_are_gone_everywhere_and_their_ids_not_u
     caught_up(&store, &devices).await;
     let later = a.st.clock.now() + 1000;
     a.drive().purge(later).await.unwrap();
+    assert_eq!(a.count("SELECT count(*) FROM files WHERE purged"), 0, "the change that deleted it can be undone");
+    a.drive().clear_log(a.maker(), None).await.unwrap();
+    a.drive().purge(later).await.unwrap();
     b.drive().purge(later).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
+    assert_eq!(b.count("SELECT count(*) FROM deliveries"), 0, "the log is cleared on every device");
+    assert_eq!(b.count("SELECT count(*) FROM mutations WHERE packed IS NOT NULL"), 0);
     assert_eq!(a.count("SELECT count(*) FROM files WHERE purged"), 2);
     for f in [&attached, &staged] {
         assert!(!store.paths().contains(&format!("g/files/{f}")));
@@ -2012,7 +2017,9 @@ async fn snapshots_are_kept_as_commits_go_in_and_a_device_far_behind_reads_the_l
     b.ahead.store(3600 * 1000, Ordering::SeqCst);
     many(a, 198).await;
     until(|| has("g/snapshots/200.db.gz")).await;
-    many(a, 200).await;
+    // The log up to then goes from `b` too, which never reads this.
+    a.drive().clear_log(a.maker(), None).await.unwrap();
+    many(a, 199).await;
     until(|| has("g/snapshots/400.db.gz")).await;
     // Left over from a day and more ago, but for the generation just begun.
     let (old, later) = (
@@ -2050,6 +2057,32 @@ async fn snapshots_are_kept_as_commits_go_in_and_a_device_far_behind_reads_the_l
     a.drive().pull();
     until(|| a.applied() == 601).await;
     assert_same(&devices);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_log_cleared_without_word_of_it_is_not_cleared_again_as_a_snapshot_takes_the_place_of_what_came_after() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let has = |path: &str| store.paths().contains(&path.to_owned());
+    b.view.fail_writes([Fault::AnswerLost]);
+    let unheard = crate::spawn(b.drive().clear_log(b.maker(), None));
+    until(|| has("g/log/1.json")).await;
+    // Away for an hour, it looks for snapshots first as it comes back.
+    b.view.set_offline(true);
+    b.ahead.store(3600 * 1000, Ordering::SeqCst);
+    many(a, 199).await;
+    until(|| has("g/snapshots/200.db.gz")).await;
+    b.view.set_offline(false);
+    b.drive().pull();
+    until(|| b.applied() == 200).await;
+    unheard.await.unwrap().unwrap();
+    b.made(task("清理以后的")).await.unwrap();
+    caught_up(&store, &devices).await;
+    assert_same(&devices);
+    for d in &devices {
+        assert_eq!(d.count("SELECT count(*) FROM deliveries"), 200, "what came after it is kept");
+        assert_eq!(d.count("SELECT count(*) FROM mutations WHERE seq = (SELECT pruned_seq FROM users)"), 1);
+    }
 }
 
 /// A drive in memory with commits 1 to `last` of generation `g`, all of them long ago, its snapshots
@@ -2141,7 +2174,7 @@ fn an_older_versions_switches_turn_the_built_in_plugins_on_and_off() {
         [[text("countdown"), text(r#""all""#)], [text("holidays"), text(r#""none""#)]]
     );
     // Said as the changes read in, for the devices to have them.
-    assert_eq!(dump(&db, r#"SELECT count(*) FROM mutations WHERE effects LIKE '%"kind":"plugin"%'"#), [[Value::Integer(2)]]);
+    assert_eq!(dump(&db, r#"SELECT count(*) FROM log WHERE effects LIKE '%"kind":"plugin"%'"#), [[Value::Integer(2)]]);
 }
 
 /// Commits of format 1 as this version wrote them, one of each kind of item and of most operations:

@@ -131,12 +131,11 @@ const TABLES: &[(&str, Kept)] = &[
             ("owner_id", None),
             ("token_id", Some("''")),
             ("actor", None),
-            ("ops", None),
-            ("effects", None),
-            ("reply", Some("NULL")),
-            ("created_at", None),
             ("plugin", None),
+            ("created_at", None),
             ("hidden", None),
+            ("packed", None),
+            ("reply", Some("NULL")),
         ]),
     ),
     // A new one is given by whoever reads the snapshot.
@@ -230,11 +229,12 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
            WHERE id IN (SELECT session_id FROM main.devices);
          DELETE FROM main.mutations WHERE id NOT IN (SELECT id FROM s.mutations);
          -- Those here keep their numbers, which the replies of tools name; the others are numbered on.
-         INSERT INTO main.mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at, plugin, hidden)
-           SELECT id, owner_id, token_id, actor, ops, effects, reply, created_at, plugin, hidden FROM s.mutations
+         UPDATE main.mutations SET packed = NULL, reply = NULL, hidden = NULL WHERE id IN (SELECT id FROM s.mutations WHERE packed IS NULL);
+         INSERT INTO main.mutations (id, owner_id, token_id, actor, plugin, created_at, hidden, packed, reply)
+           SELECT id, owner_id, token_id, actor, plugin, created_at, hidden, packed, reply FROM s.mutations
            WHERE id NOT IN (SELECT id FROM main.mutations) ORDER BY seq;
          DELETE FROM main.deliveries;
-         INSERT INTO main.deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM main.mutations WHERE effects IS NOT NULL;
+         INSERT INTO main.deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM main.mutations WHERE packed IS NOT NULL;
          -- The pages here download everything again.
          UPDATE main.users SET pruned_seq = (SELECT coalesce(max(seq), 0) FROM main.mutations);",
     )?;
@@ -405,7 +405,7 @@ mod tests {
                 "UPDATE users SET password_hash = 'PASSWORD-SECRET';
                  INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES ('t', '{user}', 'api', 'agent', 'write', CAST('TOKEN-SECRET' AS BLOB), 1);
                  INSERT INTO tasks (id, owner_id, number, title, sort_key, created_at, updated_at) VALUES ('019a4b2c-0000-7000-8000-000000000001', '{user}', 1, 'SHARED-TITLE', 'a', 1, 1);
-                 INSERT INTO mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at) VALUES ('m', '{user}', 't', 'agent', '[]', '[]', 'REPLY-SECRET', 1);"
+                 INSERT INTO mutations (id, owner_id, token_id, actor, packed, reply, created_at) VALUES ('m', '{user}', 't', 'agent', packed('[]', '[]'), 'REPLY-SECRET', 1);"
             ))
             .unwrap();
         });

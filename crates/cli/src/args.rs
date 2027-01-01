@@ -394,6 +394,8 @@ pub struct PrefsArgs {
     pub countdown_all: Option<bool>,
     #[arg(long, value_name = "0–20", help = tr!("文件夹中最近完成的几项保留在原处"))]
     pub keep_done: Option<u8>,
+    #[arg(long, value_name = "7|30|90|180|365", help = tr!("改动记录保留几天（默认 90）；更早的改动不能再撤销，删掉的也找不回来"))]
+    pub log_days: Option<u16>,
     #[arg(long, value_parser = ["none", "folders", "all"], help = tr!("有先后关系的一串事项全部结束前，已完成的在哪里保留在原处：不保留 none、文件夹中 folders（默认）、文件夹和“接下来”中 all"))]
     pub keep_chains: Option<String>,
     #[arg(long, value_name = "true|false", help = tr!("重复事项当天做过后，下一次等到第二天再列入“接下来”；默认做完立即列出"))]

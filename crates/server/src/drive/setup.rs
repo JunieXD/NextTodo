@@ -475,7 +475,7 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
             let user: String = c.query_row("SELECT id FROM users", [], |r| r.get(0))?;
             // As each change was read in here, for the local user: the snapshot doesn't have it.
             c.execute(
-                "INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE effects IS NOT NULL",
+                "INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE packed IS NOT NULL",
                 [],
             )?;
             c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, ?1, ?2)", params![generation, number])?;

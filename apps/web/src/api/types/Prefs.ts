@@ -10,6 +10,7 @@ import type { FolderId } from "./FolderId.js";
 import type { Hours } from "./Hours.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
+import type { LogDays } from "./LogDays.js";
 import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
@@ -65,6 +66,10 @@ countdown_all?: boolean,
  * How many of a folder's most recently completed tasks stay in its list.
  */
 keep_done?: KeepDone, 
+/**
+ * For how many days the change log keeps what is done (docs/design/history.md); 90 unless set.
+ */
+log_days?: LogDays, 
 /**
  * Whether ended tasks linked by dependencies, directly or through others, to one not ended stay in place until all
  * of them have ended (docs/ui/settings.md): in folders and “接下来”, or nowhere; by default in folders alone.

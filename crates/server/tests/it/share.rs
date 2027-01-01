@@ -1,7 +1,9 @@
 //! Shared folders: who sees what, who gets which changes, and what moving in and out does.
 
 use crate::common::{TestApp, id};
-use axum::http::StatusCode;
+use axum::body::Body;
+use axum::http::{Request, StatusCode, header};
+use nexttodo_server::attachments;
 use serde_json::{Value, json};
 
 /// Alice, who shares `/装修` (holding `/装修/水电` and the task “量尺寸”) with Bob; Carol, who is
@@ -892,4 +894,101 @@ async fn a_task_handed_back_to_ai_add_is_undone_only_by_whoever_holds_the_reques
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     let snap = t.snapshot(&s.alice).await;
     assert_eq!((&snap["attachments"][0]["id"], &snap["attachments"][0]["task_id"]), (&json!(a), &task(&snap, "买瓷砖")["id"]));
+}
+
+#[tokio::test]
+async fn each_keeps_the_log_for_their_own_days_and_clears_only_what_they_see() {
+    let s = shared().await;
+    let t = &s.t;
+    const DAY: i64 = 24 * 3600 * 1000;
+    let measured = task(&t.snapshot(&s.alice).await, "量尺寸")["id"].as_str().unwrap().to_owned();
+    let plan = t.attach(&s.alice, &measured, "户型图.txt", b"plan").await;
+    let logged = async |who: &str| t.ok(who, "log", json!({ "limit": 100 })).await["data"].as_array().unwrap().len();
+    let size = async |who: &str| t.call("GET", "/log", Some(who), None).await.body["size"].as_i64().unwrap();
+    let clear = async |who: &str| t.call("DELETE", "/log", Some(who), None).await.status;
+    let clear_files = async || {
+        let (files, now) = (t.state.files.clone(), t.state.clock.now());
+        t.state.db.call(move |c| attachments::clear(c, &files, now)).await.unwrap().0
+    };
+
+    // Shorter for Bob, whose own goes first; what Alice keeps of the same changes stays whole.
+    t.ok(&s.bob, "set_prefs", json!({ "log_days": 7 })).await;
+    let deleted = t.mutate(&s.alice, json!([{ "op": "attachment.delete", "id": plan }])).await.body["seq"].clone();
+    t.advance(8 * DAY);
+    t.prune_log().await;
+    assert_eq!((logged(&s.bob).await, logged(&s.alice).await > 3), (0, true));
+    let since = t.call("GET", "/changes?since=0", Some(&s.bob), None).await;
+    assert_eq!(since.status, StatusCode::GONE);
+    assert_eq!(clear_files().await, 0, "Alice can still bring it back");
+    t.ok(&s.alice, "undo", json!({ "batch": deleted })).await;
+    assert_eq!(t.download(&s.bob, &plan).await.2, b"plan");
+
+    // Cleared by hand: hers, not Bob's of what she did since; and not by an agent.
+    let agent = t.call("POST", "/tokens", Some(&s.alice), Some(json!({ "name": "agent", "scope": "write" }))).await.body;
+    assert_eq!(clear(agent["secret"].as_str().unwrap()).await, StatusCode::FORBIDDEN);
+    let gone = t.mutate(&s.alice, json!([{ "op": "task.delete", "id": measured }])).await.body["seq"].clone();
+    let (hers, his) = (size(&s.alice).await, size(&s.bob).await);
+    assert!(0 < his && his < hers, "{his} {hers}");
+    assert_eq!(clear(&s.alice).await, StatusCode::NO_CONTENT);
+    assert_eq!((logged(&s.alice).await, size(&s.alice).await), (0, 0));
+    let again = t.tool(&s.alice, "undo", json!({ "batch": gone })).await;
+    assert_eq!(again.status, StatusCode::NOT_FOUND, "{}", again.body);
+    t.ok(&s.bob, "undo", json!({ "batch": gone })).await;
+    assert_eq!(t.download(&s.alice, &plan).await.2, b"plan", "with its file, kept for Bob's undoing it");
+    // Out of the folder, Bob isn't told that it was put back and deleted again: what he keeps, from before, can still bring it back.
+    let offer = t.attach(&s.bob, &measured, "报价.txt", b"offer").await;
+    let took = t.mutate(&s.bob, json!([{ "op": "attachment.delete", "id": offer }])).await.body["seq"].clone();
+    t.mutate(&s.alice, json!([{ "op": "share.remove", "folder_id": s.home, "user_id": s.ids.bob }])).await;
+    t.advance(1);
+    t.ok(&s.alice, "undo", json!({ "batch": took })).await;
+    t.mutate(&s.alice, json!([{ "op": "attachment.delete", "id": offer }])).await;
+    t.advance(1);
+    t.ok(&s.alice, "share", json!({ "folder": "/装修", "users": ["bob"] })).await;
+    assert_eq!(clear(&s.alice).await, StatusCode::NO_CONTENT);
+    t.ok(&s.bob, "undo", json!({ "batch": took })).await;
+    assert_eq!(t.download(&s.alice, &offer).await.2, b"offer");
+
+    // No one's, its file goes with it.
+    t.mutate(&s.bob, json!([{ "op": "task.delete", "id": measured }])).await;
+    assert_eq!((clear(&s.alice).await, clear(&s.bob).await), (StatusCode::NO_CONTENT, StatusCode::NO_CONTENT));
+    assert_eq!((clear_files().await, t.files.join(&plan).exists()), (0, false));
+
+    // Her devices, up to then all the same, download everything anew, and go on from there; Bob's go on.
+    let (hers, his) = (t.snapshot(&s.alice).await["seq"].clone(), t.snapshot(&s.bob).await["seq"].clone());
+    assert_eq!(clear(&s.alice).await, StatusCode::NO_CONTENT);
+    let since = async |who: &str, seq: &Value| t.call("GET", &format!("/changes?since={seq}"), Some(who), None).await.status;
+    assert_eq!((since(&s.alice, &hers).await, since(&s.bob, &his).await), (StatusCode::GONE, StatusCode::OK));
+    let hers = t.snapshot(&s.alice).await["seq"].clone();
+    t.mutate(&s.alice, json!([{ "op": "task.create", "id": id(), "title": "清理以后" }])).await;
+    let news = t.call("GET", &format!("/changes?since={hers}"), Some(&s.alice), None).await.body;
+    assert_eq!(news["changes"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_change_sent_again_once_its_maker_keeps_it_no_longer_gets_the_receipt_though_others_keep_it() {
+    let s = shared().await;
+    let t = &s.t;
+    let measured = task(&t.snapshot(&s.alice).await, "量尺寸")["id"].as_str().unwrap().to_owned();
+    let change = json!({ "id": id(), "ops": [{ "op": "task.update", "id": measured, "title": "量好尺寸" }] });
+    let first = t.call("POST", "/mutations", Some(&s.alice), Some(change.clone())).await.body;
+    let key = id();
+    let add = async || {
+        let req = Request::builder()
+            .method("POST")
+            .uri("/api/v1/tools/add")
+            .header(header::AUTHORIZATION, format!("Bearer {}", s.alice))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("idempotency-key", &key);
+        let (status, _, body) = t.raw(req, Body::from(json!({ "title": "买灯", "folder": "/装修" }).to_string())).await;
+        assert_eq!(status, StatusCode::OK);
+        serde_json::from_slice::<Value>(&body).unwrap()
+    };
+    let said = add().await;
+    assert_eq!(add().await, said);
+    assert_eq!(t.call("DELETE", "/log", Some(&s.alice), None).await.status, StatusCode::NO_CONTENT);
+    let again = t.call("POST", "/mutations", Some(&s.alice), Some(change)).await.body;
+    assert_eq!((&again["seq"], &again["effects"]), (&first["seq"], &json!([])));
+    let again = add().await;
+    assert_ne!(again["text"], said["text"]);
+    assert_eq!(again["data"]["batch"], said["data"]["batch"]);
 }

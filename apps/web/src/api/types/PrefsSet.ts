@@ -10,6 +10,7 @@ import type { FolderId } from "./FolderId.js";
 import type { Hours } from "./Hours.js";
 import type { KeepDone } from "./KeepDone.js";
 import type { Language } from "./Language.js";
+import type { LogDays } from "./LogDays.js";
 import type { Name } from "./Name.js";
 import type { NewTasks } from "./NewTasks.js";
 import type { PluginThemeId } from "./PluginThemeId.js";
@@ -41,7 +42,7 @@ lunar?: boolean | null, task_colors?: boolean | null,
 /**
  * Older apps': `true` turns the countdown plugin on all devices, as `countdown_all` is.
  */
-countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, keep_chains?: boolean | null, rest_repeats?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: QuickPrompts | null, recap_prompts?: QuickPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, fixed_time_zone?: TimeZone | null, time_zone?: TimeZone | null, system_language?: Language | null, 
+countdown?: boolean | null, countdown_all?: boolean | null, keep_done?: KeepDone | null, log_days?: LogDays | null, keep_chains?: boolean | null, rest_repeats?: boolean | null, add_to?: AddTo | null, new_tasks?: NewTasks | null, root_sort_by?: SortBy | null, root_name?: Name | null, root_color?: FolderColor | null, root_icon?: FolderIcon | null, hidden_from_next?: Array<FolderId> | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: QuickPrompts | null, recap_prompts?: QuickPrompts | null, ai_pictures?: AiPictures | null, tag_styles?: TagStyles | null, filters?: Filters | null, fixed_time_zone?: TimeZone | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

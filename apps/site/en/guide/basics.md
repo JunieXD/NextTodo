@@ -429,7 +429,7 @@ Missed the bar, or want to take back something earlier? Find it in [History](#lo
 - Tap "Undo" in "Change details" to take that one back. What was changed again since stays as it is now, and the bar says which; if what it changed is gone or already changed back, it says "No change", and when undoing fails it says why. Ones already undone say "Undone".
 - Switch to "Deleted" at the top to see only the changes that deleted tasks, folders or attachments, and tap "Restore" on the right to bring back what one deleted.
 - Type words from the name or description of a task, folder or attachment in the search box to find the changes made to it, instead of paging back; under "Deleted" it looks only among what was deleted.
-- Only 90 days are kept: earlier changes are cleared, and what they deleted can't be brought back.
+- 90 days are kept unless you choose otherwise: earlier changes are cleared, and what they deleted can't be brought back. To keep them longer, or to save space, tap "…" to the right of the title and pick anything from 7 days to 1 year in "Keep changes for"; to empty it at once, choose "Clear history…". The bottom of the page says how much space it takes.
 
 Connected to a server, it needs a connection.
 

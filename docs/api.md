@@ -57,6 +57,8 @@
 | DELETE | `/admin/snapshots/upload` | 管理员：停止上传到网盘，网盘里的不删 → 204 |
 | GET | `/snapshot` | 完整数据：`{user, seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices, plugins, plugin_data, plugin_badges, plugin_marks, plugin_cards, reminder_handles, next_order}`，`user` 是数据所属用户的 ID，`prefs` 见下面的[跟着账号的设置](#跟着账号的设置)，`devices` 是用户的各个 App 和浏览器，见[设备](data-model.md#devices)，`plugins` 是改过在哪里启用的内置插件和装上的插件，见[插件](data-model.md#plugins)，`plugin_data` 是插件存的数据 `{plugin, key, value}`，`plugin_badges` 是插件在看得到的事项上的小标签 `{plugin, task, text, color, place?}`，见[插件的数据](data-model.md#plugin_data)，`reminder_handles` 是这个用户在看得到的事项上[处理提醒](design/dates.md#提醒)的记录 `{task, at, until?, asked?}`，见 [reminder_handles](data-model.md#reminder_handles)，`next_order` 是这个用户在看得到的事项上[“接下来”里的顺序](design.md#排序) `{task, sort_key}`。包括共享给这个用户的文件夹和其中的一切，见[共享](#共享) |
 | GET | `/changes?since=<seq>` | 增量：`{seq, changes}`；`since` 早于保留期时返回 410 |
+| GET | `/log` | [改动记录](design/history.md#保留和清理)占用多少 `{size}`，字节 |
+| DELETE | `/log` | 清理自己的改动记录，只有登录的会话可以 → 204 |
 | POST | `/mutations` | 提交一个改动，见下文 |
 | POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的（别处“知道了”的不在里面，推迟了的带着 `until`），文字用请求的语言。`zone` 是手机的 IANA 时区名（账号固定了[时区](design/dates.md#时区)时用固定的），`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
 | GET | `/sync` | WebSocket，见[同步协议](#同步协议) |
@@ -114,6 +116,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `countdown_all` | [倒数日](ui.md#事项行)插件开着时，所有事项的截止都写成还有几天；否则只有开了倒数日的[标签](design/tags.md#颜色和日历标记)上的 | `false` |
 | `keep_done` | 0–20 | 0 |
+| `log_days` | 改动记录[保留几天](design/history.md#保留和清理)：7、30、90、180 或 365 | 90 |
 | `keep_chains` | 和还没结束的事项有先后关系的已结束事项留不留在原处，见[设置](ui/settings.md)：`true` 文件夹和“接下来”里都留，`false` 都不留 | 只在文件夹里留 |
 | `rest_repeats` | 重复事项当天做过后，下一次等到第二天再列入“接下来”，见[接下来](design.md#接下来) | `false`，立即列出 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |

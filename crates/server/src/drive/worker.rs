@@ -16,11 +16,11 @@ use tokio::sync::{Notify, mpsc, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use super::commit::{self, Cleared, Commit, Head, Item, Made, Note};
+use super::commit::{self, Cleared, Commit, Head, Item, LogCleared, Made, Note};
 use super::remote::{Created, Failed, Remote, remove};
 use super::uploads::{self, Uploads};
 use super::{
-    AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, BIG_BACKOFF_MAX, CHECK_MS, DAY_MS, LIST_MS, Looked, OPENING, POLL, READS, Request,
+    AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, BIG_BACKOFF_MAX, CHECK_MS, DAY_MS, KEPT_MS, LIST_MS, Looked, OPENING, POLL, READS, Request,
     SNAPSHOT_EVERY, SOON, Status, Syncing, Trouble, UNSEEN, USED, Work, replay, send, setup, snapshot,
 };
 use crate::error::ApiError;
@@ -29,7 +29,7 @@ use crate::mutate;
 use crate::rt::Instant;
 use crate::tools::Output;
 use crate::tools::write::{self, Attempt};
-use crate::{Clock, Db, Hub, MUTATION_RETENTION_MS, ai, backup, db, store};
+use crate::{Clock, Db, Hub, ai, attachments, backup, db, log, store};
 
 pub(super) struct Worker {
     pub(super) db: Db,
@@ -892,7 +892,12 @@ impl Worker {
             .rev()
             .filter_map(|r| match &r.work {
                 Work::Tool { id, local, .. } => Some((*id, (local.clone(), r.language))),
-                Work::Mutation { .. } | Work::Step { .. } | Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => None,
+                Work::Mutation { .. }
+                | Work::Step { .. }
+                | Work::Note { .. }
+                | Work::AiSettings { .. }
+                | Work::Purge { .. }
+                | Work::ClearLog { .. } => None,
             })
             .collect();
         let (user, number, files, id) = (self.user.clone(), self.applied + 1, self.files.clone(), commit.id);
@@ -929,9 +934,10 @@ impl Worker {
                             }
                             Work::Tool { id, answer, .. } => send(answer, Ok(write::earlier(c, &actor, *id)?.expect(HERE))),
                             Work::Step { answer, .. } => send(answer, Ok(true)),
-                            Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } => {
-                                send(answer, Ok(()))
-                            }
+                            Work::Note { answer, .. }
+                            | Work::AiSettings { answer, .. }
+                            | Work::Purge { answer, .. }
+                            | Work::ClearLog { answer, .. } => send(answer, Ok(())),
                         }
                         Ok::<_, ApiError>(())
                     })?;
@@ -1007,7 +1013,7 @@ pub(super) fn clear(r: &dyn Remote, generation: &str, now: i64) -> Result<(), Fa
             .as_deref()
             .and_then(|b| serde_json::from_slice::<Head>(b).ok())
             .and_then(|h| made_at(h.id))
-            .is_some_and(|at| now - at < MUTATION_RETENTION_MS)
+            .is_some_and(|at| now - at < KEPT_MS)
         {
             break;
         }
@@ -1107,6 +1113,7 @@ pub(super) fn read_in(
                 replay::purge(&tx, user, &gone)?;
                 cleared.extend(gone.iter().map(|f| f.id));
             }
+            Item::ClearLog(LogCleared { id, at }) => log::clear(&tx, user, id, at)?,
         }
     }
     tx.execute("UPDATE sync_state SET applied = ?1", [number])?;
@@ -1150,7 +1157,7 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
             return Ok(Tried::Made(Item::Purge(cleared)));
         }
         Work::Mutation { mutation, .. } => mutation.id,
-        Work::Tool { id, .. } | Work::Step { id, .. } => *id,
+        Work::Tool { id, .. } | Work::Step { id, .. } | Work::ClearLog { id, .. } => *id,
     };
     if mutate::earlier(&point, &actor, id)?.is_some() {
         return Ok(Tried::Before);
@@ -1171,6 +1178,11 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
             Some(made) => made,
             None => return Ok(Tried::Moot),
         },
+        Work::ClearLog { .. } => {
+            log::clear(&point, actor.user, id, now)?;
+            point.commit()?;
+            return Ok(Tried::Made(Item::ClearLog(LogCleared { id, at: now })));
+        }
         Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => unreachable!("made above"),
     };
     mutate::record(&point, &actor, id, &ops, &done, now)?;
@@ -1193,10 +1205,9 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
     })))
 }
 
-/// The files no attachment has used since before `before`, and those uploaded then and never
-/// attached.
+/// The files nothing can need any more (`attachments::GONE`).
 fn purgeable(c: &Connection, before: i64) -> rusqlite::Result<Vec<Cleared>> {
-    c.prepare("SELECT id, type, size, created_at, unused_at FROM files WHERE unused_at < ?1 AND NOT purged ORDER BY id")?
+    c.prepare(&format!("SELECT id, type, size, created_at, unused_at FROM files WHERE {} AND NOT purged ORDER BY id", attachments::GONE))?
         .query_map([before], |r| {
             Ok(Cleared { id: r.get(0)?, media_type: r.get(1)?, size: r.get(2)?, created_at: r.get(3)?, unused_at: r.get(4)? })
         })?

@@ -102,9 +102,9 @@ fn write(c: &Connection, user: &str, at: i64, effect: &Effect) -> Result<(), Api
             for (file, size) in after.files() {
                 shared_file(c, user, file, &Package::media_type(), size, at)?;
             }
-            store::put_plugin(c, user, before, after, at)?;
+            store::put_plugin(c, user, before, after)?;
         }
-        Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, p, at)?,
+        Effect::Plugin(Change::Deleted(p)) => store::delete_plugin(c, user, p)?,
         Effect::PluginData(change) => own(c, user, change)?,
         Effect::PluginBadge(change) => own(c, user, change)?,
         Effect::PluginMark(change) => own(c, user, change)?,
@@ -181,7 +181,7 @@ mod tests {
         fn sync(&mut self) {
             let read = self.read;
             let log: Vec<(i64, Made)> = self.a.hold(|c| {
-                c.prepare("SELECT seq, id, created_at, ops, effects, actor, plugin FROM mutations WHERE seq > ?1 ORDER BY seq")
+                c.prepare("SELECT seq, id, created_at, ops, effects, actor, plugin FROM log WHERE seq > ?1 ORDER BY seq")
                     .unwrap()
                     .query_map([read], |r| {
                         let (ops, effects): (String, String) = (r.get(3)?, r.get(4)?);

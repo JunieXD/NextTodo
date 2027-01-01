@@ -28,7 +28,7 @@ use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{Date, Effect, FolderId, MutationId, Updated};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 
 use super::log::{self, Names};
@@ -95,7 +95,8 @@ pub fn run(
 /// from what has changed since.
 pub(crate) fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<Output>, ApiError> {
     let Some(done) = mutate::earlier(c, actor, id)? else { return Ok(None) };
-    let reply: Option<String> = c.query_row("SELECT reply FROM mutations WHERE seq = ?1", [done.seq], |r| r.get(0))?;
+    let kept = "SELECT m.reply FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = m.owner_id WHERE m.seq = ?1";
+    let reply: Option<String> = c.query_row(kept, [done.seq], |r| r.get(0)).optional()?.flatten();
     Ok(Some(match reply {
         Some(reply) => serde_json::from_str(&reply)?,
         // Past the retention period, sent by an app rather than through a tool, or made through a

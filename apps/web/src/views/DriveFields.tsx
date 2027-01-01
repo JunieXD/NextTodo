@@ -20,13 +20,13 @@ export const driveHost = (d: DriveConfigView) => (d.kind === "webdav" ? new URL(
 
 /** The fields, from `shown`, the settings the drive has, its password or key to be given again; or
  * blank, in `folder`. `error` marks its field, and typing clears it with `clear`. `kinds` picks WebDAV
- * or S3. */
+ * or S3. `fill` has them as another device gave them. */
 export function useDriveFields(
   shown: DriveConfigView | undefined,
   folder: string,
   error: FieldError | null,
   clear: () => void,
-): { config: DriveConfig; kinds: ReactNode; fields: ReactNode } {
+): { config: DriveConfig; kinds: ReactNode; fields: ReactNode; fill(config: DriveConfig): void } {
   const [kind, setKind] = useState<Kind>(shown?.kind ?? "webdav");
   const [dav, setDav] = useState(shown?.kind === "webdav" ? { url: shown.url, user: shown.user, password: "" } : { url: JIANGUOYUN, user: "", password: "" });
   const [s3, setS3] = useState(
@@ -111,5 +111,11 @@ export function useDriveFields(
     </>
   );
   const config: DriveConfig = kind === "webdav" ? { kind, ...dav, folder: at } : { kind, ...s3, folder: at };
-  return { config, kinds, fields };
+  const fill = ({ folder, ...drive }: DriveConfig) => {
+    setAt(folder);
+    setKind(drive.kind);
+    if (drive.kind === "webdav") setDav(drive);
+    else setS3(drive);
+  };
+  return { config, kinds, fields, fill };
 }

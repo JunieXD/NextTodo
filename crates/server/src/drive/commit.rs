@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::place::Place;
 use crate::ai::settings::Synced;
 
 /// How this version of the app writes commits, and the newest it reads: one more each time what an
@@ -77,7 +78,8 @@ use crate::ai::settings::Synced;
 /// 41: a plugin's badge may say something else of each time of a repeating task, `times`; its card, something else from some
 /// times on, `later`, and the tasks it is of, `tasks`; and the choices of its theme's options may give `empty`, `header` and `icons`.
 /// 42: the account's settings have `time_grid_hours` and `log_days`; a commit may clear the log, `clear_log`.
-/// 43: a commit may set numbers for tasks aside for a device, `numbers`, and comes before the files it attaches.
+/// 43: a commit may set numbers for tasks aside for a device, `numbers`, and comes before the files it attaches; the last one of a
+/// generation says which the history goes on in, `moved`.
 pub(crate) const FORMAT: i64 = 43;
 
 /// The first format whose items are packed.
@@ -117,6 +119,13 @@ pub(crate) struct Commit {
     pub items: Vec<Item>,
 }
 
+impl Commit {
+    /// Whether it is the last one of its generation: nothing is written there after it.
+    pub(crate) fn last(&self) -> bool {
+        self.items.iter().any(|item| matches!(item, Item::Moved(_)))
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Item {
@@ -128,6 +137,8 @@ pub(crate) enum Item {
     /// The log there is by then is cleared (docs/design/history.md#保留和清理).
     ClearLog(LogCleared),
     Numbers(Numbers),
+    /// The last of its generation: the history goes on in this one (docs/local/drive.md#换一代).
+    Moved(Place),
 }
 
 /// Numbers for tasks set aside for a device, to give those made on it before they are in the drive: from `from`, the next one
@@ -152,7 +163,7 @@ impl Item {
     pub(crate) fn effects(&self) -> &[Effect] {
         match self {
             Item::Mutation(m) => &m.effects,
-            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::ClearLog(_) | Item::Numbers(_) => &[],
+            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::ClearLog(_) | Item::Numbers(_) | Item::Moved(_) => &[],
         }
     }
 
@@ -161,7 +172,7 @@ impl Item {
         match self {
             Item::Mutation(m) => Some(m.id),
             Item::ClearLog(l) => Some(l.id),
-            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::Numbers(_) => None,
+            Item::Note(_) | Item::AiSettings(_) | Item::Purge(_) | Item::Numbers(_) | Item::Moved(_) => None,
         }
     }
 

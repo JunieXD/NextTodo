@@ -122,7 +122,8 @@ export function AiPage() {
   // The configs wherever they are, and the one in use.
   const now = local ? { entries: local.configs.map(fromLocal), active: local.active } : kept && { entries: kept.configs.map(fromServer), active: kept.active };
   const entries = now?.entries ?? [];
-  const toDrive = providers.sync === "drive";
+  const toDrive = providers.sync === "drive" || providers.sync === "encrypted_drive";
+  const readable = providers.sync === "drive";
   const nameOf = (e: Pick<Entry, "name" | "provider">) => e.name ?? providers.providers.find((p) => p.id === e.provider)?.name ?? e.provider;
 
   /** Keeps `list`, `use` in use, where the configs are; none at all clears them. */
@@ -166,7 +167,7 @@ export function AiPage() {
   const move = (to: Place) =>
     run(async () => {
       if (to === place) return;
-      if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥将以明文写入网盘，可读取该网盘文件夹的人均可看到。"), ok: tr("同步") }))) return;
+      if (to === "synced" && readable && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥将以明文写入网盘，可读取该网盘文件夹的人均可看到。"), ok: tr("同步") }))) return;
       if (to === "synced") {
         if (entries.some((e) => !e.api_key)) return setError(tr("请先填写每套配置的 API 密钥"));
         const saved = await api<AiSettings>("PUT", "/ai/settings", { configs: entries.map(toInput), active: now!.active } satisfies AiSettingsInput);
@@ -257,7 +258,7 @@ export function AiPage() {
             ) : place === "local" ? (
               toDrive ? tr("仅在这台设备上整理") : tr("仅在这台设备联网时整理")
             ) : toDrive ? (
-              tr("密钥不加密，任一台已打开的设备均可整理")
+              readable ? tr("密钥不加密，任一台已打开的设备均可整理") : tr("任一台已打开的设备均可整理")
             ) : (
               tr("提交后设备可离线，由服务器整理")
             )}

@@ -4,36 +4,27 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
-use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use nexttodo_core::tr;
 
-const NONCE: usize = 24;
+use crate::crypto::DataKey;
 
-pub struct SecretKey(XChaCha20Poly1305);
+pub struct SecretKey(DataKey);
 
 impl SecretKey {
     /// From 32 bytes in base64, as `openssl rand -base64 32` gives them.
     pub fn from_base64(s: &str) -> anyhow::Result<SecretKey> {
         let bytes = STANDARD.decode(s.trim()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 不是 base64")))?;
-        let key = Key::try_from(bytes.as_slice()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 须为 32 字节")))?;
-        Ok(SecretKey(XChaCha20Poly1305::new(&key)))
+        DataKey::from_bytes(&bytes).map(SecretKey).ok_or_else(|| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 须为 32 字节")))
     }
 
-    /// `secret` encrypted for `user`: a random nonce, then the ciphertext. Bound to the user, so that
-    /// it does not open as anyone else's.
+    /// `secret` encrypted for `user`: it does not open as anyone else's.
     pub fn seal(&self, user: &str, secret: &str) -> Vec<u8> {
-        let nonce = XNonce::generate();
-        let sealed =
-            self.0.encrypt(&nonce, Payload { msg: secret.as_bytes(), aad: user.as_bytes() }).expect("encrypting in memory succeeds");
-        [nonce.as_slice(), &sealed].concat()
+        self.0.seal(user, secret.as_bytes())
     }
 
     /// What `seal` gave for `user`; nothing when it was sealed with another key or for someone else.
     pub fn open(&self, user: &str, sealed: &[u8]) -> Option<String> {
-        let (nonce, sealed) = sealed.split_at_checked(NONCE)?;
-        let plain = self.0.decrypt(&XNonce::try_from(nonce).ok()?, Payload { msg: sealed, aad: user.as_bytes() }).ok()?;
-        String::from_utf8(plain).ok()
+        String::from_utf8(self.0.open(user, sealed)?).ok()
     }
 }
 

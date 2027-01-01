@@ -491,7 +491,7 @@ Each sign-in adds one: signing in again from a private window, after clearing th
 
 ### Is the data on the server encrypted? {#encryption}
 
-No. Tasks, attachments and the history are in the server's database and files, where whoever runs the server can see them; HTTPS protects them only on the way. Keep your data on a server run by someone you trust, host your own, or use [local mode](./local), with the data on your own devices only. With cloud drive sync, the data on the drive isn't encrypted either. The exception is AI's API keys: encrypted on a server with `NEXTTODO_SECRET_KEY` set.
+No. Tasks, attachments and the history are in the server's database and files, where whoever runs the server can see them; HTTPS protects them only on the way. Keep your data on a server run by someone you trust, host your own, or use [local mode](./local), with the data on your own devices only. With cloud drive sync, the data on the drive isn't encrypted either unless you turn on [encryption](./local#drive-encryption). The exception is AI's API keys: encrypted on a server with `NEXTTODO_SECRET_KEY` set.
 
 ### The server is on my local network. How do I add many tasks from the command line? {#lan-cli}
 

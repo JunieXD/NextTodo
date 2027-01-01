@@ -25,6 +25,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use super::commit::{Commit, Item, LogCleared, Made, Numbers};
+use super::place::Place;
 use super::request::{Request, Tried, Work, try_out};
 use super::{replay, snapshot};
 use crate::ai::settings::{self, Synced};
@@ -124,7 +125,7 @@ pub(super) fn make(c: &mut Connection, files: &Files, mut r: Request, now: i64) 
         let tx = c.transaction()?;
         let (user, own) = (user(&tx)?, r.own());
         if syncing {
-            upload(&tx, &item)?;
+            upload(&tx, item.attached())?;
         }
         let (seq, undo) = kept(&tx, |c| Ok(write_in(c, &user, "", &item, Some(&own), None)?.seq))?;
         if syncing {
@@ -176,6 +177,8 @@ pub(super) struct Coming<'a> {
     /// The next ones, up to `number`.
     pub commits: &'a [Commit],
     pub number: i64,
+    /// The files they attach that are here.
+    pub here: &'a [FileId],
     /// The requests they may answer: logged with their tokens, and a tool's answer kept with its change.
     pub asked: &'a [Request],
 }
@@ -184,8 +187,8 @@ pub(super) struct Coming<'a> {
 pub(super) fn advance(c: &mut Connection, coming: Coming, now: i64) -> Result<Vec<FileId>, Wrong> {
     let mut mine: VecDeque<Unsent> = list(c)?.into();
     let items = || coming.commits.iter().flat_map(|commit| &commit.items);
-    // As far as they are the next of these, as they are here, they are here already. Numbers rest on nothing.
-    let others = |i: &&Item| !matches!(i, Item::Numbers(_));
+    // As far as they are the next of these, as they are here, they are here already.
+    let others = |i: &&Item| !rests_on_nothing(i);
     let lead = items().filter(others).zip(&mine).take_while(|(i, u)| as_is(i) == as_is(&u.item)).count();
     if aside(c)? {
         return written(c, coming, mine, None, now);
@@ -206,7 +209,7 @@ pub(super) fn advance(c: &mut Connection, coming: Coming, now: i64) -> Result<Ve
 /// again after.
 fn written(
     c: &mut Connection,
-    Coming { commits, number, asked }: Coming,
+    Coming { commits, number, here, asked }: Coming,
     mut mine: VecDeque<Unsent>,
     lead: Option<usize>,
     now: i64,
@@ -217,11 +220,7 @@ fn written(
     let own: HashMap<MutationId, Own> = asked.iter().rev().filter_map(|r| Some((r.id()?, r.own()))).collect();
     let (mut cleared, mut order, again, mut left) = (Vec::new(), Order::default(), lead.is_none(), lead.unwrap_or(0));
     for item in commits.iter().flat_map(|commit| &commit.items) {
-        let at = if again {
-            mine.iter().position(|u| same(item, &u.item))
-        } else {
-            (left > 0 && !matches!(item, Item::Numbers(_))).then_some(0)
-        };
+        let at = if again { mine.iter().position(|u| same(item, &u.item)) } else { (left > 0 && !rests_on_nothing(item)).then_some(0) };
         if let Some(u) = at.and_then(|at| mine.remove(at)) {
             if again {
                 let seq = order.place(&u, Some(item));
@@ -233,9 +232,7 @@ fn written(
             continue;
         }
         let own = item.id().and_then(|id| own.get(&id));
-        if own.is_some() {
-            upload(&tx, item)?;
-        }
+        upload(&tx, item.attached().filter(|file| here.contains(file)))?;
         cleared.extend(write_in(&tx, &user, &device, item, own, None)?.cleared);
         order.others(item);
     }
@@ -247,17 +244,17 @@ fn written(
     Ok(cleared)
 }
 
-/// Puts the data of the database at `path`, the drive's up to commit `number`, in place of the shared data here, with the changes not
-/// there yet made again on it.
-pub(crate) fn swap(c: &mut Connection, path: &Path, number: i64, now: i64) -> Result<(), ApiError> {
+/// Puts the data of the database at `path`, the drive's up to commit `number` of the generation `place`, in place of the shared data here,
+/// with the changes not there yet made again on it. Where that is all of the generation, its last commit says so there.
+pub(super) fn swap(c: &mut Connection, files: &Files, path: &Path, place: &Place, number: i64, now: i64) -> Result<(), ApiError> {
     let mine = list(c)?;
     c.execute("ATTACH DATABASE ?1 AS s", [path.to_str().expect("data directory path is UTF-8")])?;
-    let swapped = swapped(c, mine, number, now);
+    let swapped = swapped(c, files, mine, place, number, now);
     c.execute("DETACH DATABASE s", [])?;
     swapped
 }
 
-fn swapped(c: &mut Connection, mine: Vec<Unsent>, number: i64, now: i64) -> Result<(), ApiError> {
+fn swapped(c: &mut Connection, files: &Files, mine: Vec<Unsent>, place: &Place, number: i64, now: i64) -> Result<(), ApiError> {
     let mut tx = c.transaction()?;
     let user = user(&tx)?;
     let mut left = VecDeque::new();
@@ -267,7 +264,11 @@ fn swapped(c: &mut Connection, mine: Vec<Unsent>, number: i64, now: i64) -> Resu
             None => false,
         };
         if there {
-            // It went in with a commit no answer came to.
+            // It went in with a commit no answer came to: as it was then, should it have been made again here since.
+            let columns = "actor, plugin, created_at, packed";
+            let as_there =
+                format!("UPDATE main.mutations SET ({columns}) = (SELECT {columns} FROM s.mutations WHERE id = ?1) WHERE id = ?1");
+            tx.execute(&as_there, [u.item.id()])?;
             tx.execute("DELETE FROM unsent WHERE n = ?1", [u.n])?;
             continue;
         }
@@ -277,11 +278,15 @@ fn swapped(c: &mut Connection, mine: Vec<Unsent>, number: i64, now: i64) -> Resu
         }
         left.push_back(u);
     }
+    let new = "SELECT id FROM s.files WHERE NOT purged AND id NOT IN (SELECT id FROM main.files WHERE NOT staged)";
+    let new: Vec<FileId> = tx.prepare(new)?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    upload(&tx, files.those_here(new)?)?;
     snapshot::replace(&tx)?;
     make_again(&mut tx, &user, left, Order::anew(), now)?;
     // Every page downloads everything again.
     db::cut_seq(&tx, 0)?;
-    tx.execute("UPDATE sync_state SET applied = ?1, aside = 0", [number])?;
+    let there = "UPDATE main.sync_state SET generation = ?1, place = ?2, applied = ?3, aside = 0, moved = (SELECT moved FROM s.sync_state)";
+    tx.execute(there, params![place.id, place.json(), number])?;
     tx.commit()?;
     Ok(())
 }
@@ -304,7 +309,7 @@ pub(super) fn resume(c: &mut Connection, now: i64) -> Result<(), ApiError> {
         return Ok(());
     }
     let number = c.query_row("SELECT applied FROM sync_state", [], |r| r.get(0))?;
-    match advance(c, Coming { commits: &[], number, asked: &[] }, now) {
+    match advance(c, Coming { commits: &[], number, here: &[], asked: &[] }, now) {
         Ok(_) => Ok(()),
         Err(Wrong::Here(e)) => Err(e),
         Err(Wrong::Astray) => unreachable!("they are taken back already"),
@@ -373,6 +378,11 @@ fn keep(c: &Connection, u: &Unsent, undo: &[u8]) -> rusqlite::Result<()> {
     c.prepare_cached("INSERT OR REPLACE INTO unsent (n, item, made_from, token_id, seq, reply, undo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")?
         .execute(params![u.n, packed(&u.item), from, u.token_id, u.seq, u.reply, undo])?;
     Ok(())
+}
+
+/// Whether `item` does nothing to the data, for the changes made here to be under it or over it all the same.
+fn rests_on_nothing(item: &Item) -> bool {
+    matches!(item, Item::Numbers(_) | Item::Moved(_))
 }
 
 /// All an item says.
@@ -624,7 +634,7 @@ fn again(c: &Connection, user: &str, u: &Unsent) -> Result<Item, ApiError> {
         }
         Item::Note(note) => Item::Note(note.clone()),
         Item::AiSettings(_) => Item::AiSettings(settings::put_synced(c, user, u.from.settings.as_ref())?),
-        Item::Purge(_) | Item::ClearLog(_) | Item::Numbers(_) => unreachable!("they go into the drive first"),
+        Item::Purge(_) | Item::ClearLog(_) | Item::Numbers(_) | Item::Moved(_) => unreachable!("they go into the drive first"),
     })
 }
 
@@ -641,12 +651,13 @@ fn told(c: &Connection, u: &Unsent, seq: Option<i64>) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Notes the files `item`, about to be written as made here, attaches for the first time, to go into the drive: one attached before is
-/// there, or on its way.
-fn upload(c: &Connection, item: &Item) -> rusqlite::Result<()> {
-    for file in item.attached() {
+/// Notes those of `files`, which are here, that a change about to be written attaches for the first time, to go into the drive: one attached
+/// before is there, or on its way. Whoever's change it seems: a device's own may come back to it from the drive as another's does, the app
+/// having stopped before it knew that was in.
+fn upload(c: &Connection, files: impl IntoIterator<Item = FileId>) -> rusqlite::Result<()> {
+    for file in files {
         let first =
-            "INSERT OR IGNORE INTO to_upload (file_id) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND NOT staged)";
+            "INSERT OR IGNORE INTO to_upload (file_id) SELECT ?1 WHERE NOT EXISTS (SELECT 1 FROM main.files WHERE id = ?1 AND NOT staged)";
         c.execute(first, [file])?;
     }
     Ok(())
@@ -686,6 +697,7 @@ fn write_in(c: &Connection, user: &str, device: &str, item: &Item, own: Option<&
         }
         Item::ClearLog(LogCleared { id, at }) => log::clear(c, user, *id, *at)?,
         Item::Numbers(n) => set_aside(c, n, device)?,
+        Item::Moved(place) => place.note(c)?,
     }
     Ok(Did::default())
 }

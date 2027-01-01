@@ -8,6 +8,7 @@ use rand::{RngExt, SeedableRng};
 use tokio::task::JoinHandle;
 
 use super::super::unsent;
+use super::encryption::{PASSWORD, pointed};
 use super::*;
 
 /// How many steps a run has, and every how many commits a snapshot is kept.
@@ -61,6 +62,7 @@ fn any<T: Clone>(rng: &mut ChaCha8Rng, of: &[T]) -> Option<T> {
 
 async fn at_random(rng: &mut ChaCha8Rng) {
     let (store, devices) = devices_with(3, EVERY).await;
+    devices[0].view.create("g/snapshots/0.db.gz", &super::super::snapshot::take(devices[0].db(), &devices[0].dir).unwrap()).unwrap();
     let mut pages: Vec<Page> = devices.iter().map(Page::whole).collect();
     let (mut tasks, mut folders, mut made): (Vec<String>, Vec<String>, Vec<Random>) = Default::default();
     // The number each task was given first.
@@ -69,11 +71,11 @@ async fn at_random(rng: &mut ChaCha8Rng) {
     for step in 0..var("RANDOM_STEPS", STEPS) {
         let on = rng.random_range(0..3);
         let d = &devices[on];
-        match rng.random_range(0..24) {
+        match rng.random_range(0..28) {
             0 => d.view.fail_writes([Fault::AnswerLost]),
             1 => d.view.fail_writes([Fault::RequestLost]),
             2 => d.view.fail_writes([Fault::Refused]),
-            3 => d.view.lose_read(&format!("g/log/{}.json", d.applied() + 1)),
+            3 => d.view.lose_read(&format!("{}/log/{}.json", d.generation(), d.applied() + 1)),
             4 | 5 => d.view.set_offline(true),
             6 => d.view.set_limited(true),
             7 | 8 => d.view.set_offline(false),
@@ -89,13 +91,22 @@ async fn at_random(rng: &mut ChaCha8Rng) {
             }
             // A commit one device has and another is still to read.
             11 | 12 if !cut => {
-                let (most, least) = devices.iter().map(Device::applied).fold((0, i64::MAX), |(a, b), n| (a.max(n), b.min(n)));
-                if least < most {
-                    store.cut_short(&format!("g/log/{most}.json"));
+                let g = d.generation();
+                let most = devices.iter().filter(|d| d.generation() == g).map(Device::applied).max().expect("this one");
+                let commit = format!("{g}/log/{most}.json");
+                if d.applied() < most && store.paths().contains(&commit) {
+                    store.cut_short(&commit);
                     cut = true;
                 }
             }
             13 => d.unnumbered(),
+            // Turned down as the drive is out of reach, or while it is at it.
+            14 if d.moving() => d.stay().await,
+            14 if d.encrypted() => _ = d.decrypt().await,
+            14 => _ = d.encrypt(PASSWORD).await,
+            15 => _ = d.unlock(PASSWORD).await,
+            16 => d.view.fail_writes([Fault::Late]),
+            17 => store.late_ones_come(),
             _ => {
                 let (task, folder) = (any(rng, &tasks), any(rng, &folders));
                 let mut undoes = None;
@@ -153,22 +164,52 @@ async fn at_random(rng: &mut ChaCha8Rng) {
         d.ahead.fetch_add(3600 * 1000, Ordering::SeqCst);
         d.drive().pull();
     }
+    store.late_ones_come();
     let stuck = || devices.iter().map(|d| (d.applied(), d.unsent(), d.drive().status().problem)).collect::<Vec<_>>();
     let mut taken = Vec::new();
     for Random { id, device, undoes, made } in made {
-        let Ok(made) = tokio::time::timeout(Duration::from_secs(4 * 3600), made).await else { panic!("{:?} {:?}", stuck(), store.paths()) };
+        let waiting = async {
+            // What is to be in the drive first waits for what opens it.
+            loop {
+                for d in &devices {
+                    let _ = d.unlock(PASSWORD).await;
+                }
+                tokio::time::sleep(Duration::from_secs(10)).await;
+            }
+        };
+        let made = tokio::select! {
+            made = tokio::time::timeout(Duration::from_secs(4 * 3600), made) => made,
+            () = waiting => unreachable!(),
+        };
+        let Ok(made) = made else { panic!("{:?} {:?}", stuck(), store.paths()) };
         taken.push((id, device, undoes, made.unwrap()));
     }
     let late = Instant::now() + Duration::from_secs(4 * 3600);
     let through = || {
-        let last = numbers_in(&store).max().unwrap_or(0);
-        devices.iter().all(|d| d.unsent() == 0 && d.count("SELECT count(*) FROM to_upload") == 0 && d.applied() == last)
+        let g = pointed(&store).id;
+        // The last one, or the one it begins after.
+        let last = numbers_in(&store, &g).into_iter().chain(snapshots_in(&store, &g)).max().unwrap_or(0);
+        let here = |d: &Device| d.generation() == g && d.applied() == last && !d.moving();
+        devices.iter().all(|d| here(d) && d.unsent() == 0 && d.count("SELECT count(*) FROM to_upload") == 0)
     };
     while !through() {
-        assert!(Instant::now() < late, "{:?} of {}", stuck(), log(&store).len());
+        assert!(Instant::now() < late, "{:?} of {:?}", stuck(), log(&store));
+        for d in &devices {
+            let _ = d.unlock(PASSWORD).await;
+        }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
     assert_same(&devices);
+    println!("moved {} times, {} files", pointed(&store).from.len(), devices[0].count("SELECT count(*) FROM files WHERE NOT staged"));
+    // A device joining has the same, and all the files are there for it.
+    let here = Reached { plain: Arc::new(View::new(store.clone())), ..devices[0].drive().reached() };
+    let (path, there) = (devices[0].dir.join("joining.db"), setup::read_all(here.remote().as_ref(), &here.generation).unwrap());
+    setup::put_together(&path, &pointed(&store), there).unwrap();
+    assert_same_in(devices[0].db(), &Db::open(&path).unwrap(), None);
+    for (file, size) in devices[0].db().hold(|c| store::shared_files(c).unwrap()) {
+        let there = here.remote().get(&super::super::commit::file_path(&here.generation, file)).unwrap();
+        assert_eq!(there.map(|b| b.len()), Some(size.get() as usize), "{file}");
+    }
     // Each change taken is there, or was told to have come to nothing on the device it was made on, unless it was undone there too.
     let there = |id: MutationId| devices[0].count(&format!("SELECT count(*) FROM mutations WHERE id = '{id}'"));
     let dropped: Vec<(usize, MutationId)> = (0..)

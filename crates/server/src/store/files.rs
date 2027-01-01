@@ -187,6 +187,13 @@ pub fn kept_files(c: &Connection) -> rusqlite::Result<Vec<(FileId, FileSize)>> {
     c.prepare("SELECT id, size FROM files WHERE NOT purged")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
+/// Those of them the devices syncing through a drive share: not one uploaded here and not attached yet.
+pub fn shared_files(c: &Connection) -> rusqlite::Result<Vec<(FileId, FileSize)>> {
+    c.prepare("SELECT id, size FROM files WHERE NOT purged AND NOT staged ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect()
+}
+
 /// Whether file `id` was cleared through a drive: its id can't be used again.
 pub fn file_purged(c: &Connection, id: FileId) -> rusqlite::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND purged)", [id], |r| r.get(0))

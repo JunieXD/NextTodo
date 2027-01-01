@@ -95,8 +95,27 @@ Then fill in:
 - Under the large title of Next on phones, and under the name at the bottom left of the sidebar on computers, it says how long ago it last synced; to see what another device just did, tap that line on phones, or the sync button at its right end on computers (the menu bar mini window has one at the top too), to sync now. When syncing is held up, the reason is there with how many changes are waiting, like "Sync blocked: Can't connect to the drive; 3 changes to sync".
 - The local mode card in "Settings" shows which drive it syncs to and when it last did, and the reason when something's wrong.
 - The AI setup can sync to every device through the drive, see [AI](./ai); [settings that follow the account](./basics#prefs), like default reminders and the accent color, sync through it too.
-- The data on the drive isn't encrypted: the drive's provider can see it.
+- By default the data on the drive isn't encrypted, so the drive's provider can see it. To keep it from them, turn on [encryption](#drive-encryption).
 - When the drive's password, key or address changes (say a new Nutstore app password), tap "Edit" in "Sync through a cloud drive"; syncing goes on. To use another drive, stop syncing first, then turn it on with the new drive.
+
+### Encrypt the data on the drive {#drive-encryption}
+
+With encryption on, all the drive holds is ciphertext: neither its provider nor someone who gets into your account there can read it.
+
+1. Go to "Settings → Local mode → Sync through a cloud drive", tap "Encryption", and set a password of at least 8 characters. If syncing isn't on yet, turn on "Encrypt the data on the drive" at the bottom of that page instead, to the same effect.
+2. Keep the recovery code it shows in a password manager, or write it down, then tap "I've saved it". It's shown only this once.
+3. Attachments are encrypted and uploaded again, which takes a while if there are many; on Nutstore's free plan, mind the traffic. You can go on using the app meanwhile; how far it is shows under "Encryption", where you can stop it too.
+
+Your other devices say "The data on the drive is encrypted; enter the password": enter it once in "Sync through a cloud drive" and they go on syncing. A new phone can join by QR code: tap "Add a device" on a device that syncs, then "Join by QR code" in "Sync through a cloud drive" on the phone, and scan it. The QR code holds the drive's password and the key, so don't take a screenshot of it or send it to anyone.
+
+::: warning Keep the password and the recovery code safe
+The password, the recovery code or any device still syncing: one of the three is enough to open the data on the drive. With every device lost, the password forgotten and the recovery code gone, no one can open it, and neither can we. If only one device syncs, take special care of the recovery code.
+:::
+
+- Forgot the password, with a device still syncing: tap "Change password" or "New recovery code" under "Encryption" there; the old one isn't asked for. The data on your devices isn't affected and works as usual.
+- What was uploaded before encryption may still be in the drive's own recycle bin and version history; clear it there if you need to.
+- Lost a device: change the drive's password (on Nutstore, delete that app password) and it can't reach the drive any more; then tap "Edit" in "Sync through a cloud drive" on your other devices and fill in the new one.
+- All devices need a version of the app that knows encryption; an older one stops when it comes to encrypted data and asks for an update first.
 
 ### Stop syncing
 

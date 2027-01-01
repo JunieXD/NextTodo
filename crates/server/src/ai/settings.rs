@@ -244,6 +244,8 @@ pub enum SyncTo {
     Server,
     /// In local mode, while syncing through a drive.
     Drive,
+    /// The same, what is in the drive being encrypted (docs/local/drive.md#加密).
+    EncryptedDrive,
 }
 
 pub async fn providers(State(st): State<AppState>, _auth: Auth) -> Json<Providers> {
@@ -253,8 +255,8 @@ pub async fn providers(State(st): State<AppState>, _auth: Auth) -> Json<Provider
 async fn sync_to(st: &AppState) -> Option<SyncTo> {
     if st.ai.secret.is_some() {
         Some(SyncTo::Server)
-    } else if st.local.is_some() && matches!(st.drive.route().await, Route::Drive(_)) {
-        Some(SyncTo::Drive)
+    } else if let (Some(_), Some(drive)) = (&st.local, st.drive.current().await) {
+        Some(if drive.encrypts() { SyncTo::EncryptedDrive } else { SyncTo::Drive })
     } else {
         None
     }

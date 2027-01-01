@@ -9,8 +9,12 @@ import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLo
 import * as backups from "./browser/backup";
 import * as browser from "./browser/link";
 import type { DriveChange } from "./api/types/DriveChange";
+import type { Device } from "./api/types/Device";
 import type { DriveConfig } from "./api/types/DriveConfig";
+import type { DriveEncryption } from "./api/types/DriveEncryption";
+import type { DriveSecrets } from "./api/types/DriveSecrets";
 import type { DriveTurnOn } from "./api/types/DriveTurnOn";
+import type { DriveUnlock } from "./api/types/DriveUnlock";
 import type { User } from "./api/types/User";
 import { isoDate } from "./domain/dates";
 import { Session } from "./signed-in";
@@ -242,12 +246,20 @@ export async function changeDrive(config: DriveConfig): Promise<void> {
   await api<void>("PATCH", "/local/sync", { config } satisfies DriveChange, SETTING_MS);
 }
 
+/** Looks whether the drive `config` says can be synced through, and what its folder has, as `syncThrough` finds it, with nothing turned on. */
+export async function lookAtDrive(config: DriveConfig): Promise<void> {
+  await api<void>("PUT", "/local/sync", { config, check: true, replace: false } satisfies DriveTurnOn, SETTING_MS);
+}
+
+/** What is to open the drive's data in an empty folder; or opens it where another device encrypted it (docs/local/drive.md#加密). */
+export type DriveOpens = Pick<DriveTurnOn, "encryption" | "password" | "key">;
+
 /** Turns syncing through the drive `config` says on (docs/local/drive.md#开启). On a folder another device
  * syncs through, `confirm` is asked first; once it agreed, the data here is replaced with that, and
  * the app restarts. False when it declined. */
-export async function syncThrough(config: DriveConfig, confirm: (body: string) => Promise<boolean>, session: Session): Promise<boolean> {
+export async function syncThrough(config: DriveConfig, confirm: (body: string) => Promise<boolean>, session: Session, opens: DriveOpens = {}): Promise<boolean> {
   try {
-    await api<void>("PUT", "/local/sync", { config, replace: false } satisfies DriveTurnOn, SETTING_MS);
+    await api<void>("PUT", "/local/sync", { config, replace: false, ...opens } satisfies DriveTurnOn, SETTING_MS);
     return true;
   } catch (e) {
     if (!(e instanceof ApiError && e.code === "has_data")) throw e;
@@ -260,7 +272,7 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
   ]);
   if (!(await confirm(body))) return false;
   if (!(await sent(session.store))) throw new UserError(tr("开启失败：仍有改动尚未保存，请稍后重试"));
-  await api<void>("PUT", "/local/sync", { config, replace: true } satisfies DriveTurnOn, SETTING_MS);
+  await api<void>("PUT", "/local/sync", { config, replace: true, ...opens } satisfies DriveTurnOn, SETTING_MS);
   // The drive's data replaces this at the next start, as a restore's does.
   try {
     await session.close(true);
@@ -269,6 +281,22 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
   }
   return true;
 }
+
+/** Encrypts what is in the drive from now on (docs/local/drive.md#加密), or no longer: begun once these are done, how far it is, `DriveSync`
+ * says. */
+export const encryptDrive = (by: DriveEncryption) => api<void>("PUT", "/local/sync/encryption", by, SETTING_MS);
+export const decryptDrive = () => api<void>("DELETE", "/local/sync/encryption", undefined, SETTING_MS);
+/** Leaves it as it was. */
+export const stayInDrive = () => api<void>("DELETE", "/local/sync/moving", undefined, SETTING_MS);
+
+/** Another password for the drive's data, or recovery code. */
+export const changeSecrets = (to: DriveSecrets) => api<void>("PATCH", "/local/sync/encryption", to, SETTING_MS);
+
+/** Goes on syncing where another device encrypted the drive's data since, with its password or recovery code. */
+export const unlockDrive = (password: string) => api<void>("POST", "/local/sync/unlock", { password } satisfies DriveUnlock, SETTING_MS);
+
+/** Whether no other app has the user's data, as far as their list says: with this one lost, only what opens it is left. */
+export const alone = (devices: readonly Device[] | undefined) => (devices ?? []).filter((d) => d.app !== "browser").length < 2;
 
 /** Stops syncing through the drive (docs/local/drive.md#停止), once what was made here is written into it and the files of the
  * attachments in use are downloaded; when they can't be now, `confirm` is asked whether to stop without. False when it

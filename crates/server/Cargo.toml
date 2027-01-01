@@ -21,7 +21,7 @@ mail = ["dep:futures-util", "jiff/tzdb-bundle-always", "dep:lettre", "dep:tokio-
 # user has a time zone fixed (src/tools/mod.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls", "jiff/tzdb-bundle-always"]
 # Local mode's port for other devices, in the desktop and Android apps (src/lan.rs), and the small files they keep (src/kept.rs).
-lan = ["dep:hyper-util", "dep:qrcode"]
+lan = ["dep:hyper-util"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -47,8 +47,6 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 # The server's archives from the release's mirror, checked against the update key (src/upgrade.rs).
 minisign-verify = "0.3.0"
 nexttodo-core = { path = "../core", features = ["sql"] }
-# The link to pair by, to scan (src/lan/host.rs).
-qrcode = { version = "0.15.0", default-features = false, optional = true }
 # Plugins' packages, read and kept as they are installed.
 nexttodo-plugin-check = { path = "../plugin-check" }
 rand = "0.10.3"
@@ -83,6 +81,8 @@ clap = { version = "4.6.7", features = ["derive", "env"] }
 hmac = "0.13.0"
 # The first screenshots on the community list, made small for it (src/plugins/counts.rs).
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+# What another device scans, to connect to this one or to sync through the same drive (src/qr.rs).
+qrcode = { version = "0.15.0", default-features = false }
 # The listings WebDAV and S3 answer with.
 quick-xml = "0.42.0"
 rmcp = { version = "3.8.0", default-features = false, features = ["transport-streamable-http-server"] }

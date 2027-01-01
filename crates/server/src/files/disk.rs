@@ -139,6 +139,10 @@ impl Files {
         }
     }
 
+    pub fn is_here(&self, id: FileId) -> io::Result<bool> {
+        self.path(id).try_exists()
+    }
+
     /// Brings `id`'s file, of `size` bytes, here from the origin, when it is not here and is there.
     /// Blocks meanwhile.
     pub fn fetch(&self, id: FileId, size: FileSize) -> io::Result<()> {

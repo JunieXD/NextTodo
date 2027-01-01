@@ -9,7 +9,6 @@ use std::path::Path;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
-use nexttodo_core::model::FileId;
 use rusqlite::{Connection, Transaction};
 use uuid::Uuid;
 
@@ -54,30 +53,22 @@ pub(super) fn past(names: &[String], number: i64) -> Option<(i64, String)> {
     kept.chain(mends(names).into_iter().map(|n| (n, mended(n)))).filter(|(n, _)| *n >= number).max()
 }
 
-/// The shared data as a snapshot has it.
-pub(crate) struct Taken {
-    /// The database, gzipped.
-    pub bytes: Vec<u8>,
-    /// The files it has of attachments and plugins' packages.
-    pub files: Vec<FileId>,
-}
-
-/// The shared data in `db` as the drive has it, without the changes made here not there yet, by way of a copy in `dir`.
-pub(crate) fn take(db: &Db, dir: &Path) -> Result<Taken, Wrong> {
+/// The shared data in `db` as the drive has it, without the changes made here not there yet: a database, gzipped, made by way of a copy in
+/// `dir`.
+pub(super) fn take(db: &Db, dir: &Path) -> Result<Vec<u8>, Wrong> {
     let path = dir.join(format!("snapshot-{}.db", Uuid::now_v7()));
-    let taken = copied(db, &path).and_then(|files| {
+    let taken = copied(db, &path).and_then(|()| {
         let mut gz = GzEncoder::new(Vec::new(), Compression::default());
         std::io::copy(&mut File::open(&path).map_err(ApiError::from)?, &mut gz).map_err(ApiError::from)?;
-        Ok(Taken { bytes: gz.finish().map_err(ApiError::from)?, files })
+        Ok(gz.finish().map_err(ApiError::from)?)
     });
     // What failed is what to tell.
     let _ = std::fs::remove_file(&path);
     taken
 }
 
-/// Writes that data to `path` as a database, in one step, holding `db` only for that. The files it has of attachments and plugins'
-/// packages.
-pub(super) fn copied(db: &Db, path: &Path) -> Result<Vec<FileId>, Wrong> {
+/// Writes that data to `path` as a database, in one step, holding `db` only for that.
+pub(super) fn copied(db: &Db, path: &Path) -> Result<(), Wrong> {
     std::fs::create_dir_all(path.parent().expect("in a folder")).map_err(ApiError::from)?;
     db.hold(|c| db::copy(c, path)).map_err(|e| {
         tracing::error!("copying the database: {e:#}");
@@ -85,9 +76,7 @@ pub(super) fn copied(db: &Db, path: &Path) -> Result<Vec<FileId>, Wrong> {
     })?;
     let mut c = Connection::open(path)?;
     unsent::without(&mut c)?;
-    clear(&c)?;
-    let mut files = c.prepare("SELECT id FROM files WHERE NOT purged ORDER BY id")?;
-    Ok(files.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?)
+    Ok(clear(&c)?)
 }
 
 /// What a snapshot keeps of each table (docs/local/drive.md#共享的和本机的). Every table is named, and every
@@ -441,7 +430,7 @@ mod tests {
         .unwrap();
 
         let snapshot = dir.join("snapshot.db");
-        super::unpack(&super::take(&db, &dir).unwrap().bytes, &snapshot).unwrap();
+        super::unpack(&super::take(&db, &dir).unwrap(), &snapshot).unwrap();
         let c = Connection::open(&snapshot).unwrap();
         let version: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
         assert_eq!(version, i64::try_from(crate::db::MIGRATIONS.len()).unwrap());
@@ -466,12 +455,22 @@ mod tests {
             ))
             .unwrap();
         });
-        let snapshot = super::take(&db, &dir).unwrap().bytes;
+        let snapshot = super::take(&db, &dir).unwrap();
         // Read in as another device wrote it, with the device named since.
         let path = dir.join("read.db");
         super::unpack(&snapshot, &path).unwrap();
         Connection::open(&path).unwrap().execute("UPDATE devices SET name = 'Edge'", []).unwrap();
-        db.hold(|c| crate::drive::unsent::swap(c, &path, 1, 1)).unwrap();
+        db.hold(|c| {
+            crate::drive::unsent::swap(
+                c,
+                &crate::files::Files::new(dir.join("files")),
+                &path,
+                &crate::drive::place::Place::first("g".into(), false),
+                1,
+                1,
+            )
+        })
+        .unwrap();
         let row = db.hold(|c| c.query_row("SELECT session_id, name FROM devices", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap());
         assert_eq!(row, device("Edge"));
         std::fs::remove_dir_all(dir).unwrap();
@@ -491,7 +490,7 @@ mod tests {
             .unwrap();
         });
         let mut bytes = Vec::new();
-        GzDecoder::new(super::take(&db, &dir).unwrap().bytes.as_slice()).read_to_end(&mut bytes).unwrap();
+        GzDecoder::new(super::take(&db, &dir).unwrap().as_slice()).read_to_end(&mut bytes).unwrap();
         let has = |s: &str| bytes.windows(s.len()).any(|w| w == s.as_bytes());
         assert!(has("SHARED-TITLE"));
         for secret in ["PASSWORD-SECRET", "TOKEN-SECRET", "REPLY-SECRET"] {

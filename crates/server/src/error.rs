@@ -144,6 +144,11 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "has_data", tr!("网盘的该文件夹中已有数据：开启后将用其替换这台设备上的全部数据"))
     }
 
+    /// The drive's folder has data that is encrypted: what opens it is asked for (docs/local/drive.md#加密).
+    pub fn drive_encrypted() -> Self {
+        Self::new(StatusCode::CONFLICT, "encrypted", tr!("该文件夹中的数据已加密，请输入密码或恢复码"))
+    }
+
     /// `left` can't be written into the drive now: stopping syncing anyway leaves it on this device alone, which is asked first
     /// (docs/local/drive.md#停止).
     pub fn not_in_drive(left: &str) -> Self {

@@ -524,6 +524,8 @@ agent 和 App 里的 AI 让插件运行的[动作](design/plugins/agent.md)：�
 | device | TEXT | 这台设备在这一代里的代号，随机：[领编号](local/drive.md#编号)时用它认出是自己的 |
 | made | INTEGER | 0 或 1：这一代在网盘里建好了没有，没建好的下次启动接着建 |
 | aside | INTEGER | 0 或 1：没写进网盘的改动这时撤回去了，等着重新执行，见[先存本机](local/drive.md#先存本机) |
+| place | TEXT | 这一代，同 `nexttodo.json` 的写法（JSON）：加密没有、历史从哪几代来，见[换一代](local/drive.md#换一代)；从旧版本升级上来的为空 |
+| moved | TEXT | 这一代已经到头，历史换到了哪一代，写法同上，等着跟过去；平时为空 |
 
 ### unsent
 

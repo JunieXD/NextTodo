@@ -1,8 +1,9 @@
 //! Turning syncing through a drive on and off in the settings (docs/local/drive.md#开启, #停止), and
 //! resuming it as the app starts.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
@@ -13,23 +14,22 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use super::commit::Commit;
+use super::encrypted::Keyring;
+use super::encryption::{self, Encryption};
+use super::place::{POINTER, Place};
 use super::remote::{Created, Failed, Remote};
 #[cfg(not(target_family = "wasm"))]
 use super::s3::S3;
 #[cfg(not(target_family = "wasm"))]
 use super::webdav::WebDav;
 use super::worker::{self, read_ahead};
-use super::{AHEAD, Drive, Left, Status, Synced, Trouble, WAIT, dropped, snapshot, unsent};
+use super::{AHEAD, Drive, Left, Reached, Status, Synced, Trouble, WAIT, dropped, snapshot, unsent};
 use crate::auth::Auth;
+use crate::crypto::DataKey;
 use crate::error::{ApiError, Json};
 use crate::{AppState, Db, backup, store};
 use nexttodo_core::tr;
 
-/// Which generation of the drive's folder is the one, written last when it is made.
-pub(crate) const POINTER: &str = "nexttodo.json";
-/// The layout of the folder this version of the app writes, and the newest it reads
-/// (docs/local.md#格式版本).
-const FORMAT: i64 = 1;
 /// Where the drive's settings are kept, in the data directory: not in the database, so that
 /// backups, snapshots and the drive never have them.
 const CONFIG: &str = "sync.json";
@@ -37,11 +37,33 @@ const CONFIG: &str = "sync.json";
 const CONFIG_FORMAT: i64 = 1;
 
 /// What `CONFIG` holds.
-#[derive(Serialize, Deserialize)]
-struct Kept {
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Kept {
     format: i64,
-    drive: Config,
+    pub drive: Config,
+    /// What generations are encrypted with, those this device has the key of (docs/local/drive.md#加密).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keys: BTreeMap<String, DataKey>,
+    /// The generation this device is making, till it is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub making: Option<Making>,
+    /// The generations no device needs any more, each with when it is to be cleared from the drive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub unneeded: BTreeMap<String, i64>,
 }
+
+/// A generation being made: a history's first, as syncing is turned on, or one to move the history to (docs/local/drive.md#换一代).
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Making {
+    pub place: Place,
+    /// Its key as the drive is to have it, where it is encrypted: kept as one with it, lest it go without, or with another's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ring: Option<Keyring>,
+}
+
+/// How long a generation the history has left stays, for devices still reading it to come to its end: they go on in the next one as they
+/// are then, rather than read that anew.
+pub(super) const UNNEEDED_MS: i64 = 10 * 60 * 1000;
 
 /// Just the format of a file, read first: in a newer one, the rest may be anything.
 #[derive(Deserialize)]
@@ -49,24 +71,66 @@ struct Format {
     format: i64,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct Pointer {
-    pub id: String,
-}
+impl Kept {
+    fn new(drive: Config, reached: &Reached) -> Kept {
+        let keys = reached.key.iter().map(|key| (reached.generation.clone(), key.clone())).collect();
+        Kept { format: CONFIG_FORMAT, drive, keys, making: None, unneeded: BTreeMap::new() }
+    }
 
-impl Pointer {
-    pub(super) fn read(bytes: &[u8]) -> Result<Pointer, Trouble> {
-        let not_ours = |_| Trouble::Unreadable(tr!("网盘的文件夹中有非 NextTodo 写入的 nexttodo.json"));
-        if serde_json::from_slice::<Format>(bytes).map_err(not_ours)?.format > FORMAT {
-            return Err(Trouble::NewerVersion);
+    /// Where this device is moving the history to, while it is.
+    pub(super) fn moving(&self) -> Option<&Place> {
+        self.making.as_ref().map(|making| &making.place).filter(|place| !place.from.is_empty())
+    }
+
+    /// Leaves the generation being made, or any made already, as it is: to be cleared by `until`.
+    pub(super) fn give_up(&mut self, until: i64) {
+        self.unneeded.extend(self.making.take().map(|making| (making.place.id, until)));
+    }
+
+    /// One a newer version of the app kept is not read, and stays as it is.
+    fn load(dir: &Path) -> anyhow::Result<Option<Kept>> {
+        let bytes = match std::fs::read(dir.join(CONFIG)) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e.into()),
+        };
+        if serde_json::from_slice::<Format>(&bytes)?.format > CONFIG_FORMAT {
+            return Err(crate::db::Newer.into());
         }
-        serde_json::from_slice(bytes).map_err(not_ours)
+        Ok(Some(serde_json::from_slice(&bytes)?))
+    }
+
+    /// Keeps it in `dir`, readable by the user alone, in place of what was there in one step.
+    fn save(&self, dir: &Path) -> std::io::Result<()> {
+        let part = dir.join(format!("{CONFIG}.part"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&part)?;
+        std::io::Write::write_all(&mut file, &serde_json::to_vec(self).expect("JSON"))?;
+        file.sync_all()?;
+        std::fs::rename(&part, dir.join(CONFIG))
     }
 }
 
-/// `nexttodo.json` pointing to generation `id`.
-pub(crate) fn pointer(id: &str) -> Vec<u8> {
-    serde_json::to_vec(&serde_json::json!({ "format": FORMAT, "id": id })).expect("JSON")
+/// What the drive's settings in `dir` are, while there are any.
+pub(super) fn kept(dir: &Path) -> anyhow::Result<Option<Kept>> {
+    Kept::load(dir)
+}
+
+/// What `generation` is encrypted with, if this device has it.
+pub(super) fn key(dir: &Path, generation: &str) -> anyhow::Result<Option<DataKey>> {
+    Ok(kept(dir)?.and_then(|mut k| k.keys.remove(generation)))
+}
+
+/// Changes what is kept in `dir`, one change after another: the settings make some, and the sync task.
+pub(super) fn amend(dir: &Path, change: impl FnOnce(&mut Kept)) -> anyhow::Result<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(mut kept) = Kept::load(dir)? else { return Ok(()) };
+    change(&mut kept);
+    Ok(kept.save(dir)?)
 }
 
 /// How to reach the drive, as the user set it up.
@@ -146,33 +210,6 @@ impl Config {
             }
         }
     }
-
-    /// As kept; one a newer version of the app kept is not read, and stays as it is.
-    fn load(dir: &Path) -> anyhow::Result<Option<Config>> {
-        let bytes = match std::fs::read(dir.join(CONFIG)) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(e.into()),
-        };
-        if serde_json::from_slice::<Format>(&bytes)?.format > CONFIG_FORMAT {
-            return Err(crate::db::Newer.into());
-        }
-        Ok(Some(serde_json::from_slice::<Kept>(&bytes)?.drive))
-    }
-
-    /// Keeps it in `dir`, readable by the user alone, in place of what was there in one step.
-    fn save(&self, dir: &Path) -> std::io::Result<()> {
-        let part = dir.join(format!("{CONFIG}.part"));
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        let mut file = options.open(&part)?;
-        let kept = Kept { format: CONFIG_FORMAT, drive: self.clone() };
-        std::io::Write::write_all(&mut file, &serde_json::to_vec(&kept).expect("JSON"))?;
-        file.sync_all()?;
-        std::fs::rename(&part, dir.join(CONFIG))
-    }
 }
 
 /// Syncing as it is, for the settings.
@@ -181,6 +218,9 @@ impl Config {
 pub struct Shown {
     /// The drive it syncs through, while it does.
     drive: Option<View>,
+    /// Since when what is in it is encrypted (docs/local/drive.md#加密), in milliseconds, if it is; and whether that is just being changed.
+    encrypted: Option<i64>,
+    moving: Option<Moving>,
     status: Option<Status>,
     /// Why syncing stopped by itself, if it did since the app started.
     stopped: Option<String>,
@@ -190,6 +230,16 @@ pub struct Shown {
     /// How many changes made here came to nothing on what other devices changed, and the user was not told of yet: `POST /local/sync/dropped`
     /// gives them.
     dropped: usize,
+}
+
+/// How far this device has got with encrypting what is in the drive, or with the opposite.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "DriveMoving")]
+pub struct Moving {
+    encrypted: bool,
+    /// How many of its files of attachments and plugins are done, of how many.
+    done: usize,
+    files: usize,
 }
 
 pub async fn get(State(st): State<AppState>, auth: Auth) -> Result<Json<Shown>, ApiError> {
@@ -209,20 +259,48 @@ pub async fn sync_now(State(st): State<AppState>, auth: Auth) -> Result<Json<Sho
 }
 
 async fn shown(st: &AppState, dir: &Path) -> Result<Shown, ApiError> {
-    let status = st.drive.current().await.map(|d| d.status());
-    let drive = if status.is_some() { load(dir)?.map(|c| c.view()) } else { None };
+    let syncing = st.drive.current().await;
+    let kept = if syncing.is_some() { kept(dir).map_err(internal)? } else { None };
+    let (drive, to) = kept.map(|k| (k.drive.view(), k.moving().map(|to| to.encrypted))).unzip();
     let (left, dropped) = st.db.call(|c| Ok((Left::load(c)?, dropped::untold(c)?))).await?;
-    Ok(Shown { drive, status, stopped: st.drive.stopped(), unsent: left.changes, uploads: left.files, dropped })
+    let encrypted = syncing.as_ref().map(|d| d.reached()).filter(|here| here.key.is_some());
+    let status = syncing.map(|d| d.status());
+    let (done, files) = status.as_ref().map(|s: &Status| s.carried).unwrap_or_default();
+    Ok(Shown {
+        drive,
+        encrypted: encrypted.and_then(|here| worker::named_at(&here.generation)),
+        moving: to.flatten().map(|encrypted| Moving { encrypted, done, files }),
+        status,
+        stopped: st.drive.stopped(),
+        unsent: left.changes,
+        uploads: left.files,
+        dropped,
+    })
 }
 
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "DriveTurnOn")]
 pub struct TurnOn {
-    config: Config,
+    pub(super) config: Config,
+    /// Only looks whether it could be, and what the folder has.
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub(super) check: bool,
     /// When the folder has data: replace this device's with it. Without, that is asked first.
     #[serde(default)]
-    replace: bool,
+    pub(super) replace: bool,
+    /// When it has none: encrypt what goes there (docs/local/drive.md#加密).
+    #[serde(default)]
+    #[ts(optional)]
+    pub(super) encryption: Option<Encryption>,
+    /// When what it has is encrypted: the password or the recovery code; or the key, as a device that has it shows it (`Invite`).
+    #[serde(default)]
+    #[ts(optional)]
+    pub(super) password: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    pub(super) key: Option<String>,
 }
 
 /// Turns syncing on: on an empty folder with this device's data, which goes up as the sync task's
@@ -232,26 +310,43 @@ pub async fn put(State(st): State<AppState>, auth: Auth, Json(on): Json<TurnOn>)
     auth.require_device()?;
     let dir = data_dir(&st)?;
     let remote = on.config.remote()?;
-    turn_on(&st, &dir, on.config, remote, on.replace).await?;
+    turn_on(&st, &dir, on, remote).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `put`, with `remote` the drive `config` is.
-pub(super) async fn turn_on(st: &AppState, dir: &Path, config: Config, remote: Arc<dyn Remote>, replace: bool) -> Result<(), ApiError> {
+/// `put`, with `plain` the drive `on` has.
+pub(super) async fn turn_on(st: &AppState, dir: &Path, on: TurnOn, plain: Arc<dyn Remote>) -> Result<(), ApiError> {
     let _setting = st.drive.setting.lock().await;
     if st.drive.current().await.is_some() {
         return Err(ApiError::conflict(tr!("借网盘同步已开启，请先停止")));
     }
-    let probed = remote.clone();
-    let pointer = crate::spawn_blocking(move || probe(probed.as_ref())).await.expect("probing panicked")?;
-    match pointer {
-        None => {
-            config.save(dir)?;
-            Drive::enable(st, dir.to_owned(), remote).await.map_err(internal)
-        }
-        Some(_) if !replace => Err(ApiError::drive_has_data()),
-        Some(pointer) => join(dir, remote, pointer, config).await,
+    let TurnOn { config, check, replace, encryption, password, key } = on;
+    let probed = plain.clone();
+    let found = crate::spawn_blocking(move || -> Result<_, ApiError> {
+        Ok(match probe(probed.as_ref())? {
+            None if check => return Ok(None),
+            None => {
+                let ring = encryption.map(|by| Ok::<_, ApiError>(Keyring::new(by.secrets()?))).transpose()?;
+                let (key, place) = (ring.as_ref().map(|ring| ring.key.clone()), Place::first(Uuid::now_v7().to_string(), ring.is_some()));
+                Some((place.clone(), key, Some(Making { place, ring })))
+            }
+            Some(place) => {
+                let open = || encryption::opened(probed.as_ref(), &place.id, key, password);
+                let key = if place.encrypted { Some(open()?) } else { None };
+                Some((place, key, None))
+            }
+        })
+    });
+    let Some((place, key, making)) = found.await.expect("probing panicked")? else { return Ok(()) };
+    let reached = Reached { plain, generation: place.id.clone(), key };
+    if making.is_some() {
+        Kept { making, ..Kept::new(config, &reached) }.save(dir)?;
+        return Drive::enable(st, dir.to_owned(), reached).await.map_err(internal);
     }
+    if check || !replace {
+        return Err(ApiError::drive_has_data());
+    }
+    join(dir, place, reached, config).await
 }
 
 #[derive(Deserialize, TS)]
@@ -286,7 +381,9 @@ pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Ar
     // Read before the checks write anything: a folder mistyped is not made.
     let same = crate::spawn_blocking(move || -> Result<bool, ApiError> {
         let Some(bytes) = probed.get(POINTER).map_err(failed)? else { return Ok(false) };
-        if Pointer::read(&bytes).map_err(|t| ApiError::invalid(t.message(), None))?.id != ours {
+        let place = Place::read(&bytes).map_err(|t| ApiError::invalid(t.message(), None))?;
+        // Or where it went on, which this device has yet to follow.
+        if place.id != ours && !place.from.contains(&ours) {
             return Ok(false);
         }
         probe(probed.as_ref()).map(|_| true)
@@ -303,7 +400,7 @@ pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Ar
     if !st.drive.current().await.is_some_and(|d| Arc::ptr_eq(&d, &drive)) {
         return Err(ApiError::conflict(tr!("借网盘同步已停止")));
     }
-    config.save(dir)?;
+    amend(dir, |kept| kept.drive = config).map_err(internal)?;
     drive.reach(remote);
     Ok(())
 }
@@ -343,7 +440,7 @@ pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<
             // rounds begun once it syncs again.
             let ended = crate::ai::own_rounds(&st).await?;
             // Syncs on as before, through the same drive.
-            Drive::start(&st, dir.clone(), drive.remote()).await.map_err(internal)?;
+            Drive::start(&st, dir.clone(), drive.reached().plain).await.map_err(internal)?;
             if let Some(drive) = st.drive.current().await {
                 crate::ai::cut_rounds(&st, &drive, ended, crate::ai::stopped());
             }
@@ -373,14 +470,14 @@ async fn download(st: &AppState) -> Result<(), ApiError> {
 /// goes through the drive.
 #[cfg(not(target_family = "wasm"))]
 pub(crate) async fn resume(st: &AppState, dir: &Path) -> anyhow::Result<()> {
-    let Some(config) = Config::load(dir)? else { return Ok(()) };
+    let Some(kept) = kept(dir)? else { return Ok(()) };
     let synced: bool = st.db.call(|c| Ok(c.query_row("SELECT EXISTS (SELECT 1 FROM sync_state)", [], |r| r.get(0))?)).await?;
     if !synced {
         // Turned on, and stopped before its first generation was made; or forgotten, and stopped
         // before the settings went.
         return Ok(forget(&st.db, dir, st.clock.now()).await?);
     }
-    Drive::start(st, dir.to_owned(), config.remote()?).await
+    Drive::start(st, dir.to_owned(), kept.drive.remote()?).await
 }
 
 /// Forgets the drive: this device's place in its history, then its settings, which `resume` goes on
@@ -403,27 +500,23 @@ pub(crate) fn configured(dir: &Path) -> bool {
     dir.join(CONFIG).exists()
 }
 
-fn load(dir: &Path) -> Result<Option<Config>, ApiError> {
-    Config::load(dir).map_err(internal)
-}
-
-fn data_dir(st: &AppState) -> Result<PathBuf, ApiError> {
+pub(super) fn data_dir(st: &AppState) -> Result<PathBuf, ApiError> {
     st.local.clone().ok_or_else(|| ApiError::not_found(tr!("接口不存在")))
 }
 
-fn internal(e: anyhow::Error) -> ApiError {
+pub(super) fn internal(e: anyhow::Error) -> ApiError {
     tracing::error!("drive setup: {e:#}");
     ApiError::internal()
 }
 
-fn failed(f: Failed) -> ApiError {
+pub(super) fn failed(f: Failed) -> ApiError {
     ApiError::unavailable(f.message())
 }
 
 /// Checks that `remote` can be synced through, writing where nothing is only (docs/local/drive.md#开启),
 /// and reads what `nexttodo.json` says, if it is there. Without it, the folder is to be NextTodo's
 /// alone: what is cleared there later goes by name.
-pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
+pub(super) fn probe(r: &dyn Remote) -> Result<Option<Place>, ApiError> {
     r.mkdir("").map_err(failed)?;
     r.mkdir("tmp").map_err(failed)?;
     let path = format!("tmp/{}", Uuid::now_v7());
@@ -440,14 +533,13 @@ pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
         }
         return Ok(None);
     };
-    Pointer::read(&bytes).map(Some).map_err(|t| ApiError::invalid(t.message(), None))
+    Place::read(&bytes).map(Some).map_err(|t| ApiError::invalid(t.message(), None))
 }
 
 /// Prepares the drive's data to replace this device's, as a restore does, made the local user's with a new epoch. The app starts again
 /// with it, and syncs.
-async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Config) -> Result<(), ApiError> {
-    let generation = pointer.id;
-    let g = generation.clone();
+async fn join(dir: &Path, place: Place, reached: Reached, config: Config) -> Result<(), ApiError> {
+    let (remote, g) = (reached.remote(), place.id.clone());
     let there = crate::spawn_blocking(move || read_all(remote.as_ref(), &g)).await.expect("downloading panicked").map_err(|t| match t {
         Trouble::Drive(f) => failed(f),
         Trouble::Broken => ApiError::unavailable(Trouble::Broken.message()),
@@ -457,10 +549,10 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
     let number = crate::spawn_blocking(move || {
         let mut number = 0;
         backup::prepared(&to, |part| {
-            number = put_together(&part.join(backup::DB_FILE), &generation, there)?;
+            number = put_together(&part.join(backup::DB_FILE), &place, there)?;
             Ok(())
         })?;
-        config.save(&to)?;
+        Kept::new(config, &reached).save(&to)?;
         backup::commit(&to)?;
         Ok::<_, anyhow::Error>(number)
     })
@@ -511,8 +603,8 @@ pub(super) fn read_all(r: &dyn Remote, g: &str) -> Result<There, Trouble> {
     }
 }
 
-/// Makes what is `there` a database at `path`, the local user's, in place in the history of `generation`: the number of its last commit.
-pub(super) fn put_together(path: &Path, generation: &str, there: There) -> anyhow::Result<i64> {
+/// Makes what is `there` a database at `path`, the local user's, in place in the history at `place`: the number of its last commit.
+pub(super) fn put_together(path: &Path, place: &Place, there: There) -> anyhow::Result<i64> {
     let There { number, snapshot, commits } = there;
     snapshot::unpack(&snapshot, path)?;
     backup::convert(path, None)?;
@@ -520,17 +612,17 @@ pub(super) fn put_together(path: &Path, generation: &str, there: There) -> anyho
     c.pragma_update(None, "foreign_keys", true)?;
     // As each change was read in here, for the local user: the snapshot doesn't have it.
     c.execute("INSERT INTO deliveries (user_id, seq, effects) SELECT owner_id, seq, NULL FROM mutations WHERE packed IS NOT NULL", [])?;
-    begin(&c, generation, number, true)?;
+    begin(&c, place, number, true)?;
     let last = number + i64::try_from(commits.len())?;
     unsent::read_in(&mut c, &commits, last)?;
     Ok(last)
 }
 
-/// This device's place in the history of `generation` is after commit `applied`; `made` once the generation is in the drive whole.
-pub(super) fn begin(c: &Connection, generation: &str, applied: i64, made: bool) -> rusqlite::Result<()> {
+/// This device is after commit `applied` of the history at `place`; `made` once that generation is in the drive whole.
+pub(super) fn begin(c: &Connection, place: &Place, applied: i64, made: bool) -> rusqlite::Result<()> {
     c.execute(
-        "INSERT INTO sync_state (id, generation, applied, device, made) VALUES (1, ?1, ?2, ?3, ?4)",
-        params![generation, applied, Uuid::now_v7().to_string(), made],
+        "INSERT INTO sync_state (id, generation, place, applied, device, made) VALUES (1, ?1, ?2, ?3, ?4, ?5)",
+        params![place.id, place.json(), applied, Uuid::now_v7().to_string(), made],
     )?;
     Ok(())
 }

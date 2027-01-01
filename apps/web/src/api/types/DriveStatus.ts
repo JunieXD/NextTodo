@@ -15,4 +15,8 @@ synced_at: number | null,
 /**
  * Why syncing is held up, while it is.
  */
-problem: string | null, };
+problem: string | null, 
+/**
+ * The drive's data was encrypted since, and this device has no key to it: it goes on once the password is given.
+ */
+locked: boolean, };

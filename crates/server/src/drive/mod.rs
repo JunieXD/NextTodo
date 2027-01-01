@@ -5,8 +5,11 @@
 
 mod commit;
 pub mod dropped;
+pub(crate) mod encrypted;
+pub mod encryption;
 #[cfg(not(target_family = "wasm"))]
 mod http;
+mod place;
 pub(crate) mod remote;
 mod replay;
 mod request;
@@ -40,17 +43,20 @@ use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+use crate::crypto::DataKey;
 use crate::error::ApiError;
 use crate::files::{Files, Origin};
 use crate::mutate::Applied;
 use crate::tools::{Output, WriteFn};
 use crate::{AppState, Clock, Db, Hub, ai};
+use encrypted::Encrypted;
+use place::Place;
 use remote::{Failed, Remote};
 use request::{Answer, InLine, Progress, Queued, Request, Work};
 pub(crate) use request::{Maker, StepFn};
 use unsent::Here;
 pub(crate) use unsent::out;
-use uploads::Uploads;
+use uploads::{Going, Uploads};
 use worker::Worker;
 
 /// How long HTTP and tool requests wait for their change to go in (docs/local/drive.md#排定先后).
@@ -100,6 +106,8 @@ const SNAPSHOT_EVERY: i64 = 200;
 const COMPARED_AFTER: Duration = Duration::from_secs(5 * 60);
 const COMPARED_FOR: Duration = Duration::from_secs(12 * 3600);
 const DAY_MS: i64 = 24 * 3600 * 1000;
+/// How long a generation nothing points to stays: turning syncing or encryption on may take days, with many files on a slow line.
+const HALFWAY_MS: i64 = 30 * DAY_MS;
 /// How long the commits a snapshot stands for stay, for a device away as long to go on from where it was.
 const KEPT_MS: i64 = 90 * DAY_MS;
 
@@ -195,6 +203,26 @@ impl Syncing {
     }
 }
 
+/// How the drive is reached, and the generation in it synced through.
+#[derive(Clone)]
+pub(crate) struct Reached {
+    /// As the settings have it.
+    plain: Arc<dyn Remote>,
+    generation: String,
+    /// What the files of that generation are encrypted with, if they are (docs/local/drive.md#加密).
+    key: Option<DataKey>,
+}
+
+impl Reached {
+    /// The drive with that generation's files as they are here, encrypted on their way there.
+    fn remote(&self) -> Arc<dyn Remote> {
+        match &self.key {
+            Some(key) => Arc::new(Encrypted { inner: self.plain.clone(), root: format!("{}/", self.generation), key: key.clone() }),
+            None => self.plain.clone(),
+        }
+    }
+}
+
 /// How a request to sync now went (docs/local/drive.md#立即同步).
 pub enum Synced {
     /// What was new in the drive is read in, and what waited here is written.
@@ -218,8 +246,8 @@ pub struct Drive {
     stop: watch::Sender<bool>,
     /// The local user.
     user: String,
-    /// The drive as it is reached now: to sync through again, should stopping not go through.
-    remote: watch::Sender<Arc<dyn Remote>>,
+    /// How the drive is reached now: another way with the settings, and in another generation as the history goes on there.
+    reached: Arc<watch::Sender<Reached>>,
 }
 
 /// Has the sync task look at the drive now, and hears how that went.
@@ -334,6 +362,12 @@ pub struct Status {
     pub synced_at: Option<i64>,
     /// Why syncing is held up, while it is.
     pub problem: Option<String>,
+    /// The drive's data was encrypted since, and this device has no key to it: it goes on once the password is given.
+    pub locked: bool,
+    /// How many files of attachments and plugins are in the generation the history is being moved to, of how many.
+    #[serde(skip)]
+    #[ts(skip)]
+    carried: (usize, usize),
     /// When it last looked at the drive, whatever came of it.
     #[serde(skip)]
     #[ts(skip)]
@@ -341,30 +375,36 @@ pub struct Status {
 }
 
 impl Drive {
-    /// Syncs `st`'s data, whose place in the drive's history is in `sync_state`, through `remote` from
-    /// now on; goes on making the first generation, should that have been cut short. `dir` is the data directory.
+    /// Syncs `st`'s data, whose place in the drive's history is in `sync_state`, from now on, `remote` being the drive as the settings
+    /// have it; goes on making the first generation, should that have been cut short. `dir` is the data directory.
     pub(crate) async fn start(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>) -> anyhow::Result<()> {
         Self::resume(st, dir, remote, SNAPSHOT_EVERY).await
     }
 
     /// `start`, a snapshot being kept every `every` commits.
-    async fn resume(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>, every: i64) -> anyhow::Result<()> {
+    async fn resume(st: &AppState, dir: PathBuf, plain: Arc<dyn Remote>, every: i64) -> anyhow::Result<()> {
         let now = st.clock.now();
-        let (generation, applied, made): (String, i64, bool) = st
+        let (generation, applied, made, place): (String, i64, bool, Option<Place>) = st
             .db
             .call(move |c| {
                 // Where it fails, which is logged as it does, the app opens all the same, and is on it with each change (`unsent::make`).
                 let _ = unsent::resume(c, now);
-                Ok(c.query_row("SELECT generation, applied, made FROM sync_state", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?)
+                let [place, _] = Place::kept(c)?;
+                let one = "SELECT generation, applied, made FROM sync_state";
+                Ok(c.query_row(one, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, place)))?)
             })
             .await?;
-        Self::spawn(st, dir, remote, generation, applied, !made, every).await
+        let key = setup::key(&dir, &generation)?;
+        // Not kept by a version before there could be any other.
+        let place = place.unwrap_or_else(|| Place::first(generation.clone(), false));
+        Self::spawn(st, dir, Reached { plain, generation, key }, place, applied, !made, every).await
     }
 
-    /// Makes `st`'s data the first generation in `remote`'s folder, and syncs through it then
+    /// Makes `st`'s data the first generation in the folder `reached`, and syncs through it then
     /// (docs/local/drive.md#开启). Should it fail, syncing stops.
-    pub(crate) async fn enable(st: &AppState, dir: PathBuf, remote: Arc<dyn Remote>) -> anyhow::Result<()> {
-        Self::spawn(st, dir, remote, Uuid::now_v7().to_string(), 0, true, SNAPSHOT_EVERY).await
+    pub(crate) async fn enable(st: &AppState, dir: PathBuf, reached: Reached) -> anyhow::Result<()> {
+        let place = Place::first(reached.generation.clone(), reached.key.is_some());
+        Self::spawn(st, dir, reached, place, 0, true, SNAPSHOT_EVERY).await
     }
 
     /// Turns syncing on before the task runs: the changes being made directly are in when it begins,
@@ -372,8 +412,8 @@ impl Drive {
     async fn spawn(
         st: &AppState,
         dir: PathBuf,
-        remote: Arc<dyn Remote>,
-        generation: String,
+        reached: Reached,
+        place: Place,
         applied: i64,
         enabling: bool,
         every: i64,
@@ -390,8 +430,8 @@ impl Drive {
         let (wake, made, (stop, stopping)) = (Arc::new(Notify::new()), Arc::new(Notify::new()), watch::channel(false));
         let (asked, (told, looked)) = (Arc::new(AtomicU64::new(0)), watch::channel((0, None)));
         let status = Arc::new(Mutex::new(Status { enabling, ..Status::default() }));
-        let (remote, reached) = watch::channel(remote);
-        st.files.set_origin(Some(Arc::new(InDrive { remote: remote.subscribe(), generation: generation.clone() })));
+        let reaches = Arc::new(watch::channel(reached).0);
+        st.files.set_origin(Some(Arc::new(InDrive(reaches.subscribe()))));
         let worker = Worker {
             db: st.db.clone(),
             hub: st.hub.clone(),
@@ -399,10 +439,13 @@ impl Drive {
             files: st.files.clone(),
             syncing: st.drive.clone(),
             dir,
-            remote: reached,
+            reached: reaches.subscribe(),
+            reaches: reaches.clone(),
             user: user.clone(),
-            uploads: Uploads::new(st.files.clone(), generation.clone()),
-            generation,
+            uploads: Uploads::new(st.files.clone()),
+            place,
+            sure: false,
+            elsewhere: None,
             applied,
             checked: None,
             near: false,
@@ -431,6 +474,7 @@ impl Drive {
             helping: JoinSet::new(),
             every,
             comparing: None,
+            carried: None,
         };
         let look = Look { wake: wake.clone(), asked, looked, status };
         let making = Making {
@@ -445,7 +489,7 @@ impl Drive {
             in_line: Arc::default(),
             looked: None,
         };
-        st.drive.turn_on(Arc::new(Drive { requests, first, look, stop, user, remote })).await;
+        st.drive.turn_on(Arc::new(Drive { requests, first, look, stop, user, reached: reaches })).await;
         // In the process's language, as it changes, not that of the request turning it on.
         #[expect(clippy::disallowed_methods, reason = "they outlive the request turning it on")]
         {
@@ -464,13 +508,18 @@ impl Drive {
         self.first.closed().await;
     }
 
-    pub(crate) fn remote(&self) -> Arc<dyn Remote> {
-        self.remote.borrow().clone()
+    pub(crate) fn reached(&self) -> Reached {
+        self.reached.borrow().clone()
     }
 
-    /// Syncs on through `remote`, the same folder reached another way (docs/local/drive.md#修改账号).
-    pub(crate) fn reach(&self, remote: Arc<dyn Remote>) {
-        self.remote.send_replace(remote);
+    /// Whether what goes into the drive now is encrypted.
+    pub(crate) fn encrypts(&self) -> bool {
+        self.reached.borrow().key.is_some()
+    }
+
+    /// Syncs on through `plain`, the same folder reached another way (docs/local/drive.md#修改账号).
+    pub(crate) fn reach(&self, plain: Arc<dyn Remote>) {
+        self.reached.send_modify(|r| r.plain = plain);
         self.look.wake.notify_one();
     }
 
@@ -582,7 +631,8 @@ pub(crate) struct Left {
 
 impl Left {
     pub(crate) fn load(c: &Connection) -> rusqlite::Result<Left> {
-        Ok(Left { changes: unsent::count(c)?, files: uploads::left(c)?.iter().filter(|f| !f.cleared).count() })
+        let files = uploads::left(c)?.iter().filter(|f| matches!(f, Going::Up(_))).count();
+        Ok(Left { changes: unsent::count(c)?, files })
     }
 
     pub(crate) fn none(self) -> bool {
@@ -608,6 +658,12 @@ enum Trouble {
     Here(ApiError),
     /// Something in the drive a newer version of the app wrote: the folder, a commit or a snapshot.
     NewerVersion,
+    /// The history went on in another generation, as `nexttodo.json` says: this device follows it.
+    Moved(Place),
+    /// `nexttodo.json` points to a generation the history was in before: put there late, it is put right.
+    Outdated,
+    /// The history went on in one that is encrypted, and this device has no key: it follows once it is given the password.
+    Locked,
     /// Something in the drive that does not parse.
     Unreadable(String),
     /// A commit that does not: until another device puts a snapshot from after it into the drive.
@@ -629,9 +685,11 @@ impl Trouble {
             Trouble::Drive(f) => f.message().to_owned(),
             Trouble::Here(e) => tr!("本机的数据出错：{{error}}", error = e),
             Trouble::NewerVersion => tr!("网盘中有更新版本的 NextTodo 写入的数据，请先更新 App"),
+            Trouble::Locked => tr!("网盘中的数据已加密，请输入密码"),
             Trouble::Unreadable(why) => tr!("网盘中的数据无法读取：{{why}}", why = why),
             Trouble::Broken => tr!("网盘中有一处改动损坏，请在其他设备上打开 NextTodo，由它们补上后自动恢复"),
-            Trouble::Replaced => tr!("网盘中的文件夹已更换，请重新开启同步"),
+            // The first two are never told of: the sync task goes on with them.
+            Trouble::Moved(_) | Trouble::Outdated | Trouble::Replaced => tr!("网盘中的文件夹已更换，请重新开启同步"),
             Trouble::Taken => tr!("其他设备刚刚开启了同步，请重新开启：将用网盘中的数据替换这台设备上的全部数据"),
         }
     }
@@ -650,14 +708,11 @@ impl From<ApiError> for Trouble {
 }
 
 /// The files of attachments in the drive, for those not here yet.
-struct InDrive {
-    remote: watch::Receiver<Arc<dyn Remote>>,
-    generation: String,
-}
+struct InDrive(watch::Receiver<Reached>);
 
 impl Origin for InDrive {
     fn fetch(&self, id: FileId) -> io::Result<Option<Vec<u8>>> {
-        let remote = self.remote.borrow().clone();
-        remote.get(&commit::file_path(&self.generation, id)).map_err(|f| io::Error::other(f.message().to_owned()))
+        let reached = self.0.borrow().clone();
+        reached.remote().get(&commit::file_path(&reached.generation, id)).map_err(|f| io::Error::other(f.message().to_owned()))
     }
 }

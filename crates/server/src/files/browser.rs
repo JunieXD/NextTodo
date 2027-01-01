@@ -93,6 +93,10 @@ impl Files {
         self.db().query_row("SELECT bytes FROM files WHERE id = ?1", [id], |r| r.get(0)).optional().map_err(failed)
     }
 
+    pub fn is_here(&self, id: FileId) -> io::Result<bool> {
+        Ok(self.here(id)?.is_some())
+    }
+
     /// Every file is here: there is nowhere to fetch it from.
     pub fn fetch(&self, _: FileId, _: FileSize) -> io::Result<()> {
         Ok(())

@@ -12,6 +12,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Accounts and sync
 
+- Syncing through a cloud drive can encrypt the data on the drive: set a password under "Sync through a cloud drive → Encryption" and not even the drive's provider can read what's in it; your other devices go on syncing once given the password. Keep the recovery code you get with it safe: with all devices lost and neither the password nor the code, no one can get the data on the drive back.
+- Phones can join by QR code: open "Sync through a cloud drive → Add a device" on a device that syncs and scan the code with the phone, with none of the drive's settings to fill in.
 - An Android phone can let other devices connect too: turn it on in "Settings → Local mode", open the phone's address in a computer's browser and enter the pairing code for the full web version, the data staying on the phone, with no server or cloud drive; apps on other phones and computers can connect as well.
 
 ### Improvements
@@ -54,6 +56,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - When syncing through a cloud drive, if changes made on several devices conflict and one can't be kept, you are told once, and "History" says why.
 - When syncing through a cloud drive is held up, it says how many changes are waiting; stopping sync first writes this device's changes into the drive.
 - Devices syncing through a cloud drive check their data against the drive from time to time and correct any difference by themselves, keeping the previous data as a backup.
+- Turning on syncing through a cloud drive is faster and sturdier: tasks go first and attachments are uploaded in the background after them, so losing the network midway no longer means starting over. Many attachments go up at a slower pace on Nutstore, which then seldom pauses syncing for too many requests.
 - When Alibaba Cloud OSS doesn't let a newer account reach a bucket in the Chinese mainland, the message says why and what to do.
 - Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
 - History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.

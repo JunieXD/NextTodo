@@ -10,6 +10,7 @@ pub mod auth;
 pub mod backup;
 #[cfg(feature = "mail")]
 pub mod channels;
+mod crypto;
 pub mod db;
 pub mod drive;
 pub mod error;
@@ -40,6 +41,8 @@ pub mod proxy;
 pub mod push;
 #[cfg(feature = "mail")]
 pub mod qq;
+#[cfg(not(target_family = "wasm"))]
+mod qr;
 #[cfg(not(target_family = "wasm"))]
 pub mod release_files;
 pub mod reminders;
@@ -344,6 +347,13 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now))
         .route("/local/sync/dropped", post(drive::dropped::tell))
+        .route(
+            "/local/sync/encryption",
+            axum::routing::put(drive::encryption::put).patch(drive::encryption::patch).delete(drive::encryption::delete),
+        )
+        .route("/local/sync/moving", axum::routing::delete(drive::encryption::stay))
+        .route("/local/sync/unlock", post(drive::encryption::unlock))
+        .route("/local/sync/invite", get(drive::encryption::invite))
         .route("/plugins/listed", get(plugins::listed))
         .route("/plugins/screenshot", get(plugins::screenshot).layer(page_cors()))
         .route("/plugins/repository", get(plugins::repository))

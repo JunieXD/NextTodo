@@ -69,3 +69,7 @@ UPDATE sync_state SET device = lower(hex(randomblob(16)));
 -- Whether the first generation is in the drive whole; and whether the changes of `unsent` are taken back now, to be made again.
 ALTER TABLE sync_state ADD COLUMN made INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE sync_state ADD COLUMN aside INTEGER NOT NULL DEFAULT 0;
+-- This generation as nexttodo.json has it, which says where its history was before; and where that goes on, once the last commit of this
+-- generation said so.
+ALTER TABLE sync_state ADD COLUMN place TEXT;
+ALTER TABLE sync_state ADD COLUMN moved TEXT;

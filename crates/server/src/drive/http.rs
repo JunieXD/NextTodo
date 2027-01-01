@@ -263,7 +263,7 @@ pub(crate) fn encode(s: &str) -> String {
 /// An agent straight to a server on this computer, whatever proxy the environment names.
 #[cfg(test)]
 pub(super) fn direct() -> ureq::Agent {
-    ureq::Agent::config_builder().proxy(None).http_status_as_error(false).max_idle_age(KEPT).build().into()
+    ureq::Agent::config_builder().proxy(None).http_status_as_error(false).allow_non_standard_methods(true).max_idle_age(KEPT).build().into()
 }
 
 #[cfg(test)]

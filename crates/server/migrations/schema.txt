@@ -1902,7 +1902,7 @@ table sync_state:
         id INTEGER PRIMARY KEY CHECK (id = 1),
         generation TEXT NOT NULL,
         applied INTEGER NOT NULL
-    , device TEXT NOT NULL DEFAULT '', made INTEGER NOT NULL DEFAULT 1, aside INTEGER NOT NULL DEFAULT 0) STRICT
+    , device TEXT NOT NULL DEFAULT '', made INTEGER NOT NULL DEFAULT 1, aside INTEGER NOT NULL DEFAULT 0, place TEXT, moved TEXT) STRICT
 table to_upload:
     CREATE TABLE to_upload (
         file_id TEXT PRIMARY KEY

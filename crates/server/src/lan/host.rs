@@ -5,7 +5,6 @@ use std::net::Ipv4Addr;
 use std::path::PathBuf;
 
 use nexttodo_core::tr;
-use qrcode::{Color, QrCode};
 use serde::{Deserialize, Serialize};
 
 use super::{Lan, WebFiles, overlay, reachable};
@@ -171,9 +170,7 @@ impl Host {
         }
         let (code, until) = local.pairing_code();
         let servers: String = addresses.iter().take(IN_QR).map(|a| format!("&server={a}")).collect();
-        let qr = QrCode::new(format!("nexttodo://connect?code={code}{servers}")).expect("a short link fits a QR code");
-        let modules = qr.to_colors();
-        let qr = modules.chunks(qr.width()).map(|row| row.iter().map(|c| if *c == Color::Dark { '1' } else { '0' }).collect()).collect();
+        let qr = crate::qr::rows(&format!("nexttodo://connect?code={code}{servers}")).expect("a short link fits a QR code");
         Ok(Pairing { code, until, qr, addresses })
     }
 }

@@ -1,14 +1,14 @@
 //! The sync task: it reads in other devices' commits under the changes made here (unsent.rs), writes these as the next commit, and
 //! keeps the drive cleared (docs/local/drive.md#运行).
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nexttodo_core::i18n;
-use nexttodo_core::model::FileId;
+use nexttodo_core::model::{FileId, FileSize};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use tokio::sync::{Notify, mpsc, watch};
@@ -16,18 +16,22 @@ use tokio::task::JoinSet;
 use uuid::Uuid;
 
 use super::commit::{self, Commit, Head, Item};
-use super::remote::{Created, Failed, Remote, remove};
+use super::encrypted::Keyring;
+use super::place::{POINTER, Place};
+use super::remote::{Created, Failed, Remote};
 use super::request::{Request, Tried, try_out};
+use super::setup::Making;
 use super::unsent::{self, Coming, Wrong};
-use super::uploads::{self, Uploads};
+use super::uploads::{self, Going, Uploads};
 use super::{
-    AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, BIG_BACKOFF_MAX, CHECK_MS, COMPARED_AFTER, COMPARED_FOR, DAY_MS, KEPT_MS, LIST_MS, Looked,
-    OPENING, POLL, READS, SOON, SPACING, Status, Syncing, Trouble, UNSEEN, USED, setup, snapshot,
+    AWAY_MS, BACKOFF, BACKOFF_MAX, BATCH, BIG_BACKOFF_MAX, CHECK_MS, COMPARED_AFTER, COMPARED_FOR, DAY_MS, HALFWAY_MS, KEPT_MS, LIST_MS,
+    Looked, OPENING, POLL, READS, Reached, SOON, SPACING, Status, Syncing, Trouble, UNSEEN, USED, setup, snapshot,
 };
+use crate::crypto::DataKey;
 use crate::error::ApiError;
 use crate::files::Files;
 use crate::rt::Instant;
-use crate::{Clock, Db, Hub, ai, backup, db};
+use crate::{Clock, Db, Hub, ai, backup, db, store};
 
 pub(super) struct Worker {
     pub(super) db: Db,
@@ -38,9 +42,16 @@ pub(super) struct Worker {
     pub(super) syncing: Arc<Syncing>,
     /// The data directory.
     pub(super) dir: PathBuf,
-    pub(super) remote: watch::Receiver<Arc<dyn Remote>>,
+    pub(super) reached: watch::Receiver<Reached>,
+    /// To go on in another generation by, where the history does.
+    pub(super) reaches: Arc<watch::Sender<Reached>>,
     pub(super) user: String,
-    pub(super) generation: String,
+    /// The generation it syncs through, as `nexttodo.json` has it.
+    pub(super) place: Place,
+    /// Whether that was found to point there since the app started.
+    pub(super) sure: bool,
+    /// Where it says the history went on since.
+    pub(super) elsewhere: Option<Place>,
     /// The number of the last commit written here.
     pub(super) applied: i64,
     /// When `nexttodo.json` was last found to point to this generation, unless asked to sync since.
@@ -98,6 +109,25 @@ pub(super) struct Worker {
     /// Every how many commits a snapshot is kept: `SNAPSHOT_EVERY`, fewer in tests.
     pub(super) every: i64,
     pub(super) comparing: Option<Comparing>,
+    pub(super) carried: Option<Carried>,
+}
+
+/// What is in the generation the history is being moved to already.
+pub(super) struct Carried {
+    to: Reached,
+    files: HashSet<FileId>,
+    /// Those not in the drive as they were looked for: another device had yet to upload them.
+    late: HashSet<FileId>,
+    /// Those still to go.
+    left: Vec<(FileId, FileSize)>,
+}
+
+impl Carried {
+    /// File `id` went there, or was not in the drive to be had.
+    fn went(&mut self, id: FileId, there: bool) {
+        self.left.retain(|(left, _)| *left != id);
+        if there { &mut self.files } else { &mut self.late }.insert(id);
+    }
 }
 
 /// A copy of the data here as of a commit another device keeps a snapshot at, to be compared with that once it is there.
@@ -166,10 +196,10 @@ impl Worker {
                 return self.end(requests);
             }
             // Reached another way, it may be another copy of the folder.
-            if self.remote.has_changed().unwrap_or(false) {
-                self.remote.mark_unchanged();
+            if self.reached.has_changed().unwrap_or(false) {
+                self.reached.mark_unchanged();
                 self.uploads.anew();
-                self.helping = JoinSet::new();
+                (self.helping, self.carried) = (JoinSet::new(), None);
                 (self.free, self.near) = (None, false);
             }
             // Those asked by now are answered by what follows, which has the changes they wait for.
@@ -184,7 +214,17 @@ impl Worker {
             }
             // Told they were not made.
             self.queue.retain(|r| !r.progress.given_up());
-            let stepped = self.step().await;
+            let stepped = match self.step().await {
+                Err(Trouble::Moved(to)) => {
+                    self.elsewhere = Some(to);
+                    Ok(true)
+                }
+                Err(Trouble::Outdated) => {
+                    let pointer = self.place.pointer();
+                    self.call(move |r| r.replace(POINTER, &pointer)).await.map(|()| true)
+                }
+                stepped => stepped,
+            };
             let now = self.clock.now();
             // The drive turned it away for asking too often.
             let limited = matches!(stepped, Err(Trouble::Drive(Failed::Limited(_))));
@@ -192,12 +232,12 @@ impl Worker {
             let (wait, problem) = match stepped {
                 Ok(more) => {
                     self.answered = Some(now);
-                    let remote = self.remote.borrow().clone();
+                    let here = self.reached.borrow().clone();
                     // A failure to read them is logged as it is made: they go with the next look.
                     let left = self.db.call(|c| Ok(uploads::left(c)?)).await.unwrap_or_default();
-                    self.uploads.start(&remote, left);
+                    self.uploads.start(&here, left, self.carried.as_ref().map(|c| (&c.to, c.left.as_slice())));
                     let (done, problem) = (self.done(), self.uploads.problem());
-                    self.report(|s| s.problem.clone_from(&problem));
+                    self.report(|s| (s.problem, s.locked) = (problem.clone(), false));
                     backoff = BACKOFF;
                     if more {
                         busy = true;
@@ -216,9 +256,9 @@ impl Worker {
                 Err(trouble) => {
                     tracing::warn!(?trouble, "sync with the drive held up");
                     let problem = trouble.message();
-                    self.report(|s| s.problem = Some(problem.clone()));
-                    let wait =
-                        if matches!(trouble, Trouble::NewerVersion | Trouble::Unreadable(_) | Trouble::Broken) { POLL } else { backoff };
+                    self.report(|s| (s.problem, s.locked) = (Some(problem.clone()), matches!(trouble, Trouble::Locked)));
+                    let still = matches!(trouble, Trouble::NewerVersion | Trouble::Unreadable(_) | Trouble::Broken | Trouble::Locked);
+                    let wait = if still { POLL } else { backoff };
                     backoff = (backoff * 2).min(BACKOFF_MAX);
                     (wait, Some(problem))
                 }
@@ -238,12 +278,18 @@ impl Worker {
                     None => return self.end(requests),
                 },
                 () = made.notified(), if !limited => self.used = Instant::now(),
-                there = self.uploads.next(), if self.uploads.going() => {
-                    if let Some(done) = there {
+                done = self.uploads.next(), if self.uploads.going() => match done {
+                    Some((Going::Over(id, _), there)) => {
+                        if let Some(carried) = &mut self.carried {
+                            carried.went(id, there);
+                        }
+                    }
+                    Some((done, _)) => {
                         // A failure is logged as it is made: found in the drive then, it is not sent again.
                         let _ = self.db.call(move |c| Ok(uploads::forget(c, done)?)).await;
                     }
-                }
+                    None => {}
+                },
                 () = wake.notified() => {
                     (self.free, self.used) = (None, Instant::now());
                     self.uploads.hurry();
@@ -265,7 +311,7 @@ impl Worker {
         if *self.sight.borrow() == 0 {
             return UNSEEN;
         }
-        let steady = if self.used.elapsed() < USED { self.remote.borrow().often() } else { POLL };
+        let steady = if self.used.elapsed() < USED { self.reached.borrow().plain.often() } else { POLL };
         SOON.get(quiet).map_or(steady, |soon| steady.min(*soon))
     }
 
@@ -323,8 +369,8 @@ impl Worker {
         if matches!(trouble, Trouble::Taken) {
             // What it uploaded of its own generation; what is left is cleared with the generations
             // `nexttodo.json` does not point to.
-            let generation = self.generation.clone();
-            let _ = self.call(move |r| remove(r, &generation)).await;
+            let generation = self.place.id.clone();
+            let _ = self.call(move |r| r.clear(&generation)).await;
         }
         if let Err(e) = setup::forget(&self.db, &self.dir, self.clock.now()).await {
             tracing::error!("forgetting the drive: {e}");
@@ -347,7 +393,17 @@ impl Worker {
         }
         let away = longer(AWAY_MS + i64::try_from(self.rested.as_millis()).expect("minutes"));
         if away {
-            self.remote.borrow().renew();
+            self.reached.borrow().plain.renew();
+        }
+        let noted;
+        (self.unsent, self.numbered, [_, noted]) =
+            self.db.call(|c| Ok((unsent::count(c)?, unsent::numbers_left(c)? > 0, Place::kept(c)?))).await?;
+        // Before all else: this generation may be gone from the drive.
+        if let Some(to) = noted {
+            return self.follow(to, true).await;
+        }
+        if let Some(to) = self.elsewhere.clone() {
+            return self.follow(to, false).await;
         }
         if let Some(number) = self.broken {
             return self.get_over(number).await;
@@ -361,7 +417,6 @@ impl Worker {
             self.anew().await?;
             return Ok(true);
         }
-        (self.unsent, self.numbered) = self.db.call(|c| Ok((unsent::count(c)?, unsent::numbers_left(c)? > 0))).await?;
         // All it needs to know of the drive is asked at once.
         let idle = self.sent.is_none() && !self.writes();
         // Not there moments ago, the next number is not read again for each change: should another device have written
@@ -374,8 +429,9 @@ impl Worker {
         let snapshots = !self.near && (away || !idle || self.full > 0) || self.listed.is_none_or(|at| now - at >= LIST_MS);
         // Nothing is written into a generation that is no longer the one: on an object store, writing
         // into a folder deleted goes through. A device that only reads looks now and then: nothing new
-        // comes there any more, as if nothing was changed. One that writes asks as it does.
-        let pointer = idle && self.checked.is_none_or(|at| now - at >= CHECK_MS);
+        // comes there any more, as if nothing was changed. One that writes asks as it does; but it may read what it wrote so before the
+        // app stopped, which is not in the drive for that.
+        let pointer = !self.sure || (idle && self.checked.is_none_or(|at| now - at >= CHECK_MS));
         let (listed, read) = self.ask(snapshots, commits, pointer).await?;
         if let Some(names) = listed {
             if let Some(number) = snapshot::numbers(&names).last().copied().filter(|n| *n >= self.applied + self.every) {
@@ -398,7 +454,7 @@ impl Worker {
         }
         if !self.writes() {
             self.leaving = false;
-            return self.compare().await;
+            return self.rest_of_it().await;
         }
         if self.spacing().is_some() {
             return Ok(false);
@@ -425,13 +481,13 @@ impl Worker {
         if !snapshots && commits == 0 && !pointer {
             return Ok((None, Vec::new()));
         }
-        let (generation, from) = (self.generation.clone(), self.applied + 1);
+        let (generation, from) = (self.place.id.clone(), self.applied + 1);
         let (names, read, pointed) = self
             .call(move |r| {
                 let dir = format!("{generation}/snapshots");
                 std::thread::scope(|s| {
                     let names = snapshots.then(|| s.spawn(|| r.list(&dir)));
-                    let pointed = pointer.then(|| s.spawn(|| r.get(setup::POINTER)));
+                    let pointed = pointer.then(|| s.spawn(|| r.get(POINTER)));
                     let read = read_ahead(r, &generation, from, commits);
                     let names = names.map(|n| n.join().expect("drive request panicked")).transpose()?;
                     Ok((names, read, pointed.map(|p| p.join().expect("drive request panicked")).transpose()?))
@@ -472,7 +528,7 @@ impl Worker {
         }
         // Asked for before another device wrote it, and one after it once that was: read alone next.
         let after = read.any(|r| matches!(r, Ok(Some(_))));
-        let some = !commits.is_empty();
+        let (some, over) = (!commits.is_empty(), commits.last().is_some_and(Commit::last));
         if some {
             self.contested = false;
         }
@@ -487,6 +543,9 @@ impl Worker {
             if self.applied % self.every == 0 {
                 self.keep_to_compare().await;
             }
+        }
+        if over {
+            return Ok(true);
         }
         match stopped {
             // All there: likely more.
@@ -539,7 +598,7 @@ impl Worker {
         } else if !read.into_iter().any(|r| matches!(r, Ok(Some(body)) if parse(&body).is_ok())) {
             let wanted = snapshot::wanted(number);
             if !names.contains(&wanted) {
-                let path = format!("{}/snapshots/{wanted}", self.generation);
+                let path = format!("{}/snapshots/{wanted}", self.place.id);
                 self.call(move |r| r.create(&path, b"{}")).await?;
             }
             return Err(Trouble::Broken);
@@ -559,7 +618,7 @@ impl Worker {
         if !self.helping.is_empty() {
             return true;
         }
-        let dir = format!("{}/snapshots", self.generation);
+        let dir = format!("{}/snapshots", self.place.id);
         // There already, should the device that kept it have been cut short before it took back what asked for it.
         let there = snapshot::past(names, last).is_some();
         tracing::info!(?asked, there, "a device can't read a commit: a snapshot for it");
@@ -575,7 +634,7 @@ impl Worker {
             }
             asked.iter().try_for_each(|n| r.delete(&format!("{dir}/{}", snapshot::wanted(*n))))
         });
-        let remote = self.remote.borrow().clone();
+        let remote = self.remote();
         self.helping.spawn(async move {
             let mut backoff = BACKOFF;
             loop {
@@ -607,7 +666,8 @@ impl Worker {
         let Some(tried) = tried.filter(|_| !bare) else {
             self.requeue(asked);
             items.extend(numbers);
-            return self.send(items, Vec::new()).await;
+            // They came with the commits just read, if there are none to write now.
+            return if items.is_empty() { Ok(true) } else { self.send(items, Vec::new()).await };
         };
         if !just_read && !tried.iter().all(|t| matches!(t, Ok(Tried::Made(..) | Tried::Before))) {
             self.free = None;
@@ -653,13 +713,13 @@ impl Worker {
     /// without an answer, it may be in already: nothing this write meets says otherwise, and it stays
     /// to settle.
     async fn create(&mut self, mut sent: Sent, again: bool) -> Result<bool, Trouble> {
-        let path = commit::path(&self.generation, self.applied + 1);
+        let path = commit::path(&self.place.id, self.applied + 1);
         let body = sent.body.clone();
         // Whether the folder is still the one is asked as the commit goes up, for no change to wait for two answers: made
         // anew, the commit is in the old generation, which no one reads and which is cleared, and syncing stops.
         let went = self.call(move |r| {
             Ok(std::thread::scope(|s| {
-                let pointed = s.spawn(|| r.get(setup::POINTER));
+                let pointed = s.spawn(|| r.get(POINTER));
                 (r.create(&path, &body), pointed.join().expect("drive request panicked"))
             }))
         });
@@ -742,7 +802,7 @@ impl Worker {
                 return Ok(());
             }
         };
-        let ours = commit.id == sent.id;
+        let (ours, last) = (commit.id == sent.id, commit.last());
         let (requests, went) = self.advance(vec![commit], sent.requests).await;
         let written = match went {
             Ok(written) => written,
@@ -752,19 +812,19 @@ impl Worker {
             }
         };
         if ours {
-            self.wrote(requests, written).await
+            self.wrote(requests, written, last).await
         } else {
             self.requeue(requests);
             Ok(())
         }
     }
 
-    /// What follows a commit of this device's going in, here and in the drive: the answers, deleting
-    /// the files it `cleared` from the drive, and every so many commits a snapshot.
-    async fn wrote(&mut self, requests: Vec<Request>, cleared: Vec<FileId>) -> Result<(), Trouble> {
+    /// What follows a commit of this device's going in, here and in the drive: the answers, deleting the files it `cleared` from the
+    /// drive, and every so many commits a snapshot; not at the `last` one, which a device reading the snapshot in its place would not see.
+    async fn wrote(&mut self, requests: Vec<Request>, cleared: Vec<FileId>, last: bool) -> Result<(), Trouble> {
         self.answer(requests).await?;
         self.unstore(cleared).await;
-        if self.applied % self.every == 0 {
+        if self.applied % self.every == 0 && !last {
             self.keep_snapshot().await;
         }
         Ok(())
@@ -775,7 +835,7 @@ impl Worker {
     /// devices and those far behind read an earlier one.
     async fn keep_snapshot(&mut self) {
         let Some(bytes) = self.take_snapshot().await else { return };
-        let (remote, generation, every) = (self.remote.borrow().clone(), self.generation.clone(), self.every);
+        let (remote, generation, every) = (self.remote(), self.place.id.clone(), self.every);
         let (number, now) = (self.applied, self.clock.now());
         crate::spawn_blocking(move || {
             let kept = remote
@@ -792,7 +852,7 @@ impl Worker {
         let (db, dir) = (self.db.clone(), self.dir.join("sync"));
         let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
         self.astray |= matches!(taken, Err(Wrong::Astray));
-        taken.inspect_err(|e| tracing::error!("taking a snapshot: {e:?}")).ok().map(|taken| taken.bytes)
+        taken.inspect_err(|e| tracing::error!("taking a snapshot: {e:?}")).ok()
     }
 
     /// Puts back requests that were not written, first in line; those given up on, told they may
@@ -805,7 +865,7 @@ impl Worker {
 
     /// Reads snapshot `number` in place of the commits up to it (docs/local/drive.md#运行).
     async fn swap(&mut self, number: i64, file: &str) -> Result<(), Trouble> {
-        let path = format!("{}/snapshots/{file}", self.generation);
+        let path = format!("{}/snapshots/{file}", self.place.id);
         // Deleted since it was listed: two newer ones were kept meanwhile.
         let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown(tr!("网盘中的快照刚刚被清理"))))?;
         let dir = self.dir.join("sync");
@@ -819,7 +879,7 @@ impl Worker {
         .await
         .expect("unpacking a snapshot panicked");
         let swapped = match unpacked {
-            Ok(()) => self.swap_in(copy.clone(), number).await,
+            Ok(()) => self.swap_in(copy.clone(), self.place.clone(), number).await,
             Err(e) if e.is::<db::Newer>() => Err(Trouble::NewerVersion),
             Err(e) => Err(Trouble::Unreadable(format!("{e:#}"))),
         };
@@ -831,13 +891,13 @@ impl Worker {
         Ok(())
     }
 
-    /// Puts the data of the database at `path`, the drive's up to commit `number`, in place of the shared data here, under the changes
-    /// made here.
-    async fn swap_in(&self, path: PathBuf, number: i64) -> Result<(), Trouble> {
-        let (user, hub, now) = (self.user.clone(), self.hub.clone(), self.clock.now());
+    /// Puts the data of the database at `path`, the drive's up to commit `number` of the generation `place`, in place of the shared data
+    /// here, under the changes made here.
+    async fn swap_in(&self, path: PathBuf, place: Place, number: i64) -> Result<(), Trouble> {
+        let (user, hub, files, now) = (self.user.clone(), self.hub.clone(), self.files.clone(), self.clock.now());
         self.db
             .call(move |c| {
-                unsent::swap(c, &path, number, now)?;
+                unsent::swap(c, &files, &path, &place, number, now)?;
                 hub.changed(&user);
                 Ok(())
             })
@@ -849,31 +909,186 @@ impl Worker {
     /// (docs/local/drive.md#自查).
     async fn anew(&mut self) -> Result<(), Trouble> {
         tracing::error!(applied = self.applied, "the data here is not the drive's: made anew from it");
-        let (generation, dir) = (self.generation.clone(), self.dir.join("sync"));
-        let there = self.call(move |r| Ok(setup::read_all(r, &generation))).await??;
+        let (here, place) = (self.reached.borrow().clone(), self.place.clone());
+        self.read_anew(&here, &place, true).await?;
+        self.astray = false;
+        Ok(())
+    }
+
+    /// Puts all there is of the generation `place`, reached as `there`, in place of the shared data here, under the changes made here; what
+    /// was here kept beside, to `keep` it.
+    async fn read_anew(&mut self, there: &Reached, place: &Place, keep: bool) -> Result<(), Trouble> {
+        let (generation, dir) = (there.generation.clone(), self.dir.join("sync"));
+        let read = self.call_on(there.remote(), move |r| Ok(setup::read_all(r, &generation))).await??;
         let path = dir.join(format!("anew-{}.db", Uuid::now_v7()));
-        let (to, generation) = (path.clone(), self.generation.clone());
+        let (to, at) = (path.clone(), place.clone());
         let made = crate::spawn_blocking(move || {
             std::fs::create_dir_all(&dir)?;
-            setup::put_together(&to, &generation, there)
+            setup::put_together(&to, &at, read)
         })
         .await
         .expect("putting the drive's data together panicked");
         let swapped = match made {
-            Ok(number) => match self.keep_ours().await {
-                Ok(()) => self.swap_in(path.clone(), number).await.map(|()| number),
+            Ok(number) => match if keep { self.keep_ours().await } else { Ok(()) } {
+                Ok(()) => self.swap_in(path.clone(), place.clone(), number).await.map(|()| number),
                 Err(trouble) => Err(trouble),
             },
             Err(e) => Err(Trouble::Unreadable(format!("{e:#}"))),
         };
         // What failed is what to tell.
         let _ = std::fs::remove_file(&path);
-        (self.applied, self.astray, self.free) = (swapped?, false, None);
+        (self.applied, self.free) = (swapped?, None);
         // What was sent is in what was read, or was never written: made again then.
         if let Some(sent) = self.sent.take() {
             self.requeue(sent.requests);
         }
         Ok(())
+    }
+
+    /// Goes on in generation `to`, where the history here does, or where it went on from there since (docs/local/drive.md#换一代): with the
+    /// data as it is, all of this generation having been read in (`whole`), which that one begins with; else with what is there in place
+    /// of the shared data here, under the changes made here.
+    async fn follow(&mut self, mut to: Place, mut whole: bool) -> Result<bool, Trouble> {
+        let here = self.reached.borrow().clone();
+        match self.get(POINTER.into()).await?.map(|b| Place::read(&b)).transpose()? {
+            Some(there) if there.id == to.id => {}
+            Some(there) if there.from.contains(&to.id) => (to, whole) = (there, false),
+            // Whoever moved it was cut short before `nexttodo.json` said so.
+            Some(there) if to.from.contains(&there.id) => {
+                let pointer = to.pointer();
+                self.call(move |r| r.replace(POINTER, &pointer)).await?;
+            }
+            _ => return Err(Trouble::Replaced),
+        }
+        let there = Reached { generation: to.id.clone(), key: self.key(&to)?, ..here };
+        // The files here that are not there: whoever moved it had not got them, or they came since.
+        let (dir, files) = (format!("{}/files", to.id), self.files.clone());
+        let names = self.call(move |r| r.list(&dir)).await?;
+        self.db.call(move |c| uploads::missing(c, &files, &names)).await?;
+        if whole {
+            let (id, place) = (to.id.clone(), to.json());
+            let there = "UPDATE sync_state SET generation = ?1, place = ?2, moved = NULL";
+            self.db.call(move |c| Ok(c.execute(there, [id, place])?)).await?;
+        } else {
+            self.read_anew(&there, &to, false).await?;
+        }
+        self.reaches.send_modify(|r| (r.generation, r.key) = (there.generation, there.key));
+        self.reached.mark_unchanged();
+        self.uploads = Uploads::new(self.files.clone());
+        (self.helping, self.comparing, self.carried) = (JoinSet::new(), None, None);
+        (self.checked, self.free, self.near, self.listed, self.broken) = (Some(self.clock.now()), None, false, None, None);
+        tracing::info!(encrypted = to.encrypted, whole, applied = self.applied, "the history goes on in another generation");
+        (self.place, self.elsewhere) = (to, None);
+        self.arrived()?;
+        Ok(true)
+    }
+
+    /// Notes that this device is in its generation: those it came from, and one it was moving the history to when another device had it
+    /// go here, are needed no more.
+    fn arrived(&self) -> Result<(), Trouble> {
+        let (id, until) = (self.place.id.clone(), self.clock.now() + setup::UNNEEDED_MS);
+        let arrived = |kept: &mut setup::Kept| {
+            kept.give_up(until);
+            kept.unneeded.extend(self.place.from.iter().map(|g| (g.clone(), until)));
+            kept.unneeded.remove(&id);
+            kept.keys.retain(|generation, _| *generation == id);
+        };
+        Ok(setup::amend(&self.dir, arrived).map_err(setup::internal)?)
+    }
+
+    /// What the files of `place` are encrypted with, if they are.
+    fn key(&self, place: &Place) -> Result<Option<DataKey>, Trouble> {
+        if !place.encrypted {
+            return Ok(None);
+        }
+        setup::key(&self.dir, &place.id).map_err(setup::internal)?.map(Some).ok_or(Trouble::Locked)
+    }
+
+    /// With nothing to read in or to write: moves the history on, where the settings asked for that; clears a generation no device needs
+    /// any more; or checks the data here. Whether there is more to do at once.
+    async fn rest_of_it(&mut self) -> Result<bool, Trouble> {
+        let kept = setup::kept(&self.dir).map_err(setup::internal)?;
+        let (making, unneeded) = kept.map(|kept| (kept.making, kept.unneeded)).unwrap_or_default();
+        match making {
+            Some(to) if to.place.from.last() == Some(&self.place.id) => return self.move_on(to).await,
+            // There by now, or somewhere else, and stopped before that was noted.
+            Some(_) => {
+                self.arrived()?;
+                return Ok(true);
+            }
+            None => self.carried = None,
+        }
+        let now = self.clock.now();
+        if let Some(generation) = unneeded.into_iter().find(|(_, at)| *at <= now).map(|(generation, _)| generation) {
+            // Again in an hour, should it fail or be cut short.
+            let later = |kept: &mut setup::Kept| _ = kept.unneeded.insert(generation.clone(), now + LIST_MS);
+            setup::amend(&self.dir, later).map_err(setup::internal)?;
+            let (remote, dir) = (self.remote(), self.dir.clone());
+            crate::spawn_blocking(move || {
+                let cleared = remote.clear(&generation).map_err(|f| anyhow::anyhow!(f.message().to_owned()));
+                if let Err(e) = cleared.and_then(|()| setup::amend(&dir, |kept| _ = kept.unneeded.remove(&generation))) {
+                    tracing::warn!("clearing a generation no device needs any more: {e:#}");
+                }
+            });
+        }
+        self.compare().await
+    }
+
+    /// Moves the history to generation `to` (docs/local/drive.md#换一代): first the files, which go beside the syncing; then a snapshot as of
+    /// now, and as the last commit here that it goes on there. Where another device's comes first, that is read in, and the snapshot taken
+    /// again.
+    async fn move_on(&mut self, Making { place: to, ring }: Making) -> Result<bool, Trouble> {
+        if self.carried.as_ref().is_none_or(|c| c.to.generation != to.id) {
+            let key = ring.as_ref().map(|ring| ring.key.clone());
+            let there = Reached { generation: to.id.clone(), key, ..self.reached.borrow().clone() };
+            let g = to.id.clone();
+            let names = self.call(move |r| {
+                for dir in [g.clone(), format!("{g}/log"), format!("{g}/files"), format!("{g}/snapshots")] {
+                    r.mkdir(&dir)?;
+                }
+                r.list(&format!("{g}/files"))
+            });
+            let files = names.await?.iter().filter_map(|name| Uuid::parse_str(name).ok()?.try_into().ok()).collect();
+            // Here once more should the drive be reached another way since: that may be a copy of the folder, without them.
+            self.put_keys(ring, &to.id).await?;
+            self.uploads.anew();
+            self.carried = Some(Carried { to: there, files, late: HashSet::new(), left: Vec::new() });
+        }
+        let all = self.db.call(|c| Ok(store::shared_files(c)?)).await?;
+        let carried = self.carried.as_mut().expect("there by now");
+        let still = |(id, _): &(FileId, FileSize)| !carried.files.contains(id) && !carried.late.contains(id);
+        let left: Vec<_> = all.iter().copied().filter(still).collect();
+        let (done, late, there) = (all.len() - left.len(), carried.late.clone(), carried.to.clone());
+        carried.left = left;
+        self.report(|s| s.carried = (done, all.len()));
+        if done < all.len() {
+            return Ok(false);
+        }
+        if !late.is_empty() {
+            let dir = format!("{}/files", self.place.id);
+            let names: HashSet<String> = self.call(move |r| r.list(&dir)).await?.into_iter().collect();
+            let late: HashSet<_> = late.into_iter().filter(|id| !names.contains(&id.to_string())).collect();
+            let carried = self.carried.as_mut().expect("there still");
+            if late.len() < carried.late.len() {
+                carried.late = late;
+                return Ok(true);
+            }
+        }
+        let snapshot = self.take_snapshot().await.ok_or_else(|| Trouble::Here(ApiError::internal()))?;
+        // Numbered as the last commit here is to be, which the numbers there go on from. Another device's may have that one: the snapshot
+        // with what it did is another file then, which this one, should the drive be late with it, doesn't write over.
+        let path = format!("{}/snapshots/{}.db.gz", there.generation, self.applied + 1);
+        self.call_on(there.remote(), move |r| r.create(&path, &snapshot)).await?;
+        // Called off meanwhile, or called off and another asked for, it stays as it is.
+        let still = setup::kept(&self.dir).map_err(setup::internal)?.is_some_and(|kept| kept.moving().is_some_and(|now| now.id == to.id));
+        if still { self.send(vec![Item::Moved(to)], Vec::new()).await } else { Ok(true) }
+    }
+
+    /// Has the drive keep the key of generation `g`, which is being made, as `ring` has it, if it is encrypted: before anything is.
+    async fn put_keys(&self, ring: Option<Keyring>, g: &str) -> Result<(), Trouble> {
+        let Some(ring) = ring else { return Ok(()) };
+        let root = format!("{g}/");
+        self.call(move |r| ring.put(r, &root)).await
     }
 
     /// Keeps the data here as it is, where the data a restore replaces is kept.
@@ -892,31 +1107,35 @@ impl Worker {
 
     /// Whether `nexttodo.json` points to this generation.
     async fn check(&mut self) -> Result<(), Trouble> {
-        let found = self.get(setup::POINTER.into()).await?;
+        let found = self.get(POINTER.into()).await?;
         self.pointed(found)
     }
 
     /// The same, `nexttodo.json` having been read as `found`.
     fn pointed(&mut self, found: Option<Vec<u8>>) -> Result<(), Trouble> {
-        match found.map(|b| setup::Pointer::read(&b)).transpose()? {
-            Some(p) if p.id == self.generation => {
-                self.checked = Some(self.clock.now());
+        match found.map(|b| Place::read(&b)).transpose()? {
+            Some(place) if place.id == self.place.id => {
+                (self.checked, self.sure, self.place) = (Some(self.clock.now()), true, place);
                 Ok(())
             }
+            Some(place) if place.follows(&self.reached.borrow()) => Err(Trouble::Moved(place)),
+            Some(place) if self.place.from.contains(&place.id) => Err(Trouble::Outdated),
             _ => Err(Trouble::Replaced),
         }
     }
 
-    /// Makes the first generation from the data here: its folders, the files of the attachments, snapshot 0, and last
-    /// `nexttodo.json`, which makes it the one (docs/local/drive.md#开启). From the start of it this is this device's place in the drive's
-    /// history, and the changes coming meanwhile go into it after; cut short, it goes on as the app starts again.
+    /// Makes the first generation from the data here: its folders, snapshot 0, and last `nexttodo.json`, which makes it the one
+    /// (docs/local/drive.md#开启). From the start of it this is this device's place in the drive's history, and the changes coming meanwhile
+    /// and the files of the attachments go into it after; cut short, it goes on as the app starts again.
     async fn enable(&mut self) -> Result<(), Trouble> {
-        let g = self.generation.clone();
+        let g = self.place.id.clone();
         for dir in [String::new(), "tmp".into(), g.clone(), format!("{g}/log"), format!("{g}/files"), format!("{g}/snapshots")] {
             self.call(move |r| r.mkdir(&dir)).await?;
         }
+        let ring = setup::kept(&self.dir).map_err(setup::internal)?.and_then(|kept| kept.making?.ring);
+        self.put_keys(ring, &g).await?;
         // Organized from here on, they would be in no round the drive keeps track of (docs/local/drive.md#运行).
-        let (hub, now, g) = (self.hub.clone(), self.clock.now(), self.generation.clone());
+        let (hub, now, place, files) = (self.hub.clone(), self.clock.now(), self.place.clone(), self.files.clone());
         self.db
             .call(move |c| {
                 if c.query_row("SELECT EXISTS (SELECT 1 FROM sync_state)", [], |r| r.get(0))? {
@@ -924,41 +1143,25 @@ impl Worker {
                 }
                 ai::fail_running(c, &hub, || tr!("开启同步，整理中断"), now)?;
                 let tx = c.transaction()?;
-                setup::begin(&tx, &g, 0, false)?;
+                setup::begin(&tx, &place, 0, false)?;
                 // The first ones are in no commit: the snapshot has the next number past them.
                 let numbers = unsent::numbers(&tx)?;
                 unsent::set_aside(&tx, &numbers, &numbers.device)?;
+                uploads::missing(&tx, &files, &[])?;
                 Ok(tx.commit()?)
             })
             .await?;
-        let (db, dir) = (self.db.clone(), self.dir.join("sync"));
         // What was here then: what was changed since is taken back in it.
-        let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
-        let snapshot::Taken { bytes: snapshot, files: ids } = taken.map_err(|e| {
-            tracing::error!("taking a snapshot: {e:?}");
-            Trouble::Here(ApiError::internal())
-        })?;
-        for some in ids.chunks(uploads::AT_ONCE) {
-            let (some, files, g) = (some.to_vec(), self.files.clone(), self.generation.clone());
-            // A generation's first: whatever is there was put there by this device.
-            let put = move |r: &dyn Remote| {
-                std::thread::scope(|s| {
-                    let (files, g) = (&files, &g);
-                    let going: Vec<_> = some.iter().map(|&id| s.spawn(move || uploads::put(r, files, g, id))).collect();
-                    going.into_iter().try_for_each(|went| went.join().expect("uploading a file panicked"))
-                })
-            };
-            self.call(move |r| Ok(put(r))).await??;
-        }
-        let path = format!("{}/snapshots/0.db.gz", self.generation);
+        let snapshot = self.take_snapshot().await.ok_or_else(|| Trouble::Here(ApiError::internal()))?;
+        let path = format!("{}/snapshots/0.db.gz", self.place.id);
         self.call(move |r| r.create(&path, &snapshot)).await?;
-        let pointer = setup::pointer(&self.generation);
+        let pointer = self.place.pointer();
         loop {
             let body = pointer.clone();
-            match self.call(move |r| r.create(setup::POINTER, &body)).await {
+            match self.call(move |r| r.create(POINTER, &body)).await {
                 Ok(Created::Written) => break,
                 // Whose it is, if it is there, says whether this one was written.
-                Ok(Created::Exists) | Err(Trouble::Drive(Failed::Unknown(_))) => match self.get(setup::POINTER.into()).await {
+                Ok(Created::Exists) | Err(Trouble::Drive(Failed::Unknown(_))) => match self.get(POINTER.into()).await {
                     Ok(Some(found)) if found == pointer => break,
                     Ok(Some(_)) => return Err(Trouble::Taken),
                     Ok(None) => {}
@@ -969,7 +1172,8 @@ impl Worker {
             }
         }
         self.db.call(|c| Ok(c.execute("UPDATE sync_state SET made = 1", [])?)).await?;
-        self.checked = Some(self.clock.now());
+        setup::amend(&self.dir, |kept| kept.making = None).map_err(setup::internal)?;
+        (self.checked, self.sure) = (Some(self.clock.now()), true);
         Ok(())
     }
 
@@ -977,7 +1181,7 @@ impl Worker {
     /// it deleted their own. One that can't be deleted now stays there, unused.
     async fn unstore(&self, cleared: Vec<FileId>) {
         for id in cleared {
-            let path = commit::file_path(&self.generation, id);
+            let path = commit::file_path(&self.place.id, id);
             if let Err(trouble) = self.call(move |r| r.delete(&path)).await {
                 tracing::warn!(?trouble, "deleting a cleared file from the drive");
                 return;
@@ -1008,7 +1212,7 @@ impl Worker {
     /// Whether it is.
     async fn compare(&mut self) -> Result<bool, Trouble> {
         let Some(number) = self.comparing.as_ref().filter(|c| c.at <= Instant::now()).map(|c| c.number) else { return Ok(false) };
-        let found = self.get(format!("{}/snapshots/{number}.db.gz", self.generation)).await?;
+        let found = self.get(format!("{}/snapshots/{number}.db.gz", self.place.id)).await?;
         let mut due = self.comparing.take().expect("due");
         let Some(snapshot) = found else {
             // It could not be taken there, or is still on its way: looked for ever later.
@@ -1043,7 +1247,8 @@ impl Worker {
             .db
             .call(move |c| {
                 let asked = given.lock().unwrap_or_else(PoisonError::into_inner);
-                Ok(match unsent::advance(c, Coming { commits: &commits, number, asked: &asked }, now) {
+                let here = files.those_here(commits.iter().flat_map(|commit| &commit.items).flat_map(Item::attached))?;
+                Ok(match unsent::advance(c, Coming { commits: &commits, number, here: &here, asked: &asked }, now) {
                     Ok(cleared) => {
                         for id in &cleared {
                             // One that can't be deleted now is left to the sweep.
@@ -1082,17 +1287,28 @@ impl Worker {
         self.call(move |r| r.get(&path)).await
     }
 
+    /// The drive, as this generation's files are read and written.
+    fn remote(&self) -> Arc<dyn Remote> {
+        self.reached.borrow().remote()
+    }
+
     /// Makes request `f` to the drive, unless the task is to stop first.
     async fn call<T: Send + 'static>(&self, f: impl FnOnce(&dyn Remote) -> Result<T, Failed> + Send + 'static) -> Result<T, Trouble> {
-        let remote = self.remote.borrow().clone();
-        let asked = remote.clone();
-        let request = crate::spawn_blocking(move || f(asked.as_ref()));
+        self.call_on(self.remote(), f).await
+    }
+
+    async fn call_on<T: Send + 'static>(
+        &self,
+        remote: Arc<dyn Remote>,
+        f: impl FnOnce(&dyn Remote) -> Result<T, Failed> + Send + 'static,
+    ) -> Result<T, Trouble> {
+        let request = crate::spawn_blocking(move || f(remote.as_ref()));
         tokio::select! {
             done = request => {
                 let done = done.expect("drive request panicked");
                 // Reached another way meanwhile (docs/local/drive.md#修改账号): what the old way answered
                 // may be stale, a folder no longer there say, and is asked again.
-                if !Arc::ptr_eq(&remote, &self.remote.borrow()) {
+                if self.reached.has_changed().unwrap_or(false) {
                     return Err(Failed::Unknown(tr!("网盘的设置已被修改")).into());
                 }
                 Ok(done?)
@@ -1118,7 +1334,7 @@ pub(super) fn generation(name: &str) -> bool {
 }
 
 /// When what NextTodo named `name` was made: its name is a UUIDv7.
-fn named_at(name: &str) -> Option<i64> {
+pub(super) fn named_at(name: &str) -> Option<i64> {
     Uuid::parse_str(name).ok().and_then(made_at)
 }
 
@@ -1172,12 +1388,13 @@ pub(super) fn clear(r: &dyn Remote, generation: &str, now: i64, every: i64) -> R
             r.delete(&format!("tmp/{name}"))?;
         }
     }
-    // Only while this generation is the one: another may be newer than this device knows.
-    let pointer = r.get(setup::POINTER)?.and_then(|b| setup::Pointer::read(&b).ok());
-    if pointer.is_some_and(|p| p.id == generation) {
+    // Only while this generation is the one: another may be newer than this device knows. Those its history was in before; and those made
+    // halfway, once no device can still be at it.
+    if let Some(place) = r.get(POINTER)?.and_then(|b| Place::read(&b).ok()).filter(|place| place.id == generation) {
+        let abandoned = |name: &str| named_at(name).is_some_and(|at| now - at > HALFWAY_MS);
         for name in r.list("")? {
-            if name != generation && stale(&name) {
-                remove(r, &name)?;
+            if name != generation && (place.from.contains(&name) || abandoned(&name)) {
+                r.clear(&name)?;
             }
         }
     }

@@ -145,12 +145,12 @@ impl S3 {
     }
 
     /// Writes `body` at `path` with Qiniu's form upload, which `insertOnly` keeps from writing over a
-    /// file.
-    fn upload(&self, q: &Qiniu, path: &str, body: &[u8]) -> Result<Created, Failed> {
+    /// file where `only_new`.
+    fn upload(&self, q: &Qiniu, path: &str, body: &[u8], only_new: bool) -> Result<Created, Failed> {
         let key = format!("{}{path}", self.prefix);
         // Checked once the upload is in: an hour is more than a request may take.
         let deadline = unix_ms() / 1000 + 3600;
-        let policy = serde_json::json!({ "scope": format!("{}:{key}", q.bucket), "deadline": deadline, "insertOnly": 1 });
+        let policy = serde_json::json!({ "scope": format!("{}:{key}", q.bucket), "deadline": deadline, "insertOnly": i32::from(only_new) });
         let boundary = Uuid::now_v7().simple().to_string();
         let mut form = Vec::with_capacity(body.len() + 1024);
         for (name, value) in [("token", upload_token(&self.keys, &policy.to_string())), ("key", key)] {
@@ -184,7 +184,7 @@ impl Remote for S3 {
 
     fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
         if let Some(q) = &self.qiniu {
-            return self.upload(q, path, body);
+            return self.upload(q, path, body, true);
         }
         let only_new = if self.oss { ("x-oss-forbid-overwrite", "true") } else { ("if-none-match", "*") };
         let res = self.write(self.request("PUT", Some(path), "", &[only_new], body)?, body.len())?;
@@ -199,6 +199,17 @@ impl Remote for S3 {
                 Refusal { status: 409, code: Some(code) } if self.oss && code == "FileAlreadyExists" => Ok(Created::Exists),
                 r => Err(refused(r)),
             },
+        }
+    }
+
+    fn replace(&self, path: &str, body: &[u8]) -> Result<(), Failed> {
+        if let Some(q) = &self.qiniu {
+            return self.upload(q, path, body, false).map(drop);
+        }
+        let res = self.write(self.request("PUT", Some(path), "", &[], body)?, body.len())?;
+        match res.status().as_u16() {
+            200 => Ok(()),
+            _ => Err(refused(Refusal::of(res))),
         }
     }
 

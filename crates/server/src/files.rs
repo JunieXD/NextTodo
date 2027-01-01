@@ -20,6 +20,13 @@ pub use disk::{Files, Part};
 /// Where the files are, beside the database.
 pub const DIR: &str = "files";
 
+impl Files {
+    /// Those of `ids` whose files are here.
+    pub(crate) fn those_here(&self, ids: impl IntoIterator<Item = FileId>) -> io::Result<Vec<FileId>> {
+        ids.into_iter().filter_map(|id| self.is_here(id).map(|here| here.then_some(id)).transpose()).collect()
+    }
+}
+
 /// Where files not here yet are kept.
 pub trait Origin: Send + Sync {
     /// `id`'s file, none when there is none.

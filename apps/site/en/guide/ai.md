@@ -55,9 +55,9 @@ Connected to a server or [syncing through a cloud drive](./local#drive), once th
 |---|---|---|
 | This device only | On this device | While this device is online |
 | Sync to the server (connected to a server) | On the server, encrypted | Once sent, the device can go offline; the server runs it |
-| Sync to the cloud drive (used on the device, [syncing through a cloud drive](./local#drive)) | On every device and the drive, not encrypted | On any device that's open |
+| Sync to the cloud drive (used on the device, [syncing through a cloud drive](./local#drive)) | On every device and the drive, not encrypted (encrypted on the drive [with encryption on](./local#drive-encryption)) | On any device that's open |
 
-Used on the device without cloud drive sync, there is no such choice: setups are kept on this device only. Choosing "Sync to the cloud drive" asks once to confirm: the device has no key to encrypt with, so API keys go to the drive unencrypted, and anyone who can read that folder on the drive can see them. When syncing stops, the setups on this device are deleted: fill them in again to use them.
+Used on the device without cloud drive sync, there is no such choice: setups are kept on this device only. Choosing "Sync to the cloud drive" asks once to confirm: the device has no key to encrypt with, so API keys go to the drive unencrypted, and anyone who can read that folder on the drive can see them; not so [with the drive's data encrypted](./local#drive-encryption), and then it doesn't ask. When syncing stops, the setups on this device are deleted: fill them in again to use them.
 
 "Sync to the server" needs the server to have an encryption key set, see [Deploy a server](./server#ai). Going back from syncing to "This device only", the API keys on the server or the drive can't come back: fill them in again for each setup on this device.
 

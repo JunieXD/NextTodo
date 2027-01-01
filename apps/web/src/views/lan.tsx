@@ -10,6 +10,7 @@ import { Action, Copyable, Switch } from "../ui/controls";
 import type { Checked } from "../domain/text";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon, Plus } from "../ui/icons";
+import { QrCode } from "../ui/qr";
 import { IcalSettings } from "./ical";
 import { TokenRow, useTokens, used } from "./tokens";
 import { BETWEEN, tr } from "../i18n";
@@ -225,24 +226,11 @@ function PairDialog({ onPaired, onClose }: { onPaired(): Promise<void>; onClose(
               ? tr("电脑：在浏览器中打开地址，输入配对码。其他手机和平板：在登录页选择“连接服务器”，扫描二维码。10 分钟内有效，只能使用一次。")
               : tr("在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。")}
           </p>
-          <QrCode rows={pairing.qr} />
+          <QrCode rows={pairing.qr} label={tr("配对二维码")} />
           <Copyable label={tr("地址")} hint={pairing.addresses.length > 1 ? tr("也可用 {{v1}}", { v1: pairing.addresses.slice(1).join(tr("、")) }) : undefined} text={pairing.addresses[0]} />
           <Copyable label={tr("配对码")} text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
         </>
       )}
     </Modal>
-  );
-}
-
-/** A QR code from its rows of modules, `1` dark, with the quiet zone around it; dark on white whatever
- * the theme, as scanners read it best. */
-function QrCode({ rows }: { rows: string[] }) {
-  const size = rows.length + 8;
-  const d = rows.flatMap((row, y) => [...row].flatMap((m, x) => (m === "1" ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join("");
-  return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={tr("配对二维码")} shapeRendering="crispEdges">
-      <rect width={size} height={size} fill="#fff" />
-      <path d={d} fill="#000" />
-    </svg>
   );
 }

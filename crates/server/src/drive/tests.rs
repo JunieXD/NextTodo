@@ -1,5 +1,6 @@
 //! The sync task, with several devices on one drive in memory.
 
+mod encryption;
 mod random;
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -20,10 +21,11 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 use uuid::Uuid;
 
+use super::place::{POINTER, Place};
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
 use super::unsent::{Thing, thing};
-use super::{CHECK_MS, DAY_MS, Drive, Maker, StepFn, Synced, Trouble, WAIT, setup};
+use super::{CHECK_MS, DAY_MS, Drive, Maker, Reached, StepFn, Synced, Trouble, WAIT, setup};
 use crate::ai::llm::{self, Api, Calling, Config, Prompt};
 use crate::ai::{self, Ai};
 use crate::auth::{Auth, Scope, TokenKind};
@@ -168,6 +170,16 @@ fn device(db: Db, store: &Arc<Store>, model: Arc<Model>, dir: PathBuf) -> Device
 /// Settings for a drive, which the tests reach in memory instead.
 fn config() -> setup::Config {
     setup::Config::Webdav { url: "https://dav.example.com/dav/".into(), user: "u".into(), password: "p".into(), folder: "NextTodo".into() }
+}
+
+/// `nexttodo.json` pointing to generation `id`.
+fn pointer(id: &str) -> Vec<u8> {
+    Place::first(id.into(), false).pointer()
+}
+
+/// Turning syncing on, to `replace` the data here with the drive's where it has some.
+fn on(replace: bool) -> setup::TurnOn {
+    setup::TurnOn { config: config(), check: false, replace, encryption: None, password: None, key: None }
 }
 
 impl Device {
@@ -343,7 +355,7 @@ async fn devices(n: usize) -> (Arc<Store>, Vec<Device>) {
 /// The same, a snapshot being kept every `every` commits.
 async fn devices_with(n: usize, every: i64) -> (Arc<Store>, Vec<Device>) {
     let store = Arc::new(Store::default());
-    View::new(store.clone()).create(setup::POINTER, &setup::pointer("g")).unwrap();
+    View::new(store.clone()).create(POINTER, &pointer("g")).unwrap();
     let mut devices = Vec::new();
     for (i, db) in same_user(n).0.into_iter().enumerate() {
         db.hold(|c| {
@@ -358,6 +370,7 @@ async fn devices_with(n: usize, every: i64) -> (Arc<Store>, Vec<Device>) {
             .unwrap();
         });
         let d = device(db, &store, model(i + 1), data_dir());
+        std::fs::write(d.dir.join("sync.json"), json!({ "format": 1, "drive": config() }).to_string()).unwrap();
         d.start_with(every).await;
         devices.push(d);
     }
@@ -369,9 +382,17 @@ fn log(store: &Store) -> Vec<String> {
     store.paths().into_iter().filter(|p| p.contains("/log/")).collect()
 }
 
-/// The numbers of the commits in the drive.
-fn numbers_in(store: &Store) -> impl Iterator<Item = i64> {
-    log(store).into_iter().map(|p| p.trim_start_matches("g/log/").trim_end_matches(".json").parse().unwrap())
+/// The numbers of the commits of `generation` in the drive.
+fn numbers_in(store: &Store, generation: &str) -> Vec<i64> {
+    let paths = store.paths();
+    let numbers = paths.iter().filter_map(|p| p.strip_prefix(generation)?.strip_prefix("/log/")?.strip_suffix(".json"));
+    numbers.map(|n| n.parse().unwrap()).collect()
+}
+
+/// The snapshots of `generation` in the drive, as the numbers of the commits they are at.
+fn snapshots_in(store: &Store, generation: &str) -> Vec<i64> {
+    let dir = format!("{generation}/snapshots/");
+    super::snapshot::numbers(&store.paths().iter().filter_map(|p| Some(p.strip_prefix(&dir)?.to_owned())).collect::<Vec<_>>())
 }
 
 /// Waits until all made on every device is in the drive, and every device has read in all there is.
@@ -892,8 +913,8 @@ async fn a_commit_without_an_answer_is_not_sent_again_into_a_folder_made_anew() 
     arrived(gate.arrived).await;
     // As the commit is on its way, and lost, the folder is deleted and made anew by another device.
     let other = View::new(store.clone());
-    other.delete(setup::POINTER).unwrap();
-    other.create(setup::POINTER, &setup::pointer("h")).unwrap();
+    other.delete(POINTER).unwrap();
+    other.create(POINTER, &pointer("h")).unwrap();
     gate.open.send(()).unwrap();
     assert_eq!(waiting.await.unwrap_err().code(), "internal");
     assert_eq!(d.st.drive.stopped().unwrap(), Trouble::Replaced.message());
@@ -1188,12 +1209,12 @@ async fn a_job_being_organized_as_syncing_is_turned_on_fails_and_its_late_answer
     let late = a.model.hold();
     assert_eq!(a.run(&job).await.unwrap(), StatusCode::ACCEPTED);
     until(|| a.model.asked() == 1).await;
-    setup::turn_on(&a.st, &a.dir, config(), a.view.clone(), false).await.unwrap();
+    setup::turn_on(&a.st, &a.dir, on(false), a.view.clone()).await.unwrap();
     until(|| !a.drive().status().enabling).await;
     assert_eq!(a.job(&job), Some(("failed".into(), Some("开启同步，整理中断".into()))));
     // Tried again on a device joining, as `a` still waits for its model.
     let b = device(own(), &store, model(2), data_dir());
-    setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), true).await.unwrap();
+    setup::turn_on(&b.st, &b.dir, on(true), b.view.clone()).await.unwrap();
     let devices = [a, b.restarted(&store).await];
     let [a, b] = &devices;
     b.made(json!([{ "op": "ai_job.retry", "id": job }])).await.unwrap();
@@ -1689,8 +1710,8 @@ async fn a_device_turning_syncing_on_puts_its_data_in_the_drive_and_one_joining_
     let a = device(own(), &store, model(1), data_dir());
     let f = id();
     attach(&a, &f).await;
-    let gate = a.view.gate_next_write_in("files");
-    setup::turn_on(&a.st, &a.dir, config(), a.view.clone(), false).await.unwrap();
+    let gate = a.view.gate_next_write_in("snapshots");
+    setup::turn_on(&a.st, &a.dir, on(false), a.view.clone()).await.unwrap();
     // Made as the first generation is on its way into the drive, it goes in after.
     arrived(gate.arrived).await;
     a.made(task("开启时改的")).await.unwrap();
@@ -1699,15 +1720,12 @@ async fn a_device_turning_syncing_on_puts_its_data_in_the_drive_and_one_joining_
     until(|| !a.drive().status().enabling).await;
     a.synced().await;
     let g = a.generation();
-    assert_eq!(
-        store.paths(),
-        [format!("{g}/files/{f}"), format!("{g}/log/1.json"), format!("{g}/snapshots/0.db.gz"), setup::POINTER.into()]
-    );
+    assert_eq!(store.paths(), [format!("{g}/files/{f}"), format!("{g}/log/1.json"), format!("{g}/snapshots/0.db.gz"), POINTER.into()]);
 
     let b = device(own(), &store, model(2), data_dir());
     b.made(task("这台设备原来的")).await.unwrap();
-    assert_eq!(setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), false).await.unwrap_err().code(), "has_data");
-    setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), true).await.unwrap();
+    assert_eq!(setup::turn_on(&b.st, &b.dir, on(false), b.view.clone()).await.unwrap_err().code(), "has_data");
+    setup::turn_on(&b.st, &b.dir, on(true), b.view.clone()).await.unwrap();
     let devices = [a, b.restarted(&store).await];
     let [a, b] = &devices;
     caught_up(&store, &devices).await;
@@ -1725,8 +1743,11 @@ async fn of_two_devices_turning_syncing_on_in_one_empty_folder_at_once_one_does_
     let store = Arc::new(Store::default());
     let (a, b) = (device(own(), &store, model(1), data_dir()), device(own(), &store, model(2), data_dir()));
     // Both found the folder empty.
-    let (on_a, on_b) =
-        tokio::join!(Drive::enable(&a.st, a.dir.clone(), a.view.clone()), Drive::enable(&b.st, b.dir.clone(), b.view.clone()));
+    let enable = async |d: &Device| {
+        let reached = Reached { plain: d.view.clone(), generation: id(), key: None };
+        Drive::enable(&d.st, d.dir.clone(), reached).await
+    };
+    let (on_a, on_b) = tokio::join!(enable(&a), enable(&b));
     on_a.unwrap();
     on_b.unwrap();
     until(|| a.st.drive.stopped().is_some() || b.st.drive.stopped().is_some()).await;
@@ -1736,7 +1757,7 @@ async fn of_two_devices_turning_syncing_on_in_one_empty_folder_at_once_one_does_
     assert_eq!(off.count("SELECT count(*) FROM sync_state"), 0);
     until(|| !on.drive().status().enabling).await;
     let g = on.generation();
-    assert!(store.paths().iter().all(|p| p == setup::POINTER || p.starts_with(&g)), "{:?}", store.paths());
+    assert!(store.paths().iter().all(|p| p == POINTER || p.starts_with(&g)), "{:?}", store.paths());
     off.made(task("只在这台设备上")).await.unwrap();
     on.made(task("写进网盘")).await.unwrap();
     on.synced().await;
@@ -1749,7 +1770,7 @@ async fn turning_syncing_on_goes_on_as_the_app_starts_again_with_what_was_made_m
     let a = device(own(), &store, model(1), data_dir());
     attach(&a, &id()).await;
     let gate = a.view.gate_next_write_in("snapshots");
-    setup::turn_on(&a.st, &a.dir, config(), a.view.clone(), false).await.unwrap();
+    setup::turn_on(&a.st, &a.dir, on(false), a.view.clone()).await.unwrap();
     arrived(gate.arrived).await;
     a.made(task("开启时加的")).await.unwrap();
     attach(&a, &id()).await;
@@ -1758,7 +1779,7 @@ async fn turning_syncing_on_goes_on_as_the_app_starts_again_with_what_was_made_m
     // Its snapshot goes in after all, without word of it.
     gate.open.send(()).unwrap();
     until(|| store.paths().contains(&format!("{g}/snapshots/0.db.gz"))).await;
-    assert!(!store.paths().contains(&setup::POINTER.to_owned()));
+    assert!(!store.paths().contains(&POINTER.to_owned()));
     a.start().await;
     assert!(a.drive().status().enabling);
     until(|| !a.drive().status().enabling).await;
@@ -1766,7 +1787,7 @@ async fn turning_syncing_on_goes_on_as_the_app_starts_again_with_what_was_made_m
     a.synced().await;
 
     let b = device(own(), &store, model(2), data_dir());
-    setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), true).await.unwrap();
+    setup::turn_on(&b.st, &b.dir, on(true), b.view.clone()).await.unwrap();
     let devices = [a, b.restarted(&store).await];
     caught_up(&store, &devices).await;
     assert_same(&devices);
@@ -1787,8 +1808,8 @@ async fn a_device_whose_folder_was_made_anew_stops_syncing_and_keeps_what_it_cha
     assert_eq!(log(&store), ["g/log/1.json"]);
     // The folder deleted, and syncing turned on in it again with `b`'s data, as `a` runs.
     b.view.delete("g").unwrap();
-    b.view.delete(setup::POINTER).unwrap();
-    setup::turn_on(&b.st, &b.dir, config(), b.view.clone(), false).await.unwrap();
+    b.view.delete(POINTER).unwrap();
+    setup::turn_on(&b.st, &b.dir, on(false), b.view.clone()).await.unwrap();
     let drive = a.drive();
     a.made(task("二")).await.unwrap();
     assert!(matches!(drive.sync(WAIT).await, Synced::Stopped));
@@ -1807,8 +1828,8 @@ async fn devices_that_write_nothing_find_out_that_the_folder_was_made_anew() {
     let (_, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
     until(|| [a, b].iter().all(|d| d.drive().status().synced_at.is_some())).await;
-    a.view.delete(setup::POINTER).unwrap();
-    a.view.create(setup::POINTER, &setup::pointer("h")).unwrap();
+    a.view.delete(POINTER).unwrap();
+    a.view.create(POINTER, &pointer("h")).unwrap();
     // As asked by the user; or some time after, as it looks for new commits.
     assert!(matches!(a.drive().sync(WAIT).await, Synced::Stopped));
     b.ahead.store(CHECK_MS, Ordering::SeqCst);
@@ -1960,7 +1981,7 @@ async fn a_backup_taken_while_syncing_restores_to_data_that_can_be_synced_anew()
     // On an empty folder, for every device to use the backup.
     let store = Arc::new(Store::default());
     let d = d.reopened(&store);
-    setup::turn_on(&d.st, &d.dir, config(), d.view.clone(), false).await.unwrap();
+    setup::turn_on(&d.st, &d.dir, on(false), d.view.clone()).await.unwrap();
     until(|| !d.drive().status().enabling).await;
     d.made(task("恢复后改的")).await.unwrap();
     d.synced().await;
@@ -2313,7 +2334,7 @@ async fn a_device_held_up_by_a_broken_commit_finds_out_that_the_folder_was_made_
     b.made(task("二")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(5)).await;
     assert_eq!(b.drive().status().problem, Some(Trouble::Broken.message()));
-    View::new(store.clone()).delete(setup::POINTER).unwrap();
+    View::new(store.clone()).delete(POINTER).unwrap();
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert!(b.syncing().is_none());
     assert_eq!(b.st.drive.stopped().unwrap(), Trouble::Replaced.message());
@@ -2326,25 +2347,25 @@ async fn a_change_counts_as_in_the_drive_only_once_the_folder_is_known_to_be_the
     let d = &devices[0];
     tokio::time::sleep(Duration::from_secs(5)).await;
     // Its commit goes in, and whether the folder is still the one does not come back.
-    d.view.lose_read(setup::POINTER);
+    d.view.lose_read(POINTER);
     d.made(task("一")).await.unwrap();
     until(|| d.unsent() == 0).await;
     assert_eq!((log(&store).len(), d.applied()), (1, 1), "found out, and written once");
     // A newer version wrote it meanwhile, which this one can't read: not till it can.
-    let ours = store.replace(setup::POINTER, br#"{"format":99}"#);
+    let ours = store.replace(POINTER, br#"{"format":99}"#);
     d.made(task("再等等")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(120)).await;
     assert_eq!((log(&store).len(), d.applied(), d.unsent()), (2, 1, 1));
     assert_eq!(d.drive().status().problem, Some(Trouble::NewerVersion.message()));
-    store.replace(setup::POINTER, &ours);
+    store.replace(POINTER, &ours);
     tokio::time::sleep(Duration::from_secs(60)).await;
     assert_eq!((log(&store).len(), d.applied(), d.unsent()), (2, 2, 0));
     // It does not come back, and is another by then.
-    d.view.lose_read(setup::POINTER);
+    d.view.lose_read(POINTER);
     let gate = d.view.gate_next_write();
     d.made(task("二")).await.unwrap();
     arrived(gate.arrived).await;
-    View::new(store.clone()).delete(setup::POINTER).unwrap();
+    View::new(store.clone()).delete(POINTER).unwrap();
     gate.open.send(()).unwrap();
     until(|| d.st.drive.stopped().is_some()).await;
     assert_eq!((d.titles().len(), d.unsent()), (3, 0));
@@ -2356,12 +2377,12 @@ async fn a_device_whose_commit_broke_before_it_knew_the_folder_to_be_the_one_has
     let (a, b) = (&devices[0], &devices[1]);
     tokio::time::sleep(Duration::from_secs(5)).await;
     // The commit goes in, and what the pointer says is kept from the device till the commit is cut short.
-    let ours = store.replace(setup::POINTER, b"{");
+    let ours = store.replace(POINTER, b"{");
     a.made(task("一")).await.unwrap();
     tokio::time::sleep(Duration::from_secs(20)).await;
     assert_eq!((log(&store).len(), a.applied()), (1, 0));
     store.cut_short("g/log/1.json");
-    store.replace(setup::POINTER, &ours);
+    store.replace(POINTER, &ours);
     tokio::time::sleep(Duration::from_secs(2 * 3600)).await;
     assert_eq!(b.applied(), 1);
     assert_same(&devices);
@@ -2489,6 +2510,67 @@ async fn a_snapshot_in_the_place_of_many_commits_goes_in_under_what_was_made_her
     assert!(!page.hears(b), "it downloads everything again");
 }
 
+/// A change to be in the drive first goes in with a file uploaded here, and the app stops before it hears of that; read back from the
+/// commit, or from a snapshot, the file goes into the drive all the same.
+async fn with_its_file(by_snapshot: bool) {
+    let (store, devices) = devices_with(2, 4).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let (f, t) = (id(), id());
+    b.unnumbered();
+    b.upload(&f, "你好").await.unwrap();
+    b.view.fail_writes([Fault::AnswerLost]);
+    let ops = json!([
+        { "op": "task.create", "id": t, "title": "看附件" },
+        { "op": "attachment.add", "id": f, "name": "a.txt", "type": "text/plain", "size": size("你好"), "task_id": t }
+    ]);
+    let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": ops })).unwrap();
+    let asked = crate::spawn(b.drive().mutate(b.maker(), m, None, None));
+    until(|| !log(&store).is_empty()).await;
+    b.drive().stop().await;
+    asked.await.unwrap().err().unwrap();
+    for _ in 0..if by_snapshot { 5 } else { 0 } {
+        a.made(task("二")).await.unwrap();
+        a.synced().await;
+    }
+    b.start_with(4).await;
+    caught_up(&store, &devices).await;
+    assert_eq!(b.view.has_read("g/snapshots/4.db.gz"), by_snapshot);
+    assert_eq!(a.st.files.read(file(&f), size("你好")).unwrap(), "你好".as_bytes());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_read_back_as_the_app_starts_again_has_its_file_go_into_the_drive_too() {
+    with_its_file(false).await;
+    with_its_file(true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_that_went_in_without_word_of_it_and_was_made_again_here_is_as_in_the_drive_after_a_snapshot_took_its_place() {
+    let (store, devices) = devices_with(2, 4).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": task("一") })).unwrap();
+    b.unnumbered();
+    b.view.fail_writes([Fault::AnswerLost]);
+    let first = crate::spawn(b.drive().mutate(b.maker(), m.clone(), None, None));
+    until(|| !log(&store).is_empty()).await;
+    b.drive().stop().await;
+    b.view.set_offline(true);
+    assert_eq!(first.await.unwrap().err().unwrap().code(), "internal");
+    // The page sends it again an hour later, still out of reach of the drive.
+    b.ahead.fetch_add(3600 * 1000, Ordering::SeqCst);
+    b.db().hold(|c| c.execute("INSERT INTO own_numbers (until, next) VALUES (101, 51)", []).unwrap());
+    b.start_with(4).await;
+    b.drive().mutate(b.maker(), m, None, None).await.unwrap();
+    for _ in 0..5 {
+        a.made(task("二")).await.unwrap();
+        a.synced().await;
+    }
+    b.view.set_offline(false);
+    caught_up(&store, &devices).await;
+    assert!(b.view.has_read("g/snapshots/4.db.gz"));
+    assert_same(&devices);
+}
+
 /// The copies kept of `d`'s data as it was made anew.
 fn kept_before(d: &Device) -> Vec<PathBuf> {
     let there = std::fs::read_dir(&d.dir).unwrap().map(|e| e.unwrap().path());
@@ -2499,7 +2581,7 @@ fn kept_before(d: &Device) -> Vec<PathBuf> {
 async fn data_that_is_not_the_drives_is_made_anew_from_it_with_what_was_made_here_on_top_and_kept_as_it_was() {
     let (store, devices) = devices_with(2, 8).await;
     let (a, b) = (&devices[0], &devices[1]);
-    a.view.create("g/snapshots/0.db.gz", &super::snapshot::take(a.db(), &a.dir).unwrap().bytes).unwrap();
+    a.view.create("g/snapshots/0.db.gz", &super::snapshot::take(a.db(), &a.dir).unwrap()).unwrap();
     let t = id();
     a.made(json!([{ "op": "task.create", "id": t, "title": "一" }])).await.unwrap();
     a.made(task("二")).await.unwrap();
@@ -2536,8 +2618,8 @@ async fn data_that_is_not_the_drives_is_made_anew_from_it_with_what_was_made_her
 }
 
 /// A drive in memory with commits 1 to `last` of generation `g`, all of them long ago, its snapshots
-/// at `kept`, and `nexttodo.json` pointing to `pointer`.
-fn old_drive(last: i64, kept: &[i64], pointer: &str) -> (Arc<Store>, View) {
+/// at `kept`, and `nexttodo.json` `pointing` to one.
+fn old_drive(last: i64, kept: &[i64], pointing: &str) -> (Arc<Store>, View) {
     let store = Arc::new(Store::default());
     let view = View::new(store.clone());
     let long_ago = Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, 1_000_000, 0));
@@ -2547,7 +2629,7 @@ fn old_drive(last: i64, kept: &[i64], pointer: &str) -> (Arc<Store>, View) {
     for n in kept {
         view.create(&format!("g/snapshots/{n}.db.gz"), b"x").unwrap();
     }
-    view.create(setup::POINTER, &setup::pointer(pointer)).unwrap();
+    view.create(POINTER, &pointer(pointing)).unwrap();
     (store, view)
 }
 
@@ -2556,7 +2638,7 @@ fn clearing_takes_the_commits_of_a_snapshot_that_was_never_kept_too() {
     // The one at 200 failed to upload.
     let (store, view) = old_drive(800, &[400, 600, 800], "g");
     super::worker::clear(&view, "g", Clock::system().now(), super::SNAPSHOT_EVERY).unwrap();
-    let left: Vec<i64> = numbers_in(&store).collect();
+    let left = numbers_in(&store, "g");
     assert_eq!((left.len(), left.iter().min()), (400, Some(&401)));
     assert!(!store.paths().contains(&"g/snapshots/400.db.gz".to_owned()));
 }
@@ -2590,8 +2672,8 @@ fn syncing_is_turned_on_in_an_empty_folder_or_one_of_nexttodos_own_only() {
 
 #[test]
 fn a_folder_or_commit_of_a_newer_format_asks_for_an_update_whatever_else_changed() {
-    let newer = json!({ "format": 2, "generation": { "name": "g" }, "entries": [{ "kind": "unknown" }] }).to_string();
-    assert!(matches!(setup::Pointer::read(newer.as_bytes()), Err(Trouble::NewerVersion)));
+    let newer = json!({ "format": 3, "generation": { "name": "g" }, "entries": [{ "kind": "unknown" }] }).to_string();
+    assert!(matches!(Place::read(newer.as_bytes()), Err(Trouble::NewerVersion)));
     let newer = json!({ "format": super::commit::FORMAT + 1, "id": id(), "entries": [] }).to_string();
     assert!(matches!(super::worker::parse(newer.as_bytes()), Err(Trouble::NewerVersion)));
 }

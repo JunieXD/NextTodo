@@ -328,7 +328,7 @@
 .danger .row-inner { color: var(--error); justify-content: center; font-weight: 500; }
 .token-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-container); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
 /* Pairing a device (docs/local/lan.md#配对). */
-.qr { display: block; width: 200px; height: 200px; margin: 4px auto 16px; border-radius: 8px; }
+.qr { display: block; height: auto; max-width: calc(100% - 32px); margin: 4px auto 16px; border-radius: 8px; }
 .dialog-scrim { position: absolute; z-index: 40; inset: 0; background: rgba(0, 0, 0, .4); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px; overflow-y: auto; }
 .dialog-scrim.enter { animation: fade var(--in-card); }
 .dialog { width: min(320px, 100%); background: var(--surface-high); border-radius: 28px; padding: 24px 24px 16px; }

@@ -46,8 +46,18 @@ pub(crate) trait Remote: Send + Sync {
     fn get(&self, path: &str) -> Result<Option<Vec<u8>>, Failed>;
     /// Writes `body` at `path` unless a file is there.
     fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed>;
-    /// Deletes the file or folder at `path`; one already gone is no error.
+    /// Writes `body` at `path`, in place of what is there: for what may come late, being the same whoever writes it.
+    fn replace(&self, path: &str, body: &[u8]) -> Result<(), Failed>;
+    /// Deletes the file at `path`; one already gone is no error.
     fn delete(&self, path: &str) -> Result<(), Failed>;
+    /// Deletes folder `dir` with everything in it: on an object store a folder is only what the names of its files begin with, and goes
+    /// once they do.
+    fn clear(&self, dir: &str) -> Result<(), Failed> {
+        for name in self.list(dir)? {
+            self.clear(&format!("{dir}/{name}"))?;
+        }
+        self.delete(dir)
+    }
     /// The names of the files and folders in folder `dir`.
     fn list(&self, dir: &str) -> Result<Vec<String>, Failed>;
     /// Makes folder `dir`, whose parent is there; one there already is no error. WebDAV writes into
@@ -60,15 +70,10 @@ pub(crate) trait Remote: Send + Sync {
     fn often(&self) -> Duration {
         Duration::from_secs(10)
     }
-}
-
-/// Deletes `path` with everything under it: on an object store a folder is only what the names of
-/// its files begin with, and goes once they do.
-pub(crate) fn remove(r: &dyn Remote, path: &str) -> Result<(), Failed> {
-    for name in r.list(path)? {
-        remove(r, &format!("{path}/{name}"))?;
+    /// How far apart files go into it as many do, for the requests it takes to be left for the changes too.
+    fn between_files(&self) -> Duration {
+        Duration::ZERO
     }
-    r.delete(path)
 }
 
 /// A drive in memory, for tests: one store several devices share, each through a `View` that can be
@@ -84,9 +89,22 @@ pub(crate) mod memory {
     use super::{Created, Failed, Remote};
 
     #[derive(Default)]
-    pub(crate) struct Store(Mutex<BTreeMap<String, Vec<u8>>>);
+    pub(crate) struct Store(Mutex<BTreeMap<String, Vec<u8>>>, Mutex<Vec<Late>>);
+
+    /// A write still on its way: where to, whether only where none is, and what.
+    type Late = (String, bool, Vec<u8>);
 
     impl Store {
+        /// The writes on their way (`Fault::Late`) come.
+        pub(crate) fn late_ones_come(&self) {
+            let mut files = self.0.lock().unwrap();
+            for (path, only_new, body) in self.1.lock().unwrap().drain(..) {
+                if !(only_new && files.contains_key(&path)) {
+                    files.insert(path, body);
+                }
+            }
+        }
+
         pub(crate) fn paths(&self) -> Vec<String> {
             self.0.lock().unwrap().keys().cloned().collect()
         }
@@ -112,6 +130,8 @@ pub(crate) mod memory {
         RequestLost,
         /// The write is turned away: nothing is done, as the answer says.
         Refused,
+        /// No answer comes, and the write is done much later (`Store::late_ones_come`).
+        Late,
     }
 
     #[derive(Clone, Copy)]
@@ -145,6 +165,10 @@ pub(crate) mod memory {
         read: Mutex<Vec<String>>,
         /// The folder whose next write is held, and the gate it is held at.
         gate: Mutex<Option<Held>>,
+        /// How far apart files go into it as many do.
+        pub(crate) between_files: Mutex<Duration>,
+        /// How many more requests go through before it is offline, and whether the answer to the last one is lost, if that writes.
+        last: Mutex<Option<(usize, bool)>>,
     }
 
     /// A write held at the gate: `arrived` once it is there, and it goes on once `open` is sent to.
@@ -167,6 +191,8 @@ pub(crate) mod memory {
                 asked: Mutex::default(),
                 read: Mutex::default(),
                 gate: Mutex::default(),
+                between_files: Mutex::default(),
+                last: Mutex::default(),
             }
         }
 
@@ -197,7 +223,18 @@ pub(crate) mod memory {
 
         /// Reaches the drive with no request, or again.
         pub(crate) fn set_offline(&self, offline: bool) {
+            *self.last.lock().unwrap() = None;
             *self.away.lock().unwrap() = offline.then_some(Failed::Unsent);
+        }
+
+        /// Reaches the drive with `n` more requests, and with none after them; the answer to the last one is `lost`, if that writes.
+        pub(crate) fn offline_after(&self, n: usize, lost: bool) {
+            *self.last.lock().unwrap() = Some((n, lost));
+        }
+
+        /// Whether some of those are left to go through.
+        pub(crate) fn still_to_go_offline(&self) -> bool {
+            self.last.lock().unwrap().is_some()
         }
 
         /// Has the drive turn every request away for being too many, or no longer.
@@ -219,17 +256,38 @@ pub(crate) mod memory {
             *self.meeting.0.lock().unwrap() = (n, 0);
         }
 
-        fn arrive(&self) {
+        /// A request is there: whether its answer is lost, if it writes.
+        fn arrive(&self) -> bool {
             self.requests.fetch_add(1, Ordering::SeqCst);
+            let mut last = self.last.lock().unwrap();
+            let lost = match last.as_mut() {
+                Some((0, _)) => {
+                    *last = None;
+                    *self.away.lock().unwrap() = Some(Failed::Unsent);
+                    false
+                }
+                Some((n, lost)) => {
+                    *n -= 1;
+                    *n == 0 && *lost
+                }
+                None => false,
+            };
+            drop(last);
             let mut meeting = self.meeting.0.lock().unwrap();
             if meeting.1 == meeting.0 {
-                return;
+                return lost;
             }
             meeting.1 += 1;
             self.meeting.1.notify_all();
             let (met, late) = self.meeting.1.wait_timeout_while(meeting, Duration::from_secs(5), |(n, there)| there < n).unwrap();
             drop(met);
             assert!(!late.timed_out(), "the requests did not go at once");
+            lost
+        }
+
+        /// How a write goes wrong, if it does.
+        fn fault(&self, lost: bool) -> Option<Fault> {
+            if lost { Some(Fault::AnswerLost) } else { self.writes.lock().unwrap().pop_front() }
         }
 
         /// How often a file in folder `dir` was asked to be written.
@@ -263,12 +321,28 @@ pub(crate) mod memory {
             Gate { arrived, open }
         }
 
+        /// Holds a write to `path` at the gate, if there is one for it.
+        fn hold(&self, path: &str) {
+            let gate = self.gate.lock().unwrap().take_if(|(dir, ..)| path.contains(dir.as_str()));
+            if let Some((_, arrived, open)) = gate {
+                arrived.send(()).unwrap();
+                open.recv().unwrap();
+            }
+        }
+
+        /// Has the write be done later, where that is its fault.
+        fn delay(&self, fault: Option<Fault>, path: &str, only_new: bool, body: &[u8]) {
+            if let Some(Fault::Late) = fault {
+                self.store.1.lock().unwrap().push((path.to_owned(), only_new, body.to_vec()));
+            }
+        }
+
         /// Runs request `f`: as `fault` says, or turned away while they are.
         fn request<T>(&self, fault: Option<Fault>, f: impl FnOnce(&mut BTreeMap<String, Vec<u8>>) -> T) -> Result<T, Failed> {
             let mut files = self.store.0.lock().unwrap();
             let away = *self.away.lock().unwrap();
             match (fault, away) {
-                (Some(Fault::RequestLost), _) => Err(Failed::Unknown("no answer".into())),
+                (Some(Fault::RequestLost | Fault::Late), _) => Err(Failed::Unknown("no answer".into())),
                 (Some(Fault::Refused), _) => Err(Failed::Unsent("refused".into())),
                 (Some(Fault::AnswerLost), _) => {
                     f(&mut files);
@@ -299,15 +373,12 @@ pub(crate) mod memory {
         }
 
         fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
-            self.arrive();
+            let lost = self.arrive();
             self.asked.lock().unwrap().push(path.to_owned());
-            let gate = self.gate.lock().unwrap().take_if(|(dir, ..)| path.contains(dir.as_str()));
-            if let Some((_, arrived, open)) = gate {
-                arrived.send(()).unwrap();
-                open.recv().unwrap();
-            }
+            self.hold(path);
             let refused = self.full.lock().unwrap().as_ref().is_some_and(|dir| path.starts_with(dir));
-            let fault = if refused { Some(Fault::Refused) } else { self.writes.lock().unwrap().pop_front() };
+            let fault = if refused { Some(Fault::Refused) } else { self.fault(lost) };
+            self.delay(fault, path, true, body);
             self.request(fault, |files| match files.entry(path.to_owned()) {
                 Entry::Occupied(_) => Created::Exists,
                 Entry::Vacant(v) => {
@@ -317,6 +388,14 @@ pub(crate) mod memory {
             })
         }
 
+        fn replace(&self, path: &str, body: &[u8]) -> Result<(), Failed> {
+            let lost = self.arrive();
+            self.hold(path);
+            let fault = self.fault(lost);
+            self.delay(fault, path, false, body);
+            self.request(fault, |files| _ = files.insert(path.to_owned(), body.to_vec()))
+        }
+
         fn delete(&self, path: &str) -> Result<(), Failed> {
             self.arrive();
             self.request(None, |files| files.retain(|p, _| p != path && !p.starts_with(&format!("{path}/"))))
@@ -324,6 +403,10 @@ pub(crate) mod memory {
 
         fn mkdir(&self, _: &str) -> Result<(), Failed> {
             self.request(None, |_| ())
+        }
+
+        fn between_files(&self) -> Duration {
+            *self.between_files.lock().unwrap()
         }
 
         fn list(&self, dir: &str) -> Result<Vec<String>, Failed> {

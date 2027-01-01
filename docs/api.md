@@ -88,10 +88,16 @@
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
 | POST | `/tools/{name}` | 调用一个工具 |
 | | `/ai/…` | AI 整理的服务商、配置和测试，见 [AI 整理](ai.md#接口) |
-| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, status, stopped, unsent, uploads, dropped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`status` 是 `{enabling, synced_at, problem}`：还在开启、上次同步完的时间、受阻的原因；`stopped` 是同步自己停下的原因；`unsent`、`uploads` 是这台设备上还没写进网盘的改动和附件各有几个；`dropped` 是没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动)有几项。`/local/sync` 的这几个接口只能用会话 |
+| GET | `/local/sync` | 本机模式：[借网盘同步](local/drive.md)的情况 `{drive, encrypted, moving, status, stopped, unsent, uploads, dropped}`。开着时 `drive` 是网盘（不含密码和 Secret Access Key），`encrypted` 是网盘里的数据从什么时候起[加密](local/drive.md#加密)的（毫秒，没加密时为空），`moving` 是这台设备正在开关加密 `{encrypted, done, files}`：换成加密还是不加密、附件传好了几个、共几个；`status` 是 `{enabling, synced_at, problem, locked}`：还在开启、上次同步完的时间、受阻的原因、是不是在等密码；`stopped` 是同步自己停下的原因；`unsent`、`uploads` 是这台设备上还没写进网盘的改动和附件各有几个；`dropped` 是没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动)有几项。`/local/sync` 的这几个接口只能用会话 |
 | POST | `/local/sync/now` | 本机模式：[立即同步](local/drive.md#立即同步)，读完网盘里的提交、写完这台设备的改动，或者受阻了，就返回同步的情况，同 `GET`，最多等 15 秒。没在同步时直接返回 |
 | POST | `/local/sync/dropped` | 本机模式：没告诉过用户的[没能保留的改动](local/drive.md#没能保留的改动) → `[{batch, why}]`，`batch` 是它在改动记录里的批次（AI 配置没有，为空），`why` 是原因。每项只给一次，由来要的那个页面告诉用户 |
-| PUT | `/local/sync` | 本机模式：开启，`{config, replace}`。`config` 是 `{kind: "webdav", url, user, password, folder}` 或 `{kind: "s3", endpoint, region, bucket, access_key, secret_key, path_style, folder}`。文件夹里已有数据时，`replace` 为 false 返回 409 `has_data`，为 true 时准备好网盘里的数据，下次启动换上，App 随即重启。成功返回 204 |
+| PUT | `/local/sync` | 本机模式：开启，`{config, check?, replace, encryption?, password?, key?}`。`config` 是 `{kind: "webdav", url, user, password, folder}` 或 `{kind: "s3", endpoint, region, bucket, access_key, secret_key, path_style, folder}`。文件夹里已有数据时，`replace` 为 false 返回 409 `has_data`，为 true 时准备好网盘里的数据，下次启动换上，App 随即重启。`check` 为 true 时只检查：能同步、文件夹是空的返回 204，里面有数据的照样返回 409。`encryption` 是 `{password, recovery}`，在空文件夹上开启时[加密](local/drive.md#加密)；文件夹里的数据加密了的，带 `password`（密码或恢复码）或二维码里的 `key`，没带返回 409 `encrypted`，不对返回 400。成功返回 204 |
+| PUT | `/local/sync/encryption` | 本机模式：[加密](local/drive.md#加密)网盘里的数据，`{password, recovery}`：密码至少 8 位，恢复码 16 位。记下就返回 204，断网时也行，连得上网盘时在后台做，进度在 `GET /local/sync` 的 `moving`。没在同步、正在开启或正在开关加密、已经加密时返回 409 |
+| DELETE | `/local/sync/encryption` | 本机模式：关闭加密，同上 |
+| PATCH | `/local/sync/encryption` | 本机模式：换密码、恢复码或两样，`{password?, recovery?}`，旧的随即失效。没加密时返回 409 |
+| DELETE | `/local/sync/moving` | 本机模式：不再开关加密，网盘里照原来的样子；已经做完的不变。返回 204 |
+| POST | `/local/sync/unlock` | 本机模式：别的设备加密了网盘里的数据时，给这台设备密码或恢复码 `{password}`，接着同步。不对时返回 400 |
+| GET | `/local/sync/invite` | 本机模式：给手机扫描、加入同步的[二维码](local/drive.md#加密) `{qr}`，每行一串 `0`、`1`。里面有网盘的密码和密钥，只给这台设备自己的页面，[连接到它的设备](local/lan.md)返回 403 |
 | PATCH | `/local/sync` | 本机模式：[修改账号](local/drive.md#修改账号)，`{config}`，写法同 `PUT`。文件夹里要是正在同步的这一代，否则返回 400 `invalid`，`field` 为 `folder`；没在同步或正在开启时返回 409。成功返回 204 |
 | DELETE | `/local/sync` | 本机模式：[停止同步](local/drive.md#停止)。先把这台设备的改动和附件写进网盘，写不完时返回 409 `not_in_drive`；再下载在用的附件里本机还没有的文件，下载不了时返回 409 `files_not_here`。带 `?force=true` 两样都不等，直接停止：没写进网盘的只留在这台设备上，没下载的附件之后打不开。成功返回 204 |
 

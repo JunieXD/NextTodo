@@ -25,6 +25,14 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - A new task can be starred as it is added, at the top right once the add box is expanded.
+- With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
+- Repeating every month or year goes by the due date's day, in one line, "On": open it for other days, the lunar calendar or an nth weekday.
+- A repeating task's completion records list the latest 20, with the earlier ones a tap away.
+
+#### Next
+
+- The groups in filters, such as tags and folders, are folded to begin with, their titles saying how many are picked; open one to pick.
+- On phones, Next's title has only search, the filter and "…" beside it, with grouping, batch actions and "Done" in "…".
 
 #### Calendar
 
@@ -35,89 +43,32 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Folders and tags
 
 - A folder can be made at the foot of the folder picker while adding or moving tasks, and is picked at once.
+- A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
 
 #### Reminders
 
 - Phones now get reminders set or changed on your other devices without opening the app, and those completed elsewhere no longer ring: Android asks about every 15 minutes, iPhone and HarmonyOS whenever the system allows. iPhones need Background App Refresh; when it is off, "Settings → Reminders" says so.
 - Reminders that come at once share one card, a line each: tap one to deal with it alone, or all of them with "Got them all" and "Snooze all". So it is on Android and on computers, whose "Stack cards" setting is gone, no longer needed.
-
-#### Widgets and quick windows
-
-- On computers, a widget tucked in at a screen edge can show a tab with its name and how much is left to do: in "Settings → Widgets", set "When tucked in, show" to "Tab".
-- On ColorOS 17, the quick add window opens in a different way from a home screen shortcut, to keep what is behind it from turning white and then black.
-
-#### Plugins
-
-- The plugin API goes up to 1.12: once the user allows it, a plugin can read what is in the Android or iPhone system's calendars.
-
-#### Appearance
-
-- On phones, swiping right across a page opens the sidebar.
-- The accent color can follow the system: taken from the wallpaper on Android 12 or later, the system's accent color on Windows and Mac, changing along with it.
-
-#### Accounts and sync
-
-- When syncing through a cloud drive, changes are saved on this device first and take effect at once: you can add and edit as usual while the drive is out of reach, and widgets, reminders and agents no longer wait or fail. The changes go into the drive once it is back. Until then a device can usually create a few dozen new tasks; any more take effect once the drive is back.
-- When syncing through a cloud drive, a task with a new attachment reaches your other devices at once, and the file is uploaded in the background after it.
-- When syncing through a cloud drive, if changes made on several devices conflict and one can't be kept, you are told once, and "History" says why.
-- When syncing through a cloud drive is held up, it says how many changes are waiting; stopping sync first writes this device's changes into the drive.
-- Devices syncing through a cloud drive check their data against the drive from time to time and correct any difference by themselves, keeping the previous data as a backup.
-- Turning on syncing through a cloud drive is faster and sturdier: tasks go first and attachments are uploaded in the background after them, so losing the network midway no longer means starting over. Many attachments go up at a slower pace on Nutstore, which then seldom pauses syncing for too many requests.
-- When Alibaba Cloud OSS doesn't let a newer account reach a bucket in the Chinese mainland, the message says why and what to do.
-- Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
-- History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.
-
-#### Apps
-
-- The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.
-
-#### Server
-
-- The sign-up page says that your account's content is kept on the server, where its administrator can see it.
-
-### Fixes
-
-#### Plugins
-
-- Fixed what a plugin had noted for itself staying behind when what AI did with it was undone.
-- Fixed a notice that a plugin "deleted" some tasks as a subscribed calendar was updated, whose "Undo" did nothing; it no longer shows.
-
-## 1.10.1565 · 2027-01-01
-
-### Improvements
-
-#### Tasks
-
-- With very large text, the due date, prerequisites, tags and the rest under a task's title go on to more lines instead of being cut off.
-- Repeating every month or year goes by the due date's day, in one line, "On": open it for other days, the lunar calendar or an nth weekday.
-- A repeating task's completion records list the latest 20, with the earlier ones a tap away.
-
-#### Next
-
-- The groups in filters, such as tags and folders, are folded to begin with, their titles saying how many are picked; open one to pick.
-- On phones, Next's title has only search, the filter and "…" beside it, with grouping, batch actions and "Done" in "…".
-
-#### Folders and tags
-
-- A folder with a thousand tasks to do opens faster, and ticking one there no longer stutters.
-
-#### Reminders
-
 - A shorter menu for picking reminders: those by the start and by the available-from time are a line each, to open and pick from.
 - A shorter "Settings → Reminders": what the system hasn't allowed yet comes first and goes once allowed; Android's alarm mode, backup reminders, ringing on and persistent notifications are under "More ways to notice", and in the apps email and push are folded too, each title saying what is on.
 
 #### Widgets and quick windows
 
+- On computers, a widget tucked in at a screen edge can show a tab with its name and how much is left to do: in "Settings → Widgets", set "When tucked in, show" to "Tab".
+- On ColorOS 17, the quick add window opens in a different way from a home screen shortcut, to keep what is behind it from turning white and then black.
 - In "Settings → Widgets", the title bar, folders, due dates and the like are under "More options"; on computers, "Lock in place" and "Click-through" are switches that say what they do, in what opens from a widget's row.
 - The refresh and + buttons of Android's widgets line up with the right edge of the list below.
 
 #### Plugins
 
+- The plugin API goes up to 1.12: once the user allows it, a plugin can read what is in the Android or iPhone system's calendars.
 - In "Settings → Plugins", the plugins installed and "Add plugin" come first, and with any installed the built-in ones are folded to begin with.
 - In a plugin's details, updating, feedback and deleting come first, with its source, dates, size and license folded under "About".
 
 #### Appearance
 
+- On phones, swiping right across a page opens the sidebar.
+- The accent color can follow the system: taken from the wallpaper on Android 12 or later, the system's accent color on Windows and Mac, changing along with it.
 - In lists and settings, the switches, arrows and buttons at the ends of rows line up, buttons beside titles line up with the cards below, and the lines between rows start where the words do.
 - Menus too long to show whole fade out at the end where there is more to scroll to.
 - Notes in the settings show only where they apply: that backups share the server's disk, say, only while they aren't uploaded to a cloud drive.
@@ -130,14 +81,27 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Accounts and sync
 
-- Syncing through a drive is faster: writing changes to it, and bringing in those from other devices as the app opens, take much less time, and changes from other devices show sooner while you use the app.
-- Syncing through a drive uses less data: it is checked less often while no window is showing, and an attachment it doesn't take is tried again at growing intervals.
-- Other changes no longer wait for an attachment to finish uploading before they sync.
+- When syncing through a cloud drive, changes are saved on this device first and take effect at once: you can add and edit as usual while the drive is out of reach, and widgets, reminders and agents no longer wait or fail. The changes go into the drive once it is back. Until then a device can usually create a few dozen new tasks; any more take effect once the drive is back.
+- Syncing through a cloud drive is faster: writing changes to it, and bringing in those from other devices as the app opens, take much less time, and changes from other devices show sooner while you use the app.
+- When syncing through a cloud drive, attachments are uploaded in the background: a task with a new attachment, and other changes, reach your other devices at once without waiting for the file.
+- Syncing through a cloud drive uses less data: it is checked less often while no window is showing, and an attachment it doesn't take is tried again at growing intervals.
+- When syncing through a cloud drive, if changes made on several devices conflict and one can't be kept, you are told once, and "History" says why.
+- When syncing through a cloud drive is held up, it says how many changes are waiting; stopping sync first writes this device's changes into the drive.
+- Devices syncing through a cloud drive check their data against the drive from time to time and correct any difference by themselves, keeping the previous data as a backup.
+- Turning on syncing through a cloud drive is faster and sturdier: tasks go first and attachments are uploaded in the background after them, so losing the network midway no longer means starting over. Many attachments go up at a slower pace on Nutstore, which then seldom pauses syncing for too many requests.
 - When you change the drive's account and the folder holds other data, the message now says how to switch to it.
-- In the S3 and WebDAV settings for syncing through a drive, the address style and folder are under "More options".
+- In the S3 and WebDAV settings for syncing through a cloud drive, the address style and folder are under "More options".
+- When Alibaba Cloud OSS doesn't let a newer account reach a bucket in the Chinese mainland, the message says why and what to do.
+- Choose how long History is kept, from 7 days to 1 year, or clear it at any time: tap "…" to the right of the title in "Settings → History".
+- History takes less than half the space it did, and once a plugin is updated, packages older than the one before are cleared the same day.
+
+#### Apps
+
+- The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.
 
 #### Server
 
+- The sign-up page says that your account's content is kept on the server, where its administrator can see it.
 - With many tasks in an account, the server uses less memory, and agents get Next and the agenda faster.
 - The outgoing mailbox's encryption, sender address and sender name are under "More options".
 
@@ -163,6 +127,8 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Plugins
 
+- Fixed what a plugin had noted for itself staying behind when what AI did with it was undone.
+- Fixed a notice that a plugin "deleted" some tasks as a subscribed calendar was updated, whose "Undo" did nothing; it no longer shows.
 - Fixed screen readers not announcing a plugin's screenshots, and long web addresses among its permissions being cut off.
 
 #### Appearance
@@ -181,7 +147,6 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Server
 
 - Fixed other users of a shared machine being able to read the server's data; on a server already running, run sudo chmod 700 data once.
-
 ## 1.9.1528 · 2026-12-31
 
 ### New features

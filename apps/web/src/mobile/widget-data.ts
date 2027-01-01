@@ -95,14 +95,15 @@ const MOST = 50;
 
 /** What an iPhone's widgets can be set to show, all of it: how each is set, only the system knows (docs/ios.md#小组件). The tasks “接下来”
  * lists, with those in the folders `hidden` from it, for a widget showing one of them; the agenda, this month's weeks and the next's; the
- * first tasks of each filter's page, `total` with the rest; and the folders. */
+ * first tasks of each filter's page, `total` with the rest; and the folders. Each list as JSON, which the widgets, short of memory, hand on
+ * without reading it. */
 export function everyList(board: Board, plugins: Plugin[]) {
   const prefs = prefsOf(board);
   const hidden = prefs.hidden_from_next ?? [];
   return {
-    tasks: widgetTasks(board, { ...ALL, folders: [null, ...hidden] }, plugins),
-    agenda: widgetAgenda(board, ALL, plugins, [0, 1]),
-    pages: pagedFilters(prefs.filters).map((f) => ({ id: f.page, name: f.name, adds: takesNew(pageFilter(board, f)), ...pageTasks(board, f, plugins, MOST) })),
+    tasks: JSON.stringify({ tasks: widgetTasks(board, { ...ALL, folders: [null, ...hidden] }, plugins) }),
+    agenda: JSON.stringify(widgetAgenda(board, ALL, plugins, [0, 1])),
+    pages: pagedFilters(prefs.filters).map((f) => ({ id: f.page, name: f.name, adds: takesNew(pageFilter(board, f)), list: JSON.stringify(pageTasks(board, f, plugins, MOST)) })),
     folders: board.folderTree().flatMap((f) => (f === null ? [] : [{ id: f, path: board.folderPath(f), name: board.place(f), ...(hidden.includes(f) && { hidden: true }) }])),
   };
 }

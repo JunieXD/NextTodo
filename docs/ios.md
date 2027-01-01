@@ -8,7 +8,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 |---|---|
 | `apps/web/capacitor.config.ts` | Capacitor 配置，和 Android 共用（`ios.path` 指到 `apps/ios`） |
 | `apps/ios` | Xcode 工程：外壳、提醒、给网页调用的插件和小组件（Swift）。依赖用 Swift Package Manager，不用 CocoaPods |
-| `crates/ios` | 本机模式的服务端，编译成静态库链接进 App，见[本机模式](#本机模式) |
+| `crates/ios` | 本机模式的服务端，编译成静态库链接进 App 和小组件，见[本机模式](#本机模式) |
 
 - 最低支持 iOS 16.0：页面跑在系统的 WKWebView 里，内核随 iOS 更新，网页端的[最低要求](web.md#浏览器)因此也是 Safari 16.0。能装 iOS 16 的是 iPhone 8 及以后的机型。
 - 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、小组件的数据、原生发出的改动、本机模式、备份恢复、附件、版本、打开系统设置和查服务器的证书。小组件的设置、写入系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
@@ -91,7 +91,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 主屏幕上有“接下来”“日程”（各有小、中、大三种）和“月历”（大），锁屏上有“接下来”（圆形、矩形和时钟上面的一行）。用 WidgetKit 写，是 App 带的扩展 `Widgets`（`apps/ios/App/Widgets`，bundle ID 是 App 的加 `.widgets`），和 App 共用的代码在 `Shared`，两边都编译进去。列什么、日期怎么写、颜色同 [Android](android/widgets.md) 的同名小组件，外观照 iOS 的习惯。不同在：
 
-- 系统的小组件不能滚动：放得下几项列几项（小、中各约 4 项，大约 12 项），“接下来”列不全时标题后面写一共几项。小号只写标题（“日程”有时间的另写时间，跨天的时段只写那天的一头，“22:00–”“–02:00”），不画插件的小标签；中号、大号另写截止时间，小标签最多占标题那一段的一半，放得下几个画几个。在哪个文件夹看圆圈的颜色，不另写。
+- 系统的小组件不能滚动：放得下几项列几项（小、中各约 4 项，大约 12 项），“接下来”列不全时标题后面写一共几项。小号只写标题（“日程”有时间的另写时间，跨天的时段只写那天的一头，“22:00–”“–02:00”），不画插件的小标签；中号、大号另写截止时间，给标题留多少同 [Android](android/widgets.md#小组件)，短的也放不下就不写；小标签最多占标题那一段的一半，标题留够了才画。在哪个文件夹看圆圈的颜色，不另写。
 - 圆圈点了就完成，“日程”里也能，见[在小组件上勾](#在小组件上勾)；iOS 16 没有这个能力，点了打开 App。等待中的、重复事项以后的几次和不能编辑的不能勾，前两样是虚线圆圈。
 - 长按小组件选“编辑小组件”改显示的内容（iOS 17 起）：“接下来”换成一个文件夹或一个[筛选页面](ui/pages.md#筛选页面)，“日程”“月历”只看一个文件夹。[从“接下来”隐藏](ui/next.md#接下来的筛选)的文件夹选了照样列出，同在筛选里单独勾它。选的不在了，写“所选的文件夹或筛选已不可用，长按可重新选择”。设置由系统存，App 里没有“小组件”这一类设置；背景、单色和透明也由系统管。
 - 点标题和空白打开对应的页面；中号、大号点一项打开它的详情，小号系统只认整个小组件。`+` 打开 App 并展开快速添加栏（iOS 没有[快速添加小窗](android.md#快速添加小窗)），加到显示的文件夹或筛选；“月历”的加到今天。“月历”只有本月，点一天打开 App 的月视图、选中那天。锁屏上的只能点开。
@@ -103,15 +103,15 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 | 文件 | 内容 | 谁写 |
 |---|---|---|
-| `lists.json` | 页面交来的（`everyList`）：“接下来”的事项，连同从它隐藏的文件夹里的；本月和下个月各 6 周的日程；每个筛选页面的前 50 项和总数；文件夹。带着改动序号、是谁的数据、什么时候交的和下一个可做时刻 | App |
-| `fetched-*.json` | 小组件自己取的，每份列表一个，照 `next`、`agenda` 工具的回复原样存 | 小组件；本机模式下是 App |
+| `lists.json` | 页面交来的（`everyList`）：“接下来”的事项，连同从它隐藏的文件夹里的；本月和下个月各 6 周的日程；每个筛选页面的前 50 项和总数；文件夹。每份列表是一段 JSON 文本，小组件不拆开，原样交给[核心库](android/widgets.md)。带着改动序号、是谁的数据、什么时候交的和下一个可做时刻 | App |
+| `fetched-*.json` | 小组件自己取的，每份列表一个，同样是一段文本 | 小组件；本机模式下是 App |
 | `state.json` | 服务器地址和令牌，是不是本机模式，语言，时区，倒数日，有小标签和日历标记的插件，在小组件和通知上完成、列表里还没去掉的 | App |
 | `days.json`、`colors.json` | 每天写的节日、农历，和颜色，同 Android | App |
 | `ended.json` | 服务器说已失效的令牌：小组件改写“打开 NextTodo 登录”，App 再交列表时删掉 | 小组件 |
 
-- 每次都把能选的全交去，不问放了哪些：每个小组件怎么设只有系统知道，刚放上的、刚改了设置的来不及等 App 打开，本机模式下它也没有别处可取。一共 300 项的账号约 170 KB，页面算一次约 2 毫秒；4000 项约 1 MB、20 毫秒，扩展读它多占约 8 MB 内存，离系统给的 30 MB 还远（都在 Mac 上量的）。
+- 每次都把能选的全交去，不问放了哪些：每个小组件怎么设只有系统知道，刚放上的、刚改了设置的来不及等 App 打开，本机模式下它也没有别处可取。一共 300 项的账号约 170 KB，页面算一次约 2 毫秒；4300 项约 1.5 MB，扩展读它、算好各个时刻的样子，内存最多约 10 MB（不算画的），离系统给的 30 MB 还远（都在 Mac 上量的）：列表不拆开、每份清单只要前 30 项，就是为了省内存。
 - 每份列表带着改动序号，取交来的和自己取的里较新的一份，同 [Android](android/widgets.md#接下来)。“是谁的数据”按令牌，本机模式按[数据代号](local.md#数据代号)：换了账号、恢复了备份，旧的不再用。
-- 时间到了自己变：排好到零点以前每个截止时刻的样子，“今天”变“昨天”、逾期变红、第二天再列的出现，都不用取数据。系统再来问时（连服务器的约半小时一次，或到了下一个可做时刻；什么时候真的来问由系统按电量和使用情况定），列表超过 10 分钟、早于一次完成的，用令牌向服务器取，取不到就用现有的；取回来时已经退出登录或换了账号的丢掉。
+- 时间到了自己变：排好到零点为止每个截止时刻的样子（一次最多 21 个，排不下的到那时再排），“今天”变“昨天”、逾期变红、第二天再列的出现，都不用取数据。系统再来问时（连服务器的约半小时一次，或到了下一个可做时刻；什么时候真的来问由系统按电量和使用情况定），列表超过 10 分钟、早于一次完成的，用令牌向服务器取，取不到就用现有的；取回来时已经退出登录或换了账号的丢掉。
 - 本机模式的服务端在 App 的进程里，小组件连不到：列表只在 App 运行时变，在小组件和通知上完成时 App 会在后台运行一下。
 - 退出登录时，目录里只留语言和时区。
 
@@ -127,8 +127,8 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 服务端和 Android 一样在 App 的进程里运行，只监听 `127.0.0.1`，页面经 HTTP 和 WebSocket 连它，见[本机模式](local.md)。iOS 上不同的地方：
 
-- 编译成静态库（`crates/ios`，`staticlib`），链接进 App：真机 `aarch64-apple-ios`，Apple 芯片 Mac 上的模拟器 `aarch64-apple-ios-sim`，只出 arm64。Xcode 构建前由脚本调用 `cargo` 编译（`apps/ios/rust.sh`），打包还是一条命令；编译配置同[别的端](deploy.md#构建发布)。
-- C 接口：`nexttodo_start`、`nexttodo_stop`、`nexttodo_session`、`nexttodo_pull`、`nexttodo_backup`、`nexttodo_prepare`、`nexttodo_commit`、`nexttodo_file_name`，对应 Android 的 `LocalServer`，Swift 一侧是 `LocalServer.swift`。会失败的返回一段 JSON（`{"value": …}`，或带着给用户看的原因的 `{"error": …}`），由 Swift 交还 `nexttodo_free` 释放；`nexttodo_stop` 和 `nexttodo_pull` 不返回。和 `crates/android` 一样，这个 crate 默认禁止 `unsafe`，只在每个入口和读 C 字符串的地方单独放行。
+- 编译成静态库（`crates/ios`，`staticlib`），链接进 App，小组件也链接它，只用其中算清单写什么的[规则](android/widgets.md)：真机 `aarch64-apple-ios`，Apple 芯片 Mac 上的模拟器 `aarch64-apple-ios-sim`，只出 arm64。Xcode 构建前由脚本调用 `cargo` 编译（`apps/ios/rust.sh`），打包还是一条命令；编译配置同[别的端](deploy.md#构建发布)。
+- C 接口：`nexttodo_start`、`nexttodo_stop`、`nexttodo_session`、`nexttodo_pull`、`nexttodo_backup`、`nexttodo_prepare`、`nexttodo_commit`、`nexttodo_file_name`、`nexttodo_remind`、`nexttodo_says`，对应 Android 的 `LocalServer`，Swift 一侧是 `LocalServer.swift`。会失败的返回一段 JSON（`{"value": …}`，或带着给用户看的原因的 `{"error": …}`），由 Swift 交还 `nexttodo_free` 释放；`nexttodo_stop` 和 `nexttodo_pull` 不返回。和 `crates/android` 一样，这个 crate 默认禁止 `unsafe`，只在每个入口和读 C 字符串的地方单独放行。
 - 服务端的日志写进系统日志（`os_log`，子系统 `cn.juniexd.nexttodo`），Xcode 和“控制台”里看得到，也写进 App 的[运行日志](#运行日志)。
 - 数据目录是 `Library/Application Support/local/`，结构同[启动](local.md#启动)。它随整机备份进 iCloud，恢复到新手机后数据还在。
 - **什么时候启动**：页面向原生要地址时（插件的 `openLocal`），或在后台处理通知上的“完成”时，谁先要谁启动，另一个接着用；已经启动的，先按下面[回到前台](#本机模式)的办法确认端口还是自己的，再给出地址。签发会话、按[数据代号](local.md#数据代号)清掉旧数据的改动和提醒，同 Android 的 `Local.open`。

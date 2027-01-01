@@ -19,8 +19,7 @@ private extension WidgetKind {
     }
 
     func timeline(_ pick: Pick) async -> Timeline<Moment> {
-        let shown = await Shown.of(list(pick), pick)
-        return moments(shown, changes: self == .next ? shown.nextChanges : shown.agendaChanges)
+        moments(await Shown.of(list(pick), pick), self)
     }
 }
 
@@ -56,9 +55,9 @@ private extension WidgetConfiguration {
 private struct PlainProvider: TimelineProvider {
     let kind: WidgetKind
 
-    func placeholder(in context: Context) -> Moment { .sample }
+    func placeholder(in context: Context) -> Moment { .sample(kind) }
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) {
-        if context.isPreview { return completion(.sample) }
+        if context.isPreview { return completion(.sample(kind)) }
         Task { completion(await kind.timeline(.all).entries[0]) }
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) { Task { completion(await kind.timeline(.all)) } }
@@ -102,8 +101,8 @@ private protocol Showing: WidgetConfigurationIntent {
 private struct PickedProvider<Intent: Showing>: AppIntentTimelineProvider {
     let kind: WidgetKind
 
-    func placeholder(in context: Context) -> Moment { .sample }
-    func snapshot(for intent: Intent, in context: Context) async -> Moment { context.isPreview ? .sample : await timeline(for: intent, in: context).entries[0] }
+    func placeholder(in context: Context) -> Moment { .sample(kind) }
+    func snapshot(for intent: Intent, in context: Context) async -> Moment { context.isPreview ? .sample(kind) : await timeline(for: intent, in: context).entries[0] }
     func timeline(for intent: Intent, in context: Context) async -> Timeline<Moment> { await kind.timeline(Pick(intent.shows?.id)) }
 }
 

@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use nexttodo_core::model::FileName;
-use nexttodo_core::{i18n, reminding, tr};
+use nexttodo_core::{i18n, reminding, tr, widgets};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
@@ -203,6 +203,17 @@ pub extern "C" fn nexttodo_remind(kept: *const c_char, call: *const c_char) -> *
     reply(&tr!("设置提醒"), || {
         let kept = if kept.is_null() { None } else { Some(string(kept)?) };
         Ok(reminding::run(kept.as_deref(), &string(call)?)?.into())
+    })
+}
+
+/// What a widget says of `list`, which it keeps, as `ask` has it, the days as the page has them `written`, NULL before it gave any
+/// (docs/android/widgets.md).
+#[allow(unsafe_code, reason = "C calls it by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nexttodo_says(ask: *const c_char, list: *const c_char, written: *const c_char) -> *mut c_char {
+    reply(&tr!("更新小组件"), || {
+        let written = if written.is_null() { None } else { Some(string(written)?) };
+        Ok(serde_json::from_str(&widgets::says(&string(ask)?, &string(list)?, written.as_deref())?)?)
     })
 }
 

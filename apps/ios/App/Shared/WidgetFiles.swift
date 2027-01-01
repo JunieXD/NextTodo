@@ -5,6 +5,10 @@ import Foundation
 enum WidgetFiles {
     /// The page's colours (`Palettes`).
     static let colors = "colors.json"
+    /// What the page writes with each day (`widgetDays` in `apps/web/src/mobile/widget-data.ts`), for the core.
+    static let days = "days.json"
+
+    static func text(_ name: String) -> String? { file(name).flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
 
     static func read<T: Decodable>(_ name: String) -> T? {
         guard let url = file(name), let data = try? Data(contentsOf: url) else { return nil }
@@ -36,7 +40,7 @@ enum WidgetFiles {
 
     private static func file(_ name: String) -> URL? { AppGroup.directory?.appendingPathComponent(name) }
 
-    private static let decoder: JSONDecoder = {
+    static let decoder: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         return decoder
@@ -78,12 +82,6 @@ struct WidgetState: Codable {
     static var kept: WidgetState { WidgetFiles.read(file) ?? WidgetState() }
 
     static func doneKey(_ task: String, _ time: Occurrence?) -> String { time.map { "\(task) \($0.due) \($0.completions)" } ?? task }
-
-    /// Whether `task`, at `time` should it repeat, has been done since a list as of the change `seq`.
-    func hides(_ task: String, _ time: Occurrence?, from seq: Int64) -> Bool {
-        guard let by = done[Self.doneKey(task, time)] else { return false }
-        return by < 0 || seq < by
-    }
 }
 
 /// A time of a repeating task, as `Occurrence` in `apps/web/src/api/types`: the one due on `due` after

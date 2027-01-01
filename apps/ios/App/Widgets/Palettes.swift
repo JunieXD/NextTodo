@@ -65,12 +65,8 @@ struct Inks {
     /// A plugin's badge or mark in `color`, as the app's: a neutral one as secondary text.
     func badge(_ color: String) -> Color { self(color == "neutral" ? "onSurfaceVariant" : color) }
 
-    enum BlockState: Int {
-        case overdue, ready, waiting, later, ended
-    }
-
     /// A block of the month: its ground and the text on it, as the folder at `path` has them, or the theme's.
-    func block(_ state: BlockState, _ path: String?) -> (ground: Color, text: Color) {
+    func block(_ state: SaidMonth.State, _ path: String?) -> (ground: Color, text: Color) {
         let b = path.flatMap { palettes.folders[$0]?.block }
         func of(_ light: KeyPath<Palettes.Folder.Block, String>, _ dark: KeyPath<Palettes.Folder.Block, String>, _ role: String) -> Color {
             b.map { ink($0[keyPath: self.dark ? dark : light]) } ?? self(role)
@@ -80,7 +76,7 @@ struct Inks {
         case .ready: return (of(\.light, \.dark, "primaryContainer"), of(\.onLight, \.onDark, "onPrimaryContainer"))
         case .waiting: return (of(\.waitLight, \.waitDark, "surfaceHighest"), of(\.textLight, \.textDark, "onSurfaceVariant"))
         case .later: return (self("divider"), of(\.textLight, \.textDark, "primary"))
-        case .ended: return (of(\.faintLight, \.faintDark, "divider"), self("onSurfaceVariant"))
+        case .done: return (of(\.faintLight, \.faintDark, "divider"), self("onSurfaceVariant"))
         }
     }
 }

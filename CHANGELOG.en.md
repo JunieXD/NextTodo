@@ -20,6 +20,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Widgets and quick windows
 
 - Fixed text cut off or overlapping in small Android widgets, or with a large system font.
+- Fixed the Month widget on iPhone not showing a day's other tasks when tasks spanning several days filled it.
 
 ## 1.10.1596 · 2027-01-01
 

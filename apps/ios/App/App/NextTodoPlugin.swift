@@ -142,7 +142,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
 
     @objc func updateDays(_ call: CAPPluginCall) {
         work(call, tr("updating_widgets"), on: Widgets.queue) {
-            try Widgets.keep(DayLabels.file, call.getString("days")!)
+            try Widgets.keep(WidgetFiles.days, call.getString("days")!)
             return [:]
         }
     }

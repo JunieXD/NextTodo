@@ -208,6 +208,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = E1A7C3000000000000000007 /* Build configuration list for PBXNativeTarget "Widgets" */;
 			buildPhases = (
+				E1A7C3000000000000000014 /* Build the rules every phone shares */,
 				E1A7C300000000000000000A /* Sources */,
 				E1A7C300000000000000000B /* Frameworks */,
 				E1A7C300000000000000000C /* Resources */,
@@ -302,6 +303,21 @@
 			inputPaths = (
 			);
 			name = "Build local mode's server";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/../rust.sh\"\n";
+		};
+		E1A7C3000000000000000014 /* Build the rules every phone shares */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build the rules every phone shares";
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -549,6 +565,7 @@
 				CODE_SIGN_ENTITLEMENTS = Group.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Widgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = NextTodo;
@@ -557,10 +574,16 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				LIBRARY_SEARCH_PATHS = "$(TARGET_TEMP_DIR)/rust";
 				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-lnexttodo_ios",
+					"-liconv",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = cn.juniexd.nexttodo.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "App/NextTodo-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -573,6 +596,7 @@
 				CODE_SIGN_ENTITLEMENTS = Group.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 0;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Widgets-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = NextTodo;
@@ -581,10 +605,16 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
+				LIBRARY_SEARCH_PATHS = "$(TARGET_TEMP_DIR)/rust";
 				MARKETING_VERSION = 0.1.0;
+				OTHER_LDFLAGS = (
+					"-lnexttodo_ios",
+					"-liconv",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = cn.juniexd.nexttodo.widgets;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
+				SWIFT_OBJC_BRIDGING_HEADER = "App/NextTodo-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};

@@ -34,7 +34,7 @@ enum Widgets {
 
     private static func spoken(_ state: inout WidgetState) { (state.language, state.zone) = (Language.code, Zone.fixed) }
 
-    /// All the widgets can be set to show, as JSON (`HandedOver.Lists`), as of the change `seq`; when the next task starts; and the plugins whose
+    /// All the widgets can be set to show, as JSON (`HandedOver`), as of the change `seq`; when the next task starts; and the plugins whose
     /// badges and marks are in it.
     static func hand(lists: String, seq: Int64, nextStart: String?, plugins: [String]) throws {
         try update { state in

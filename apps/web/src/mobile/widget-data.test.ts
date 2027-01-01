@@ -160,15 +160,19 @@ test("an iPhone's widgets are handed all they can be set to show: what is in the
     prefs: { hidden_from_next: [id(201)], filters: [{ name: "家里", page: "p1", tags: ["家"] }, { name: "卡住的", page: "p2", state: "waiting" }] },
   };
   const { tasks, agenda, pages, folders } = everyList(new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME), []);
-  expect(tasks.filter((t) => t.folder !== "/").map((t) => [t.title, t.folder])).toEqual([["交房租", "/生活"], ["交报告", "/工作"], ["读完一本", "/工作/书单"]]);
+  expect((JSON.parse(tasks) as { tasks: { title: string; folder: string }[] }).tasks.filter((t) => t.folder !== "/").map((t) => [t.title, t.folder])).toEqual([["交房租", "/生活"], ["交报告", "/工作"], ["读完一本", "/工作/书单"]]);
   expect(folders).toEqual([
     { id: id(200), path: "/工作", name: "工作" },
     { id: id(201), path: "/工作/书单", name: "工作 / 书单", hidden: true },
     { id: id(202), path: "/生活", name: "生活" },
   ]);
-  expect(pages.map(({ tasks, ...p }) => [p, tasks.length])).toEqual([[{ id: "p1", name: "家里", adds: true, total: 60 }, 50], [{ id: "p2", name: "卡住的", adds: false, total: 0 }, 0]]);
+  const listed = ({ list, ...p }: (typeof pages)[number]) => {
+    const { tasks, total } = JSON.parse(list) as { tasks: unknown[]; total: number };
+    return [p, tasks.length, total];
+  };
+  expect(pages.map(listed)).toEqual([[{ id: "p1", name: "家里", adds: true }, 50, 60], [{ id: "p2", name: "卡住的", adds: false }, 0, 0]]);
   // December's six weeks end on Sunday 10 January.
-  expect(agenda.days.map((d) => d.date)).toEqual(["2026-11-30", "2026-12-31"]);
+  expect((JSON.parse(agenda) as { days: { date: string }[] }).days.map((d) => d.date)).toEqual(["2026-11-30", "2026-12-31"]);
 });
 
 test("a “接下来” widget showing a plugin's card lists its tasks as the plugin has them, by its title; nothing once it is gone", () => {

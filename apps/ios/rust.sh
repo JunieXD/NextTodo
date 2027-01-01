@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds local mode's server (crates/ios) for what Xcode builds, as the app's first build phase, into
-# the directory the app is linked against (docs/ios.md#本机模式).
+# Builds local mode's server and the rules every phone shares (crates/ios) for what Xcode builds, as the first build phase of the app and of
+# its widgets, into the directory each is linked against (docs/ios.md#本机模式).
 set -euo pipefail
 
 case $PLATFORM_NAME in

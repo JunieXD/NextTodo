@@ -54,7 +54,7 @@ struct PickedQuery: EntityQuery {
     func defaultResult() async -> Picked? { Self.all(pages: true)[0] }
 
     static func all(pages: Bool) -> [Picked] {
-        let lists = (WidgetFiles.read(HandedOver.file) as HandedOver?)?.lists
+        let lists = HandedOver.kept?.lists
         return [Picked(id: "all", name: Words(.kept)(pages ? "widget_next" : "all_folders"), icon: pages ? "checkmark.circle" : "tray.full")]
             + (pages ? lists?.pages ?? [] : []).map { Picked(id: "page \($0.id)", name: $0.name, icon: "line.3.horizontal.decrease.circle") }
             + (lists?.folders ?? []).map { Picked(id: "folder \($0.id)", name: $0.name, icon: "folder") }

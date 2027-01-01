@@ -18,7 +18,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Server
 
-- Backups uploaded to a cloud drive can be encrypted: turn on "Encrypt the backups on the drive" with the upload, set a password and save the recovery code, and the drive's provider can't read what's in them. If it is uploading already, encryption needs another folder. To restore, decrypt them with `nexttodo-server decrypt`.
+- Backups uploaded to a cloud drive can be encrypted: turn on "Encrypt the backups on the drive" with the upload, set a password and save the recovery code, and the drive's provider can't read what's in them. If it is uploading already, encryption needs another folder. To restore, decrypt them with nexttodo-server decrypt.
 
 ### Improvements
 

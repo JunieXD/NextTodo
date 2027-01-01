@@ -2,10 +2,10 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The widgets there are, by the same kinds on every system: from iOS 17, each with what it shows to pick.
+/// The widgets there are, by the same kinds on every system: from iOS 17, each with what it shows to pick, where the system finds the intent for it.
 @main enum Main {
     static func main() {
-        if #available(iOS 17.0, *) { PickedWidgets.main() } else { PlainWidgets.main() }
+        if #available(iOS 17.0, *), Signed.findsIntents { PickedWidgets.main() } else { PlainWidgets.main() }
     }
 }
 
@@ -50,7 +50,7 @@ private extension WidgetConfiguration {
     }
 }
 
-// Before iOS 17.
+// All there is before iOS 17, and where the system finds no intents.
 
 private struct PlainProvider: TimelineProvider {
     let kind: WidgetKind

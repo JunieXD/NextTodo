@@ -130,6 +130,8 @@ struct Ask: Encodable {
     /// Only what is in a folder, and nothing of those left out.
     var within: Folder?
     var without: [String] = []
+    /// How many of those there are, where the list has the first of them alone.
+    var total: Int?
     /// The change the list is as of, and the tasks done on the phone since, by `WidgetState.doneKey`: by none while that waits to be sent.
     var seq: Int64?
     var done: [String: Int64?] = [:]

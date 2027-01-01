@@ -54,6 +54,7 @@ struct Shown {
         ask.countdown = state.countdown
         ask.within = (folder?.path ?? list.within).map(Ask.Folder.init)
         ask.without = list.without
+        ask.total = list.total
         ask.seq = list.seq
         ask.done = state.done.mapValues { $0 < 0 ? nil : $0 }
         return ask.says(list.list)

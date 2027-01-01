@@ -1,7 +1,8 @@
 import Foundation
 
 /// A `list` as it is kept, as JSON, the data of the `next` tool or of the `agenda` tool: as of the change `seq` of the data `data`, had at `at`;
-/// with when the next task starts, `2026-11-16 20:05`; and, where it has more, only what is `within` a folder, and nothing of those `without`.
+/// with when the next task starts, `2026-11-16 20:05`; and, where it has more, only what is `within` a folder, and nothing of those `without`,
+/// of which there are `total`, the list having the first of them.
 struct Listed: Codable {
     var data: String
     var seq: Int64
@@ -10,6 +11,7 @@ struct Listed: Codable {
     var list: String
     var within: String?
     var without: [String] = []
+    var total: Int?
 
     /// When the next task starts, which this list doesn't have yet.
     var starts: Date? { nextStart.flatMap(moment) }
@@ -21,8 +23,9 @@ struct HandedOver: Decodable {
     static let file = "lists.json"
 
     struct Lists: Decodable {
-        /// What is in the folders hidden from “接下来” too.
+        /// What is in the folders hidden from “接下来” too; the first of each folder's and of all, which are `total` but those.
         let tasks: String
+        let total: Int
         let agenda: String
         let pages: [Page]
         let folders: [Folder]
@@ -37,6 +40,7 @@ struct HandedOver: Decodable {
 
     struct Folder: Decodable {
         let id, path, name: String
+        let total: Int
         /// Not in “接下来”, only where a widget shows this very folder, or one in it.
         var hidden: Bool?
 
@@ -62,6 +66,7 @@ struct HandedOver: Decodable {
             let shown = folder(id)
             if id != nil, shown == nil { return nil }
             list.within = shown?.path
+            list.total = shown?.total ?? lists.total
             list.without = lists.folders.filter { $0.hidden == true && $0.id != id && shown?.has($0.path) != false }.map(\.path)
         case .agenda: list.list = lists.agenda
         case let .page(id):

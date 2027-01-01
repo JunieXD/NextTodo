@@ -155,6 +155,32 @@ mod next {
     }
 
     #[test]
+    fn told_how_many_there_are_of_what_it_shows_it_counts_those_the_list_lacks() {
+        let at = |id: &str, folder: &str| task(id, json!({ "folder": folder }));
+        // As the iPhone keeps them: the first of each folder's.
+        let list = json!({ "tasks": [at("a", "/学习"), at("b", "/学习/书单"), at("c", "/生活"), at("d", "/学习")] });
+        let more = |ask: Value| next(ask, list.clone())["more"].as_u64().unwrap();
+        assert_eq!(more(json!({ "without": ["/学习/书单"], "total": 62 })), 59);
+        assert_eq!(more(json!({ "within": { "path": "/学习" }, "without": ["/学习/书单"], "total": 12 })), 10);
+        // With those it has no room for; and not those done on the phone since.
+        assert_eq!(more(json!({ "within": { "path": "/学习/书单" }, "total": 70, "most": 0 })), 70);
+        assert_eq!(more(json!({ "within": { "path": "/学习/书单" }, "total": 70, "done": { "b": null } })), 69);
+    }
+
+    #[test]
+    fn those_back_tomorrow_are_counted_as_they_are_back_however_many_the_list_lacks() {
+        let back = json!({ "due": { "date": "2026-12-03", "repeat": {} }, "completions": { "count": 2, "last": "2026-12-02" }, "back_on": "2026-12-03" });
+        let list = json!({ "tasks": [task("a", back.clone()), task("b", json!({})), task("c", back)], "total": 5 });
+        let shown = |ask: Value| {
+            let said = next(ask, list.clone());
+            (said["rows"].as_array().unwrap().len(), said["more"].as_u64().unwrap())
+        };
+        // By the total the list has, and by what the iPhone keeps of it.
+        assert_eq!([shown(json!({})), shown(json!({ "today": "2026-12-03" }))], [(1, 2), (3, 2)]);
+        assert_eq!([shown(json!({ "total": 5 })), shown(json!({ "today": "2026-12-03", "total": 5 }))], [(1, 2), (3, 2)]);
+    }
+
+    #[test]
     fn what_was_done_on_the_phone_is_hidden_from_a_list_of_before() {
         let list = json!({ "tasks": [task("a", json!({})), task("b", json!({ "due": { "date": "2026-12-02", "repeat": {} }, "completions": { "count": 2, "last": "2026-12-01" } }))] });
         let ids = |more: Value| {

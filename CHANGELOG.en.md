@@ -56,6 +56,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the Month widget on iPhone not showing a day's other tasks when tasks spanning several days filled it.
 - Fixed the + at the top of desktop widgets overlapping the filter button when the quick add bar is hidden.
 - Fixed the "done today" row touching the card above it in desktop widgets and the quick window.
+- Fixed widgets staying gray on iPhones where the app was signed with a certificate; they now show all tasks, which can be ticked off.
 
 #### Plugins
 

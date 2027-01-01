@@ -2,6 +2,7 @@
 
 import type { CardFace } from "../api/types/CardFace";
 import type { FileId } from "../api/types/FileId";
+import type { FolderId } from "../api/types/FolderId";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import type { Plugin } from "../api/types/Plugin";
 import type { PluginCard } from "../api/types/PluginCard";
@@ -90,21 +91,42 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
   });
 }
 
-/** The most tasks an iPhone's widget is handed of a filter's page: more than it has room for, those done from it gone too. */
+/** The most tasks an iPhone's widget is handed of a list: more than it has room for, those done from it gone too. Those back in it
+ * tomorrow (`restsIn`), which take no room till then, come all of them besides: no more than were done in a day. */
 const MOST = 50;
 
+/** Of `tasks`, in their order, the first `MOST` of each folder's and of all: what a widget of any of them has room for, however many there
+ * are; and how many each has. A folder's are those in the ones in it too, but in those `hidden` from “接下来”, as all are but those. */
+function firstOfEach(board: Board, tasks: Task[], hidden: FolderId[], rests: (t: Task) => boolean) {
+  const counts = new Map<FolderId | null, { room: number; total: number }>();
+  const firsts = tasks.filter((t) => {
+    const back = rests(t);
+    let first = back;
+    for (let f = t.folder_id; ; f = board.parent(f)) {
+      const { room, total } = counts.get(f) ?? { room: MOST, total: 0 };
+      counts.set(f, { room: back ? room : room - 1, total: total + 1 });
+      first ||= room > 0;
+      if (f === null || hidden.includes(f)) return first;
+    }
+  });
+  return { firsts, total: (f: FolderId | null) => counts.get(f)?.total ?? 0 };
+}
+
 /** What an iPhone's widgets can be set to show, all of it: how each is set, only the system knows (docs/ios.md#小组件). The tasks “接下来”
- * lists, with those in the folders `hidden` from it, for a widget showing one of them; the agenda, this month's weeks and the next's; the
- * first tasks of each filter's page, `total` with the rest; and the folders. Each list as JSON, which the widgets, short of memory, hand on
- * without reading it. */
+ * lists, with those in the folders `hidden` from it, for a widget showing one of them, the first of each folder's and of all, `total` of
+ * these with the rest; the agenda, this month's weeks and the next's; the first tasks of each filter's page; and the folders. Each list as
+ * JSON, which the widgets, short of memory, hand on without reading it. */
 export function everyList(board: Board, plugins: Plugin[]) {
   const prefs = prefsOf(board);
   const hidden = prefs.hidden_from_next ?? [];
+  const filter = { ...ALL, folders: [null, ...hidden] };
+  const { firsts, total } = firstOfEach(board, board.next().filter(letsThrough(board, filter)), hidden, restsIn(board, filter, true));
   return {
-    tasks: JSON.stringify({ tasks: widgetTasks(board, { ...ALL, folders: [null, ...hidden] }, plugins) }),
+    tasks: JSON.stringify({ tasks: firsts.map((t) => listedTask(board, filter, t, plugins)) }),
+    total: total(null),
     agenda: JSON.stringify(widgetAgenda(board, ALL, plugins, [0, 1])),
     pages: pagedFilters(prefs.filters).map((f) => ({ id: f.page, name: f.name, adds: takesNew(pageFilter(board, f)), list: JSON.stringify(pageTasks(board, f, plugins, MOST)) })),
-    folders: board.folderTree().flatMap((f) => (f === null ? [] : [{ id: f, path: board.folderPath(f), name: board.place(f), ...(hidden.includes(f) && { hidden: true }) }])),
+    folders: board.folderTree().flatMap((f) => (f === null ? [] : [{ id: f, path: board.folderPath(f), name: board.place(f), total: total(f), ...(hidden.includes(f) && { hidden: true }) }])),
   };
 }
 
@@ -139,12 +161,15 @@ function titleBadges(board: Board, plugins: Plugin[], t: Task, due = t.due?.date
 
 /** What a widget showing the page `of` a filter lists (docs/android/widgets.md#显示内容): what can be done, then what can't yet,
  * `waiting`, those paused last, with no deadline to make for as long; none once the page is gone. The first `most` of `total`. */
-function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[], most?: number) {
+function pageTasks(board: Board, of: PagedFilter | undefined, plugins: Plugin[], most = Infinity) {
   if (!of) return { tasks: [], total: 0 };
   const filter = pageFilter(board, of);
   const ready = filter.state === "waiting" ? [] : board.next().filter(letsThrough(board, filter));
-  const all = [...ready, ...waitingIn(board, filter)];
-  const tasks = all.slice(0, most).map((t, i) => ({ ...listedTask(board, filter, t, plugins), ...(i >= ready.length && { ...(t.paused && NO_DEADLINE), waiting: true }) }));
+  const waiting = new Set(waitingIn(board, filter));
+  const rests = restsIn(board, filter, true);
+  let n = 0;
+  const all = [...ready, ...waiting];
+  const tasks = all.filter((t) => rests(t) || ++n <= most).map((t) => ({ ...listedTask(board, filter, t, plugins), ...(waiting.has(t) && { ...(t.paused && NO_DEADLINE), waiting: true }) }));
   return { tasks, total: all.length };
 }
 

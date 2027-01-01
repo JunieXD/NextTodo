@@ -131,7 +131,7 @@ Hold an empty part of the home screen, tap "Edit → Add Widget" at the top left
 
 Completing tasks by their circles takes iOS 17 or later; on iOS 16 a tap opens the app. Without a connection a tick is kept, and goes through once you open the app online.
 
-Hold a widget and choose "Edit Widget" (iOS 17 or later): Next can show a folder instead, or a [page](./basics.md#pages) of your own; Agenda and Month can show one folder.
+Hold a widget and choose "Edit Widget" (iOS 17 or later): Next can show a folder instead, or a [page](./basics.md#pages) of your own; Agenda and Month can show one folder. Installed with a tool that signs with a certificate, the app may not have this, and its widgets show all tasks; installed with iloader or SideStore, it does.
 
 Next also goes on the lock screen: hold the lock screen, tap "Customize", then the box saying "Add Widgets", and pick NextTodo. The rectangular one lists the first three tasks, the round one says how many there are.
 

@@ -16,18 +16,9 @@ enum AppGroup {
     /// The groups there may be, the app's before the widgets' own, for both to take the same: this one's, however it is called
     /// here, before others'.
     private static var names: [String] {
-        let here = Bundle.main
-        let app = here.bundleURL.pathExtension == "appex" ? Bundle(url: here.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) : nil
-        let signed = [app, here].compactMap { $0 }.flatMap { ($0.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []) + provisioned($0) }
-        return signed.filter { $0.contains(id) } + [id] + signed.filter { !$0.contains(id) }
-    }
-
-    /// The groups the profile in `bundle` gives: a property list within what its signature is over.
-    private static func provisioned(_ bundle: Bundle) -> [String] {
-        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"), let data = try? Data(contentsOf: url),
-              let start = data.range(of: Data("<?xml".utf8)), let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex),
-              let profile = try? PropertyListSerialization.propertyList(from: data[start.lowerBound..<end.upperBound], format: nil) as? [String: Any]
-        else { return [] }
-        return (profile["Entitlements"] as? [String: Any])?["com.apple.security.application-groups"] as? [String] ?? []
+        let given = [Signed.app, Signed.widgets].compactMap { $0 }.flatMap { bundle in
+            (bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []) + (Signed.entitled(bundle)["com.apple.security.application-groups"] as? [String] ?? [])
+        }
+        return given.filter { $0.contains(id) } + [id] + given.filter { !$0.contains(id) }
     }
 }

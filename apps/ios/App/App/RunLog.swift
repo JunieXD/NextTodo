@@ -65,7 +65,7 @@ enum RunLog {
             "\(model), \(ProcessInfo.processInfo.operatingSystemVersionString), \(Locale.preferredLanguages.first ?? ""), \(TimeZone.current.identifier)",
             "allowed: notifications \(notifications.authorizationStatus.rawValue), alerts \(notifications.alertSetting.rawValue), sound \(notifications.soundSetting.rawValue), "
                 + "lock screen \(notifications.lockScreenSetting.rawValue), in the background \(refresh); low power \(ProcessInfo.processInfo.isLowPowerModeEnabled)",
-            "the group shared with the widgets: \(AppGroup.directory == nil ? "none" : "there")",
+            "the group shared with the widgets: \(AppGroup.directory == nil ? "none" : "there"), their intents: \(Signed.findsIntents ? "found" : "not found, by how it is signed")",
         ]
     }
 

@@ -151,20 +151,29 @@ test("a “接下来” widget showing a filter's page lists what can be done, t
   expect(shown("p3")).toEqual([[], { page: { id: "p3" } }]);
 });
 
-test("an iPhone's widgets are handed all they can be set to show: what is in the folders hidden from “接下来” too, each folder and filter's page, a long one's first tasks, and this month's weeks and the next's", () => {
+test("an iPhone's widgets are handed all they can be set to show: what is in the folders hidden from “接下来” too, each folder and filter's page, a long list's first tasks with how many it has, and this month's weeks and the next's", () => {
   const daily = { date: "2026-11-30", repeat: { every: 1, unit: "month", from: "due" } } as const;
   const snapshot: Snapshot = {
     ...emptySnapshot(),
     folders: [folder(200, "工作"), folder(201, "书单", id(200)), folder(202, "生活")],
-    tasks: [task(1, "交报告", { folder_id: id(200) }), task(2, "读完一本", { folder_id: id(201) }), task(3, "交房租", { folder_id: id(202), due: daily }), ...Array.from({ length: 60 }, (_, i) => task(10 + i, `家务 ${i}`, { tags: ["家"] }))],
+    tasks: [
+      task(3, "交房租", { folder_id: id(202), due: daily }),
+      ...Array.from({ length: 60 }, (_, i) => task(10 + i, `家务 ${i}`, { tags: ["家"] })),
+      ...Array.from({ length: 70 }, (_, i) => task(100 + i, `读第 ${i} 章`, { folder_id: id(201) })),
+      task(190, "交报告", { folder_id: id(200) }),
+    ],
     prefs: { hidden_from_next: [id(201)], filters: [{ name: "家里", page: "p1", tags: ["家"] }, { name: "卡住的", page: "p2", state: "waiting" }] },
   };
-  const { tasks, agenda, pages, folders } = everyList(new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME), []);
-  expect((JSON.parse(tasks) as { tasks: { title: string; folder: string }[] }).tasks.filter((t) => t.folder !== "/").map((t) => [t.title, t.folder])).toEqual([["交房租", "/生活"], ["交报告", "/工作"], ["读完一本", "/工作/书单"]]);
+  const { tasks, total, agenda, pages, folders } = everyList(new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME), []);
+  const handed = (JSON.parse(tasks) as { tasks: { title: string; folder: string }[] }).tasks;
+  const within = (path: string) => handed.filter((t) => t.folder === path).map((t) => t.title);
+  expect([within("/生活"), within("/").length, within("/工作/书单").length, within("/工作")]).toEqual([["交房租"], 49, 50, ["交报告"]]);
+  // Those hidden count for their own folder alone.
+  expect(total).toBe(62);
   expect(folders).toEqual([
-    { id: id(200), path: "/工作", name: "工作" },
-    { id: id(201), path: "/工作/书单", name: "工作 / 书单", hidden: true },
-    { id: id(202), path: "/生活", name: "生活" },
+    { id: id(200), path: "/工作", name: "工作", total: 1 },
+    { id: id(201), path: "/工作/书单", name: "工作 / 书单", total: 70, hidden: true },
+    { id: id(202), path: "/生活", name: "生活", total: 1 },
   ]);
   const listed = ({ list, ...p }: (typeof pages)[number]) => {
     const { tasks, total } = JSON.parse(list) as { tasks: unknown[]; total: number };
@@ -173,6 +182,25 @@ test("an iPhone's widgets are handed all they can be set to show: what is in the
   expect(pages.map(listed)).toEqual([[{ id: "p1", name: "家里", adds: true }, 50, 60], [{ id: "p2", name: "卡住的", adds: false }, 0, 0]]);
   // December's six weeks end on Sunday 10 January.
   expect((JSON.parse(agenda) as { days: { date: string }[] }).days.map((d) => d.date)).toEqual(["2026-11-30", "2026-12-31"]);
+});
+
+test("those back tomorrow come all of them with a long list's first tasks, taking no room of what there is to do today", () => {
+  const daily = { date: "2026-11-13", repeat: { every: 1, unit: "day", from: "due" } } as const;
+  const snapshot: Snapshot = {
+    ...emptySnapshot(),
+    tasks: [
+      ...Array.from({ length: 55 }, (_, i) => task(10 + i, `打卡 ${i}`, { tags: ["家"], due: daily, completions: { count: 1, last: "2026-11-12" } })),
+      ...Array.from({ length: 52 }, (_, i) => task(100 + i, `家务 ${i}`, { tags: ["家"] })),
+    ],
+    prefs: { filters: [{ name: "家里", page: "p1", tags: ["家"] }] },
+  };
+  const { tasks, total, pages } = everyList(new Board(snapshot, { today: "2026-11-12", time: "09:00" }, ME), []);
+  const counted = (list: string) => {
+    const back = (JSON.parse(list) as { tasks: { back_on?: string }[] }).tasks.map((t) => t.back_on !== undefined);
+    return [back.filter((b) => b).length, back.filter((b) => !b).length];
+  };
+  expect([counted(tasks), total]).toEqual([[55, 50], 107]);
+  expect([counted(pages[0].list), (JSON.parse(pages[0].list) as { total: number }).total]).toEqual([[55, 50], 107]);
 });
 
 test("a “接下来” widget showing a plugin's card lists its tasks as the plugin has them, by its title; nothing once it is gone", () => {

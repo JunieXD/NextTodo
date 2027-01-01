@@ -40,6 +40,9 @@ struct Ask {
     /// Those ticked off and being completed, which stay meanwhile, shown done.
     #[serde(default)]
     ticked: Vec<Ticked>,
+    /// How many there are of what it is to show, where the list has the first of them alone.
+    #[serde(default)]
+    total: Option<usize>,
     /// The most tasks in a list, the rest only counted.
     most: usize,
     /// Without the later times of repeating tasks, or what has ended.
@@ -762,9 +765,12 @@ impl Ask {
         tasks.extend(list.waiting.iter().map(|t| (t, true)));
         let (now, tomorrow) = ((self.today.clone(), self.time.clone()), (self.today.plus(1), midnight()));
         let (mut rows, mut ends) = (Vec::new(), Vec::new());
-        // In which folders those the server didn't give are isn't known.
-        let past = (list.total + list.waiting_total).saturating_sub(list.tasks.len() + list.waiting.len());
-        let mut more = if self.within.is_some() { 0 } else { past };
+        let mut more = match self.total {
+            Some(total) => total.saturating_sub(tasks.iter().filter(|(t, _)| self.shows(&t.folder)).count()),
+            // In which folders those the server didn't give are isn't known.
+            None if self.within.is_some() => 0,
+            None => (list.total + list.waiting_total).saturating_sub(list.tasks.len() + list.waiting.len()),
+        };
         for (t, waiting) in tasks {
             let time = occurrence(t.due.as_ref(), t.completions.as_ref());
             if !self.shows(&t.folder) || self.hides(&t.id, time.as_ref()) {

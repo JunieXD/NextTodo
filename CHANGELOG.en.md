@@ -52,6 +52,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Plugins
 
 - Fixed Pomodoro and other plugins showing "The plugin ran into an error" when the web app is opened over HTTP, as in a computer's browser connected to a phone that hosts.
+- Fixed the list jumping each time a page with a plugin's content at its top is opened.
 
 #### AI and agents
 

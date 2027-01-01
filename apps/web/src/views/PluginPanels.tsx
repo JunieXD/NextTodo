@@ -17,6 +17,7 @@ import { reach } from "../domain/plugins";
 import { usePanelPlugins } from "../plugins/here";
 import { shortcutKey, shortcutLabel, shortcutsHere } from "../plugins/shortcuts";
 import { useView } from "../session";
+import type { On } from "../plugins/calls/asking";
 import { PluginBlock } from "../plugins/shown";
 import { Switch } from "../ui/controls";
 import { said } from "./plugin-switches";
@@ -70,22 +71,41 @@ export function PluginPanels({ at, task, folder, view }: { at: PanelAt; task?: T
   const within = task ? (board.task(task)?.folder_id ?? null) : folder;
   const plugins = usePanelPlugins(at).filter((plugin) => within === undefined || reach(all, board.me, plugin)(within));
   const panels = panelsAt(plugins, at, order).filter(({ key }) => !hidden.includes(key));
-  return panels.map(({ plugin, panel, key }) => (
-    <div key={key} className="plugin-panel">
-      <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} on={{ task, folder: folder ?? undefined, view }} fit />
-    </div>
-  ));
+  return panels.map((of) => <PagePanel key={of.key} of={of} on={{ task, folder: folder ?? undefined, view }} />);
 }
 
-/** Where the heights the sidebar's panels had last are kept, by panel, before the user's id. */
-const HEIGHTS = "nexttodo.sidebarPanels:";
+/** Panel `of` on a page, `on` the task or folder that is of, if any, which it may have more or less to say of than of others. */
+function PagePanel({ of: { plugin, panel, key }, on }: { of: PanelOf; on: On }) {
+  const height = useRoom([key, on.task ?? on.folder].filter(Boolean).join(" "));
+  return (
+    <div className="plugin-panel">
+      <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} on={on} fit height={height} />
+    </div>
+  );
+}
 
-/** Panel `of` in the sidebar, among the pages (docs/ui/plugins.md#左栏里的内容): with the room it took last from the start, not to
- * move what is under it as it loads; in a phone's sidebar, loaded once that has slid in. */
-export function SidebarPanel({ of: { plugin, panel, key } }: { of: PanelOf }) {
+/** Where the heights panels had last are kept, by panel and what it was on, before the user's id. */
+const HEIGHTS = "nexttodo.panelHeights:";
+/** How many of them: of panels on tasks there would be no end. */
+const MOST_HEIGHTS = 200;
+
+/** The room panel `key` took last, for it to have from the start, not to move what is under it as it loads. */
+function useRoom(key: string) {
   const { board } = useView();
   const under = HEIGHTS + board.me;
   const [first] = useState(() => read<Record<string, number>>(under)?.[key] ?? 0);
+  const set = (px: number) => {
+    const { [key]: was, ...others } = read<Record<string, number>>(under) ?? {};
+    if (was === px) return;
+    // The latest last, the oldest gone.
+    keep(under, JSON.stringify(Object.fromEntries([...Object.entries(others), [key, px]].slice(-MOST_HEIGHTS))));
+  };
+  return { first, set };
+}
+
+/** Panel `of` in the sidebar, among the pages (docs/ui/plugins.md#左栏里的内容); in a phone's sidebar, loaded once that has slid in. */
+export function SidebarPanel({ of: { plugin, panel, key } }: { of: PanelOf }) {
+  const height = useRoom(key);
   const [still, setStill] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -94,10 +114,9 @@ export function SidebarPanel({ of: { plugin, panel, key } }: { of: PanelOf }) {
     void Promise.allSettled(moving.map((a) => a.finished)).then(() => here && setStill(true));
     return () => void (here = false);
   }, []);
-  const height = { first, set: (px: number) => keep(under, JSON.stringify({ ...read<Record<string, number>>(under), [key]: px })) };
   return (
     <div ref={box} className="plugin-panel in-sidebar">
-      {still ? <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} fit height={height} /> : <div className="plugin-room" style={{ height: first }} />}
+      {still ? <PluginBlock plugin={plugin} at={{ place: "panel", id: panel.id }} fit height={height} /> : <div className="plugin-room" style={{ height: height.first }} />}
     </div>
   );
 }

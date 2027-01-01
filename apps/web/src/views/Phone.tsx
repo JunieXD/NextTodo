@@ -18,8 +18,9 @@ import { Back as BackIcon, Icon, Search } from "../ui/icons";
 import { lens } from "../ui/lens";
 import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
-import { Drawer } from "../ui/Drawer";
+import { Drawer, type Drawing } from "../ui/Drawer";
 import { Sheet } from "../ui/Sheet";
+import { type Sideways, useSideways } from "../ui/swipe";
 import { app, desktopOs } from "../api/http";
 import { NextTodo } from "../native";
 import { BackgroundTip } from "./Background";
@@ -53,8 +54,18 @@ import { type AttachmentKind, AttachmentsBody, KindSeg } from "./folder-attachme
 import { AddedBody } from "./added";
 import { Sidebar } from "./Sidebar";
 
-/** Opens the sidebar, from a first page's title row. */
-const OpenSide = createContext(() => {});
+/** Opens the sidebar, from a first page's title row, or by a finger drawing it out over the page. */
+const Side = createContext<{ open(): void; draw: Sideways }>(null!);
+
+/** Whether a finger going sideways on `at` in `page` is for that: a field, the graph, a control dragged that way, or what scrolls. */
+function keepsSideways(at: Element, page: Element) {
+  for (let e: Element | null = at; e && e !== page; e = e.parentElement) {
+    if (e.matches("input, textarea, .graph-wrap, .seg")) return true;
+    const { touchAction, overflowX } = getComputedStyle(e);
+    if (touchAction === "none" || (e.scrollWidth > e.clientWidth && /auto|scroll/.test(overflowX))) return true;
+  }
+  return false;
+}
 
 /** Whether the page shown was opened from the sidebar: a first page then, however deep it is. */
 const FromSide = createContext(false);
@@ -192,7 +203,14 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
     navigate(was && keyAt(was.location, on) === pageKey(p) ? byItem(was.location, was.item) : pageUrl(p));
   };
   // The sidebar over the page goes as the page goes elsewhere or is asked for something, as by a folder's menu in it.
-  const [side, setSide] = useState(false);
+  const [side, setSide] = useState<boolean | "drawn">(false);
+  const drawing = useRef<Drawing>(null);
+  const draw: Sideways = {
+    take: () => flushSync(() => setSide("drawn")),
+    // Closed meanwhile, by a change of page, say.
+    move: (dx) => drawing.current?.to(dx),
+    end: (dx, far) => drawing.current?.end(far && dx > 0),
+  };
   const asked = useHistoryState();
   const [under, setUnder] = useState({ location, asked });
   if (under.location !== location || under.asked !== asked) {
@@ -225,9 +243,9 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   }, [root, away]);
   return (
     <PlacesContext value={places}>
-      <OpenSide value={() => setSide(true)}>
+      <Side value={{ open: () => setSide(true), draw }}>
         <FromSide value={opened?.location === location}>{screen}</FromSide>
-      </OpenSide>
+      </Side>
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
@@ -241,7 +259,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         </Sheet>
       )}
       {side && (
-        <Drawer label={tr("左栏")} onClose={() => setSide(false)}>
+        <Drawer label={tr("左栏")} drawing={side === "drawn" ? drawing : undefined} onClose={() => setSide(false)}>
           <Sidebar
             search={
               <button className="search" onClick={() => goFromSide(searchUrl())}>
@@ -265,7 +283,8 @@ const macWindow = app === "desktop" && desktopOs === "macOS";
  * there, in a row over the title; and one with a plugin's levels to go back from, that back, where the other was.
  * With `fill`, the page doesn't scroll and its last child takes the height left, as the graph does.
  * With `head`, which it is given, the page draws its own title row there, over what scrolls. The theme's picture goes over
- * the large title, unless either is so. With `choosing`, its tasks are being chosen, and the bar is for that. `after` is the
+ * the large title, unless either is so. With `choosing`, its tasks are being chosen, and the bar is for that. One that `turns` goes on
+ * to its next days as it is swiped sideways, which else, on a first page, draws the sidebar out. `after` is the
  * quick add bar over the end of the page, which has room under it for that wherever there is one, now or not (`false`), unless it is `away` for as long as the page is so. */
 function Screen(p: {
   title: string;
@@ -275,12 +294,13 @@ function Screen(p: {
   fill?: boolean;
   head?: (el: HTMLElement | null) => void;
   choosing?: boolean;
+  turns?: boolean;
   children: ReactNode;
   after?: ReactNode;
   away?: boolean;
 }) {
-  const { title, up, level, anim = "", fill, head, choosing, children, after, away } = p;
-  const openSide = useContext(OpenSide);
+  const { title, up, level, anim = "", fill, head, choosing, turns, children, after, away } = p;
+  const side = useContext(Side);
   const fromSide = useContext(FromSide);
   // Whether the large title has come to the bar over it, and whether it has gone under it.
   const [under, setUnder] = useState(false);
@@ -295,6 +315,9 @@ function Screen(p: {
   // A plugin's levels are gone back from by themselves (plugins/host.tsx).
   useBack("page", up && !level ? goUp : null);
   const back = level ?? (first ? null : { label: up.label, onClick: goUp });
+  const page = useRef<HTMLElement>(null);
+  const swipe = useSideways(page, side.draw, (at, dx) => dx > 0 && !keepsSideways(at, page.current!));
+  const draws = !back && !choosing && !turns;
   useLayoutEffect(() => {
     const top = places.current.get(location)?.top;
     if (top !== undefined) scroller.current!.scrollTop = top;
@@ -326,7 +349,7 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section className={`screen${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
+    <section ref={page} {...(draws && swipe)} className={`screen${draws ? " draws" : ""}${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />
@@ -340,7 +363,7 @@ function Screen(p: {
                 </button>
               ) : (
                 <Tip label={tr("{{v1}}左栏", { v1: tr("展开") })}>
-                  <button className="icon-btn" aria-haspopup="dialog" onClick={openSide}>
+                  <button className="icon-btn" aria-haspopup="dialog" onClick={side.open}>
                     <Icon of={PanelLeft} />
                   </button>
                 </Tip>
@@ -428,7 +451,7 @@ function CalendarScreen({ anim, now, view, onView, pick }: { anim: string; now: 
     return () => sized.disconnect();
   }, []);
   return (
-    <Screen title={tr("日历")} anim={anim} head={takeHead} away={view === "year"} choosing={batch.on} after={!batch.on && <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
+    <Screen title={tr("日历")} anim={anim} turns head={takeHead} away={view === "year"} choosing={batch.on} after={!batch.on && <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
       <CalendarBody now={now} view={view} onView={onView} pick={pick} head={head} hero />
     </Screen>
   );

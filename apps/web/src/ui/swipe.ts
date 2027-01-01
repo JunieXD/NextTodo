@@ -30,14 +30,22 @@ export function watchPinches() {
 /** Whether `e` is of a finger of a pinch going on, or just ended (`watchPinches`); a pen's never is. */
 export const pinching = (e: { pointerType: string }) => e.pointerType === "touch" && many;
 
-/** Swiping sideways across `el`, with these handlers on it too: `take` as it starts to, `move` as it goes on, `dx` px from
- * where it began, and `end` as it is let go, `far` a quarter of the way across or flicked; or as it is taken away, never far.
+/** What a sideways swipe does: `take` as it starts, `move` as it goes on, `dx` px from where it began, and `end` as it is let go, `far`
+ * a quarter of the way across or flicked; or as it is taken away, never far. */
+export interface Sideways {
+  take(): void;
+  move(dx: number): void;
+  end(dx: number, far: boolean): void;
+}
+
+/** Swiping sideways across `el`, with these handlers on it too; one that `starts` turns down, by what it began on and which way it
+ * goes, is none.
  *
  * What it began on takes no click from it; a browser may send none, so a key's click (`detail` 0) still counts. Not in what
  * they open, a panel or a menu, whose events come by React's tree, nor on a task row swiped the way it does something,
  * which keeps those moves (rows.tsx). Up and down, the page scrolls. One finger, or pen, at a time: once sideways, that
  * one; a second finger down, none, as when the browser takes the touch. */
-export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end }: { take(): void; move(dx: number): void; end(dx: number, far: boolean): void }) {
+export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end }: Sideways, starts?: (on: Element, dx: number) => boolean) {
   type Swipe = { id: number; x: number; y: number; at: number; dx: number; sideways: boolean };
   const swipe = useRef<Swipe | null>(null);
   const swept = useRef(false);
@@ -62,6 +70,10 @@ export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end
         }
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) swipe.current = null;
         if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+        if (starts && !starts(e.target as Element, dx)) {
+          swipe.current = null;
+          return;
+        }
         s.sideways = true;
         // A pen let go outside still lets go here.
         el.current!.setPointerCapture(e.pointerId);

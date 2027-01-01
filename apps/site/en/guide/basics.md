@@ -40,7 +40,7 @@ If you're used to looking at "Today" or "Inbox", make each a page: open "Setting
 
 Once you have a plugin with a page, a phone's bottom bar also has "More", for the pages it has no room for: it shows the one you opened last, a tap away. Tap it again while you are on that page, or press and hold it at any time, for the others: tap one to go to it, or press and hold to put them in another order. If you don't want it, turn "More" off in "Settings → Pages", and open those pages from the sidebar; if you have only added filter pages and want it, turn it on there.
 
-On phones, the button left of the title opens the sidebar: search, your pages and the folder tree are in it, one tap away; with many pages, tap "More" to fold that group away, and the folders come right after. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
+On phones, the button left of the title opens the sidebar, and so does swiping right across the page (in the calendar that goes to the month before): search, your pages and the folder tree are in it, one tap away; with many pages, tap "More" to fold that group away, and the folders come right after. A folder opened from it still has this button at the top left, to go on from there; one opened from a list has a back button instead. Pages in the bottom bar stay where you left them; tapping the current one again goes back to its first page, or from there to the top, and the calendar to today.
 
 ## Add tasks
 

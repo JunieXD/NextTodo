@@ -112,6 +112,8 @@
 .drawer.dragging { transition: none; }
 .drawer, .drawer .sb-scroll { touch-action: pan-y; }
 .drawer .sb-inner { width: 100%; }
+/* Where a finger to the right draws it out. */
+.screen.draws :is(.nav, .scroll) { touch-action: pan-y pinch-zoom; }
 .drawer .search { height: 40px; font-size: 16px; }
 :is(.drawer, .phone > .drag-ghost) .sb-item { height: auto; min-height: 44px; margin-bottom: 0; font-size: 16px; }
 :is(.drawer, .phone > .drag-ghost) .sb-item .count { font-size: 14px; }

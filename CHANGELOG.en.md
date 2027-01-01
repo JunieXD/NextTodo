@@ -20,6 +20,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - A folder can be made at the foot of the folder picker while adding or moving tasks, and is picked at once.
 
+#### Appearance
+
+- On phones, swiping right across a page opens the sidebar.
+
 ## 1.10.1565 · 2027-01-01
 
 ### Improvements

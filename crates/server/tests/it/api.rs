@@ -492,22 +492,24 @@ async fn old_mutations_are_recognised_after_pruning() {
 }
 
 #[tokio::test]
-async fn the_log_is_cut_at_a_seq_that_only_moves_forward() {
+async fn the_log_is_cut_before_the_first_change_still_kept_and_the_cut_only_moves_forward() {
     let t = TestApp::new();
     let s = t.admin().await;
-    // The clock goes back between the two, so the later mutation is the older one by time.
+    // The later one is the older by time, as one made offline long before it goes into the drive.
     let first = t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "一" }])).await.body["seq"].as_i64().unwrap();
     t.advance(-10);
     t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "二" }])).await;
     let prune = |before: i64| t.state.db.call(move |c| Ok(log::prune(c, before + LOG_KEPT_MS)?));
+    let path = format!("/changes?since={first}");
+    let since = || t.call("GET", &path, Some(&s), None);
 
     let now = t.state.clock.now();
-    prune(now + 5).await.unwrap();
-    let r = t.call("GET", &format!("/changes?since={first}"), Some(&s), None).await;
-    assert_eq!(r.status, StatusCode::GONE, "everything up to the newest pruned mutation is gone");
-    prune(now + 11).await.unwrap();
-    let r = t.call("GET", &format!("/changes?since={first}"), Some(&s), None).await;
-    assert_eq!(r.status, StatusCode::GONE, "pruning the first one later does not move the cut back");
+    assert_eq!(prune(now + 5).await.unwrap(), 0, "the first is kept still, and the one after it with it");
+    assert_eq!(since().await.status, StatusCode::OK);
+    assert_eq!(prune(now + 11).await.unwrap(), 2);
+    assert_eq!(since().await.status, StatusCode::GONE);
+    prune(now).await.unwrap();
+    assert_eq!(since().await.status, StatusCode::GONE, "clearing less later does not move the cut back");
 }
 
 #[tokio::test]

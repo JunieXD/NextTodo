@@ -27,7 +27,7 @@ export const EXTENSION = ".nexttodo";
 /** Whether `f` says it is a folder's file, by its name. */
 export const isFolderFile = (f: File) => f.name.toLowerCase().endsWith(EXTENSION);
 
-const tooMuch = () => tr("内容过多，一次最多导出 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", { MAX_OPS });
+const tooMuch = () => tr("内容过多，一次最多导出 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计；保留完成状态时，已暂停、已放弃的各计两项）", { MAX_OPS });
 
 /** The file of `copies`, with each attachment's file as `read` has it. Throws what to tell the user. */
 export async function writeFolderFile({ ops, files }: Copies, read: (a: Attachment) => Promise<Blob>): Promise<Blob> {

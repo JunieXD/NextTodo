@@ -82,8 +82,8 @@ export function ExportDialog({ of, onClose, onSaved }: { of: Folder | Task[]; on
     const called = folder ? folder.name : name.trim();
     const copies = folder ? copyFolder(board, folder.id, null, { id: uuidv7(), name: called }, { state }) : gatherTasks(board, tasks, called, state);
     const { signal } = stop.current!;
-    // A folder's name may have a backslash, a file's may not.
-    const as = { id: uuidv7(), name: called.replaceAll("\\", "_") + EXTENSION, type: "application/octet-stream" };
+    // A folder's name may have a backslash, a file's may not; beginning with a dot, the file would be hidden.
+    const as = { id: uuidv7(), name: called.replaceAll("\\", "_").replace(/^\./, "_") + EXTENSION, type: "application/octet-stream" };
     setError("");
     setDoing(tr("正在导出"));
     try {

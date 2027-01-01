@@ -410,7 +410,18 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const copying = { icon: CopyPlus, label: tr("复制一份") };
   // The copies go beside them: none in an archived folder, which takes nothing more.
   const copies = !chosen.some((t) => board().archived(t.folder_id));
-  if (place === "done") return { actions: [reopening, { ...copying, disabled: none || !copies, run: copy }, deleting], remove, panel: null };
+  const exportDialog = exporting && <ExportDialog of={chosen} onClose={() => setExporting(false)} onSaved={end} />;
+  if (place === "done")
+    return {
+      actions: [
+        reopening,
+        { ...copying, disabled: none || !copies, run: copy },
+        { icon: Share, label: tr("导出", { context: "button" }), disabled: none, run: () => setExporting(true) },
+        deleting,
+      ],
+      remove,
+      panel: exportDialog,
+    };
   const allDone = !none && open.length === 0;
   // Those on “接下来” are of many folders, to be assigned each in its own; and moved to one of them, not
   // to where they all are.
@@ -448,7 +459,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
         {moving && <FolderPicker mode="move" current={current} onPick={move} onClose={() => setMoving(false)} />}
         {tagging && <TagPicker tasks={still(tagging)} onTag={tag} onClose={() => (setTagging(null), tagged && end())} />}
         {reminding && <RemindTogether tasks={open} onDone={remind} onClose={() => setReminding(false)} />}
-        {exporting && <ExportDialog of={chosen} onClose={() => setExporting(false)} onSaved={end} />}
+        {exportDialog}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}

@@ -51,8 +51,12 @@ pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<Expo
     let now = st.clock.now();
     let packed = st.db.call(move |c| pack(c, &auth.user_id, &q, now)).await?;
     let (files, tar) = (st.files.clone(), st.files.scratch()?);
-    // A folder's name may have a backslash, a file's may not.
-    let (to, name) = (tar.path().to_owned(), format!("{}{EXTENSION}", packed.name.as_str().replace('\\', "_")));
+    // A folder's name may have a backslash, a file's may not; beginning with a dot, the file would be hidden.
+    let mut name = packed.name.as_str().replace('\\', "_");
+    if name.starts_with('.') {
+        name.replace_range(..1, "_");
+    }
+    let (to, name) = (tar.path().to_owned(), name + EXTENSION);
     crate::spawn_blocking(move || write(&packed, &files, File::create(to)?)).await.expect("packing panicked")?;
     Ok(transfer::sent(tar, "application/octet-stream", &name).await)
 }
@@ -88,7 +92,10 @@ fn pack(c: &Connection, user: &str, q: &ExportFolder, now: i64) -> Result<Packed
     let json = serde_json::to_vec(&FolderFile::new(ops.clone()))?;
     if ops.len() > MAX_OPS || json.len() > MAX_FOLDER_JSON {
         return Err(ApiError::invalid(
-            tr!("内容过多，一次最多导出 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", MAX_OPS = MAX_OPS),
+            tr!(
+                "内容过多，一次最多导出 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计；保留完成状态时，已暂停、已放弃的各计两项）",
+                MAX_OPS = MAX_OPS
+            ),
             None,
         ));
     }

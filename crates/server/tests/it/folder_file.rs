@@ -250,6 +250,8 @@ async fn what_cannot_be_saved_or_added_says_why() {
     // What a folder's name may have, a file's may not.
     let named = export(&t, &alice, &format!("tasks=1&name={}", encoded("读\\写"))).await;
     assert_eq!(named.called, format!("attachment; filename*=UTF-8''{}_{}.nexttodo", encoded("读"), encoded("写")));
+    let hidden = export(&t, &alice, &format!("tasks=1&name={}", encoded(".net"))).await;
+    assert_eq!(hidden.called, "attachment; filename*=UTF-8''_net.nexttodo");
     let saved = export(&t, &alice, &format!("folder={}", encoded("/回归测试"))).await;
     let sent = |file: &Value| json!({ "id": id(), "file": file });
     let missing = t.call("POST", "/import/folder", Some(&alice), Some(sent(&saved.json))).await;

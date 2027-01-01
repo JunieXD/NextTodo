@@ -127,6 +127,8 @@ async fn the_log_gives_one_batch_in_full() {
     // Whatever else is asked.
     let one = t.ok(&s, "log", json!({ "batch": done, "limit": 0, "deleted": true })).await["data"].clone();
     assert_eq!((&one[0]["changes"], &one[0]["undoes"]), (&json!(["完成 4 项：#1 一、#2 二、#3 三、#4 四"]), &Value::Null));
+    let gone = t.ok(&s, "log", json!({ "batch": 999 })).await;
+    assert_eq!((text(&gone), &gone["data"]), ("批次 999 不存在或已过期", &json!([])), "not that there are no changes");
     let undo = t.ok(&s, "undo", json!({ "batch": done })).await["data"]["batch"].clone();
     let one = t.ok(&s, "log", json!({ "batch": undo })).await;
     assert_eq!((&one["data"][0]["undoes"], one["data"][0]["changes"].as_array().unwrap().len()), (&done, 1));

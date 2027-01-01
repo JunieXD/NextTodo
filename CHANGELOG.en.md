@@ -135,6 +135,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Fixed words on the buttons of notices running out of them with the largest text, or in English on narrow phones.
 
+#### AI and agents
+
+- Fixed the command line and agents being told "No changes yet" about a batch of changes past its keeping; they are now told it has expired.
+
 #### Accounts and sync
 
 - Fixed one damaged change on the drive keeping the other devices from syncing for good.

@@ -142,11 +142,13 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         rows.truncate(limit as usize);
     }
     if rows.is_empty() {
-        let text = match &a.query {
-            Some(q) if query.is_some() => {
+        let text = match (&a.query, a.batch) {
+            (_, Some(batch)) => tr!("批次 {{batch}} 不存在或已过期", batch = batch),
+            (Some(q), None) => {
                 let days = store::prefs(c, cx.user)?.log_days.unwrap_or_default();
                 tr!("{{days}} 天内未找到符合“{{query}}”的改动。", days = u16::from(days), query = q.trim())
             }
+            _ if a.deleted || a.before.is_some() || only.is_some() => tr!("没有符合条件的改动记录。"),
             _ => tr!("暂无改动记录。"),
         };
         return Ok(Output { text, data: json!([]) });

@@ -15,6 +15,7 @@ import type { Telling } from "./api/types/Telling";
 import type { Theme } from "./api/types/Theme";
 import type { sizeLimit } from "./attach";
 import type { Preset } from "./domain/accent";
+import type { Hex } from "./domain/color";
 import type { WidgetLook } from "./domain/widget-look";
 import type { Started } from "./local";
 import type { widgetAsks } from "./mobile/widget-data";
@@ -146,6 +147,8 @@ export interface NextTodoPlugin {
   moveWindow(): Promise<void>;
   zoomWindow(): Promise<void>;
   setLaunchLook(o: { theme: Theme; accent: "emerald" | Preset; scheme: Scheme }): Promise<void>;
+  /** The Android app alone: the accent the system has from the wallpaper, `#rrggbb`, from Android 12. */
+  systemAccent(): Promise<{ color: Hex | null }>;
   /** The system settings choosing the sound and vibration of reminders (docs/android/reminders.md#通知). */
   openReminderSound(): Promise<void>;
   /** Turns the reminder card on or off (docs/android/reminders.md#弹窗提醒). */

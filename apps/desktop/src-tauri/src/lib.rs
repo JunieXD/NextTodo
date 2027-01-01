@@ -4,6 +4,8 @@
 //! docs/desktop.md.
 
 #[cfg(not(target_os = "linux"))]
+mod accent;
+#[cfg(not(target_os = "linux"))]
 mod app_icon;
 mod attachments;
 mod card;
@@ -457,6 +459,8 @@ pub fn run() {
             open_main,
             run_id,
             computer_name,
+            #[cfg(not(target_os = "linux"))]
+            accent::system_accent,
             #[cfg(windows)]
             title_bar::window_buttons,
             #[cfg(windows)]
@@ -577,6 +581,8 @@ pub fn run() {
             language::start(app.handle());
             reminders::load(app.handle());
             safety::start(app.handle())?;
+            #[cfg(not(target_os = "linux"))]
+            accent::follow(app.handle());
             window(app.handle(), start)?;
             panel::build(app.handle())?;
             // Both are made hidden, which their pages are not told.

@@ -308,12 +308,14 @@ pub enum AiPictures {
     Auto,
 }
 
-/// The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.
+/// The accent colour: a preset by its name, one of the user's own, `#rrggbb`, or `system`, that of the system of the device it is picked
+/// on (docs/ui.md#跟随壁纸和系统).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[ts(export, type = "string")]
 pub enum Accent {
     Preset(AccentPreset),
+    System,
     Own([u8; 3]),
 }
 
@@ -325,11 +327,14 @@ impl TryFrom<String> for Accent {
             let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex digits");
             return Ok(Self::Own([byte(0), byte(2), byte(4)]));
         }
+        if s == "system" {
+            return Ok(Self::System);
+        }
         AccentPreset::ALL
             .iter()
             .find(|p| p.as_str() == s)
             .map(|&p| Self::Preset(p))
-            .ok_or_else(|| tr!("主题色须为预设之一，或 # 加六位十六进制数"))
+            .ok_or_else(|| tr!("主题色须为预设之一、system，或 # 加六位十六进制数"))
     }
 }
 
@@ -337,6 +342,7 @@ impl From<Accent> for String {
     fn from(a: Accent) -> String {
         match a {
             Accent::Preset(p) => p.as_str().to_owned(),
+            Accent::System => "system".to_owned(),
             Accent::Own([r, g, b]) => format!("#{r:02x}{g:02x}{b:02x}"),
         }
     }

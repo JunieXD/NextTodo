@@ -106,7 +106,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 |---|---|---|
 | `language` | 界面的[语言](design/languages.md#用哪种)：`zh`、`en` | 没有：各台设备跟随系统 |
 | `reminders` | `{timed, dated, timed_from?, dated_from?, timed_start?, dated_start?}`：截止有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`；`timed_from`、`dated_from` 是按时段的开始算的，`timed_start`、`dated_start` 是按可做时间算的（沿用旧名，同事项的 `start`），同样按它们有没有几点分，空的不写；写法同事项的[提醒](data-model.md#tasks)，怎么带上见[默认提醒](design/dates.md#提醒) | 都不带 |
-| `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
+| `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，`#rrggbb`，或 `system`（[跟随壁纸或系统](ui.md#跟随壁纸和系统)，各设备用自己系统的） | `emerald` |
 | `theme` | [主题](ui/themes.md)：`default`、`plain`（简洁）、`paper`（纸张）、`glass`（玻璃） | `default` |
 | `plugin_theme` | 选的[插件的主题](design/plugins/theme.md) `{plugin, theme}`，插件 ID 和主题 ID；用不了它的设备上用 `theme`，选它时 `theme` 是它的 `base` | 不用 |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |

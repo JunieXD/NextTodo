@@ -1795,7 +1795,7 @@
   ],
   "$defs": {
     "Accent": {
-      "description": "The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.",
+      "description": "The accent colour: a preset by its name, one of the user's own, `#rrggbb`, or `system`, that of the system of the device it is picked\non (docs/ui.md#跟随壁纸和系统).",
       "type": "string"
     },
     "Access": {

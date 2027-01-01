@@ -71,6 +71,7 @@ export function Swatch({
   color,
   on,
   rainbow = false,
+  icon,
   chosen,
   onChoose,
 }: {
@@ -78,13 +79,15 @@ export function Swatch({
   color?: string;
   on?: string;
   rainbow?: boolean;
+  /** On it, while it isn't chosen. */
+  icon?: LucideIcon;
   chosen: boolean;
   onChoose(): void;
 }) {
   return (
     <button type="button" className="color-choice" aria-label={label} aria-pressed={chosen} title={label} onClick={onChoose}>
       <span className={`swatch${color ? "" : rainbow ? " rainbow" : " none"}`} style={{ "--swatch": color, "--swatch-on": on }}>
-        {chosen && <Icon of={CheckIcon} size={16} />}
+        {(chosen || icon) && <Icon of={chosen ? CheckIcon : icon!} size={16} />}
       </span>
     </button>
   );

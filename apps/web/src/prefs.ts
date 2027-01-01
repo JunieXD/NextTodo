@@ -10,6 +10,7 @@ import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
 import { type Accent, accentOf } from "./domain/accent";
 import type { Board } from "./domain/board";
+import { type Hex, parseHex } from "./domain/color";
 import { type LanguageSetting, keepLanguage, language, languageOf, systemLanguage } from "./i18n";
 import { deviceZone, fixedZone, keepZone, zoneOf } from "./time-zone";
 import { reloadWhenIdle } from "./reload";
@@ -24,6 +25,8 @@ export const THEME = "nexttodo.lookTheme";
  * be used, for every page to load in (theme.ts). */
 const PLUGIN_THEME_PICKED = "nexttodo.lookPluginTheme";
 export const PLUGIN_THEME = "nexttodo.lookPluginColors";
+/** The system's own accent, `#rrggbb`, on a device whose system has one, as last heard (system-accent.ts). */
+export const SYSTEM_ACCENT = "nexttodo.systemAccent";
 const TIME_GRID = "nexttodo.lookTimeGrid";
 const TASK_COLORS = "nexttodo.lookTaskColors";
 
@@ -76,7 +79,16 @@ export function keepLook(look: Look) {
   if (look.task_colors !== undefined) keep(TASK_COLORS, flag(look.task_colors));
 }
 
-export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
+export const systemAccent = (): Hex | null => parseHex(localStorage.getItem(SYSTEM_ACCENT) ?? "");
+/** The accent as picked: `system`, the system's own, where this device has one. */
+export function accentPicked(): Accent | "system" {
+  const kept = localStorage.getItem(ACCENT);
+  return kept === "system" && systemAccent() ? "system" : accentOf(kept);
+}
+export const accent = (): Accent => {
+  const picked = accentPicked();
+  return picked === "system" ? systemAccent()! : picked;
+};
 export const usePluginThemePicked = (): PluginThemeId | null => JSON.parse(useKept(PLUGIN_THEME_PICKED)[0] ?? "null") as PluginThemeId | null;
 export const taskColorsOn = () => localStorage.getItem(TASK_COLORS) !== "off";
 

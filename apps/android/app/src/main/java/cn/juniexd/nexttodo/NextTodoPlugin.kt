@@ -317,6 +317,13 @@ open class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** The accent the system has from the wallpaper (docs/ui.md#跟随壁纸和系统), from Android 12. */
+    @PluginMethod
+    fun systemAccent(call: PluginCall) {
+        val color = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "#%06x".format(context.getColor(android.R.color.system_accent1_600) and 0xffffff) else null
+        call.resolve(JSObject().put("color", color ?: JSONObject.NULL))
+    }
+
     /** Turns the reminder card on or off: off, the one up goes, what is on it left in the notification shade. */
     @PluginMethod
     fun setCard(call: PluginCall) {

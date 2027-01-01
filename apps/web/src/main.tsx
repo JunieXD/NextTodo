@@ -38,6 +38,7 @@ import { ReminderCard } from "./views/ReminderCard";
 import "./index.css";
 import { applyTheme, folderPalette, nativeLook, onThemeChange, publicVariables } from "./theme";
 import { keepShown } from "./prefs";
+import { followSystemAccent } from "./system-accent";
 import { takeOverWithin } from "./next-filter";
 import { language, onLanguageChange } from "./i18n";
 import { paintWidget } from "./paint-widget";
@@ -60,6 +61,7 @@ if (app === "desktop" && !desktop.inReminderCard) void desktop.setLanguage(langu
 keepShown();
 followChosenFont();
 applyTheme();
+if (!beside && !desktop.inReminderCard) followSystemAccent();
 if (widgetsHere) paintWith(nativeLook, folderPalette, publicVariables, onThemeChange);
 measureTextScale();
 if (!beside && !desktop.inPanel && !desktop.inReminderCard) takeOverPages(isWide());

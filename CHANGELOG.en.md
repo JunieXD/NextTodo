@@ -37,6 +37,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - On phones, swiping right across a page opens the sidebar.
+- The accent color can follow the system: taken from the wallpaper on Android 12 or later, the system's accent color on Windows and Mac, changing along with it.
 
 #### Accounts and sync
 

@@ -1,11 +1,12 @@
 // The look (docs/ui/settings.md): the theme, light or dark, the accent colour, the glass theme's look, tasks
 // in their folder's, the calendar and, in the phone apps the app icon, in the desktop app the zoom.
 
+import { Image, Monitor } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import type { Region } from "../api/types/Region";
 import type { Theme } from "../api/types/Theme";
 import type { WeekStart } from "../api/types/WeekStart";
-import { regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
+import { SYSTEM_ACCENT, regionOf, useRowNotes, useTaskColorsOn, useTimeGridOn } from "../prefs";
 import { useBuiltIn, usePrefs, useSession, useSetLook, useSetPrefs, useView, useWeekStart } from "../session";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { app, desktopOs } from "../api/http";
@@ -14,7 +15,7 @@ import { keepPicture } from "../backdrop";
 import { desktopShows } from "../desktop";
 import { type Hex } from "../domain/color";
 import type { Picks } from "../domain/theme-options";
-import { keep } from "../kept";
+import { keep, useKept } from "../kept";
 import { type Accent, type Preset, backdrop, corners, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
 import type { AppIcon, IconBase, IconColour } from "../mobile";
 import type { Backdrop } from "../api/types/Backdrop";
@@ -26,6 +27,7 @@ import {
   startOwn,
   tuneAccent,
   useAccent,
+  useAccentPicked,
   useAccentShown,
   useDark,
   useGlass,
@@ -118,16 +120,18 @@ export function Appearance() {
     clearTimeout(resting);
     resting = window.setTimeout(() => setLook({ accent: color }), 300);
   };
-  const accent = useAccent();
+  const [accent, accentPicked] = [useAccent(), useAccentPicked()];
+  const system = useKept(SYSTEM_ACCENT)[0] as Hex | null;
   const dark = useDark();
-  const own = accent === "emerald" || isPreset(accent) ? null : accent;
+  const own = accentPicked === "system" || accentPicked === "emerald" || isPreset(accentPicked) ? null : accentPicked;
   // HCT hues from the red of what is overdue to the amber of what is due today.
-  const hue = own && hueOf(own);
+  const hue = accent === "emerald" || isPreset(accent) ? null : hueOf(accent);
+  const alike = hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">{tr("与逾期的红色、今天到期的琥珀色相近，可能难以区分")}</p>;
   const [picking, setPicking] = useState(false);
   const [zoning, setZoning] = useState(false);
   const [zone, here] = [prefs.fixed_time_zone, zoneName(deviceZone())];
   // Its own accent in the tiles of the built-in themes while a plugin's theme has another.
-  const shown = own ? primaryOf(own, dark) : swatchOf(accent as "emerald" | Preset, dark);
+  const shown = accent === "emerald" || isPreset(accent) ? swatchOf(accent, dark) : primaryOf(accent, dark);
   const mine = look?.[dark ? "dark" : "light"].accent ? { "--accent": shown, "--primary": shown } : undefined;
   return (
     <>
@@ -174,12 +178,21 @@ export function Appearance() {
       ) : (
         <>
           <div className="color-choices accents">
+            {system && (
+              <Swatch
+                label={app === "android" ? tr("跟随壁纸") : tr("跟随系统")}
+                color={primaryOf(system, dark)}
+                icon={app === "android" ? Image : Monitor}
+                chosen={accentPicked === "system"}
+                onChoose={() => (setAccent("system"), setPicking(false))}
+              />
+            )}
             {ACCENTS.map(([a, name]) => (
               <Swatch
                 key={a}
                 label={name}
                 color={swatchOf(a, dark)}
-                chosen={a === accent}
+                chosen={a === accentPicked}
                 onChoose={() => (setAccent(a), setPicking(false))}
               />
             ))}
@@ -194,9 +207,10 @@ export function Appearance() {
           {own && (
             <div hidden={!picking}>
               <ColorPicker value={own} onChange={tune} hueOnly />
-              {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">{tr("与逾期的红色、今天到期的琥珀色相近，可能难以区分")}</p>}
+              {alike}
             </div>
           )}
+          {accentPicked === "system" && alike}
         </>
       )}
       {theme === "glass" && <GlassLook />}

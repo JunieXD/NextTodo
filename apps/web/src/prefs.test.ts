@@ -1,7 +1,7 @@
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Prefs } from "./api/types/Prefs";
 import type { User } from "./api/types/User";
-import { followPrefs, keepLook, keepShown, prefsOf, zoneHere } from "./prefs";
+import { accent, accentPicked, followPrefs, keepLook, keepShown, prefsOf, zoneHere } from "./prefs";
 import type { Connection } from "./sync/socket";
 import { Store } from "./sync/store";
 
@@ -98,6 +98,15 @@ test("a plugin's theme it could not use as it updated is picked still, and one l
   keepShown();
   following({ theme: "paper", plugin_theme: { plugin: "ink", theme: "night" } });
   expect(look()).toEqual(["emerald", "glass", "null", "on", "on"]);
+});
+
+test("the system's accent is this device's own, emerald where its system has none", () => {
+  following({ accent: "system" });
+  expect([accentPicked(), accent()]).toEqual(["emerald", "emerald"]);
+  localStorage.setItem("nexttodo.systemAccent", "#007aff");
+  expect([accentPicked(), accent()]).toEqual(["system", "#007aff"]);
+  keepLook({ accent: "pink" });
+  expect([accentPicked(), accent()]).toEqual(["pink", "pink"]);
 });
 
 test("what this device set before the account's settings were known stays as it set it", () => {

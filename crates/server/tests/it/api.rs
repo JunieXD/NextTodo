@@ -1051,6 +1051,9 @@ async fn settings_go_with_the_account_and_only_to_it() {
     set(json!({ "op": "prefs.set", "accent": "pink", "holiday_region": "HK", "if_unset": true })).await;
     assert_eq!(t.snapshot(&admin).await["prefs"]["accent"], "#336699");
     assert_eq!(t.snapshot(&admin).await["prefs"]["holiday_region"], "HK");
+    // That each device takes its own system's is what is kept.
+    set(json!({ "op": "prefs.set", "accent": "system" })).await;
+    assert_eq!(t.snapshot(&admin).await["prefs"]["accent"], "system");
     // Settings are not changes to the todos: the history leaves them out, those that changed nothing too,
     // and where plugins are on.
     set(json!({ "op": "prefs.set", "holiday_region": "HK" })).await;

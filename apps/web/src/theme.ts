@@ -22,7 +22,7 @@ import { onPaused, pausedHere } from "./plugins/safety";
 import { OWN, SHAPES, hexOfValue, ownOf } from "./plugins/variables";
 import { keptPicture } from "./backdrop";
 import { dressWindow, inPanel, inReminderCard } from "./desktop";
-import { ACCENT, PLUGIN_THEME, THEME, accent } from "./prefs";
+import { ACCENT, PLUGIN_THEME, SYSTEM_ACCENT, THEME, accent, accentPicked } from "./prefs";
 import { NextTodo } from "./native";
 import { appLog } from "./app-log";
 
@@ -532,8 +532,11 @@ addEventListener(
   },
   { capture: true, passive: true },
 );
-// Switched in another tab or the desktop app's other window.
-onKept((key) => (key === GLASS ? changed() : (key === null || key === SCHEME || key === THEME || key === PLUGIN_THEME || key === ACCENT) && crossFade(changed)));
+// Switched in another tab or the desktop app's other window; or in the system, where the accent is its.
+onKept((key) => {
+  if (key === GLASS) changed();
+  else if (key === null || key === SCHEME || key === THEME || key === PLUGIN_THEME || key === ACCENT || (key === SYSTEM_ACCENT && accentPicked() === "system")) crossFade(changed);
+});
 onPaused(() => crossFade(changed));
 
 /** Calls `l` each time the scheme, the theme, the glass's look or the accent changes; returns how to
@@ -548,6 +551,7 @@ export const useTheme = () => useSyncExternalStore(onThemeChange, theme);
 export const useControls = () => useSyncExternalStore(onThemeChange, controls);
 export const useMotion = () => useSyncExternalStore(onThemeChange, motion);
 export const useAccent = () => useSyncExternalStore(onThemeChange, accent);
+export const useAccentPicked = () => useSyncExternalStore(onThemeChange, accentPicked);
 export const useAccentShown = () => useSyncExternalStore(onThemeChange, accentShown);
 export const useNativeLook = () => useSyncExternalStore(onThemeChange, nativeLook);
 export const useDark = () => useSyncExternalStore(onThemeChange, isDark);

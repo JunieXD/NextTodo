@@ -8,7 +8,8 @@ import type { FileId } from "../api/types/FileId";
 import type { PluginBadge } from "../api/types/PluginBadge";
 import type { PluginMark } from "../api/types/PluginMark";
 import type { TaskId } from "../api/types/TaskId";
-import { baseSheet, cleanContent, cleanSheet } from "../plugins/plugin-html";
+import { baseSheet, cleanContent, cleanCss } from "../plugins/plugin-html";
+import { Sheet, fill } from "../plugins/sheet";
 import { usePluginsHere } from "../plugins/here";
 import { marksOf } from "../plugins/on-device";
 import { readPackage } from "../plugins/package";
@@ -90,17 +91,17 @@ export function BadgeChips({ task }: { task: TaskId }) {
 
 /** The plugins' style sheets of their badges and cards, by their packages and where they are in them: read once, and
  * cleaned. */
-const sheets = new Map<string, CSSStyleSheet>();
+const sheets = new Map<string, Sheet>();
 
 /** The style sheet at `path` in package `file`, cleaned: none till it is read, nor for no path. */
-export function usePackageSheet(file: FileId, path: string | undefined): CSSStyleSheet | undefined {
+export function usePackageSheet(file: FileId, path: string | undefined): Sheet | undefined {
   const session = useSession();
   const key = `${file} ${path}`;
   const [, setRead] = useState(0);
   useEffect(() => {
     if (!path || sheets.has(key)) return;
     return readPackage(session, file, path, (bytes) => {
-      if (!sheets.has(key)) sheets.set(key, cleanSheet(new TextDecoder().decode(bytes)));
+      if (!sheets.has(key)) sheets.set(key, new Sheet(cleanCss(new TextDecoder().decode(bytes))));
       setRead((n) => n + 1);
     });
   }, [session, file, path, key]);
@@ -119,8 +120,7 @@ function BadgeHtml({ badge, html }: { badge: PluginBadge; html: string }) {
   const background = !!manifest.background;
   useLayoutEffect(() => {
     const root = host.current!.shadowRoot ?? host.current!.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = sheet ? [baseSheet(), sheet] : [baseSheet()];
-    root.replaceChildren(...(css && !sheet ? [] : [cleanContent(html)]));
+    fill(root, sheet ? [baseSheet(), sheet] : [baseSheet()], cleanContent(css && !sheet ? "" : html));
     if (!background) return;
     const acting = (e: Event) => (e.target instanceof Element ? e.target.closest("[data-action]") : null);
     // A button of the plugin's: pressed, the row doesn't start to swipe or to be dragged; clicked, it doesn't open the task.

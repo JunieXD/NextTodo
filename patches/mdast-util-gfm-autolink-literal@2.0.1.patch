@@ -1,0 +1,51 @@
+diff --git a/lib/index.js b/lib/index.js
+index c5ca771c24dd914e342f791716a822431ee32b3a..cc66b1bc56a47e8361165e354a2e516429e22698 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -132,7 +132,8 @@ function transformGfmAutolinkLiterals(tree) {
+     tree,
+     [
+       [/(https?:\/\/|www(?=\.))([-.\w]+)([^ \t\r\n]*)/gi, findUrl],
+-      [/(?<=^|\s|\p{P}|\p{S})([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu, findEmail]
++      // Not a pair of surrogates before it: looked at again from its middle, should it be no address, it would be found forever.
++      [/(^|(?![\u{10000}-\u{10FFFF}])[\s\p{P}\p{S}])([-.\w+]+)@([-\w]+(?:\.[-\w]+)+)/gu, findEmail]
+     ],
+     {ignore: ['link', 'linkReference']}
+   )
+@@ -189,27 +190,30 @@ function findUrl(_, protocol, domain, path, match) {
+ /**
+  * @type {ReplaceFunction}
+  * @param {string} _
++ * @param {string} before
+  * @param {string} atext
+  * @param {string} label
+- * @param {RegExpMatchObject} match
+- * @returns {Link | false}
++ * @returns {Array<PhrasingContent> | Link | false}
+  */
+-function findEmail(_, atext, label, match) {
++function findEmail(_, before, atext, label) {
+   if (
+-    // Not an expected previous character.
+-    !previous(match, true) ||
++    // The previous character should not be a slash.
++    before === '/' ||
+     // Label ends in not allowed character.
+     /[-\d_]$/.test(label)
+   ) {
+     return false
+   }
+ 
+-  return {
++  /** @type {Link} */
++  const result = {
+     type: 'link',
+     title: null,
+     url: 'mailto:' + atext + '@' + label,
+     children: [{type: 'text', value: atext + '@' + label}]
+   }
++
++  return before ? [{type: 'text', value: before}, result] : result
+ }
+ 
+ /**

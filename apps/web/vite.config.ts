@@ -4,16 +4,16 @@ import { join, relative, resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { rolldown } from "rolldown";
-import type { Plugin } from "vite";
+import { type Plugin, parseAst } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import pkg from "./package.json" with { type: "json" };
 
 const server = "http://127.0.0.1:8080";
 
-/** Vite's default, Baseline Widely Available, with Chromium 99 for 111: the WebView of Huawei phones without
- * Google's services (docs/web.md#浏览器). */
-const BROWSERS = ["chrome99", "edge111", "firefox114", "safari16.4", "ios16.4"];
+/** Vite's default, Baseline Widely Available, but for Chromium 99, the WebView of Huawei phones without Google's services, and Safari
+ * 16.0, that of iPhones never updated since (docs/web.md#浏览器). */
+const BROWSERS = ["chrome99", "edge111", "firefox114", "safari16.0", "ios16.0"];
 
 const git = (...args: string[]) => execFileSync("git", ["-C", "../..", ...args], { encoding: "utf8" }).trim();
 /** The build the Android app's web updates go by: the commit it is built from. */
@@ -49,6 +49,25 @@ function webJson(): Plugin {
   };
 }
 
+const LOOKBEHIND = /\(\?<[=!]/;
+
+/** The first regular expression with a lookbehind in script `code`: written out, or of a string, which the build makes of one the browsers it is
+ * for lack; not in other text, as a message of ELK's. */
+function lookbehindIn(code: string): string | undefined {
+  if (!LOOKBEHIND.test(code)) return undefined;
+  const nodes: unknown[] = [parseAst(code)];
+  for (let node = nodes.pop(); node !== undefined; node = nodes.pop()) {
+    if (typeof node !== "object" || node === null) continue;
+    const { regex, callee, arguments: given } = node as { regex?: { pattern: string }; callee?: { name?: string }; arguments?: { value?: unknown; quasis?: { value: { cooked: string } }[] }[] };
+    const of = callee?.name === "RegExp" ? given?.[0] : undefined;
+    const pattern = regex?.pattern ?? of?.quasis?.map((q) => q.value.cooked).join("") ?? of?.value;
+    if (typeof pattern === "string" && LOOKBEHIND.test(pattern)) return pattern;
+    for (const inner of Object.values(node)) nodes.push(inner);
+  }
+}
+
+const tooNew = (file: string, found: string) => `${file} 里的正则用了后行断言，Safari 16.4 之前不支持：${found.slice(0, 200)}`;
+
 /** `import code from "./x.ts?script"`: the module, with what it imports, as the code of a script of its own. What
  * NextTodo puts in plugins' frames (src/plugins/client.ts, components.ts): in a function, so that its names are not in
  * the scope the plugin's own scripts share; of the app's own modules alone, which every frame carries. */
@@ -62,8 +81,32 @@ function script(): Plugin {
       await bundle.close();
       const library = chunk.moduleIds.find((file) => file.includes("/node_modules/"));
       if (library) this.error(`${id} 带上了 ${library}：插件框里的脚本只能导入不依赖库的模块`);
+      const found = lookbehindIn(chunk.code);
+      if (found !== undefined) this.error(tooNew(id, found));
       for (const file of chunk.moduleIds) this.addWatchFile(file);
       return `export default ${JSON.stringify(chunk.code)};`;
+    },
+  };
+}
+
+/** Stops at a regular expression with a lookbehind, a library's or a worker's too: in Safari before 16.4 what uses it fails (docs/web.md#浏览器). Those
+ * in plugins' frames, text in the scripts written, stop as they are made (`script`). */
+function noLookbehind(): Plugin {
+  let dir = "";
+  return {
+    name: "no-lookbehind",
+    apply: "build",
+    configResolved(config) {
+      dir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle: {
+      order: "post",
+      handler() {
+        for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((n) => n.endsWith(".js"))) {
+          const found = lookbehindIn(readFileSync(join(dir, name), "utf8"));
+          if (found !== undefined) this.error(tooNew(name, found));
+        }
+      },
     },
   };
 }
@@ -128,6 +171,7 @@ export default defineConfig(({ mode }) => {
           globIgnores: ["app-icons/**"],
         },
       }),
+      noLookbehind(),
     ],
     build: {
       target: BROWSERS,

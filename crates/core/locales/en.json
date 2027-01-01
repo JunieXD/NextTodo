@@ -1517,6 +1517,7 @@
   "没有适用于该文件夹的 AI 说明。": "No AI notes apply to this folder.",
   "测试": "Test",
   "浏览器": "Browser",
+  "浏览器版本过低，无法在本机保存数据，请更新系统后重试": "This browser is too old to keep data on this device. Update the system and try again",
   "添加 {{count}} 个附件_one": "Added {{count}} attachment",
   "添加 {{count}} 个附件_other": "Added {{count}} attachments",
   "添加 {{count}} 条依赖_one": "Added {{count}} dependency",

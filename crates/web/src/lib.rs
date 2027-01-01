@@ -70,10 +70,14 @@ pub struct Storage {
 impl Storage {
     pub async fn open() -> Result<Storage, JsError> {
         let scope: web_sys::WorkerGlobalScope = js_sys::global().unchecked_into();
+        let unable = |why: String| JsError::new(&tr!("{{what}}失败：{{why}}", what = tr!("启动本机模式"), why = why));
+        // Safari before 16.4, told by what else it lacks: it answers a file's size later, not at once, which the pool takes for none.
+        if !js_sys::Reflect::has(&scope, &"CompressionStream".into()).unwrap_or(false) {
+            return Err(unable(tr!("浏览器版本过低，无法在本机保存数据，请更新系统后重试")));
+        }
         // None where the browser keeps nothing for pages: in a private window, say.
         if JsFuture::from(scope.navigator().storage().get_directory()).await.is_err() {
-            let why = tr!("该浏览器无法在本机保存数据，请关闭无痕模式后重试");
-            return Err(JsError::new(&tr!("{{what}}失败：{{why}}", what = tr!("启动本机模式"), why = why)));
+            return Err(unable(tr!("该浏览器无法在本机保存数据，请关闭无痕模式后重试")));
         }
         let config = OpfsSAHPoolCfgBuilder::new().directory(DIR).initial_capacity(CAPACITY).build();
         let pool = sahpool::install::<sqlite_wasm_rs::WasmOsCallback>(&config, true).await.map_err(|e| failed(&tr!("启动本机模式"), &e))?;

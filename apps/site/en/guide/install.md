@@ -82,7 +82,7 @@ Turn on "Add to system calendar" in "Settings → Plugins" and allow access to t
 
 ## iOS
 
-Requires iOS 16.4 or later (iPhone 8 and later models).
+Requires iOS 16.0 or later (iPhone 8 and later models).
 
 NextTodo isn't on the App Store; install it from a computer with [iloader](https://github.com/nab138/iloader), which signs the app with your own Apple ID, at no cost and without jailbreaking.
 

@@ -78,7 +78,7 @@ No account is needed, and the data stays on your device. Several devices can syn
 | Platform | Package | Requirements |
 |---|---|---|
 | Android | [APK](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
-| iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa), [installed from a computer](https://juniexd.github.io/NextTodo/en/guide/install#ios) | iOS 16.4 or later |
+| iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa), [installed from a computer](https://juniexd.github.io/NextTodo/en/guide/install#ios) | iOS 16.0 or later |
 | HarmonyOS | [HAP](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap), [installed with a sideloading tool](https://juniexd.github.io/NextTodo/en/guide/install#harmonyos) | HarmonyOS 5 or later; on earlier versions, use the Android app |
 | macOS | [Apple silicon](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) · [Intel](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | macOS 14 or later |
 | Windows | [EXE](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) · [Portable](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip) | Windows 10 or 11 |

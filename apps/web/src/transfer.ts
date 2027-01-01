@@ -80,6 +80,8 @@ const tooLarge = () => new UserError(tr("备份中的数据库过大，无法导
 function sized(b: Backup): Backup {
   if (b.database.size > MAX_BACKUP_DATABASE) throw tooLarge();
   if (b.database.size > MAX_FILE_SIZE && !takesGzippedBackups()) throw new UserError(tr("备份中的数据库超过 20 MB，请先更新服务端"));
+  // Safari before 16.4 can't gzip it.
+  if (b.database.size > MAX_FILE_SIZE && typeof CompressionStream === "undefined") throw new UserError(tr("备份中的数据库超过 20 MB，请在电脑上导入"));
   return b;
 }
 

@@ -82,7 +82,7 @@ NextTodo 有 Android、iOS、鸿蒙、macOS、Windows 和 Linux App，也可以�
 
 ## iOS
 
-要求 iOS 16.4 及以上（iPhone 8 及以后的机型）。
+要求 iOS 16.0 及以上（iPhone 8 及以后的机型）。
 
 NextTodo 不上架 App Store，用 [iloader](https://github.com/nab138/iloader) 在电脑上装：它用你自己的 Apple ID 给 App 签名，不用花钱，也不用越狱。
 

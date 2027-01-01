@@ -8,24 +8,24 @@ import { still } from "../ui/motion";
 import { faceAt } from "../domain/card-face";
 import type { Data, Nt, SwipeAction } from "./api";
 import type { CardOf, Start, ToFrame } from "./protocol";
+import { Sheet, adopt, fill } from "./sheet";
 
 declare const nt: Nt;
 
 /** The rules of the components' parts as NextTodo draws its own now (look.ts), in every component: those the frame
  * starts with, then each look sent, as client.ts takes them. */
-const parts = new CSSStyleSheet();
 const start: Start = JSON.parse(document.querySelector<HTMLScriptElement>("script[data-nt]")!.dataset.nt!);
-parts.replaceSync(start.look.parts);
+const parts = new Sheet(start.look.parts);
 addEventListener("message", (e) => {
   if (e.source !== parent) return;
   const m = e.data as ToFrame;
-  if (m.nt === "look") parts.replaceSync(m.look.parts);
+  if (m.nt === "look") parts.set(m.look.parts);
 });
 
 /** `host`'s closed shadow root, with the parts' rules. */
 function shadow(host: HTMLElement, init?: { delegatesFocus: boolean }) {
   const root = host.attachShadow({ mode: "closed", ...init });
-  root.adoptedStyleSheets = [parts];
+  adopt(root, parts);
   return root;
 }
 
@@ -136,6 +136,8 @@ const ICONS: Record<string, string> = {
  * own, whose parts they take, have them. Icons in the theme's strokes, but those of a width of their own. */
 const COMMON = `:host([hidden]:not([hidden="until-found" i])) { display: none; }
   * { box-sizing: border-box; }
+  /* Safari's own was 2px. */
+  :is(button, input, textarea) { margin: 0; }
   svg[stroke-width="1.8"] { stroke-width: var(--nt-icon-stroke); }`;
 
 /** The icons folders can have (docs/ui.md#文件夹的颜色和图标), by their code, as `nt-glyph` draws them: of
@@ -1067,10 +1069,7 @@ class NtPluginCard extends HTMLElement {
     </style>${drawn}`;
     if (!card || !c?.html) return;
     const own = this.#root.querySelector(".own")!.attachShadow({ mode: "closed" });
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(card.css ?? "");
-    own.adoptedStyleSheets = [sheet];
-    own.innerHTML = c.html;
+    fill(own, [new Sheet(card.css ?? "")], Object.assign(document.createElement("template"), { innerHTML: c.html }).content);
     // Its buttons that open something: what one doing something would do is for its plugin and the user alone.
     const opens = "[data-open], [data-shortcut], [data-task]";
     for (const on of own.querySelectorAll(opens)) {

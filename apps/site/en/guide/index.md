@@ -7,7 +7,7 @@ NextTodo is a to-do app. Unlike most, its tasks can come before one another: "Wr
 | Platform | Download | Requires |
 |---|---|---|
 | Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
-| iOS | Install [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa) from a computer, see [Download and install](./install#ios) | iOS 16.4 or later |
+| iOS | Install [NextTodo-ios.ipa](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa) from a computer, see [Download and install](./install#ios) | iOS 16.0 or later |
 | HarmonyOS | Install [NextTodo-harmony.hap](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap) with a sideloading tool, see [Download and install](./install#harmonyos) | HarmonyOS 5 or later |
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |

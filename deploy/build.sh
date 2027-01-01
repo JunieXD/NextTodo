@@ -304,7 +304,7 @@ jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -
       subtitle: "理清先后，专注当下", localizedDescription: "以先后关系为核心的待办：事项之间可以设依赖，随时告诉你现在能做什么。",
       iconURL: "https://raw.githubusercontent.com/JunieXD/NextTodo/main/apps/web/public/icon-maskable-512.png",
       tintColor: "#2E8E6C", category: "utilities",
-      versions: [{version: $version, buildVersion: $build, date: $date, downloadURL: $url, size: $size, minOSVersion: "16.4"}],
+      versions: [{version: $version, buildVersion: $build, date: $date, downloadURL: $url, size: $size, minOSVersion: "16.0"}],
       appPermissions: {entitlements: [], privacy: $privacy}}],
     news: []}' > "$assets/sidestore.json"
 # The server without Docker (docs/deploy.md#不用-docker): what the image holds, under `nexttodo/`; owned by

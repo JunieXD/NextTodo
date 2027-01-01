@@ -40,6 +40,8 @@ const ENGINES = { Chromium: chromium, WebKit: webkit };
 
 /** A page of each engine's with the module in it, made at once. */
 const pages = new Map<string, Page>();
+/** What they asked `AWAY` for. */
+const asked: string[] = [];
 let browsers: Browser[] = [];
 beforeAll(async () => {
   const built = await build({ configFile: false, logLevel: "silent", build: { write: false, minify: false, lib: { entry: "src/plugins/plugin-html.ts", formats: ["iife"], name: "pluginHtml" } } });
@@ -51,6 +53,7 @@ beforeAll(async () => {
       const page = await browsers[i].newPage();
       await page.route("**/*", (r) => (r.request().url() === "https://nexttodo.test/" ? r.fulfill({ body: "<!doctype html>", contentType: "text/html" }) : r.abort()));
       await page.goto("https://nexttodo.test/");
+      page.on("request", (r) => r.url().includes(AWAY) && asked.push(r.url()));
       await page.addScriptTag({ content: code });
       pages.set(name, page);
     }),
@@ -65,12 +68,12 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
   const drawn = (badge: { html: string; css?: string }, inFrame = false) =>
     pages.get(engine)!.evaluate(
       ({ html, css, pictures, inFrame }) => {
-        const { baseSheet, cleanContent, cleanCss, cleanHtml, cleanSheet } = window.pluginHtml;
+        const { baseSheet, cleanContent, cleanCss, cleanHtml } = window.pluginHtml;
         const host = document.body.appendChild(document.createElement("span"));
         const root = host.attachShadow({ mode: "open" });
-        const sheet = inFrame ? new CSSStyleSheet() : cleanSheet(css);
-        if (inFrame) sheet.replaceSync(cleanCss(css));
-        root.adoptedStyleSheets = inFrame ? [sheet] : [baseSheet(), sheet];
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(cleanCss(css));
+        root.adoptedStyleSheets = inFrame ? [sheet] : [baseSheet().shared!, sheet];
         if (inFrame) root.innerHTML = cleanHtml(html);
         else root.append(cleanContent(html));
         const loads = [host, ...root.querySelectorAll("*")].flatMap((e) =>
@@ -96,6 +99,7 @@ describe.each(Object.keys(ENGINES))("%s", (engine) => {
       expect(loads).toEqual([]);
       expect([html, ...rules].join("\n")).not.toContain(AWAY);
     }
+    expect(asked).toEqual([]);
   });
 
   test("what lays out a badge stays as written", async () => {

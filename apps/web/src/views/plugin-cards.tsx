@@ -9,6 +9,7 @@ import { faceAt } from "../domain/card-face";
 import { useKept } from "../kept";
 import { usePluginsHere } from "../plugins/here";
 import { baseSheet, cleanContent } from "../plugins/plugin-html";
+import { Sheet, fill } from "../plugins/sheet";
 import { tell } from "../plugins/told";
 import { useSession, useView } from "../session";
 import { CheckRow } from "../ui/controls";
@@ -145,16 +146,10 @@ export function PluginCardsBody() {
   );
 }
 
-let buttons: CSSStyleSheet | undefined;
 /** What a card's HTML has of its own buttons, each given that role, which alone in it take the pointer: the rest leaves it to
  * the card's. */
-function buttonSheet(): CSSStyleSheet {
-  if (!buttons) {
-    buttons = new CSSStyleSheet();
-    buttons.replaceSync("[role=button] { pointer-events: auto; cursor: pointer; } [role=button]:active { opacity: .6; }");
-  }
-  return buttons;
-}
+const buttonSheet = () => (buttons ??= new Sheet("[role=button] { pointer-events: auto; cursor: pointer; } [role=button]:active { opacity: .6; }"));
+let buttons: Sheet | undefined;
 /** Card `card` as it is now: its HTML, if any, in a shadow root of its own with its plugin's `cards.css`, nothing till that is read;
  * read out as its title, value and text. Clicked, it opens its plugin; and on a button of its own the page that `opens`, the
  * window of a shortcut, or a task, marks one done, or has the plugin's background hear of it. */
@@ -185,8 +180,7 @@ function CardView({ card, onOpen }: { card: PluginCard; onOpen(opens?: CardOpens
   useLayoutEffect(() => {
     if (!html) return;
     const root = own.current!.shadowRoot ?? own.current!.attachShadow({ mode: "open" });
-    root.adoptedStyleSheets = [baseSheet(), buttonSheet(), ...(sheet ? [sheet] : [])];
-    root.replaceChildren(...(css && !sheet ? [] : [cleanContent(html)]));
+    fill(root, [baseSheet(), buttonSheet(), ...(sheet ? [sheet] : [])], cleanContent(css && !sheet ? "" : html));
     const does = ["open", "shortcut", "task", ...(writes ? ["done"] : []), ...(background ? ["action"] : [])];
     const buttons = root.querySelectorAll(does.map((what) => `[data-${what}]`).join());
     // Read out as the card's button is, but for buttons of its own.

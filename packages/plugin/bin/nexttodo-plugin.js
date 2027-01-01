@@ -16,7 +16,7 @@ const say = (chinese, english) => (zh ? chinese : english);
 /** @typedef {import("../types/api/types/Manifest.js").Manifest} Manifest */
 
 /** The browsers NextTodo runs on, the oldest of each, as the app is built for (apps/web/vite.config.ts). */
-const TARGET = ["chrome99", "edge111", "firefox114", "safari16.4", "ios16.4"];
+const TARGET = ["chrome99", "edge111", "firefox114", "safari16.0", "ios16.0"];
 
 /** Builds each page plugin.json names into one HTML file with its scripts, styles and pictures, and packs them
  * with the other files it names into dist/plugin.zip, unpacked in dist/plugin/ too. */

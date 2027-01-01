@@ -193,10 +193,13 @@ ESLint 拦下两种吞掉错误的写法：
 
 ## 浏览器
 
-最低支持 Chromium 99，其余按 Vite 默认的 Baseline Widely Available（Safari 16.4、Firefox 114）。Chromium 放低到 99 是为了没有谷歌服务的华为手机：App 的页面跑在系统的 WebView 里，这些手机用华为自己的 WebView，不随 Google Play 更新，华为 WebView 14 报的内核版本是 Chrome 99。
+最低支持 Chromium 99、Safari 16.0 和 Firefox 114。Vite 默认的 Baseline Widely Available 是 Chromium 111、Safari 16.4 和 Firefox 114，另外两个各放低一些：Safari 16.0 是为了 iOS 停在 16.0 没再升级的 iPhone，App 的页面跑在系统的 WebKit 里；Chromium 99 是为了没有谷歌服务的华为手机：App 的页面跑在系统的 WebView 里，这些手机用华为自己的 WebView，不随 Google Play 更新，华为 WebView 14 报的内核版本是 Chrome 99。
 
 - 语法和 CSS 由构建按这些目标转换（`vite.config.ts` 的 `BROWSERS`，插件框里 NextTodo 放的脚本也是），比如媒体查询的范围写法。
 - 浏览器自带的方法转换不了，用了 Chromium 99 没有的就会出错。TypeScript 的 `lib` 是 ES2023，更新的方法通不过类型检查；ES2023 给数组加的 `toSorted` 等方法和常见的较新 DOM 方法，由 ESLint 的 `no-restricted-properties` 拦下，清单在 `eslint.config.js`。其他较新的接口，用之前查 MDN 的兼容表，没有的先判断再用。
+- 正则不用后行断言（`(?<=…)`、`(?<!…)`）：Safari 16.4 起才支持，更早的用到就出错。构建时检查输出的全部脚本（`vite.config.ts` 的 `noLookbehind`），依赖的库和 Worker 里用了也停下来：`mdast-util-gfm-autolink-literal` 找邮箱地址的那处由 `patches/` 里的补丁改掉。
+- Safari 16.4 之前不能构造样式表给几个影子根共用（`adoptedStyleSheets`）：插件的组件、小标签和卡片都经 `plugins/sheet.ts`，在那里改成每个影子根里各放一份。
+- Safari 16.4 之前没有 `CompressionStream`：导入备份时，超过 20 MB 的数据库要压缩了才传得上去，这时请用户在电脑上导入。
 - ARIA 写成属性，用 `setAttribute("aria-pressed", …)`：Firefox 119 起才把 `el.ariaPressed` 这类写法变成 `aria-*` 属性，之前的只是普通的 JS 属性，读屏看不到。ESLint 的 `no-restricted-syntax` 拦下 `el.aria…`。
 - 跟着视口变的高度不直接写 `dvh`，写成 `calc(100 * var(--dvh))`：`--dvh` 是 `1dvh`，没有 `dvh` 的内核里是 `1vh`。同一属性先写 `vh` 再写 `dvh` 的回退不管用：构建压缩 CSS 时 Tailwind 按 Chrome 111 优化，会删掉前一条；含 `var()` 的值在旧内核里也不会退回前一条，而是整条失效。
 - 手机浏览器弹出输入法时默认只缩小可见区域，把整页往上推，顶部移出屏幕。`index.html` 的视口写了 `interactive-widget=resizes-content`，让页面高度缩到键盘以上，和 App 的 `adjustResize` 一样：底部的快速添加和标签栏贴着键盘，顶部留在原处。Chromium 108 起支持；不支持的浏览器照旧把整页往上推。

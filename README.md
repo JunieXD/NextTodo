@@ -78,7 +78,7 @@ Claude Code、Codex、WorkBuddy 等 agent 可以管理全部待办，用于拆�
 | 平台 | 安装包 | 系统要求 |
 |---|---|---|
 | Android | [APK](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 及以上 |
-| iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)，[需通过电脑安装](https://juniexd.github.io/NextTodo/guide/install#ios) | iOS 16.4 及以上 |
+| iOS | [IPA](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-ios.ipa)，[需通过电脑安装](https://juniexd.github.io/NextTodo/guide/install#ios) | iOS 16.0 及以上 |
 | 鸿蒙 | [HAP](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-harmony.hap)，[需通过侧载工具安装](https://juniexd.github.io/NextTodo/guide/install#harmonyos) | HarmonyOS 5 及以上，更早的版本请安装 Android 版 |
 | macOS | [Apple 芯片](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) · [Intel 芯片](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | macOS 14 及以上 |
 | Windows | [EXE](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) · [便携版](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-portable.zip) | Windows 10 或 11 |

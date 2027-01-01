@@ -12,3 +12,6 @@ minimumReleaseAgeExclude:
 allowBuilds:
   '@swc/core': false
   esbuild: false
+# Finds mail addresses without a lookbehind, which Safari before 16.4 hasn't (docs/web.md#浏览器).
+patchedDependencies:
+  mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch

@@ -164,9 +164,9 @@ const copyable = !phoneApp && "ClipboardItem" in window;
 async function png(b: Blob): Promise<Blob> {
   if (b.type === "image/png") return b;
   const picture = await createImageBitmap(b);
-  const canvas = new OffscreenCanvas(picture.width, picture.height);
+  const canvas = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height });
   canvas.getContext("2d")!.drawImage(picture, 0, 0);
-  return canvas.convertToBlob();
+  return new Promise((done, failed) => canvas.toBlob((b) => (b ? done(b) : failed(new Error("no PNG of the picture"))), "image/png"));
 }
 
 /** What can be done to an attachment, from its menu and the viewer's bar: only opening and saving it

@@ -32,6 +32,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones, swiping right across a page opens the sidebar.
 
+#### Apps
+
+- The iPhone app now runs on iOS 16.0 and later; it needed iOS 16.4 before.
+
 ## 1.10.1565 · 2027-01-01
 
 ### Improvements

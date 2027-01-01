@@ -254,8 +254,8 @@ export const checkLinkName = (s: string) => line(s, tr("名字"), 50);
 export const unformatted = (s: string) =>
   s
     .replace(/<u>(.+?)<\/u>/g, "$1")
-    .replace(/==(?=\S)(.+?)(?<=\S)==/g, "$1")
-    .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
-    .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
-    .replace(/(?<![\p{Alphabetic}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{Alphabetic}\p{N}_])/gu, "$1")
+    .replace(/==(?=\S)(.*?\S)==/g, "$1")
+    .replace(/~~(?=\S)(.*?\S)~~/g, "$1")
+    .replace(/\*\*(?=\S)(.*?\S)\*\*/g, "$1")
+    .replace(/(^|[^\p{Alphabetic}\p{N}_])__(?=\S)(.*?\S)__(?![\p{Alphabetic}\p{N}_])/gu, "$1$2")
     .replace(/\*(\S(?:[^*]*\S)?)\*/g, "$1");

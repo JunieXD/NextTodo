@@ -4,6 +4,7 @@
 // from anywhere, so a style's `url()` would let a plugin without `network` send out what it read; and a plugin's
 // frame runs what is in it as that plugin, which another's card would run as it.
 
+import { Sheet } from "./sheet";
 import { OWN, SHAPES } from "./variables";
 
 const HTML = "http://www.w3.org/1999/xhtml";
@@ -86,23 +87,11 @@ function cleanRules(rules: CSSRuleList, remove: (i: number) => void) {
   }
 }
 
-/** Style sheet `css` of a plugin's badges or cards, cleaned. */
-export function cleanSheet(css: string): CSSStyleSheet {
-  const sheet = new CSSStyleSheet();
-  sheet.replaceSync(css);
-  cleanRules(sheet.cssRules, (i) => sheet.deleteRule(i));
-  return sheet;
-}
-
-let base: CSSStyleSheet | undefined;
+let base: Sheet | undefined;
 /** What every badge's and card's HTML has: the theme's colours, fonts and corners under the names plugins know them by, as in
  * their frames (variables.ts). */
-export function baseSheet(): CSSStyleSheet {
-  if (!base) {
-    base = new CSSStyleSheet();
-    base.replaceSync(`:host { ${Object.entries({ ...OWN, ...SHAPES }).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`);
-  }
-  return base;
+export function baseSheet(): Sheet {
+  return (base ??= new Sheet(`:host { ${Object.entries({ ...OWN, ...SHAPES }).map(([name, own]) => `--nt-${name}: var(${own});`).join(" ")} }`));
 }
 
 /** `html` built again of the tags and attributes kept, the others left out with what is in them. */
@@ -125,13 +114,17 @@ export function cleanHtml(html: string): string {
 /** What reaches out of the badge, and the at-rules not kept: those left all are, but `@charset`, which says nothing here. */
 const REACHES = /:host|@(?!(?:charset|media|supports|container|(?:-webkit-)?keyframes)\b)/i;
 
-/** `cleanSheet(css)` as text, for a frame to draw another plugin's card with, and the widgets: as it is written, where there
- * is nothing to clean. Read back from its rules, a shorthand with `var()` a part of which is set again after says nothing. */
+/** Style sheet `css` of a plugin's badges or cards, cleaned: as it is written, where there is nothing to clean. Read back from its
+ * rules, a shorthand with `var()` a part of which is set again after says nothing. */
 export function cleanCss(css: string): string {
   const said = unescaped(css);
   // Never the end of the element it is put in.
   if (!LOADS.test(said) && !REACHES.test(said)) return css.replaceAll("</", "<\\/");
-  return Array.from(cleanSheet(css).cssRules, (r) => r.cssText).join("\n");
+  // Read where nothing is shown nor loaded.
+  const inert = document.implementation.createHTMLDocument("");
+  const { sheet } = inert.head.appendChild(Object.assign(inert.createElement("style"), { textContent: css }));
+  cleanRules(sheet!.cssRules, (i) => sheet!.deleteRule(i));
+  return Array.from(sheet!.cssRules, (r) => r.cssText).join("\n");
 }
 
 /** Copies what is in `from` into `to`; `drawing`, where both are in one, whose elements alone it has. */

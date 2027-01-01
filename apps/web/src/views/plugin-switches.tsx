@@ -92,6 +92,8 @@ function allowed(p: Exclude<Permission, "network">): string {
       return tr("获取大致位置");
     case "microphone":
       return tr("使用麦克风录音");
+    case "calendar":
+      return tr("读取系统日历");
   }
 }
 

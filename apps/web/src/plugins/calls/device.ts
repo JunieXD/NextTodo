@@ -7,6 +7,8 @@ import { tr } from "../../i18n";
 import { writeAttachment } from "../../mobile/files";
 import { NextTodo } from "../../native";
 import { copyText } from "../../ui/clipboard";
+import { day, isoDate, isoTime } from "../../domain/dates";
+import { daysBefore } from "../../domain/repeat";
 import { forUser } from "../../ui/feedback";
 import { can } from "../can";
 import { MOST_SECONDS, type Recorded, SECONDS, record, recordingNow } from "../recording";
@@ -72,6 +74,22 @@ function secondsOf(v: unknown): number {
   if (typeof seconds !== "number" || !Number.isInteger(seconds) || seconds < 1 || seconds > MOST_SECONDS) throw new Refused("invalid", tr("录音时长应为 1 到 {{max}} 秒", { max: MOST_SECONDS }));
   return seconds;
 }
+
+/** The calendars and days `v`, what `nt.device.events` is given, asks for. */
+function eventsOf(v: unknown): { calendars: string[]; from: string; to: string } {
+  const { calendars, from, to }: { calendars?: unknown; from?: unknown; to?: unknown } = typeof v === "object" && v !== null ? v : {};
+  const date = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && isoDate(day(d)) === d;
+  if (!Array.isArray(calendars) || !calendars.length || calendars.length > 100 || !calendars.every((c) => typeof c === "string") || !date(from) || !date(to) || from > to || daysBefore(from, to) > 500)
+    throw new Refused("invalid", tr("应为 {calendars, from, to}：日历的 ID 1 到 100 个，from 和 to 是日期，最多相隔 500 天"));
+  return { calendars, from, to };
+}
+
+/** Asking the user whether the system's calendars may be read, while it goes on: Android answers a second question no at once. */
+let asked: ReturnType<typeof NextTodo.systemCalendars> | null = null;
+const calendars = (ask: boolean) => (ask ? (asked ??= NextTodo.systemCalendars({ ask }).finally(() => (asked = null))) : NextTodo.systemCalendars({ ask }));
+
+/** The user doesn't allow the system's calendars to be read. */
+const noCalendars = () => new Refused("forbidden", tr("未允许 NextTodo 读取日历，可在系统设置中允许"));
 
 export const deviceCalls = {
   "device.copy": (_, args) => device(tr("复制"), copyText(text(args[0], 100_000))),
@@ -142,6 +160,23 @@ export const deviceCalls = {
     const started = await device(tr("录音"), record(plugin.id, seconds, signal));
     if (!started) throw new Refused("forbidden", app === null ? tr("未允许使用麦克风，请检查浏览器和系统的麦克风设置") : tr("未允许 NextTodo 使用麦克风，可在系统设置中允许"));
     recordings.set(frame, started);
+  },
+  "device.calendars": async ({ may, at }) => {
+    if (!may("calendar")) throw denied("calendar");
+    if (!can.calendar) throw new Refused("unsupported", tr("这台设备无法读取系统日历"));
+    const { calendars: found } = await device(tr("读取系统日历"), calendars(at.place !== "background"));
+    if (!found) throw noCalendars();
+    return found;
+  },
+  "device.events": async ({ may }, args) => {
+    if (!may("calendar")) throw denied("calendar");
+    if (!can.calendar) throw new Refused("unsupported", tr("这台设备无法读取系统日历"));
+    const { events, gone } = await device(tr("读取系统日历"), NextTodo.systemEvents(eventsOf(args[0])));
+    if (gone) throw new Refused("not_found", tr("系统中已没有这个日历"));
+    if (!events) throw noCalendars();
+    // By the clock the page goes by, which its zone in the settings changes.
+    const at = (when: number | string) => (typeof when === "string" ? { date: when } : { date: isoDate(new Date(when)), time: isoTime(new Date(when)) });
+    return events.map(({ start, end, ...e }) => ({ ...e, start: at(start), end: at(end) }));
   },
   "device.recorded": ({ frame }) => {
     const recording = recordings.get(frame);

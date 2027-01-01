@@ -18,6 +18,7 @@ import type { Preset } from "./domain/accent";
 import type { WidgetLook } from "./domain/widget-look";
 import type { Started } from "./local";
 import type { widgetAsks } from "./mobile/widget-data";
+import type { SystemCalendar, SystemEvent } from "./plugins/api";
 import type { Said } from "./plugins/told";
 import type { Scheme } from "./theme";
 
@@ -323,6 +324,12 @@ export interface NextTodoPlugin {
   vibrate(o: { ms: number }): Promise<void>;
   /** For a plugin, iOS and HarmonyOS: where the device is, roughly; null when the user doesn't allow it. */
   location(): Promise<{ at: { latitude: number; longitude: number } | null }>;
+  /** For a plugin, Android and iOS (docs/design/plugins/runtime.md#系统日历): the system's calendars, but the app's own; none when the
+   * user doesn't allow it, which with `ask` they are asked, once. */
+  systemCalendars(o: { ask: boolean }): Promise<{ calendars?: SystemCalendar[] }>;
+  /** What is in `calendars` on the days from `from` to `to`, each time in milliseconds, or, all day, its days; none when not allowed,
+   * the user not asked; `gone`, one of the calendars being there no more. */
+  systemEvents(o: { calendars: string[]; from: string; to: string }): Promise<{ events?: (Omit<SystemEvent, "start" | "end"> & { start: number | string; end: number | string })[]; gone?: boolean }>;
   /** For the plugins' safe mode (plugins/safety.ts), Android and HarmonyOS: the app's page, by the id it goes by,
    * watched from now on for getting stuck; and of `pages`, those that got stuck or whose renderer went. */
   watch(options: { page: string }): Promise<void>;

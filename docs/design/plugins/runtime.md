@@ -149,8 +149,9 @@
 | `keepAwake` 不熄屏 | 浏览器有屏幕常亮（Wake Lock）的才有 | 同网页 | 同网页 | 同网页 | 同网页 |
 | `location` 大致位置 | 浏览器给的才有，经 HTTPS 打开，浏览器问用户 | WebView 的定位，系统问用户 | 原生（Core Location），系统问用户 | 原生（定位服务），系统问用户 | 不能 |
 | `record` 录音 | 浏览器给麦克风的才有，经 HTTPS 打开，浏览器问用户 | WebView 的麦克风，系统问用户 | 同 Android | 不能 | macOS、Windows 能，系统或 WebView2 问用户；Linux 不能 |
+| `calendars`、`events` [系统日历](#系统日历) | 不能 | 系统的日历，系统问用户 | 同 Android（EventKit） | 不能：系统不让读别的应用的日历 | 不能 |
 
-- 不能的，`nt.context.can` 里的 `paste`、`share`、`vibrate`、`keepAwake`、`location`、`record` 是 `false`，调用时报 `unsupported`；`open`、`save`、`copy` 哪里都有。网页经普通 HTTP 打开时，浏览器不给读剪贴板、分享和屏幕常亮。
+- 不能的，`nt.context.can` 里的 `paste`、`share`、`vibrate`、`keepAwake`、`location`、`record`、`calendar` 是 `false`，调用时报 `unsupported`；`open`、`save`、`copy` 哪里都有。网页经普通 HTTP 打开时，浏览器不给读剪贴板、分享和屏幕常亮。
 - `open`、`save`、`paste`、`share` 只在用户正操作这个插件时能用，免得插件趁用户不注意读剪贴板、弹出选择框：插件的界面显示着、焦点在它里面（点进去的，或用 Tab 键移进去的），浏览器说刚有过真实的点按或按键（`navigator.userActivation`，插件自己说的不算；没有它的浏览器，如 Firefox 120 以前，就不能用），不然报 `forbidden`；后台里不能用。点主体别处时焦点就离开了插件。插件在点按的处理函数里直接调，中间不先等别的，浏览器只认刚点过的一小会儿。`copy` 不限，只是有的浏览器不在点按时不让复制，报 `failed`。
 - `open` 得到 `File` 的列表，用户取消时是空的（Chromium 113 以前的 Android WebView 不说用户取消了，这时一直不返回）；`accept` 同 `<input type="file">` 的，只是提示。`save` 网页上是下载，用户取消时也正常返回。
 - 一次点按只弹一个选择或分享的面板：前一个还没返回时再弹，各端不一样，可能报 `forbidden` 或 `failed`，也可能一直不返回。要接着弹的，等前一个返回后请用户再点一下，浏览器只认刚点过的一小会儿。
@@ -170,6 +171,15 @@
 - 结束：插件 `stop()`；用户点横幅的“停止”；到了 `seconds`（默认 600，最长 1500）；手机上切到别的 App、锁屏（系统不让看不见的 App 听）。这几样都留着录到的。录着时屏幕不自己熄灭，免得录到一半就锁屏结束。`cancel()`、插件的界面关掉、换了版本或退出登录时丢掉。
 - 格式：能录 AAC 的是 M4A，哪里都能放；不能的是 WebM（Opus），Safari 17 以前放不了。每秒 6 KB；iOS 和 Windows 的 AAC 压不到这么低，每秒约 12 KB，最长的一段约 19 MB，不超过附件的上限。插件的界面里用 `<audio>` 放，存成附件用 `nt.files.attach`，要转成文字的自己连服务（`network`）。
 - 不给原始的声音流、音量和实时转写：要的插件多了再加。
+
+### 系统日历
+
+`nt.device.calendars()` 和 `nt.device.events({calendars, from, to})`（接口 1.12 起）给导入日历这类插件，要 `calendar` 权限，只能读，不能改。
+
+- `calendars()` 列出这台设备上的日历 `{id, name, account?, color?}`，只在这台设备上的没有 `account`；NextTodo 自己建的（[写入系统日历](../../android.md#写入系统日历)和[日历补发](../../android/reminders.md#日历补发)的）不列，Android 上关了同步的也不列：系统不算它们的日程。`id` 只在这台设备上有效。第一次用时系统问用户，不允许时报 `forbidden`。
+- `events` 列出 `calendars` 里从 `from` 到 `to`（都含，最多隔 500 天）的日程，先开始的在前：`{id, occurrence?, calendar, title, start, end, location?, description?, reminders?}`。重复的由系统展开，每一次各是一条，同系统的日历 App 里看到的，改过、删掉的那几次也对得上；它们的 `id` 相同，`occurrence` 指明是哪一次（写着原定的日子或时刻，那一次单独挪了时间也不变，写法各端不同），不重复的没有。不同日历里可能有 `id` 相同的（同一场会议在两个账号里），连同 `calendar` 一起认。整天的 `start`、`end` 只有日期，`end` 是最后一天；别的带几点，按 NextTodo 用的[时区](../dates.md#时区)。`reminders` 是系统在开始前多少分钟提醒，整天的从那天零点算。
+- 不列的：取消了的，用户拒绝了的，NextTodo 自己写进别的日历里的：写出去的事项不会又读回来。
+- 后台里也能用，只是不问用户：还没允许过的报 `forbidden`，等用户打开插件的页面时用 `calendars()` 再问。要的日历里有一个已经不在了（账号移除了，Android 上关了同步的也是）就报 `not_found`：没有日程和没有日历是两回事，订阅的插件不该因为后者把记下的都删掉。
 
 ## 声音
 

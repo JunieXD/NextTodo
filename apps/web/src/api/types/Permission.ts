@@ -3,4 +3,4 @@
 /**
  * What a plugin may do beyond its own place (docs/design/plugins/permissions.md).
  */
-export type Permission = "read" | "write" | "network" | "notify" | "undo" | "attach" | "settings" | "share" | "ai" | "clipboard" | "backup" | "location" | "microphone";
+export type Permission = "read" | "write" | "network" | "notify" | "undo" | "attach" | "settings" | "share" | "ai" | "clipboard" | "backup" | "location" | "microphone" | "calendar";

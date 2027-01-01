@@ -77,6 +77,10 @@ class OwnCalendar(private val account: String, private val alerts: Boolean) {
         .build()
 
     companion object {
+        /** The accounts of those the app makes: of the tasks due, and of the reminders. */
+        const val TASKS = "NextTodo"
+        const val REMINDERS = "NextTodo reminders"
+
         /** Marks the events the app writes. */
         const val MARK = BuildConfig.APPLICATION_ID
 

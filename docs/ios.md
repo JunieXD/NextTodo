@@ -103,7 +103,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
   - `openAttachment`：用系统的“快速查看”（`QLPreviewController`）打开，在那里可以分享给别的 App；看不了的文件也能分享出去。
   - `saveAttachment`：用系统的文件选择器（`UIDocumentPickerViewController`，导出副本）让用户选位置，存进“文件”App 里。
   - 这些文件在 App 下次启动时删掉。
-- 社区插件的[震动](design/plugins/runtime.md#这台设备)（`vibrate`）由原生用 Core Haptics 放一段连续的触感反馈：WebKit 没有 `navigator.vibrate`；没有触感引擎的设备（iPad）什么也不做。分享和读剪贴板用 WKWebView 自己的。插件取位置（`location`）也由原生做：Core Location 的 `requestLocation`，精度要到公里；定位服务关着、App 已在后台时直接报错（在后台问不出来，会一直等着）；第一次用时请求“使用 App 期间”的定位权限，用途写“供插件使用大致位置，比如天气插件查当地的天气”，默认只给大致位置（`NSLocationDefaultAccuracyReduced`）。WKWebView 自己的 `navigator.geolocation` 每次启动 App 都要再按网页的来源问一遍，所以不用。
+- 社区插件的[震动](design/plugins/runtime.md#这台设备)（`vibrate`）由原生用 Core Haptics 放一段连续的触感反馈：WebKit 没有 `navigator.vibrate`；没有触感引擎的设备（iPad）什么也不做。分享和读剪贴板用 WKWebView 自己的。插件取位置（`location`）也由原生做：Core Location 的 `requestLocation`，精度要到公里；定位服务关着、App 已在后台时直接报错（在后台问不出来，会一直等着）；第一次用时请求“使用 App 期间”的定位权限，用途写“供插件使用大致位置，比如天气插件查当地的天气”，默认只给大致位置（`NSLocationDefaultAccuracyReduced`）。WKWebView 自己的 `navigator.geolocation` 每次启动 App 都要再按网页的来源问一遍，所以不用。 插件读[系统日历](design/plugins/runtime.md#系统日历)用 EventKit（`SystemCalendars.swift`）：iOS 17 起要的是完全访问，用途写在 `NSCalendarsFullAccessUsageDescription`，以前的在 `NSCalendarsUsageDescription`。
 - 拍照用 `<input type="file" accept="image/*" capture="environment">`，WKWebView 自己打开相机；`Info.plist` 写明用途（`NSCameraUsageDescription`）。插件[录音](design/plugins/runtime.md#录音)用网页的 `getUserMedia`，用途写在 `NSMicrophoneUsageDescription`。
 
 ## 备份和恢复

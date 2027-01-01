@@ -16,9 +16,10 @@
 | `backup` | `nt.backup` | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 | `location` | `nt.device.location` | 获取大致位置 |
 | `microphone` | `nt.device.record` | 使用麦克风录音 |
+| `calendar` | `nt.device.calendars`、`nt.device.events` | 读取系统日历 |
 
 - 安装时还列出：在后台运行，加了哪些页面、视图、面板、菜单项和主题，适配的设备。
-- `undo`、`attach`、`settings`、`share`、`ai`、`clipboard` 从接口 1.2 起，`microphone` 从 1.8 起，`backup`、`location` 从 1.3 起（`backup` 比 `read` 多：备份里还有别的插件的数据，其中可能有它们存的令牌）；同一个改动里有几种的，要的权限都要有。只有 `write` 的那几种操作在插件自己的文件夹里不要权限，附件、设置、共享和 AI 整理的在哪里都要。AI 整理的操作（`ai_job.*` 和带 `job_id` 的 `attachment.update`）还要 `write`：AI 整理会读、改事项，只用 `nt.ai` 的不用；`undo` 的也是：撤销会改事项，批次从改动记录里找；`share` 的要 `read` 或 `write`：管理共享要看到文件夹和成员。`ai_job.*` 还要这台设备上开着 AI 整理，没开的报 `forbidden`。`attachment.update` 把附件移到别的事项的，要读得到这个附件。`share.*` 同界面里的共享一样要联网，单独提交，不和别的操作放在一起：直接交给服务端，等它存下才返回，离线时报错；这台设备上的副本随后同步更新，还没同步上去的改动服务端还不知道，比如共享刚建的文件夹报 `not_found`。别的操作插件一概不能提交：设备和插件的，`attachment.add`（用 `nt.files.attach`）和 `undo`（用 `nt.undo`）。主体先按上表检查，再按服务端读改动的同一份格式（由 Rust 类型生成的 JSON Schema）检查每个操作，标题、名称、描述、标签、日期和时间同输入框里一样查，不对的写明是第几个操作的哪一项，然后交给改动管线。`plugin.set` 只经 `nt.storage` 写插件自己的数据，插件 ID 和改动的来源由主体填。
+- `undo`、`attach`、`settings`、`share`、`ai`、`clipboard` 从接口 1.2 起，`microphone` 从 1.8 起，`calendar` 从 1.12 起，`backup`、`location` 从 1.3 起（`backup` 比 `read` 多：备份里还有别的插件的数据，其中可能有它们存的令牌）；同一个改动里有几种的，要的权限都要有。只有 `write` 的那几种操作在插件自己的文件夹里不要权限，附件、设置、共享和 AI 整理的在哪里都要。AI 整理的操作（`ai_job.*` 和带 `job_id` 的 `attachment.update`）还要 `write`：AI 整理会读、改事项，只用 `nt.ai` 的不用；`undo` 的也是：撤销会改事项，批次从改动记录里找；`share` 的要 `read` 或 `write`：管理共享要看到文件夹和成员。`ai_job.*` 还要这台设备上开着 AI 整理，没开的报 `forbidden`。`attachment.update` 把附件移到别的事项的，要读得到这个附件。`share.*` 同界面里的共享一样要联网，单独提交，不和别的操作放在一起：直接交给服务端，等它存下才返回，离线时报错；这台设备上的副本随后同步更新，还没同步上去的改动服务端还不知道，比如共享刚建的文件夹报 `not_found`。别的操作插件一概不能提交：设备和插件的，`attachment.add`（用 `nt.files.attach`）和 `undo`（用 `nt.undo`）。主体先按上表检查，再按服务端读改动的同一份格式（由 Rust 类型生成的 JSON Schema）检查每个操作，标题、名称、描述、标签、日期和时间同输入框里一样查，不对的写明是第几个操作的哪一项，然后交给改动管线。`plugin.set` 只经 `nt.storage` 写插件自己的数据，插件 ID 和改动的来源由主体填。
 - 共享的文件夹照常按成员的权限检查，`write` 不多给权限：只读的文件夹，插件也改不了。
 - 范围：要了 `read` 或 `write` 的，安装确认和详情页里选它能碰的事项：所有事项（默认），或选定的文件夹。选了文件夹的，插件只碰这些文件夹（连同子文件夹）和它自己的文件夹里的：
   - `nt.data()`、`data` 事件、`nt.files.read` 只有这些，上级文件夹读不到的，`parent_id` 写成 `null`；选择面板只列这些；它的面板、菜单项和文件夹视图只出现在这些事项和文件夹上；小标签只能加在这些事项上。

@@ -40,6 +40,10 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Lets plugins read your calendars, such as Calendar import showing their events here</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Lets plugins read your calendars, such as Calendar import showing their events here</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer</string>
 	<key>NSLocationDefaultAccuracyReduced</key>

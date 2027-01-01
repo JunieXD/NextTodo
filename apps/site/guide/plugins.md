@@ -102,7 +102,7 @@
 
 | 接口 | 做什么 |
 |---|---|
-| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.notifyWindow`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`，1.3 起还有 `can.location`，1.8 起还有 `can.record`，1.10 起还有 `can.fetch`，1.11 起还有 `can.pin`），对话框里打开时给的参数（`args`，1.2 起），页面从左栏的哪一条点开（`item`，1.6 起，见[左栏](#sidebar)），“接下来”和日历的面板所在的视图（`view`，1.5 起：“接下来”是 `{byFolder}`，日历是 `{view, date}`，`view` 是 `month`、`week`、`year`、`time`，`date` 是选中的日子），这台设备上往左、往右滑事项行做什么（`swipe`，1.5 起：`{left, right}`，各是 `done`、`reschedule`、`move`、`star`、`copy`（1.6 起）、`more`、`delete`，没设的和这个插件做不了的是 `null`）；变了时收到 `context` 事件 |
+| `nt.context` | 插件自己的 ID（`plugin`）、在哪个位置、哪个事项或文件夹、当前用户、界面语言（`zh`、`en`）、主题和深浅色、布局（`narrow`、`wide`）、这台设备能做什么（`can.notify`，1.2 起还有 `can.notifyActions`、`can.notifyWindow`、`can.paste`、`can.share`、`can.vibrate`、`can.keepAwake`，1.3 起还有 `can.location`，1.8 起还有 `can.record`，1.10 起还有 `can.fetch`，1.11 起还有 `can.pin`，1.12 起还有 `can.calendar`），对话框里打开时给的参数（`args`，1.2 起），页面从左栏的哪一条点开（`item`，1.6 起，见[左栏](#sidebar)），“接下来”和日历的面板所在的视图（`view`，1.5 起：“接下来”是 `{byFolder}`，日历是 `{view, date}`，`view` 是 `month`、`week`、`year`、`time`，`date` 是选中的日子），这台设备上往左、往右滑事项行做什么（`swipe`，1.5 起：`{left, right}`，各是 `done`、`reschedule`、`move`、`star`、`copy`（1.6 起）、`more`、`delete`，没设的和这个插件做不了的是 `null`）；变了时收到 `context` 事件 |
 | `nt.data()` | 这台设备上的数据：事项（带“可做”“等待中”这些状态）、文件夹、依赖、完成记录（删除了的也在，带 `deleted: true`，不算数；事项的 `completions` 是做过几次，含删除了记录的那几次）、共享和成员，1.2 起还有附件 `attachments`（不含内容，用 `nt.files.read` 读），有 `read` 的还有账号的设置 `prefs`、插件 `plugins`（内置的和装上的，`{id, name, version?, on}`，`on` 是在这台设备上启用没有）和 AI 整理的请求 `ai_jobs`；要 `read`，插件[自己的文件夹](#插件的文件夹)不要；用户选了[范围](#权限)的，只有那些文件夹里的 |
 | `nt.on(事件, 函数)` | 监听[事件](#事件)，返回取消监听的函数 |
 | `nt.apply(ops)` | 提交一组改动，同 API 的[改动](https://github.com/JunieXD/NextTodo/blob/main/docs/api.md#改动)：事项、文件夹、依赖、标签和完成记录（`task.*`、`folder.*`、`dep.*`、`tag.*`、`completion.*`：完成记录可以改日子、删除和恢复，`completion.undo` 撤销最近一次完成，要 `write`、没选范围），一起生效，算一步撤销；新建的 ID 不是 `nt.id()` 那样的当场报错；往归档的文件夹（`archived_at`，上级归档了的也算）里添加、移入的报错，先在同一组里恢复它的可以；要 `write`，只改自己的文件夹的不要。1.2 起还能改附件（`attachment.update`、`attachment.delete`，要 `attach`）、账号的设置（`prefs.set`，要 `settings`）、共享（`share.*`，要 `share`）和 AI 整理的请求（`ai_job.*`，要 `ai` 和 `write`，还要这台设备上开着 AI 整理），在自己的文件夹里也要这些权限；`share.*` 要单独提交，直接交给服务端，要联网，等服务端存下才返回，这台设备上的数据随后同步过来，还没同步上去的改动服务端还不知道（比如刚建的文件夹）。重复里的 `cycle_from`、`weeks`、`nth` 和 `legal` 时的 `days` 1.5 起 |
@@ -117,7 +117,7 @@
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”，1.4 起截止带时段的写成“12月21日 14:00–15:00”；`markdown(文字)` 按事项描述的写法转成 HTML |
 | `nt.dates` | NextTodo 自己的日期计算，同列表和日历，不要权限：`next(重复, 截止, 今天)` 这天完成后的下一次截止，没有了是 `null`；`times(截止, 从, 到)` 两天之间（含）每一次截止的日子，同日历；截止带时段的，这两个也只给截止的日子，开始照截止里的 `from` 往前数；`day(日子)` 这天的农历、节日、节气和放假补班（`holiday` 是 `off` 或 `work`），按设置里放假补班的地区。1.2 起 |
 | `nt.files` | `read(附件 ID)` 读附件的内容，得到 `Blob`；要 `read`，自己文件夹里的不要。`attach(事项 ID, 文件, 名字)` 上传并加为附件，得到附件的 ID，名字同界面里添加的一样（照片的系统名和空的名字换成“图片 3”这样的），最大 20 MB，在本机生效后返回，文件随同步上传；要 `attach`。`open({accept, multiple})` 请用户选文件，得到 `File` 的列表，取消时是空的；`save(文件, 名字)` 请用户存下文件，网页上是下载；这两个见下面的[这台设备](#这台设备)。1.2 起 |
-| `nt.device` | `copy(文字)` 复制；`paste()` 读剪贴板里的文字，没有时是 `null`，要 `clipboard`；`share({title, text, url, files})` 系统分享；`vibrate(毫秒)` 震动 1 到 5000 毫秒；`keepAwake(开关)` 插件的界面显示着时不熄屏；`location()` 大致位置 `{latitude, longitude}`，保留两位小数（约 1 公里），要 `location`，1.3 起；`record({seconds})` 录音，得到 `{file, stop, cancel}`，要 `microphone`，1.8 起；`storage` 只存在这台设备上的数据，用法同 `nt.storage`，最多 20 KB，不同步，退回上一个版本或删除后再装时清空。见[这台设备](#这台设备)。1.2 起 |
+| `nt.device` | `copy(文字)` 复制；`paste()` 读剪贴板里的文字，没有时是 `null`，要 `clipboard`；`share({title, text, url, files})` 系统分享；`vibrate(毫秒)` 震动 1 到 5000 毫秒；`keepAwake(开关)` 插件的界面显示着时不熄屏；`location()` 大致位置 `{latitude, longitude}`，保留两位小数（约 1 公里），要 `location`，1.3 起；`record({seconds})` 录音，得到 `{file, stop, cancel}`，要 `microphone`，1.8 起；`calendars()`、`events({calendars, from, to})` 读系统的日历，要 `calendar`，1.12 起；`storage` 只存在这台设备上的数据，用法同 `nt.storage`，最多 20 KB，不同步，退回上一个版本或删除后再装时清空。见[这台设备](#这台设备)。1.2 起 |
 | `nt.history(选项)` | 改动记录，同 agent 的 `log`：新的在前，`{limit, before}` 往前翻，`batch` 取一批的全部，`plugin` 只要某个插件做的，`deleted` 只要有删除的；要 `read`，选了范围的不能用。1.2 起 |
 | `nt.undo(批次)` | 撤销 `nt.history` 里的一个批次，同改动记录里的撤销，要联网；得到撤销这一步的批次号，没有可撤销的变化时是 `null`；要 `undo`，选了范围的不能用。同改动记录里的撤销，只是插件的文件夹里，隐藏的留着不动，别的插件只读的改不了。1.2 起 |
 | `nt.cards` | `set(名字, {title, text, value?, progress?, html?})` 发布一张卡片，给别的插件放进它们的页面，见[卡片](#卡片)；`null` 去掉；`set({名字: 卡片或 null, …})` 一次给几张；`list()` 列出发布了的。每个插件最多 8 张。1.5 起 |
@@ -512,6 +512,16 @@ stopButton.onclick = () => recording.stop(); // 或 recording.cancel()，不要�
 
 `seconds` 默认 600，最长 1500，到时自己停；手机上切到别的 App 时也停，屏幕不会自己熄灭。文件是 M4A，录不了的设备上是 WebM，看 `file.type`。同时只能录一段，已经在录时报 `conflict`；没有麦克风、被别的 App 占着的报 `failed`，`nt.context.can.record` 只说明这台设备上有这个接口。
 
+读手机系统日历里的日程（1.12 起，要 `calendar`，只能读）：
+
+```js
+const calendars = await nt.device.calendars(); // [{id, name, account, color}]；第一次用时系统问用户，不允许时报 forbidden
+const events = await nt.device.events({ calendars: [calendars[0].id], from: "2027-01-01", to: "2027-01-31" });
+// [{id, occurrence, calendar, title, start: {date, time}, end: {date, time}, location, description, reminders}]
+```
+
+重复的每一次各是一条，`id` 相同，`occurrence` 指明是哪一次，那一次单独挪了时间也不变，不重复的没有；不同日历里可能有 `id` 相同的，连同 `calendar` 一起认；整天的没有 `time`，`end` 是最后一天；`reminders` 是系统在开始前几分钟提醒。取消了的、用户拒绝了的和 NextTodo 自己写进系统日历的不在里面。日历的 `id` 只在这台设备上有效，存进 `nt.device.storage`。后台里也能读，只是不会问用户：没允许过的报 `forbidden`；日历已经不在了（账号移除了，或者 Android 上关了它的同步）报 `not_found`，这时别把以前读到的当成都删了。
+
 录音跟着开始它的那个界面走：用户离开你的页面、关掉你的弹窗，或停用、更新插件、退出登录时，正在录的那段取消，`file` 是 `null`。要留下的先 `stop()`，在界面上写明离开就不留。
 
 这台设备做不到的，`nt.context.can` 里是 `false`，调用时报 `unsupported`，先看它，把入口藏起来：读剪贴板和录音在鸿蒙和 Linux 上不能，系统分享在 Linux 和没有系统分享的浏览器里不能、在鸿蒙上不能同时分享文字和文件，震动在电脑上不能，不熄屏要浏览器支持。`copy`、`open`、`save` 哪里都能用；`copy` 在有的浏览器上也要在点按时调。没有震动马达的设备（iPad）上 `vibrate` 什么也不做。
@@ -644,6 +654,7 @@ document.querySelector("#sign-in").addEventListener("click", async () => {
 | `backup` | `nt.backup`，1.3 起 | 读取完整的备份：所有事项、附件、设置和其他插件的数据 |
 | `location` | `nt.device.location`，1.3 起 | 获取大致位置 |
 | `microphone` | `nt.device.record`，1.8 起 | 使用麦克风录音 |
+| `calendar` | `nt.device.calendars`、`nt.device.events`，1.12 起 | 读取系统日历 |
 
 共享的文件夹照常按成员的权限：只读的文件夹，插件也改不了。
 
@@ -1049,6 +1060,7 @@ npm run build
 - 后台：手机上 App 退到后台时可能暂停，回到前台再接着跑，一般不重新加载。Android 上点了小组件里[卡片上的按钮](#card-buttons)时，App 没开着也会临时加载。
 - 位置：桌面 App 上取不到（`can.location` 是 `false`），可以让用户在插件的设置里选城市。
 - 录音：鸿蒙和 Linux 上不能（`can.record` 是 `false`），经普通 HTTP 打开的网页也不能。
+- 系统日历：只有 Android 和 iPhone 的 App 能读（`can.calendar`）。
 - 登录别的网站：iPhone 主屏幕上打开的网页收不到登录的结果（它和 Safari 不共用存储），请用户用 App 或在 Safari 里登录。
 - 快捷入口：鸿蒙和网页上没有图标的菜单，只能从卡片的按钮和你的页面打开；iOS 上先打开 NextTodo。
 - 请求别的网站：网页上不连服务器使用时，`nt.fetch` 用不了（`can.fetch` 是 `false`）。

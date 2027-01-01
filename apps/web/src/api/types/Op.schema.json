@@ -3183,7 +3183,8 @@
         "clipboard",
         "backup",
         "location",
-        "microphone"
+        "microphone",
+        "calendar"
       ]
     },
     "Picks": {

@@ -33,7 +33,7 @@ object DeviceCalendar {
     /** The events written, by task: `{task: event id}`. */
     private const val WRITTEN = "written"
 
-    private val OWN = OwnCalendar("NextTodo", alerts = false)
+    private val OWN = OwnCalendar(OwnCalendar.TASKS, alerts = false)
 
     private val COLUMNS = arrayOf(Events._ID, Events.TITLE, Events.DESCRIPTION, Events.DTSTART, Events.DTEND, Events.ALL_DAY, Events.CUSTOM_APP_PACKAGE)
 

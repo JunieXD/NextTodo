@@ -592,6 +592,27 @@ open class NextTodoPlugin : Plugin() {
         JSObject()
     }
 
+    /** For a plugin: the system's calendars but the app's own, `calendars`, none when the user doesn't allow it, which with `ask` they are
+     * asked (docs/design/plugins/runtime.md#系统日历). */
+    @PluginMethod
+    fun systemCalendars(call: PluginCall) =
+        if (call.getBoolean("ask") == true && getPermissionState("calendar") != PermissionState.GRANTED) requestPermissionForAlias("calendar", call, "readCalendars") else readCalendars(call)
+
+    @PermissionCallback
+    private fun readCalendars(call: PluginCall) = work(call, R.string.reading_calendars) {
+        JSObject().apply { if (OwnCalendar.allowed(context)) put("calendars", SystemCalendars.calendars(context)) }
+    }
+
+    /** What is in `calendars` of the system's on the days from `from` to `to`, `events`: none when not allowed, or `gone`, one of the
+     * calendars being there no more. */
+    @PluginMethod
+    fun systemEvents(call: PluginCall) = work(call, R.string.reading_calendars) {
+        if (!OwnCalendar.allowed(context)) return@work JSObject()
+        val calendars = call.getArray("calendars").toList<String>().map(String::toLong)
+        val events = SystemCalendars.events(context, calendars, LocalDate.parse(call.getString("from")), LocalDate.parse(call.getString("to")))
+        if (events == null) JSObject().put("gone", true) else JSObject().put("events", events)
+    }
+
     /** Where the tasks with a deadline are written in the system calendar: `target`, `own` or the
      * id of one of the device's calendars, or nothing. See `DeviceCalendar`. */
     @PluginMethod

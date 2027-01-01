@@ -82,7 +82,7 @@ text_type!(
 
 /// The version of the API this NextTodo has, the server and every device of one release alike: `api` in
 /// plugin.json asks for one of its major version up to it.
-pub const API_VERSION: (u32, u32) = (1, 11);
+pub const API_VERSION: (u32, u32) = (1, 12);
 
 impl ApiVersion {
     /// Its major and minor version.
@@ -172,7 +172,7 @@ text_enum!(
     Permission {
         Read = "read", Write = "write", Network = "network", Notify = "notify", Undo = "undo", Attach = "attach",
         Settings = "settings", Share = "share", Ai = "ai", Clipboard = "clipboard", Backup = "backup", Location = "location",
-        Microphone = "microphone",
+        Microphone = "microphone", Calendar = "calendar",
     }
 );
 
@@ -492,6 +492,9 @@ impl Manifest {
         }
         if self.api.parts() < (1, 8) && self.permissions.contains(&Permission::Microphone) {
             return Err(tr!("申请 microphone 权限的插件，接口版本须为 1.8 或更高"));
+        }
+        if self.api.parts() < (1, 12) && self.permissions.contains(&Permission::Calendar) {
+            return Err(tr!("申请 calendar 权限的插件，接口版本须为 1.12 或更高"));
         }
         if self.api.parts() < (1, 2) && self.themes.iter().any(PluginTheme::since_1_2) {
             return Err(tr!("主题基于玻璃，或带样子、字体文件、背景、完成音效、标题字体、主题色的插件，接口版本须为 1.2 或更高"));

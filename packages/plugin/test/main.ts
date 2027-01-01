@@ -193,6 +193,11 @@ if (can.location) {
   const { latitude, longitude }: { latitude: number; longitude: number } = await nt.device.location();
   console.log(latitude, longitude);
 }
+if (can.calendar) {
+  const calendars: { id: string; name: string; account?: string; color?: string }[] = await nt.device.calendars();
+  const events = await nt.device.events({ calendars: calendars.map((c) => c.id), from: "2027-01-01", to: "2027-01-31" });
+  for (const { id, occurrence, title, start, end, reminders } of events) console.log(id, occurrence, title, start.date, start.time ?? "整天", end.date, reminders?.[0]);
+}
 if (can.fetch) {
   const stop = new AbortController();
   const answer: Response = await nt.fetch(new URL("https://cal.example.org/"), { method: "PROPFIND", headers: { depth: "0" }, body: "<propfind/>", redirect: "manual", signal: stop.signal });

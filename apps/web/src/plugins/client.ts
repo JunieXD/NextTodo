@@ -293,6 +293,8 @@ const nt: Nt = {
     vibrate: (ms) => call("device.vibrate", ms),
     keepAwake: (on) => call("device.keepAwake", on),
     location: () => call("device.location"),
+    calendars: () => call("device.calendars"),
+    events: (of) => call("device.events", of),
     record: async (options) => {
       await call("device.record", options ?? {});
       return { file: call("device.recorded"), stop: () => void call("device.stopRecording", true), cancel: () => void call("device.stopRecording", false) };

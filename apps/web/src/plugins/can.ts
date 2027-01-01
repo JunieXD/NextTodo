@@ -25,6 +25,8 @@ export const can = {
   record: app !== "harmony" && !(app === "desktop" && desktopOs === "Linux") && "mediaDevices" in navigator && "MediaRecorder" in globalThis,
   // The server makes them, the app's own too; the browser's own, in it, could no more than the plugin.
   fetch: !webLocal,
+  // HarmonyOS lets an app read no calendar but its own; the computers' and browsers' have none for a page.
+  calendar: app === "android" || app === "ios",
   // Where there are widgets: Linux's desktops let an app put none up (docs/desktop.md#linux), nor HarmonyOS before 5.1.
   pin: app === "android" || (app === "harmony" && window.NextTodoHarmony!.addsCards()) || (app === "desktop" && desktopOs !== "Linux"),
 };

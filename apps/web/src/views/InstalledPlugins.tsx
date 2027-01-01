@@ -961,6 +961,7 @@ function limits(m: Manifest): string[] {
     ...(m.permissions?.includes("backup") ? [tr("本机模式中无法读取备份")] : []),
     ...(m.permissions?.includes("location") ? [tr("桌面 App 上无法获取位置")] : []),
     ...(m.permissions?.includes("microphone") ? [tr("鸿蒙和 Linux 上无法录音")] : []),
+    ...(m.permissions?.includes("calendar") ? [tr("仅 Android 和 iPhone 的 App 能读取系统日历")] : []),
     ...(m.shortcuts?.length ? [tr("网页和鸿蒙上没有快捷入口")] : []),
     ...(m.background ? [tr("手机上 App 转入后台时暂停运行")] : []),
   ];

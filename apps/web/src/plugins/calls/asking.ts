@@ -23,7 +23,6 @@ import { forUser, type useFeedback } from "../../ui/feedback";
 import type { Rect } from "../../ui/menu";
 import type { useTaskActions } from "../../views/actions";
 import type { Context, ErrorCode, Json, Place, View } from "../api";
-import type { Needed } from "../ops";
 import type { AskPanel } from "../panels";
 import type { Call } from "../protocol";
 
@@ -114,30 +113,23 @@ export class Refused {
   ) {}
 }
 
+/** What a plugin without a permission can't do. */
+const LACKS = {
+  undo: tr("插件无撤销改动的权限"),
+  backup: tr("插件无读取备份的权限"),
+  clipboard: tr("插件无读取剪贴板的权限"),
+  location: tr("插件无获取位置的权限"),
+  microphone: tr("插件无使用麦克风的权限"),
+  calendar: tr("插件无读取系统日历的权限"),
+  network: tr("插件无连接网站的权限"),
+  attach: tr("插件无添加和删除附件的权限"),
+  settings: tr("插件无修改设置的权限"),
+  share: tr("插件无管理共享的权限"),
+  ai: tr("插件无使用 AI 整理的权限"),
+};
+
 /** Why a plugin without permission `p` can't do what needs it. */
-export const denied = (p: Exclude<Needed, "write"> | "undo" | "clipboard" | "backup" | "location" | "microphone" | "network") =>
-  new Refused(
-    "forbidden",
-    p === "undo"
-      ? tr("插件无撤销改动的权限")
-      : p === "backup"
-        ? tr("插件无读取备份的权限")
-        : p === "clipboard"
-          ? tr("插件无读取剪贴板的权限")
-          : p === "location"
-            ? tr("插件无获取位置的权限")
-            : p === "microphone"
-              ? tr("插件无使用麦克风的权限")
-              : p === "network"
-                ? tr("插件无连接网站的权限")
-              : p === "attach"
-                ? tr("插件无添加和删除附件的权限")
-                : p === "settings"
-                  ? tr("插件无修改设置的权限")
-                  : p === "share"
-                    ? tr("插件无管理共享的权限")
-                    : tr("插件无使用 AI 整理的权限"),
-  );
+export const denied = (p: keyof typeof LACKS) => new Refused("forbidden", LACKS[p]);
 
 /** `v`, text of 1 to `max` characters, as a call's argument must be: counted as the server counts them, not
  * counted out past 2 code units each. */

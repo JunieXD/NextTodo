@@ -18,7 +18,7 @@ object ReminderCalendar {
     /** What the calendar reminds of at `at`, in ms; `key`, which it is. */
     class Event(val key: String, val at: Long, val title: String, val text: String)
 
-    private val OWN = OwnCalendar("NextTodo reminders", alerts = true)
+    private val OWN = OwnCalendar(OwnCalendar.REMINDERS, alerts = true)
 
     /** Which event is which is in what apps have for themselves on them, there with the event or not at all. */
     private val COLUMNS = arrayOf(Events._ID, Events.CUSTOM_APP_URI, Events.TITLE, Events.DESCRIPTION, Events.DTSTART)

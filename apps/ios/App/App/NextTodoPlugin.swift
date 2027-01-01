@@ -31,6 +31,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
+        "systemCalendars", "systemEvents",
         "log", "shareLog",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
@@ -465,6 +466,33 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
 
     private static func at(_ l: CLLocation) -> [String: Any] {
         ["at": ["latitude": l.coordinate.latitude, "longitude": l.coordinate.longitude]]
+    }
+
+    /// For a plugin: the system's calendars, `calendars`, none when the user doesn't allow it, which with `ask` they are asked
+    /// (docs/design/plugins/runtime.md#系统日历).
+    @objc func systemCalendars(_ call: CAPPluginCall) {
+        Task {
+            do {
+                call.resolve(try await SystemCalendars.allowed(asking: call.getBool("ask") == true) ? ["calendars": SystemCalendars.calendars()] : [:])
+            } catch {
+                call.reject(forUser(tr("reading_calendars"), error))
+            }
+        }
+    }
+
+    /// What is in `calendars` of the system's on the days from `from` to `to`, `events`: none when not allowed, or `gone`, one of
+    /// the calendars being there no more.
+    @objc func systemEvents(_ call: CAPPluginCall) {
+        Task {
+            do {
+                guard try await SystemCalendars.allowed(asking: false) else { return call.resolve() }
+                let calendars = call.getArray("calendars", String.self)!
+                guard let events = SystemCalendars.events(in: calendars, from: call.getString("from")!, to: call.getString("to")!) else { return call.resolve(["gone": true]) }
+                call.resolve(["events": events])
+            } catch {
+                call.reject(forUser(tr("reading_calendars"), error))
+            }
+        }
     }
 
     /// Shows `picker` for `call`, made on the main thread as UIKit wants: `picked` hears what the user picked, nil

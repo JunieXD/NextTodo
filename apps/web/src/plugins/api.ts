@@ -69,10 +69,10 @@ export interface Context {
   layout: "narrow" | "wide";
   /** What this device can do (docs/design/plugins/runtime.md#这台设备); all but `notify` since 1.2, `location` since 1.3, `record` since 1.8,
    * `fetch`, whether `nt.fetch` works here, since 1.10; `pin`, whether a card can be put on the home screen or the desktop from
-   * here, since 1.11.
+   * here, since 1.11; `calendar`, whether the system's calendars can be read here, since 1.12.
    * `notifyActions`, whether its notifications show their buttons; `notifyWindow`, whether one can open the main
    * window (`Notification.window`). */
-  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean; fetch: boolean; pin: boolean };
+  can: { notify: boolean; notifyActions: boolean; notifyWindow: boolean; paste: boolean; share: boolean; vibrate: boolean; keepAwake: boolean; location: boolean; record: boolean; fetch: boolean; pin: boolean; calendar: boolean };
   /** What swiping a task row left and right does on this device, `<nt-task swipe>` and `nt.ui.swipe` do; `null` where
    * none is set, or this plugin can't do it: without `write` all but `copy` and `more`, `star` with no “⭐” among the user's tags.
    * A `context` event as it changes. Since 1.5. */
@@ -344,6 +344,33 @@ export interface Events {
   "card.refresh": undefined;
 }
 
+/** A calendar of the system's on this device (docs/design/plugins/runtime.md#系统日历): the `account` it is of, where that isn't the
+ * device's alone. */
+export interface SystemCalendar {
+  id: string;
+  name: string;
+  account?: string;
+  /** `#rrggbb`. */
+  color?: string;
+}
+
+/** An event in one, each time of a repeating one by itself. */
+export interface SystemEvent {
+  /** The event's in its `calendar`, each time of a repeating one having the same. */
+  id: string;
+  /** Of a repeating one, which of its times this is: the same though this one is moved by itself. */
+  occurrence?: string;
+  calendar: string;
+  title: string;
+  /** The day and, unless it is all day, the time it starts and ends, by the clock NextTodo goes by; all day, `end` is its last day. */
+  start: { date: string; time?: string };
+  end: { date: string; time?: string };
+  location?: string;
+  description?: string;
+  /** How many minutes before its start, or the start of its day, the system reminds of it; after, less than 0. */
+  reminders?: number[];
+}
+
 /** A recording going on, `nt.device.record`. Since 1.8. */
 export interface Recording {
   /** The recording once it has ended, an audio file, M4A or, where the device records none, WebM: by `stop`, by the user, at its
@@ -543,6 +570,13 @@ export interface Nt {
      * allowed it, asked the first time; throws `forbidden` when they don't. NextTodo shows that the plugin records, with a button to
      * stop. Since 1.8. */
     record(options?: { seconds?: number }): Promise<Recording>;
+    /** The system's calendars on this device, but NextTodo's own; with `calendar`. Asks the user the first time; throws `forbidden`
+     * when they don't allow it. Since 1.12. */
+    calendars(): Promise<SystemCalendar[]>;
+    /** What is in `calendars`, by their ids, on the days from `from` to `to` (`YYYY-MM-DD`, both in, 500 days at most), the first to start
+     * first: but what is called off or the user said no to, and what NextTodo wrote there. With `calendar`, in the background too, where
+     * the user isn't asked: `forbidden` until they allowed it by `calendars`; `not_found` once one of the calendars is gone. Since 1.12. */
+    events(of: { calendars: string[]; from: string; to: string }): Promise<SystemEvent[]>;
     /** Its own data on this device alone, as `storage` is but kept here, up to 20 KB counted as `storage` counts: what
      * is of this device, a pane's width say. None again once its data starts anew: rolled back, or removed and installed
      * again, its data kept or not. */

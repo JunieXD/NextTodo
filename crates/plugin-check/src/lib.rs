@@ -567,6 +567,8 @@ fn unasked(m: &Manifest, html: &str) -> Vec<(&'static str, &'static str)> {
         ("nt.backup", "backup", !asked(Permission::Backup) && uses(html, "nt.backup(")),
         ("nt.device.location", "location", !asked(Permission::Location) && uses(html, "nt.device.location(")),
         ("nt.device.record", "microphone", !asked(Permission::Microphone) && uses(html, "nt.device.record(")),
+        ("nt.device.calendars", "calendar", !asked(Permission::Calendar) && uses(html, "nt.device.calendars(")),
+        ("nt.device.events", "calendar", !asked(Permission::Calendar) && uses(html, "nt.device.events(")),
         ("nt.auth.signIn", "network", !asked(Permission::Network) && uses(html, "nt.auth.signIn(")),
         ("nt.fetch", "network", !asked(Permission::Network) && uses(html, "nt.fetch(")),
     ]

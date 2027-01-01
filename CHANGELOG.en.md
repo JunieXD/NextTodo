@@ -24,6 +24,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Reminders that come at once share one card, a line each: tap one to deal with it alone, or all of them with "Got them all" and "Snooze all". So it is on Android and on computers, whose "Stack cards" setting is gone, no longer needed.
 
+#### Plugins
+
+- The plugin API goes up to 1.12: once the user allows it, a plugin can read what is in the Android or iPhone system's calendars.
+
 #### Appearance
 
 - On phones, swiping right across a page opens the sidebar.

@@ -24,8 +24,15 @@ pub struct Server(pub(crate) Mutex<Running>);
 pub(crate) struct Running {
     pub(crate) local: Option<Arc<Local>>,
     token: Option<String>,
-    /// Its port for other devices (docs/local/lan.md).
-    pub(crate) lan: crate::lan::Open,
+    /// Its port for other devices (docs/local/lan.md), once it has started.
+    pub(crate) lan: Option<crate::lan::Open>,
+}
+
+impl Running {
+    /// The server and its port for other devices.
+    pub(crate) fn hosting(&mut self) -> Option<(&Local, &mut crate::lan::Open)> {
+        self.local.as_deref().zip(self.lan.as_mut())
+    }
 }
 
 /// What the page needs to open the local user's data.
@@ -88,8 +95,9 @@ pub async fn start_local(app: AppHandle, server: State<'_, Server>, renew: bool)
     let mut running = server.0.lock().await;
     let running = &mut *running;
     if running.local.is_none() {
-        running.local = Some(Arc::new(Local::start(&dir(&app).map_err(|message| Failed { message, code: None })?).await?));
-        crate::lan::apply(&app, running).await;
+        let dir = dir(&app).map_err(|message| Failed { message, code: None })?;
+        let local = running.local.insert(Arc::new(Local::start(&dir).await?));
+        running.lan.insert(crate::lan::Open::new(dir)).start(&app, local).await;
     }
     let local = running.local.as_ref().expect("started");
     let token = match &running.token {

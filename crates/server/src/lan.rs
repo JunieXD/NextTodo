@@ -1,5 +1,7 @@
-//! Local mode's port for other devices, on the desktop (docs/local/lan.md): plain HTTP on every
-//! IPv4 interface, open to this computer, the local network and overlay networks alone.
+//! Local mode's port for other devices, in the desktop and Android apps (docs/local/lan.md): plain HTTP on every
+//! IPv4 interface, open to this device, the local network and overlay networks alone.
+
+mod host;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
@@ -22,13 +24,16 @@ use tower_http::compression::CompressionLayer;
 use crate::auth::Computer;
 use crate::error::ApiError;
 use crate::web_file;
-use crate::ws::Closing;
+use crate::ws::Port;
+
+pub use host::{Address, Host, HostState, Pairing, addresses};
 
 /// Listening, until closed.
 pub struct Lan {
     task: JoinHandle<()>,
     port: u16,
     computer: Computer,
+    sessions: watch::Receiver<Vec<String>>,
 }
 
 impl Lan {
@@ -40,6 +45,11 @@ impl Lan {
     /// (docs/local/lan.md#地址变了).
     pub fn computer(&self) -> &str {
         &self.computer.0
+    }
+
+    /// The sessions connected, once for each of their connections; its sender goes as this closes.
+    pub fn sessions(&self) -> watch::Receiver<Vec<String>> {
+        self.sessions.clone()
     }
 
     /// Stops listening, the connections it took closing too; once done, the port is free again.
@@ -91,7 +101,8 @@ pub async fn listen(port: u16, router: Router, files: WebFiles, computer: Comput
     // Sync connections are handed off as they upgrade, out of `connections`: they end as `open` goes.
     let (open, closing) = watch::channel(());
     let web = web.layer(axum::middleware::from_fn(crate::in_language)).layer(CompressionLayer::new());
-    let router = router.fallback_service(web).layer(Extension(Closing(closing))).layer(Extension(computer.clone()));
+    let (there, sessions) = watch::channel(Vec::new());
+    let router = router.fallback_service(web).layer(Extension(Port { closing, sessions: there })).layer(Extension(computer.clone()));
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await?;
     let port = listener.local_addr()?.port();
     let task = crate::spawn(async move {
@@ -120,7 +131,7 @@ pub async fn listen(port: u16, router: Router, files: WebFiles, computer: Comput
             while connections.try_join_next().is_some() {}
         }
     });
-    Ok(Lan { task, port, computer })
+    Ok(Lan { task, port, computer, sessions })
 }
 
 /// Whether a connection is from this computer, the local network or an overlay network such as

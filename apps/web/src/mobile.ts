@@ -93,6 +93,24 @@ export interface PlacedWidget {
 
 /** The app's own plugin, in `apps/android`, `apps/ios` and `apps/harmony`; iOS and HarmonyOS have what they need
  * only (docs/ios.md#结构, docs/harmonyos.md#和网页端的桥). */
+/** The port other devices connect to this one in local mode at, as the desktop and Android apps tell of it (`HostState` in
+ * crates/server/src/lan/host.rs): where they reach it, and why they can't. */
+export interface HostState {
+  on: boolean;
+  port: number;
+  addresses: string[];
+  problem: string | null;
+}
+export type HostChange = { on: boolean } | { port: number };
+
+/** A code to pair a device with (`Pairing` there), as a QR code too, its rows of modules, `1` dark. */
+export interface Pairing {
+  code: string;
+  until: number;
+  qr: string[];
+  addresses: string[];
+}
+
 export interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
@@ -263,6 +281,8 @@ export interface NextTodoPlugin {
   addListener(event: "moved", f: (e: { task: TaskId; occurrence?: Occurrence; date: string }) => void): Promise<PluginListenerHandle>;
   /** On Android, a reminder has just come that the system held back (`ReminderSettings.held`). */
   addListener(event: "reminderHeld", f: () => void): Promise<PluginListenerHandle>;
+  /** The port of `host` is open, closed or elsewhere now, by its notification or on another network. */
+  addListener(event: "host", f: () => void): Promise<PluginListenerHandle>;
   /** On Android, the app asks whether its page runs, for the page to answer `pong` (docs/android.md#停住的页面). */
   addListener(event: "ping", f: () => void): Promise<PluginListenerHandle>;
   pong(): Promise<void>;
@@ -282,7 +302,12 @@ export interface NextTodoPlugin {
   restart(): Promise<void>;
   /** Scans a QR code that starts with `prefix`: its `text`, nothing when the user went back. */
   scanQr(o: { prefix: string }): Promise<{ text?: string }>;
-  /** Looks on the local network for the computer with id `computer` for at most `ms`
+  /** The port other devices connect to this Android phone in local mode at, once `what` was done with it, if anything
+   * (docs/local/lan.md#手机当主机). */
+  host(o: { what?: HostChange }): Promise<HostState>;
+  /** A code to pair a device with. */
+  pairingCode(): Promise<Pairing>;
+  /** Looks on the local network for the computer or phone with id `computer` for at most `ms`
    * (docs/local/lan.md#地址变了): the `server` it is at, nothing when not found. */
   findComputer(o: { computer: string; ms: number }): Promise<{ server?: string }>;
   /** Whether connecting to `url` fails for the certificate the server shows: one not trusted, out of

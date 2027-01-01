@@ -29,6 +29,9 @@ object Channels {
     /** Those shown on the reminder card as well: a sound, no banner, as reminders (docs/android/reminders.md#弹窗提醒). */
     const val PLUGINS_QUIET = "plugins-quiet"
 
+    /** Other devices may connect to this phone (`HostService`): without a sound. */
+    const val HOST = "host"
+
     /** Made at every start, and as the language changes: the names follow the app, the user's settings stay. */
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -41,6 +44,7 @@ object Channels {
                 NotificationChannel(REFUSED, speaking.getString(R.string.channel_refused), NotificationManager.IMPORTANCE_DEFAULT),
                 NotificationChannel(PLUGINS, speaking.getString(R.string.channel_plugins), NotificationManager.IMPORTANCE_HIGH),
                 NotificationChannel(PLUGINS_QUIET, speaking.getString(R.string.channel_plugins_card), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(HOST, speaking.getString(R.string.hosting), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
             ),
         )
         dropPlugin(context, manager)

@@ -175,7 +175,7 @@
     <string name="old_webview_no_store">No app store here opens it: update the phone\'s system</string>
 
     <string name="scan_title">Connect by QR code</string>
-    <string name="scan_hint">Scan the QR code that “Add a device” shows on your computer</string>
+    <string name="scan_hint">Scan the QR code that “Add a device” shows on your computer or phone</string>
     <string name="camera_unavailable">Can\'t use the camera</string>
     <string name="camera_allow">Allow NextTodo to use the camera in the system settings</string>
     <string name="open_settings">Open settings</string>
@@ -219,6 +219,16 @@
     <string name="opening_local">Opening local mode</string>
     <string name="starting_local">Starting local mode</string>
     <string name="switching_local">Switching local mode</string>
+    <!-- Other devices connecting to this phone: the notification while they can, and what fails by these names. -->
+    <string name="hosting">Letting other devices connect</string>
+    <string name="making_code">Making a pairing code</string>
+    <string name="host_title">Other devices can connect</string>
+    <string name="host_offline">Not on a network</string>
+    <plurals name="host_connected">
+        <item quantity="one">%1$s · %2$d connected</item>
+        <item quantity="other">%1$s · %2$d connected</item>
+    </plurals>
+    <string name="host_stop">Stop</string>
     <string name="backing_up">Backing up</string>
     <string name="reading_backup">Reading the backup</string>
     <string name="restoring">Restoring</string>

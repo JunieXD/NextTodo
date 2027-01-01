@@ -65,7 +65,7 @@ impl ApiError {
 
     /// Signing in to a desktop in local mode is with a code from it (docs/local/lan.md#配对).
     pub fn pairing_needed() -> Self {
-        Self::new(StatusCode::CONFLICT, "pairing_needed", tr!("这是一台电脑上的 NextTodo，请用配对码连接"))
+        Self::new(StatusCode::CONFLICT, "pairing_needed", tr!("这是另一台设备上的 NextTodo，请用配对码连接"))
     }
 
     /// An attachment's file is not on the server: never uploaded, or cleared away unused. The client
@@ -106,11 +106,11 @@ impl ApiError {
         Self::new(StatusCode::TOO_MANY_REQUESTS, "too_many", message)
     }
 
-    /// GitHub isn't reached from where the server is, or, `on_device`, from the device whose app has it, a computer's
-    /// serving others too (docs/design/plugins/install.md): the app points to what helps.
+    /// GitHub isn't reached from where the server is, or, `on_device`, from the device whose app has it, which may
+    /// be serving others too (docs/design/plugins/install.md): the app points to what helps.
     pub fn github_unreachable(on_device: bool) -> Self {
         let message = if on_device && cfg!(feature = "lan") {
-            tr!("电脑无法连接 GitHub，请检查电脑的网络后重试")
+            tr!("数据所在的设备无法连接 GitHub，请检查它的网络后重试")
         } else if on_device {
             tr!("这台设备无法连接 GitHub，请检查网络后重试")
         } else {

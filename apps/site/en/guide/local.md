@@ -87,7 +87,7 @@ Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; l
 
 ## Let other devices connect {#lan}
 
-The computer apps (macOS, Windows, Linux) on their own device can let phones, another computer and browsers on the same local network connect: no server or drive, and changes sync in real time. With a mesh network like Tailscale or ZeroTier, they can connect from outside the Wi-Fi too. The computer is their server: while it's off or offline, the others keep working offline, catching up when they reach it.
+The computer apps (macOS, Windows, Linux) and the Android app, used on their own device, can let phones, computers and browsers on the same local network connect: no server or drive, and changes sync in real time. With a mesh network like Tailscale or ZeroTier, they can connect from outside the Wi-Fi too. This device is their host: while it's off or offline, the others keep working offline, catching up when they reach it. Without a computer, or just to use NextTodo in the browser of one at work, [use the phone as the host](#lan-phone).
 
 <img class="light-only" src="../../../../docs/images/en/steps-lan-light.svg" width="400" alt="Three steps: on the computer, turn on Let other devices connect in Settings → Local mode; click Add a device for a QR code and a pairing code; on the phone's sign-in page, tap Connect by QR code and scan it">
 <img class="dark-only" src="../../../../docs/images/en/steps-lan-dark.svg" width="400" alt="Three steps: on the computer, turn on Let other devices connect in Settings → Local mode; click Add a device for a QR code and a pairing code; on the phone's sign-in page, tap Connect by QR code and scan it">
@@ -110,11 +110,25 @@ If the phone is already used on its own, first tap "Use a server instead" in "Se
 
 A browser on the same network can open the computer's address and use the web version with a pairing code.
 
+### A phone as the host {#lan-phone}
+
+An Android phone used on its own has this switch too, and the computer needs no app:
+
+1. On the phone, open "Settings → Local mode", turn on "Let other devices connect" and allow notifications.
+2. Tap "Add a device" for the address and a pairing code.
+3. On a computer on the same network, open the address (like `http://192.168.1.23:7878`) in a browser and enter the pairing code: it's the full web version, with the phone's data. Without a Wi-Fi in common, connect the computer to the phone's own hotspot.
+
+Apps on other phones and computers can connect too: scan the QR code on the phone from the sign-in page, or tap "Pairing code" and fill in the phone's address and the pairing code.
+
+While it's on, a notification shows the address and how many are connected; tap "Stop" to turn it off. When the phone has been locked for a long time, the system may pause connections: the computer keeps working, and catches up once the phone's screen is on. If it drops often, lift the phone's battery limits, see [what each brand calls them](./faq#background).
+
+iPhones and HarmonyOS phones can't be the host, but can connect to one.
+
 ### Once connected
 
 - As with a server: changes sync in real time, offline changes catch up when online, and AI uses each device's own setup.
-- It's just you, without shared folders; backup and restore are done on the computer.
-- When the computer's address changes (the router hands out another, or it joins another network), the phone apps find it on the local network by themselves, with no new pairing; over a mesh network like Tailscale they can't. Browsers and other computers pair again at the new address.
+- It's just you, without shared folders; backup and restore are done on the host.
+- When the host's address changes (the router hands out another, or it joins another network), the phone apps find it on the local network by themselves, with no new pairing; over a mesh network like Tailscale they can't. Browsers and computers pair again at the new address.
 - Connected devices are listed under "Connected devices"; "Sign out" disconnects one, which must pair again to come back. Turning off "Let other devices connect" disconnects them all; turned on again, they need no new pairing.
 - Turn it on only on networks you trust: the connection isn't encrypted, so anyone on the network who can see its traffic can see the data. Connections from the internet are refused.
 

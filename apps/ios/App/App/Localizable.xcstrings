@@ -546,13 +546,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan the QR code that “Add a device” shows on your computer"
+            "value": "Scan the QR code that “Add a device” shows on your computer or phone"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "扫描电脑上“添加设备”显示的二维码"
+            "value": "扫描电脑或手机上“添加设备”显示的二维码"
           }
         }
       }

@@ -26,8 +26,6 @@ nexttodo-server = { path = "../../../crates/server", default-features = false, f
 open = "5.4.5"
 # The attachment's name, URL-encoded in a header with its file (src/attachments.rs).
 percent-encoding = "2.3.2"
-# The link to pair a device with, as a QR code (src/lan.rs).
-qrcode = { version = "0.15.0", default-features = false }
 # The TLS crypto the updater's downloads need: its client brings none (src/updates.rs). And the
 # certificate the server's requests failed for (src/certificate.rs).
 rustls = { version = "0.23.46", default-features = false, features = ["ring"] }

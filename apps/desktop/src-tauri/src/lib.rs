@@ -13,7 +13,6 @@ mod cli;
 mod clipboard;
 mod dirs;
 mod frame;
-mod kept;
 mod lan;
 mod language;
 mod local;
@@ -49,6 +48,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 
 use nexttodo_core::tr;
+use nexttodo_server::kept;
 #[cfg(target_os = "macos")]
 use tauri::ActivationPolicy;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -715,8 +715,10 @@ pub fn run() {
             RunEvent::ExitRequested { api, .. } => updates::finish(app, &api),
             // Unless something else has the server just then, which a goodbye is not worth waiting for.
             RunEvent::Exit => {
-                if let Ok(mut running) = app.state::<local::Server>().0.try_lock() {
-                    running.lan.withdraw();
+                if let Ok(mut running) = app.state::<local::Server>().0.try_lock()
+                    && let Some(lan) = &mut running.lan
+                {
+                    lan.withdraw();
                 }
             }
             _ => {}

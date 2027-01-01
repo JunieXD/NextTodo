@@ -150,7 +150,7 @@
     <string name="old_webview_no_store">没有可打开它的应用商店，请更新手机系统</string>
 
     <string name="scan_title">扫码连接</string>
-    <string name="scan_hint">扫描电脑上“添加设备”显示的二维码</string>
+    <string name="scan_hint">扫描电脑或手机上“添加设备”显示的二维码</string>
     <string name="camera_unavailable">无法使用相机</string>
     <string name="camera_allow">请在系统设置中允许 NextTodo 使用相机</string>
     <string name="open_settings">打开设置</string>
@@ -193,6 +193,15 @@
     <string name="opening_local">打开本机模式</string>
     <string name="starting_local">启动本机模式</string>
     <string name="switching_local">切换本机模式</string>
+    <!-- Other devices connecting to this phone: the notification while they can, and what fails by these names. -->
+    <string name="hosting">让其他设备连接</string>
+    <string name="making_code">生成配对码</string>
+    <string name="host_title">正在让其他设备连接</string>
+    <string name="host_offline">未连接网络</string>
+    <plurals name="host_connected">
+        <item quantity="other">%1$s · 已连接 %2$d 台</item>
+    </plurals>
+    <string name="host_stop">停止</string>
     <string name="backing_up">备份</string>
     <string name="reading_backup">读取备份</string>
     <string name="restoring">恢复</string>

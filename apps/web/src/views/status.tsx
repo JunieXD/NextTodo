@@ -40,8 +40,8 @@ export function useUnsent(): { text: string; warn: boolean } | null {
     const port = blockedPort(serverUrl() ?? "");
     if (port) return told(tr("浏览器内核禁止连接端口 {{port}}，请将服务器改用其他端口后重新登录。", { port }), true);
     if (barred) return told(tr("服务器可以访问，但同步连接无法建立，请检查反向代理是否已开启 WebSocket。"), true);
-    // Away from the computer is where a phone often is.
-    if (user.local) return told(tr("无法连接电脑（{{host}}），请打开电脑上的 NextTodo，并确认在同一网络。", { host: (serverUrl() || location.origin).replace(/^https?:\/\//, "") }), false);
+    // Away from the device it connects to is where a phone often is.
+    if (user.local) return told(tr("无法连接主机（{{host}}），请打开主机上的 NextTodo，并确认在同一网络。", { host: (serverUrl() || location.origin).replace(/^https?:\/\//, "") }), false);
     if (!navigator.onLine) return { text: pending ? tr("离线，{{count}} 项改动待同步", { count: pending }) : tr("离线"), warn: false };
     return { text: pending ? tr("无法连接服务器，{{count}} 项改动待同步", { count: pending }) : tr("无法连接服务器"), warn: false };
   }

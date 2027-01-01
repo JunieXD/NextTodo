@@ -169,7 +169,7 @@ export async function heardFrom() {
 /** Why the app won't open the server's data, in a sentence. */
 export const tooOldText = (version: string, computer: boolean) =>
   computer
-    ? tr("电脑上的 NextTodo 版本过旧（{{version}}），这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER })
+    ? tr("主机上的 NextTodo 版本过旧（{{version}}），这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER })
     : tr("服务器版本过旧（{{version}}），App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER });
 
 /** Upgrading from the settings, as the server tells it, and after the switch as far as this side

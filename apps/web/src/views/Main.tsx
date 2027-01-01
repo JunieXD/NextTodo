@@ -211,7 +211,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         if (m.ops.every((op) => op.op === "device.set" || (op.op === "reminder.handle" && !op.asked))) return;
         if (unshared) return snack(tr("“{{folder}}”已不再共享，这些改动未保存", { folder: unshared }));
         if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
-        if (session.user.local) snack(tr("电脑上的 NextTodo 版本较旧，无法保存，请更新电脑上的 NextTodo"));
+        if (session.user.local) snack(tr("主机上的 NextTodo 版本较旧，无法保存，请更新主机上的 NextTodo"));
         else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
         else snack(tr("服务器版本较旧，无法保存，请联系管理员升级服务器"));
       },
@@ -363,7 +363,7 @@ function ServerVersions({ admin, computer }: { admin: boolean; computer: boolean
     const latest = versions.latest;
     if (admin && latest && newer(latest, versions.server)) tell(SERVER_TOLD, latest, tr("服务器可升级到 {{latest}}", { latest }));
     const older = computer
-      ? tr("电脑上的 NextTodo 比这台设备旧，部分改动可能无法保存，请更新电脑上的 NextTodo")
+      ? tr("主机上的 NextTodo 比这台设备旧，部分改动可能无法保存，请更新主机上的 NextTodo")
       : tr("服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器");
     if (!admin && newer(import.meta.env.WEB_VERSION, versions.server)) tell(OLDER_TOLD, versions.server, older);
   }, [versions, admin, computer, snack, navigate]);

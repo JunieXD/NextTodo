@@ -1,4 +1,4 @@
-//! The small files the app keeps for itself, its settings and where its windows are: each written whole or not at all, and one that
+//! The small files an app keeps for itself, its settings and where its windows are: each written whole or not at all, and one that
 //! can't be read set aside, rather than in the way for good.
 
 use std::fs::{self, File};
@@ -68,17 +68,18 @@ mod tests {
 
     #[test]
     fn one_that_cant_be_made_out_is_set_aside_and_starts_over() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("made/settings.json");
+        let dir = std::env::temp_dir().join(format!("nexttodo-kept-{}", uuid::Uuid::now_v7()));
+        let file = dir.join("made/settings.json");
         assert_eq!(json::<Vec<u8>>(&file).unwrap(), None);
         put_json(&file, &[1, 2]).unwrap();
         assert_eq!(json(&file).unwrap(), Some(vec![1, 2]));
         // As a power cut leaves it.
         fs::write(&file, [0; 5]).unwrap();
         assert_eq!(json::<Vec<u8>>(&file).unwrap(), None);
-        assert_eq!(fs::read(dir.path().join("made/settings.json.broken")).unwrap(), [0; 5]);
+        assert_eq!(fs::read(dir.join("made/settings.json.broken")).unwrap(), [0; 5]);
         put_json(&file, &[3]).unwrap();
         assert_eq!(json(&file).unwrap(), Some(vec![3]));
-        assert!(!dir.path().join("made/settings.json.part").exists());
+        assert!(!dir.join("made/settings.json.part").exists());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

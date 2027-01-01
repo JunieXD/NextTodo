@@ -150,7 +150,7 @@ export function Login({
       return signIn("pair", scanned);
     }
     setForm({ ...form, server: servers[0] ?? "", code });
-    setError({ message: tr("无法连接这台电脑，请确认手机和电脑在同一网络，且电脑的防火墙允许 NextTodo"), field: "server" });
+    setError({ message: tr("无法连接那台设备，请确认两台设备在同一网络；那台是电脑时，防火墙须允许 NextTodo"), field: "server" });
     setBusy(false);
   };
 
@@ -203,7 +203,7 @@ export function Login({
         {mode === "setup" ? (
           <p className="login-setup">{tr("服务器尚无账号，请先创建管理员。")}</p>
         ) : paired ? (
-          <p className="login-setup">{tr("这是一台电脑上的 NextTodo，用它显示的配对码连接。")}</p>
+          <p className="login-setup">{tr("这是另一台设备上的 NextTodo，用它显示的配对码连接。")}</p>
         ) : (
           <Seg
             label={tr("方式")}
@@ -230,7 +230,7 @@ export function Login({
               {tr("在服务端的日志中，")}<Help to="server#account">{tr("如何查看")}</Help>
             </>,
           )}
-        {mode === "pair" && field("code", tr("配对码"), { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, tr("在电脑的“设置 → 本机模式 → 添加设备”中"))}
+        {mode === "pair" && field("code", tr("配对码"), { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, tr("在那台设备的“设置 → 本机模式 → 添加设备”中"))}
         {mode !== "pair" && field("username", tr("用户名"), { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : tr("字母、数字和下划线，3–32 位"))}
         {mode !== "login" && mode !== "pair" && field("display_name", tr("显示名"), { autoComplete: "nickname" }, tr("向他人显示的名称"))}
         {mode !== "pair" && field("password", tr("密码"), { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" })}
@@ -399,10 +399,10 @@ export function OldServerPage({
     <div className="login" data-tauri-drag-region="deep">
       <div className="login-card">
         <Brand />
-        <p className="form-error">{computer ? tr("电脑上的 NextTodo 版本过旧") : tr("服务器版本过旧")}</p>
+        <p className="form-error">{computer ? tr("主机上的 NextTodo 版本过旧") : tr("服务器版本过旧")}</p>
         <p className="login-setup">
           {computer
-            ? sentences([tr("电脑上是 {{version}}，这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), tr("请先更新电脑上的 NextTodo。")])
+            ? sentences([tr("主机上是 {{version}}，这台设备需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), tr("请先更新主机上的 NextTodo。")])
             : sentences([tr("服务器是 {{version}}，App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), admin ? tr("请先升级服务器。") : tr("请联系管理员升级服务器。")])}
         </p>
         <button className="filled-btn" disabled={busy} onClick={run(onRetry)}>

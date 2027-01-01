@@ -45,7 +45,7 @@
 	<key>NSCalendarsUsageDescription</key>
 	<string>Lets plugins read your calendars, such as Calendar import showing their events here</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer</string>
+	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer or phone</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>

@@ -521,7 +521,7 @@ pub async fn pair(State(st): State<AppState>, headers: HeaderMap, Json(req): Jso
     }
     let now = st.clock.now();
     if !st.pairing.redeem(&req.code, now) {
-        return Err(ApiError::invalid(tr!("配对码错误或已过期，请在电脑上重新添加设备"), Some("code".into())));
+        return Err(ApiError::invalid(tr!("配对码错误或已过期，请在那台设备上重新添加"), Some("code".into())));
     }
     let (device, origin) = (String::from(req.device), page_origin(&headers));
     let session = st

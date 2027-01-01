@@ -87,8 +87,8 @@ export function About() {
           <div className="row">
             <div className="row-inner">
               <span className="folder-main">
-                <span>{user.local ? tr("电脑上的版本") : tr("服务器版本")}</span>
-                <span className="folder-sub full">{user.local ? tr("比这台设备旧，请更新电脑上的 NextTodo") : tr("比 App 旧，请联系管理员升级服务器")}</span>
+                <span>{user.local ? tr("主机上的版本") : tr("服务器版本")}</span>
+                <span className="folder-sub full">{user.local ? tr("比这台设备旧，请更新主机上的 NextTodo") : tr("比 App 旧，请联系管理员升级服务器")}</span>
               </span>
               <span className="row-value">{server.server}</span>
             </div>

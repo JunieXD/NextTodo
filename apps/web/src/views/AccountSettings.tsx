@@ -137,7 +137,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
           </>
         )}
       </div>
-      {user.local && <p className="group-note">{tr("这台设备连接的是电脑上的 NextTodo，备份和恢复在那台电脑上进行。")}</p>}
+      {user.local && <p className="group-note">{tr("这台设备连接的是主机上的 NextTodo，备份和恢复在主机上进行。")}</p>}
       <h2 className="group-title">{tr("已登录的设备")}</h2>
       <div className="group">
         {sessions?.map((t) => {

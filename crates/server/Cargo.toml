@@ -20,8 +20,8 @@ mail = ["dep:futures-util", "jiff/tzdb-bundle-always", "dep:lettre", "dep:tokio-
 # Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs), whose today is worked out here when the
 # user has a time zone fixed (src/tools/mod.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls", "jiff/tzdb-bundle-always"]
-# Local mode's port for other devices, on the desktop (src/lan.rs).
-lan = ["dep:hyper-util"]
+# Local mode's port for other devices, in the desktop and Android apps (src/lan.rs), and the small files they keep (src/kept.rs).
+lan = ["dep:hyper-util", "dep:qrcode"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -47,6 +47,8 @@ lettre = { version = "0.11.25", default-features = false, features = ["builder",
 # The server's archives from the release's mirror, checked against the update key (src/upgrade.rs).
 minisign-verify = "0.3.0"
 nexttodo-core = { path = "../core", features = ["sql"] }
+# The link to pair by, to scan (src/lan/host.rs).
+qrcode = { version = "0.15.0", default-features = false, optional = true }
 # Plugins' packages, read and kept as they are installed.
 nexttodo-plugin-check = { path = "../plugin-check" }
 rand = "0.10.3"

@@ -27,7 +27,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
-#[cfg(not(target_family = "wasm"))]
 use tokio::sync::watch;
 use ts_rs::TS;
 
@@ -216,14 +215,37 @@ impl<F: FnMut(String)> Link for Page<F> {
 pub async fn serve_page(st: AppState, mut page: Page<impl FnMut(String)>, secret: Option<String>) {
     // The page asks for its own language, which this process speaks.
     let language = i18n::speaking();
-    let Ok(()) = i18n::answering(language, connection(st, &mut page, secret, Some(language))).await;
+    let Ok(()) = i18n::answering(language, connection(st, &mut page, secret, Some(language), None)).await;
 }
 
-/// Ends the sync connections that came in through a port as it closes: the one other devices connect
-/// to local mode at (docs/local/lan.md). Its sender goes with the port.
+/// The port other devices connect to local mode at (docs/local/lan.md), with a sync connection that came in through it.
 #[cfg(not(target_family = "wasm"))]
 #[derive(Clone)]
-pub struct Closing(pub watch::Receiver<()>);
+pub struct Port {
+    /// Its sender goes with the port, and the connection then ends.
+    pub closing: watch::Receiver<()>,
+    /// The sessions connected, once for each connection.
+    pub sessions: watch::Sender<Vec<String>>,
+}
+
+/// A connection counted in `Port::sessions`, for as long as it is there.
+struct Counted(watch::Sender<Vec<String>>, String);
+
+impl Counted {
+    fn new(sessions: watch::Sender<Vec<String>>, session: String) -> Counted {
+        sessions.send_modify(|all| all.push(session.clone()));
+        Counted(sessions, session)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.0.send_modify(|all| {
+            let at = all.iter().position(|s| *s == self.1).expect("counted as it came");
+            all.swap_remove(at);
+        });
+    }
+}
 
 /// The query of `/sync`: the interface's language, which a page can't put in the headers.
 #[cfg(not(target_family = "wasm"))]
@@ -238,7 +260,7 @@ pub async fn sync(
     State(st): State<AppState>,
     headers: HeaderMap,
     Query(opening): Query<Opening>,
-    closing: Option<Extension<Closing>>,
+    port: Option<Extension<Port>>,
 ) -> Result<Response, ApiError> {
     // Browsers send the session cookie with a WebSocket opened by any page of the same site, so it
     // only counts from this server's own page: the one it signed in from, which a reverse proxy can't
@@ -256,7 +278,8 @@ pub async fn sync(
         );
         presented = None;
     }
-    let mut closing = closing.map(|Extension(Closing(closing))| closing);
+    let port = port.map(|Extension(port)| port);
+    let (mut closing, sessions) = port.map(|port| (port.closing, port.sessions)).unzip();
     let asked = opening.language.map(|code| i18n::language(&code).unwrap_or(Language::En)).or_else(|| auth::asked(&headers));
     let language = auth::language_of(None, asked, None);
     Ok(ws.max_message_size(MAX_MESSAGE).on_upgrade(move |mut socket| async move {
@@ -265,7 +288,7 @@ pub async fn sync(
         let ended = tokio::select! {
             biased;
             () = closed(&mut closing) => Ok(()),
-            ended = i18n::answering(language, connection(st, &mut socket, presented, asked)) => ended,
+            ended = i18n::answering(language, connection(st, &mut socket, presented, asked, sessions)) => ended,
         };
         if let Err(e) = ended {
             tracing::debug!(error = %e, "sync connection ended");
@@ -307,7 +330,13 @@ async fn fail<L: Link>(link: &mut L, e: ApiError) -> Result<(), L::Error> {
     link.send(Said::Close).await
 }
 
-async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<String>, asked: Option<Language>) -> Result<(), L::Error> {
+async fn connection<L: Link>(
+    st: AppState,
+    link: &mut L,
+    presented: Option<String>,
+    asked: Option<Language>,
+    sessions: Option<watch::Sender<Vec<String>>>,
+) -> Result<(), L::Error> {
     let hello = match rt::timeout(HELLO_TIMEOUT, link.recv()).await {
         Ok(Some(Ok(Heard::Text(text)))) => serde_json::from_str::<ClientMessage>(&text).ok(),
         _ => return Ok(()),
@@ -323,6 +352,7 @@ async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<Strin
         Ok(_) => return fail(link, ApiError::unauthenticated(tr!("本机已切换账号，请重新登录"))).await,
         Err(e) => return fail(link, e).await,
     };
+    let _counted = sessions.map(|all| Counted::new(all, auth.token_id.clone()));
     // Subscribed before the first read, so nothing committed in between is missed.
     let mut hub = st.hub.subscribe();
     let mut sent = since;

@@ -17,7 +17,7 @@ import { SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
 import { ChannelPage } from "./Channels";
 import { IcalSettings } from "./ical";
-import { LanIcalSettings } from "./lan";
+import { LanIcalSettings, hosts } from "./lan";
 import { RemindSettings } from "./RemindSettings";
 import { useDriveSync, useSyncLine } from "./DriveSync";
 import { LockPage } from "./Lock";
@@ -155,7 +155,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     widget: () => <WidgetSettings />,
     system: () => (
       <>
-        {builtInHere(board, "ical") && (!local.inLocalMode() ? <IcalSettings base={serverUrl() || location.origin} /> : app === "desktop" ? <LanIcalSettings /> : <IcalSettings base={null} />)}
+        {builtInHere(board, "ical") && (!local.inLocalMode() ? <IcalSettings base={serverUrl() || location.origin} /> : hosts ? <LanIcalSettings /> : <IcalSettings base={null} />)}
         {app === "android" || app === "harmony" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),

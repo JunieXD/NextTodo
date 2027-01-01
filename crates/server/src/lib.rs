@@ -20,6 +20,8 @@ pub mod github;
 mod hooks;
 pub mod ical;
 #[cfg(feature = "lan")]
+pub mod kept;
+#[cfg(feature = "lan")]
 pub mod lan;
 pub mod local;
 pub mod log;

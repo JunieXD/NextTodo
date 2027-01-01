@@ -54,7 +54,7 @@ mkdir "$tmp/random"
 
 rust() {
   cargo fmt --check
-  # With the server's features too, which only the desktop app turns on.
+  # With the server's features too, which only the desktop and Android apps turn on.
   cargo clippy --locked --all-features --all-targets -- -D warnings
   # And each crate that ships as it is built on its own (deploy/build.sh, apps/desktop/cli.sh, the
   # phones' builds), where code that only a feature uses is left out with it.

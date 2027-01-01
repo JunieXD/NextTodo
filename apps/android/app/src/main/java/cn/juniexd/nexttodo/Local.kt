@@ -104,7 +104,21 @@ object Local {
         val edit = Server.prefs(context).edit()
         if (on) edit.putString(MODE, LOCAL) else Server.keep(edit.remove(MODE).remove(EPOCH), null)
         if (!edit.commit()) throw UserError(Language.speaking(context).getString(R.string.local_not_switched))
+        if (!on) Hosting.stop(context)
     }
+
+    /** Does `what`, as JSON, with the port for other devices, `found` being this phone's addresses, or only looks: how it is now
+     * (`host` in crates/android). */
+    fun host(context: Context, what: String, found: String) = JSONObject(server(context).host(dir(context), context.applicationInfo.sourceDir, what, found))
+
+    /** Closes that port, the switch as it is: it opens again with its service. */
+    fun closeHost(context: Context) = server(context).closeHost()
+
+    /** A code to pair a device with, at this phone's addresses `found`. */
+    fun pairing(context: Context, found: String) = JSONObject(server(context).pairing(found))
+
+    /** How many devices are connected, once it is no longer `seen`; -1 once the port is closed. */
+    fun connected(context: Context, seen: Int) = server(context).connected(seen)
 
     fun backup(context: Context, to: File) = server(context).backup(to.path)
 
@@ -143,6 +157,14 @@ private object LocalServer {
     @JvmStatic external fun commit(dir: String)
 
     @JvmStatic external fun fileName(name: String): String
+
+    @JvmStatic external fun host(dir: String, apk: String, what: String, found: String): String
+
+    @JvmStatic external fun closeHost()
+
+    @JvmStatic external fun pairing(found: String): String
+
+    @JvmStatic external fun connected(seen: Int): Int
 
     @JvmStatic external fun speak(language: String)
 }

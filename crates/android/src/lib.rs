@@ -2,7 +2,10 @@
 //! `cn.juniexd.nexttodo.LocalServer`. An error reaches Kotlin as a `UserError` with the message for the
 //! user.
 
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, Once};
 use std::time::Duration;
 
@@ -15,10 +18,13 @@ use nexttodo_core::model::FileName;
 use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
+use nexttodo_server::lan::{self, Address, Host, WebFiles};
 use nexttodo_server::local::{Local, StartError};
 use nexttodo_server::log_file;
+use serde::Deserialize;
 use serde_json::json;
 use tracing_subscriber::layer::SubscriberExt;
+use zip::ZipArchive;
 
 /// Runs the server's tasks for as long as the process does.
 static RUNTIME: LazyLock<tokio::runtime::Runtime> =
@@ -177,6 +183,126 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_speak<'a>(env: EnvUn
     run(env, &tr!("设置语言"), |env| {
         i18n::speak(i18n::language(&language.try_to_string(env)?).expect("a language the app has words in"));
         Ok(())
+    })
+}
+
+/// The port for other devices (docs/local/lan.md#手机当主机), once it is asked for.
+static HOST: Mutex<Option<Host>> = Mutex::new(None);
+
+/// What is to be done with it, if anything.
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Hosting {
+    /// Opened, if it is to be and isn't.
+    Start,
+    Look,
+    On(bool),
+    Port(u16),
+}
+
+/// The web app's files, as Capacitor has them in the APK at `apk`.
+fn web_files(apk: &Path) -> anyhow::Result<WebFiles> {
+    let apk = Mutex::new(ZipArchive::new(File::open(apk)?)?);
+    Ok(Arc::new(move |path| {
+        let mut apk = apk.lock().expect("the APK's lock");
+        let mut bytes = Vec::new();
+        apk.by_name(&format!("assets/public{path}")).ok()?.read_to_end(&mut bytes).ok()?;
+        Some((bytes, mime_guess::from_path(path).first_or_octet_stream().to_string()))
+    }))
+}
+
+/// Where other devices reach `host`, of this phone's addresses `found`, `Address`es as JSON.
+fn addresses(host: &Host, found: &str) -> anyhow::Result<Vec<String>> {
+    let found: Vec<Address> = serde_json::from_str(found)?;
+    Ok(host.lan().map(|open| lan::addresses(found, open.port())).unwrap_or_default())
+}
+
+/// Does what `what` says, `Hosting` as JSON, with the port for other devices, for the data in `dir`, with the web app in the APK at
+/// `apk`: how it is now, `HostState`, and while it is open, `open`, the port and this phone's id, for the network to be told of it.
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_host<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    dir: JString<'a>,
+    apk: JString<'a>,
+    what: JString<'a>,
+    found: JString<'a>,
+) -> JString<'a> {
+    run(env, &tr!("让其他设备连接"), |env| {
+        let (dir, apk) = (path(env, &dir)?, path(env, &apk)?);
+        let what: Hosting = serde_json::from_str(&what.try_to_string(env)?)?;
+        let found = found.try_to_string(env)?;
+        let state = running(|local| {
+            let mut host = HOST.lock().expect("the host's lock");
+            let host = host.get_or_insert_with(|| Host::new(dir));
+            RUNTIME.block_on(async {
+                match what {
+                    Hosting::Start if host.lan().is_none() => _ = host.apply(local, &web_files(&apk)?).await,
+                    Hosting::Start | Hosting::Look => {}
+                    Hosting::On(on) => host.switch(on, local, &web_files(&apk)?).await.map_err(Said::new)?,
+                    Hosting::Port(port) => host.set_port(port, local, &web_files(&apk)?).await.map_err(Said::new)?,
+                }
+                anyhow::Ok(())
+            })?;
+            let mut state = serde_json::to_value(host.state(addresses(host, &found)?, None).map_err(Said::new)?)?;
+            state["open"] = json!(host.lan().map(|lan| json!({ "port": lan.port(), "computer": lan.computer() })));
+            Ok(state)
+        })?;
+        Ok(JString::from_str(env, state.to_string())?)
+    })
+}
+
+/// Closes the port for other devices, if it is open, the switch as it is: its service is gone.
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_closeHost<'a>(env: EnvUnowned<'a>, _: JClass<'a>) {
+    run(env, &tr!("让其他设备连接"), |_| {
+        if let Some(host) = HOST.lock().expect("the host's lock").as_mut() {
+            RUNTIME.block_on(host.close());
+        }
+        Ok(())
+    })
+}
+
+/// A code to pair a device with, at this phone's addresses `found`, as `host` takes them: `Pairing` as JSON.
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_pairing<'a>(
+    env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    found: JString<'a>,
+) -> JString<'a> {
+    run(env, &tr!("生成配对码"), |env| {
+        let found = found.try_to_string(env)?;
+        let pairing = running(|local| {
+            let host = HOST.lock().expect("the host's lock");
+            let host = host.as_ref().said(|| tr!("请先打开“让其他设备连接”"))?;
+            Ok(host.pairing(local, addresses(host, &found)?).map_err(Said::new)?)
+        })?;
+        Ok(JString::from_str(env, serde_json::to_string(&pairing)?)?)
+    })
+}
+
+/// How many devices are connected, once it is no longer `seen`; -1 once the port is closed.
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_connected<'a>(env: EnvUnowned<'a>, _: JClass<'a>, seen: i32) -> i32 {
+    run(env, &tr!("让其他设备连接"), |_| {
+        // Not held as it waits.
+        let sessions = HOST.lock().expect("the host's lock").as_ref().and_then(|host| Some(host.lan()?.sessions()));
+        let Some(mut sessions) = sessions else { return Ok(-1) };
+        Ok(RUNTIME.block_on(async {
+            loop {
+                let there = i32::try_from(sessions.borrow_and_update().iter().collect::<HashSet<_>>().len()).expect("a few");
+                if there != seen {
+                    return there;
+                }
+                if sessions.changed().await.is_err() {
+                    return -1;
+                }
+            }
+        }))
     })
 }
 

@@ -4,6 +4,12 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ## Unreleased
 
+### New features
+
+#### Accounts and sync
+
+- An Android phone can let other devices connect too: turn it on in "Settings → Local mode", open the phone's address in a computer's browser and enter the pairing code for the full web version, the data staying on the phone, with no server or cloud drive; apps on other phones and computers can connect as well.
+
 ### Improvements
 
 #### Tasks

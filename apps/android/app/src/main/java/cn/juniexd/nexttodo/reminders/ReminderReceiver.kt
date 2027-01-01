@@ -6,6 +6,7 @@ import android.content.Intent
 import android.widget.Toast
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
+import cn.juniexd.nexttodo.Hosting
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.RunLog
@@ -27,6 +28,7 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             ALARM, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 RunLog.say("woken by ${intent.action?.substringAfterLast('.')}")
+                Hosting.resume(context)
                 if (intent.action == Intent.ACTION_BOOT_COMPLETED) Reminders.started(context)
                 // On the screen, the app hands them over as they change.
                 val asking = Reminders.asking(context)

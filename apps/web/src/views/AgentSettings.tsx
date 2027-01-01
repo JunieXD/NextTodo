@@ -33,7 +33,7 @@ export function Agent() {
       <h2 className="group-title">{tr("接入 agent")}</h2>
       {/* Its guide sends the agent to local mode on the computer it runs on (docs/design/agent-setup.md#那句话). */}
       {user.local && !local.inLocalMode() ? (
-        <p className="group-note">{tr("这台设备连接的是电脑上的 NextTodo，接入 agent 在那台电脑上进行。")}</p>
+        <p className="group-note">{tr("这台设备连接的是主机上的 NextTodo。主机是电脑时，在主机上接入 agent。")}</p>
       ) : (
         <div className="group">
           <Action label={tr("复制接入指令")} onClick={() => void connect()} />

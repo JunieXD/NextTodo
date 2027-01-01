@@ -168,6 +168,7 @@ class AppActivity : BridgeActivity() {
         super.onStart()
         visible = true
         RunLog.say("app in front")
+        thread { Hosting.resume(applicationContext) }
     }
 
     override fun onPause() {

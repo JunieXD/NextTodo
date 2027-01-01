@@ -7,10 +7,10 @@ import android.net.wifi.WifiManager
 import android.os.Handler
 import android.os.Looper
 
-/** Finding on the local network the computer this app is paired with, when its address has changed
+/** Finding on the local network the computer or phone this app is paired with, when its address has changed
  * (docs/local/lan.md#地址变了): it announces a service named by its id. */
 object Computers {
-    private const val SERVICE = "_nexttodo._tcp"
+    const val SERVICE = "_nexttodo._tcp"
 
     /** Looks for `computer` for at most `ms`, answering `done` once on the main thread: where it is,
      * `http://<ip>:<port>`, or null. */

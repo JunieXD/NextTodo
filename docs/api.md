@@ -19,7 +19,7 @@
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/version` | 不用登录：服务端的版本 `{version}`，如 `0.1.640`。App 用它判断服务器和[电脑](local/lan.md)的版本；没有它的旧服务器，从它分发的桌面更新（`/app/desktop.json`）读 |
-| GET | `/auth/setup` | 不用登录：`{needed, pairing, computer?}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑时为 true，登录用配对码；经电脑给其他设备的端口问时另有 `computer`，电脑的编号，见[地址变了](local/lan.md#地址变了) |
+| GET | `/auth/setup` | 不用登录：`{needed, pairing, computer?}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑或手机时为 true，登录用配对码；经它给其他设备的端口问时另有 `computer`，它的编号，见[地址变了](local/lan.md#地址变了) |
 | POST | `/auth/setup` | 凭服务端日志里的设置码创建第一个管理员：`{code, username, password, display_name, device}`，成功后直接登录，同注册；已经有账号时 409 `conflict`，设置码不对时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
 | POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie；[连续输错](design.md#账号)后要等一会儿，这期间 429 |
@@ -332,7 +332,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 404 | `file_missing` | 加附件时服务器上没有这个文件：还没上传，或者上传后一直没加为附件、已被清理。客户端重新上传后再发 |
 | 409 | `conflict` | 用户名已被占用、邀请码已用过、依赖已存在、同一层已有同名文件夹、附件 ID 已被别人用过 |
 | 409 | `setup_needed` | 登录时服务器还没有任何账号，要先[创建管理员](deploy.md#第一个管理员) |
-| 409 | `pairing_needed` | 登录时连的是一台[让其他设备连接](local/lan.md)的电脑，要用配对码 |
+| 409 | `pairing_needed` | 登录时连的是一台[让其他设备连接](local/lan.md)的电脑或手机，要用配对码 |
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |

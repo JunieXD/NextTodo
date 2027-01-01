@@ -400,7 +400,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 - It lists tasks due from 3 months ago to 6 months ahead; repeating tasks are listed each time, and done ones have "✓" before the title.
 - The link is shown only this once. Anyone with the link can see your tasks, so don't send it to others; when it's no longer needed, or has leaked, click "Revoke" on its row in "Calendar subscription".
 - Google Calendar and Outlook fetch it from their servers, so task titles pass through them, and they may update only every few hours; Calendar on iPhone and Mac lets you set how often it refreshes.
-- It needs a server. Used on the device, a link can be made only when a computer has [Let other devices connect](./local#lan) on, and the calendar app must be on the same network as the computer to fetch it; Google Calendar and Outlook fetch from their servers, and can't reach such links.
+- It needs a server. Used on the device, a link can be made only with [Let other devices connect](./local#lan) on, and the calendar app must be on the same network as this device to fetch it; Google Calendar and Outlook fetch from their servers, and can't reach such links.
 - It can be kept as a file too: click "Export as .ics file" at the end of the "Calendar subscription" group, the same as the subscription gives, to import into another calendar app. Once imported, it doesn't follow changes to tasks; it can be exported when used on the device too.
 
 ## Search

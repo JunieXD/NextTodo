@@ -194,7 +194,7 @@ See [Let other devices connect](./local#lan).
 
 The port is 7878 by default. When another program is using it as you turn this on, the app finds a free one after it and says "Port 7878 is in use; using 7879 instead". Devices connected before keep the old address and need to connect again with the new one. For a port of your choice, change it on the "Port" row.
 
-### After scanning, the phone says it can't reach the computer {#lan-firewall}
+### After scanning, the phone says it can't reach that device {#lan-firewall}
 
 - The phone and the computer must be on the same local network (or the same mesh network, like Tailscale), able to reach each other. Guest networks and routers with "AP isolation" keep devices from reaching each other; so do some phones' hotspots, where a phone and a computer on the same hotspot can't reach each other: use a router, or connect the computer to a hotspot of the phone's own.
 - The computer's firewall must allow NextTodo. The system asks the first time "Let other devices connect" is turned on; if you clicked "Cancel", Windows doesn't ask again, not even after reinstalling: open "Windows Security → Firewall & network protection → Allow an app through firewall", click "Change settings" and tick "Private" for NextTodo. On macOS, in "System Settings → Network → Firewall → Options", set NextTodo to allow incoming connections.
@@ -213,7 +213,7 @@ Best together.
 
 - Cloud drive sync: once one is upgraded, what it writes to the drive may be in a newer format; one not upgraded stops as it reads it, saying "Sync blocked: The drive holds data from a newer NextTodo; update the app first", and goes on syncing once upgraded, losing nothing.
 - With a server: with an app newer than the server, accounts that aren't admins see "The server is older than the app, and some changes may not save; ask the admin to upgrade it"; a server too old for the app to read says which version the app needs.
-- A phone connected to local mode on a computer ([Let other devices connect](./local#lan)) and the computer don't check each other's version, so upgrade them together all the more.
+- Connected to local mode on another device ([Let other devices connect](./local#lan)), with the host older than this device, you see "NextTodo on the host is older than on this device, so some changes may not save. Update NextTodo on the host."
 
 ## Next, spans and Available from
 
@@ -555,7 +555,7 @@ Yes. Make a subscription link in "Settings → System → Calendar subscription"
 
 ### A NextTodo subscription in a calendar app sometimes fails to refresh {#ical-offline}
 
-The subscription comes from the server you're connected to, which must be running and reachable. In local mode it's the address of the computer's "Let other devices connect": while that computer sleeps, the app is closed or it's on another network, the calendar app can't read it, and its next refresh after that works again. The calendar app must also be on the same network as the computer.
+The subscription comes from the server you're connected to, which must be running and reachable. In local mode it's the address of "Let other devices connect": while that device sleeps, the app is closed or it's on another network, the calendar app can't read it, and its next refresh after that works again. The calendar app must also be on the same network as it.
 
 Outlook and Google Calendar read it from Microsoft's and Google's servers, not from your computer or phone: the address must open over HTTPS from the internet. A LAN address or a local mode address can't be read by them: the subscription keeps failing, and "Calendar subscription" in NextTodo keeps showing "Never read". To use them, run a [server](./server) reachable over HTTPS from outside; a local mode address is for calendars on the same network only, such as Apple Calendar.
 

@@ -1,54 +1,60 @@
-//! Letting other devices connect to local mode's server (docs/local/lan.md): the switch and the port,
-//! kept in the data directory, the addresses to type in, codes to pair with, as a QR code too, and this
+//! Letting other devices connect to local mode's server (docs/local/lan.md): the addresses to type in, and this
 //! computer announced on the local network, for the devices paired with it to find when its address
-//! changes.
+//! changes. The switch, the port and the codes to pair with are the server's (crates/server/src/lan/host.rs).
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use mdns_sd::{DaemonStatus, IfKind, ServiceDaemon, ServiceInfo};
 use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
-use nexttodo_server::lan::{self, Lan};
-use qrcode::{Color, QrCode};
-use serde::{Deserialize, Serialize};
+use nexttodo_server::lan::{self, Address, Host, HostState, Pairing, WebFiles};
+use nexttodo_server::local::Local;
 use tauri::{AppHandle, State};
 
-use crate::local::{Running, Server, dir};
+use crate::local::Server;
 
-const SETTINGS: &str = "lan.json";
-
-#[derive(Clone, Copy, Serialize, Deserialize)]
-struct Settings {
-    on: bool,
-    port: u16,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings { on: false, port: 7878 }
-    }
-}
-
-fn settings(app: &AppHandle) -> Result<Settings, String> {
-    let kept = crate::kept::json(&dir(app)?.join(SETTINGS)).map_err(|e| for_user(&tr!("读取连接的设置"), &e))?;
-    Ok(kept.unwrap_or_default())
-}
-
-/// The port open, and this computer announced; or why not, when it should be.
-#[derive(Default)]
+/// The port, this computer announced while it is open, or why it couldn't be.
 pub struct Open {
-    lan: Option<Lan>,
+    host: Host,
     announced: Option<Announced>,
     problem: Option<String>,
 }
 
 impl Open {
+    pub fn new(dir: PathBuf) -> Open {
+        Open { host: Host::new(dir), announced: None, problem: None }
+    }
+
     /// Stops announcing this computer, as the app quits: the devices then stop finding it at once,
     /// rather than once their caches expire.
     pub fn withdraw(&mut self) {
         if let Some(announced) = self.announced.take() {
             announced.withdraw();
         }
+    }
+
+    /// Opens the port, or leaves it closed, as the settings say, the server started.
+    pub async fn start(&mut self, app: &AppHandle, local: &Local) {
+        self.host.apply(local, &files(app)).await;
+        self.announce();
+    }
+
+    fn announce(&mut self) {
+        self.problem = None;
+        let Some(lan) = self.host.lan() else { return };
+        match Announced::new(lan.computer(), lan.port()) {
+            Ok(announced) => self.announced = Some(announced),
+            Err(e) => self.problem = Some(for_user(&tr!("在局域网中登记这台电脑"), &e)),
+        }
+    }
+
+    fn addresses(&self) -> Vec<String> {
+        self.host.lan().map(|lan| addresses(lan.port())).unwrap_or_default()
+    }
+
+    fn state(&self) -> Result<HostState, String> {
+        self.host.state(self.addresses(), self.problem.clone())
     }
 }
 
@@ -90,155 +96,61 @@ impl Announced {
     }
 }
 
-/// Opens the port, or closes it, as the settings say, the server running; whether another program has
-/// the port.
-pub async fn apply(app: &AppHandle, running: &mut Running) -> bool {
-    // First let go of the port, which may be the same one.
-    running.lan.withdraw();
-    if let Some(lan) = running.lan.lan.take() {
-        lan.close().await;
-    }
-    let Some(local) = &running.local else { return false };
-    let settings = match settings(app) {
-        Ok(settings) if settings.on => settings,
-        Ok(_) => {
-            running.lan.problem = None;
-            return false;
-        }
-        Err(e) => {
-            running.lan.problem = Some(e);
-            return false;
-        }
-    };
+/// The web app's files, as the app has them.
+fn files(app: &AppHandle) -> WebFiles {
     let resolver = app.asset_resolver();
     // For a file it doesn't have, the resolver gives index.html. Not told by the media type: it says
     // text/html for those it doesn't know, the web app's manifest say.
     let index = resolver.get("/index.html".into()).map(|a| a.bytes);
-    let files = Arc::new(move |path: &str| {
+    Arc::new(move |path: &str| {
         resolver.get(path.to_owned()).filter(|a| path == "/index.html" || Some(&a.bytes) != index.as_ref()).map(|a| (a.bytes, a.mime_type))
-    });
-    let opened = local.open_lan(settings.port, files).await;
-    let taken = opened.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse);
-    running.lan.problem = match opened {
-        Ok(lan) => {
-            let announced = Announced::new(lan.computer(), lan.port());
-            running.lan.lan = Some(lan);
-            match announced {
-                Ok(announced) => {
-                    running.lan.announced = Some(announced);
-                    None
-                }
-                Err(e) => Some(for_user(&tr!("在局域网中登记这台电脑"), &e)),
-            }
-        }
-        Err(_) if taken => Some(tr!("端口 {{port}} 已被占用，请更换", port = settings.port)),
-        Err(e) => Some(for_user(&tr!("打开端口"), &e)),
-    };
-    taken
+    })
 }
 
-/// The addresses other devices reach this computer at, through `port`: on the networks with a router,
-/// the one the system goes out by first, then on overlay networks. Not on virtual machines' networks
-/// and the like, which have no router and no other device.
+/// The addresses other devices reach this computer at, through `port`. The networks shared with others are those with a router: virtual
+/// machines' and the like have none, and no other device.
 fn addresses(port: u16) -> Vec<String> {
-    let mut ips: Vec<_> = netdev::get_interfaces()
-        .into_iter()
-        .filter(|i| i.is_up())
-        .flat_map(|i| {
-            let (routed, default) = (i.gateway.is_some(), i.default);
-            i.ipv4.into_iter().map(move |net| (net.addr(), routed, default))
-        })
-        .filter(|&(ip, routed, _)| lan::reachable(ip) && (routed || lan::overlay(ip)))
-        .collect();
-    ips.sort_by_key(|&(ip, routed, default)| (!default, !routed, ip));
-    ips.into_iter().map(|(ip, ..)| format!("http://{ip}:{port}")).collect()
+    let found = netdev::get_interfaces().into_iter().filter(|i| i.is_up()).flat_map(|i| {
+        let (shared, default) = (i.gateway.is_some(), i.default);
+        i.ipv4.into_iter().map(move |net| Address { ip: net.addr(), shared, default })
+    });
+    lan::addresses(found.collect(), port)
 }
 
-#[derive(Serialize)]
-pub struct LanState {
-    on: bool,
-    port: u16,
-    /// Where it is open; none while it isn't.
-    addresses: Vec<String>,
-    problem: Option<String>,
-}
-
-fn state(app: &AppHandle, running: &Running) -> Result<LanState, String> {
-    let settings = settings(app)?;
-    let addresses = running.lan.lan.as_ref().map(|lan| addresses(lan.port())).unwrap_or_default();
-    Ok(LanState { on: settings.on, port: settings.port, addresses, problem: running.lan.problem.clone() })
+fn not_running() -> String {
+    tr!("本机模式未运行")
 }
 
 #[tauri::command]
-pub async fn lan(app: AppHandle, server: State<'_, Server>) -> Result<LanState, String> {
-    state(&app, &*server.0.lock().await)
+pub async fn lan(server: State<'_, Server>) -> Result<HostState, String> {
+    server.0.lock().await.lan.as_ref().ok_or_else(not_running)?.state()
 }
 
-fn save(app: &AppHandle, settings: Settings) -> Result<(), String> {
-    crate::kept::put_json(&dir(app)?.join(SETTINGS), &settings).map_err(|e| for_user(&tr!("保存连接的设置"), &e))
-}
-
-/// How many ports after the one set are tried, it taken as the switch is turned on.
-const TRIED: u16 = 20;
-
-/// Turns it on or off at the port set: the page's may be older, from before the port was moved.
 #[tauri::command]
-pub async fn switch_lan(app: AppHandle, server: State<'_, Server>, on: bool) -> Result<LanState, String> {
+pub async fn switch_lan(app: AppHandle, server: State<'_, Server>, on: bool) -> Result<HostState, String> {
     let mut running = server.0.lock().await;
-    let Settings { on: was, port } = settings(&app)?;
-    if on != was {
-        // Turned on, the port another program's: the next free one, kept, which the page tells. Not as
-        // the app starts, which would leave behind the devices paired at it, nor for one typed in.
-        let last = if on { port.saturating_add(TRIED) } else { port };
-        for port in port..=last {
-            save(&app, Settings { on, port })?;
-            if !apply(&app, &mut running).await {
-                break;
-            }
-        }
-    }
-    state(&app, &running)
+    let (local, open) = running.hosting().ok_or_else(not_running)?;
+    open.withdraw();
+    let switched = open.host.switch(on, local, &files(&app)).await;
+    open.announce();
+    switched?;
+    open.state()
 }
 
 #[tauri::command]
-pub async fn set_lan_port(app: AppHandle, server: State<'_, Server>, port: u16) -> Result<LanState, String> {
-    if port == 0 {
-        return Err(tr!("端口须在 1–65535 之间"));
-    }
+pub async fn set_lan_port(app: AppHandle, server: State<'_, Server>, port: u16) -> Result<HostState, String> {
     let mut running = server.0.lock().await;
-    let on = settings(&app)?.on;
-    save(&app, Settings { on, port })?;
-    apply(&app, &mut running).await;
-    state(&app, &running)
+    let (local, open) = running.hosting().ok_or_else(not_running)?;
+    open.withdraw();
+    let moved = open.host.set_port(port, local, &files(&app)).await;
+    open.announce();
+    moved?;
+    open.state()
 }
-
-/// A code to pair a device with, until when it lasts, and the link to it with this computer's
-/// addresses as a QR code: rows of its modules, `1` dark; and those addresses, to type in.
-#[derive(Serialize)]
-pub struct Pairing {
-    code: String,
-    until: i64,
-    qr: Vec<String>,
-    addresses: Vec<String>,
-}
-
-/// At most so many addresses go in the QR code, which stays easy to scan.
-const IN_QR: usize = 4;
 
 #[tauri::command]
 pub async fn pairing_code(server: State<'_, Server>) -> Result<Pairing, String> {
-    let running = server.0.lock().await;
-    let (Some(local), Some(lan)) = (&running.local, &running.lan.lan) else {
-        return Err(tr!("请先打开“让其他设备连接”"));
-    };
-    let addresses = addresses(lan.port());
-    if addresses.is_empty() {
-        return Err(tr!("生成配对码失败：未连接网络"));
-    }
-    let (code, until) = local.pairing_code();
-    let servers: String = addresses.iter().take(IN_QR).map(|a| format!("&server={a}")).collect();
-    let qr = QrCode::new(format!("nexttodo://connect?code={code}{servers}")).expect("a short link fits a QR code");
-    let modules = qr.to_colors();
-    let qr = modules.chunks(qr.width()).map(|row| row.iter().map(|c| if *c == Color::Dark { '1' } else { '0' }).collect()).collect();
-    Ok(Pairing { code, until, qr, addresses })
+    let mut running = server.0.lock().await;
+    let (local, open) = running.hosting().ok_or_else(not_running)?;
+    open.host.pairing(local, open.addresses())
 }

@@ -886,6 +886,18 @@ open class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** The port other devices connect to this phone at (docs/local/lan.md#手机当主机), as `what` says to turn its switch or set it, in JSON, or
+     * as it is. */
+    @PluginMethod
+    fun host(call: PluginCall) = work(call, R.string.hosting) {
+        val what = call.data.optJSONObject("what")
+        JSObject.fromJSONObject(if (what == null) Hosting.look(context) else Hosting.set(context, what.toString()))
+    }
+
+    /** A code to pair a device with, and where: `Pairing` in crates/server/src/lan/host.rs. */
+    @PluginMethod
+    fun pairingCode(call: PluginCall) = work(call, R.string.making_code) { JSObject.fromJSONObject(Hosting.pairing(context)) }
+
     /** Looks on the local network for the computer with id `computer` for at most `ms`: `server`, where
      * it is, if found (docs/local/lan.md#地址变了). */
     @PluginMethod
@@ -1080,6 +1092,9 @@ open class NextTodoPlugin : Plugin() {
 
         /** Tells the app's page, where it is there, that the system held a reminder back (`Reminders.held`). */
         fun reminderHeld(): Unit = synchronized(movesLock) { appPage?.notifyListeners("reminderHeld", JSObject()) }
+
+        /** Tells the app's page, where it is there, that the port for other devices is open, closed or elsewhere now (`HostService`). */
+        fun hosted(): Unit = synchronized(movesLock) { appPage?.notifyListeners("host", JSObject()) }
 
         /** Has the app's page move `task`, of the time `occurrence` of a repeating one, to be due on `date`: the
          * rules are the page's (docs/android/reminders.md#弹窗提醒). Retained until the page listens; with none

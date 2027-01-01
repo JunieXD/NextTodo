@@ -40,6 +40,10 @@ object Local {
      * (docs/local/drive.md#运行). */
     fun latest(context: Context) = if (on(context) && !LocalServer.syncing()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
 
+    /** Whether others may change the data with the app not open: on a server; in local mode, through a drive, or from a device connected here,
+     * once its server has started. */
+    fun shared(context: Context) = !on(context) || opened != null && (LocalServer.syncing() || Hosting.look(context).getBoolean("on"))
+
     /** Has the server look at the drive now, when it syncs through one, waiting up to `waitMs` for
      * what is new there to be read in (docs/local/drive.md#运行): whether it was. */
     fun pull(waitMs: Long) = LocalServer.pull(waitMs)
@@ -67,7 +71,7 @@ object Local {
     private const val REACH_MS = 2_000
 
     /** What the page needs, once the server has started and the app signed in to it. */
-    private var opened: JSObject? = null
+    @Volatile private var opened: JSObject? = null
 
     /** Starts the server and signs the app in (docs/local.md#android): its address, the session's
      * token, the local user and the epoch. Once the server has started, the same each time; until
@@ -133,11 +137,14 @@ object Local {
  * the rule the desktop app and the command line follow too. */
 fun fileName(context: Context, name: String): String = server(context).fileName(name)
 
+/** What the rules every phone shares have the reminders do after `call`, with what they gave to be `kept`, none at first (docs/reminders.md). */
+fun remind(context: Context, kept: String?, call: String): String = server(context).remind(kept, call)
+
 /** The server's library, speaking the app's language: what it throws goes to the user. */
 private fun server(context: Context) = LocalServer.apply { speak(Language.of(context)) }
 
-/** The server's library (`crates/android`), loaded the first time it is used: in local mode, or to
- * name a file. Its methods throw with a message for the user. */
+/** The server's library (`crates/android`), loaded the first time it is used: in local mode, for the
+ * reminders, or to name a file. Its methods throw with a message for the user. */
 private object LocalServer {
     init {
         System.loadLibrary("nexttodo_android")
@@ -159,6 +166,8 @@ private object LocalServer {
     @JvmStatic external fun commit(dir: String)
 
     @JvmStatic external fun fileName(name: String): String
+
+    @JvmStatic external fun remind(kept: String?, call: String): String
 
     @JvmStatic external fun host(dir: String, apk: String, what: String, found: String): String
 

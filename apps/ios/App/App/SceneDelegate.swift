@@ -50,6 +50,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     /// back to the front does not wait for the drive.
     func sceneDidEnterBackground(_ scene: UIScene) {
         RunLog.say("app left")
+        DispatchQueue.global().async { Refresh.ask() }
         var task = UIBackgroundTaskIdentifier.invalid
         let end = {
             guard task != .invalid else { return }

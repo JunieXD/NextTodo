@@ -13,7 +13,7 @@ import { certificateInvalid } from './Http';
 import { backupLocal, commitRestore, openLocal, prepareRestore, restart, setLocalMode, startLocal } from './Local';
 import { Args, Plugin, work } from './Plugin';
 import { prefs } from './Preferences';
-import { clearReminders, setReminders } from './Reminders';
+import { clearReminders, Lists, setReminders } from './Reminders';
 import { setBadge } from './Badge';
 import { troubledOf, watch } from './Safety';
 import { takeShared } from './Shared';
@@ -137,15 +137,15 @@ export const nextTodoPlugin: Plugin = {
   'setReminders': work($r('app.string.setting_reminders'), async (args: Args) => {
     // The number whatever the calendar does: its failing is told all the same.
     try {
-      await setReminders(JSON.parse(args['reminders'] as string), JSON.parse(args['digest'] as string), JSON.parse(args['notices'] as string), args['again'] as number | undefined);
+      await setReminders(args as Object as Lists);
     } finally {
       await setBadge(JSON.parse(args['badge'] as string));
     }
     return undefined;
   }),
-  'clearReminders': work($r('app.string.clearing_reminders'), async () => {
+  'clearReminders': work($r('app.string.clearing_reminders'), async (args: Args) => {
     try {
-      await clearReminders();
+      await clearReminders(args['made'] as number);
     } finally {
       await setBadge([]);
     }

@@ -6,7 +6,7 @@ struct Failure: LocalizedError {
     var errorDescription: String? { message }
 }
 
-/// Local mode's server, `crates/ios`, called through `Local` one at a time. What fails throws with what
+/// Local mode's server, `crates/ios`, called through `Local` one at a time, and the rules every phone shares. What fails throws with what
 /// to tell the user.
 enum LocalServer {
     /// Starts it on the data directory `dir`, at `port`, 0 for one the system picks; the same once
@@ -26,6 +26,9 @@ enum LocalServer {
     /// Also off `Local.queue`: stopping the server meanwhile ends the wait.
     static func pull(waitMs: UInt64) { nexttodo_pull(waitMs) }
 
+    /// Whether it syncs through a drive (docs/local/drive.md).
+    static func syncing() -> Bool { nexttodo_syncing() }
+
     /// Whether it is still the one at its address, not another program given its port meanwhile.
     static func answers() -> Bool { nexttodo_answers() }
 
@@ -40,6 +43,15 @@ enum LocalServer {
     /// What an attachment called `name` is called as a file (docs/desktop.md#附件): by the rule the other
     /// apps follow too.
     static func fileName(_ name: String) throws -> String { try value(name.withCString(nexttodo_file_name)) as! String }
+
+    /// What the reminders are to do after `call`, with what was `kept` of them, none at first (docs/reminders.md).
+    static func remind(kept: String?, call: String) throws -> String {
+        let reply = call.withCString { call in
+            guard let kept else { return nexttodo_remind(nil, call) }
+            return kept.withCString { nexttodo_remind($0, call) }
+        }
+        return try value(reply) as! String
+    }
 
     private static func answer(_ s: UnsafeMutablePointer<CChar>!) -> [String: Any] {
         defer { nexttodo_free(s) }

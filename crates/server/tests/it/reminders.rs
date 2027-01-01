@@ -1,4 +1,4 @@
-//! The reminders the Android app fetches before it shows one (docs/android/reminders.md#弹出前先取最新的).
+//! The reminders the phones' apps fetch while they are not open (docs/reminders.md#在后台取最新的).
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};

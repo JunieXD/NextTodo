@@ -7,7 +7,7 @@ import { Files } from './Files';
 /** The app's log (docs/harmonyos.md#运行日志), in files besides hilog, for a user to send along when something went wrong: hilog is
  * out of their reach. It tells what the device is and what went on, but never what the user wrote nor who they are: it has words
  * of the app's own, numbers and the system's names and versions; of a failure its code and where, not its message, which may have
- * a title or an address in it. The app's process and the cards' extension write one each; local mode's server one more
+ * a title or an address in it. The app's process and its extensions write one each; local mode's server one more
  * (`crates/harmony`). */
 
 /** A file goes aside at this, in place of the one before, as the computer's does (crates/server/src/log_file.rs). */
@@ -19,7 +19,7 @@ const dir = (): string => `${Files.context.filesDir}/log`;
 export const serverLog = (): string => `${dir()}/server.log`;
 
 /** The files of the log, oldest first of each, by whose they are. */
-const NAMES = ['nexttodo', 'cards', 'server'].flatMap((of) => [`${of}.1.log`, `${of}.log`]);
+const NAMES = ['nexttodo', 'cards', 'refresh', 'server'].flatMap((of) => [`${of}.1.log`, `${of}.log`]);
 
 export function log(text: string): void {
   hilog.info(0, 'NextTodo', '%{public}s', text);
@@ -35,7 +35,7 @@ export function failed(what: string, e: Error): void {
 }
 
 function keep(text: string): void {
-  const of = Files.owner === 'app' ? 'nexttodo' : 'cards';
+  const of = Files.owner === 'app' ? 'nexttodo' : Files.owner === 'card' ? 'cards' : 'refresh';
   const file = `${dir()}/${of}.log`;
   try {
     if (!fs.accessSync(dir())) {

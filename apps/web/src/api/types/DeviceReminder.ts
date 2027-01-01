@@ -9,7 +9,11 @@ import type { Time } from "./Time.js";
  * repeating task, whether it can be done from the notification, how many prerequisites the task waits
  * for as it comes, and its start, which the device reads by its own clock.
  */
-export type DeviceReminder = { task: TaskId, at: number, occurrence?: Occurrence, completable: boolean, title: string, body: string, note?: string, waiting: number, start: Date | null, start_time?: Time, 
+export type DeviceReminder = { task: TaskId, at: number, occurrence?: Occurrence, 
+/**
+ * None from a web app before it was told.
+ */
+completable: boolean, title: string, body: string, note?: string, waiting: number, start: Date | null, start_time?: Time, 
 /**
  * Put off until then, elsewhere too (docs/design/dates.md#提醒).
  */

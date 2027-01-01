@@ -21,6 +21,7 @@
 		066B713A211D988ED21141FE /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622536230D4D1322FF0F3D5 /* Server.swift */; };
 		17B5A46FC28FCFDFFEBB1D32 /* Computers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AE12F68ED00C9DB4E524AEE /* Computers.swift */; };
 		7C1E5A0D3B9F4E62A8D01746 /* RunLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2946B7F10C84A3E95BE6F21 /* RunLog.swift */; };
+		5B0F2C7A91D34E08A6C3E417 /* Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */; };
 		4E8B12C6A07D43F9B5E21C38 /* Zone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F3D06A5C2E4B788A6D17E4 /* Zone.swift */; };
 		6B1F0C4E9D2A47B8A35E7F12 /* SystemCalendars.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */; };
 		5AC67918AD5D9C589088A030 /* Changes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746D1F5691265098258ACF36 /* Changes.swift */; };
@@ -76,6 +77,7 @@
 		0622536230D4D1322FF0F3D5 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
 		4AE12F68ED00C9DB4E524AEE /* Computers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Computers.swift; sourceTree = "<group>"; };
 		D2946B7F10C84A3E95BE6F21 /* RunLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLog.swift; sourceTree = "<group>"; };
+		9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Refresh.swift; sourceTree = "<group>"; };
 		91F3D06A5C2E4B788A6D17E4 /* Zone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zone.swift; sourceTree = "<group>"; };
 		C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemCalendars.swift; sourceTree = "<group>"; };
 		746D1F5691265098258ACF36 /* Changes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Changes.swift; sourceTree = "<group>"; };
@@ -147,6 +149,7 @@
 				ADE223AABABBB6EE49180F2F /* Local.swift */,
 				0622536230D4D1322FF0F3D5 /* Server.swift */,
 				4AE12F68ED00C9DB4E524AEE /* Computers.swift */,
+				9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */,
 				D2946B7F10C84A3E95BE6F21 /* RunLog.swift */,
 				91F3D06A5C2E4B788A6D17E4 /* Zone.swift */,
 				C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */,
@@ -318,6 +321,7 @@
 				F3E172E3A54DCC236969C164 /* Local.swift in Sources */,
 				066B713A211D988ED21141FE /* Server.swift in Sources */,
 				17B5A46FC28FCFDFFEBB1D32 /* Computers.swift in Sources */,
+				5B0F2C7A91D34E08A6C3E417 /* Refresh.swift in Sources */,
 				7C1E5A0D3B9F4E62A8D01746 /* RunLog.swift in Sources */,
 				4E8B12C6A07D43F9B5E21C38 /* Zone.swift in Sources */,
 				6B1F0C4E9D2A47B8A35E7F12 /* SystemCalendars.swift in Sources */,

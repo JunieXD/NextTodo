@@ -68,15 +68,10 @@ object Changes {
      * `occurrence`, as where it was done showed it: should that be behind, the time done already, the
      * server does not do the next (docs/android.md#原生发出的改动). */
     suspend fun complete(context: Context, task: String, title: String, occurrence: Occurrence?): Outcome {
-        val token = Server.token(context)
         val op = JSONObject().put("op", "task.update").put("id", task).put("done", true).put("today", LocalDate.now().toString())
             .put("occurrence", occurrence?.json())
         // Before it may be sent: a list handed over behind it leaves that time out.
-        val outcome = submit(context, op, Language.speaking(context).getString(R.string.completing, title)) { id -> Reminders.completing(context, id, task, occurrence) }
-        // Signed in again meanwhile, maybe as someone else, whose reminders these are.
-        if (outcome is Outcome.Refused || token == null || Server.token(context) != token) return outcome
-        Reminders.completed(context, task, occurrence)
-        return outcome
+        return submit(context, op, Language.speaking(context).getString(R.string.completing, title)) { id -> Reminders.completing(context, id, task, occurrence) }
     }
 
     /** Tells the user's other devices reminder `r` was seen, or put off `until` then (docs/design/dates.md#提醒). */

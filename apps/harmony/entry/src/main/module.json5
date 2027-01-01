@@ -59,6 +59,12 @@
         "type": "form",
         "exported": true,
         "metadata": [{ "name": "ohos.extension.form", "resource": "$profile:form_config" }]
+      },
+      {
+        // The latest reminders with the app not running (docs/harmonyos.md#在后台取最新的).
+        "name": "Refresh",
+        "srcEntry": "./ets/refresh/Refresh.ets",
+        "type": "workScheduler"
       }
     ],
     "requestPermissions": [

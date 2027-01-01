@@ -38,6 +38,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 #### Reminders
 
+- Phones now get reminders set or changed on your other devices without opening the app, and those completed elsewhere no longer ring: Android asks about every 15 minutes, iPhone and HarmonyOS whenever the system allows. iPhones need Background App Refresh; when it is off, "Settings → Reminders" says so.
 - Reminders that come at once share one card, a line each: tap one to deal with it alone, or all of them with "Got them all" and "Snooze all". So it is on Android and on computers, whose "Stack cards" setting is gone, no longer needed.
 
 #### Widgets and quick windows

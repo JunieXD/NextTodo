@@ -17,4 +17,5 @@ export const backup: (to: string) => Promise<void>;
 export const prepare: (dir: string, from: string) => Promise<void>;
 export const commit: (dir: string) => void;
 export const fileName: (name: string) => string;
+export const remind: (kept: string | null, call: string) => string;
 export const speak: (language: string) => void;

@@ -182,8 +182,7 @@ open class NextTodoPlugin : Plugin() {
     /** Signed out: no reminders, none put off, none shown. */
     @PluginMethod
     fun clearReminders(call: PluginCall) {
-        Reminders.noticed(context, call.data.optLong("made"))
-        Reminders.clear(context)
+        Reminders.clear(context, call.data.optLong("made"))
         Handler(Looper.getMainLooper()).post { Card.close() }
         call.resolve()
     }

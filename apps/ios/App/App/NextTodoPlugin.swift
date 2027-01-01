@@ -75,24 +75,27 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// (docs/ios.md#提醒). The first time there are some, asks for notifications.
     @objc func setReminders(_ call: CAPPluginCall) {
         work(call, tr("setting_reminders"), on: Reminders.queue) {
-            try Reminders.set(call.getString("reminders")!, digest: call.getString("digest")!, notices: call.getString("notices")!, made: Int64(call.getInt("made")!), seq: Int64(call.getInt("seq")!), again: call.getInt("again"), badge: call.getString("badge")!)
+            try Reminders.set(call.getString("reminders")!, digest: call.getString("digest")!, notices: call.getString("notices")!, made: Int64(call.getInt("made")!), seq: Int64(call.getInt("seq")!), again: call.getInt("again"), badge: call.getString("badge")!, telling: call.getString("telling")!, digestTime: call.getString("digestTime"))
             return [:]
         }
     }
 
     @objc func clearReminders(_ call: CAPPluginCall) {
         work(call, tr("clearing_reminders"), on: Reminders.queue) {
-            Reminders.noticed(Int64(call.getInt("made")!))
-            Reminders.clear()
+            Reminders.clear(made: Int64(call.getInt("made")!))
             return [:]
         }
     }
 
-    /// Whether notifications are allowed; on iOS they come on time, without a card.
+    /// Whether notifications are allowed; on iOS they come on time, without a card. And whether the app may fetch the latest in the
+    /// background (docs/ios.md#在后台取最新的): low power turns that off for a while, which is the user's to know.
     @objc func reminderSettings(_ call: CAPPluginCall) {
-        work(call, tr("reading_notification_settings"), on: Reminders.queue) {
-            let status = Reminders.settings().authorizationStatus
-            return ["notify": status != .denied && status != .notDetermined, "exact": true, "card": false, "overlay": false]
+        DispatchQueue.main.async {
+            let background = UIApplication.shared.backgroundRefreshStatus == .available || ProcessInfo.processInfo.isLowPowerModeEnabled
+            self.work(call, tr("reading_notification_settings"), on: Reminders.queue) {
+                let status = Reminders.settings().authorizationStatus
+                return ["notify": status != .denied && status != .notDetermined, "exact": true, "card": false, "overlay": false, "background": background]
+            }
         }
     }
 
@@ -166,10 +169,11 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// The app's notification settings: all that the page sends the user there for on iOS.
+    /// The app's notification settings, or, for what else the system lets it do in the `background`, its page in the system's settings.
     @objc func openAppSettings(_ call: CAPPluginCall) {
+        let page = call.getBool("background") == true ? UIApplication.openSettingsURLString : UIApplication.openNotificationSettingsURLString
         DispatchQueue.main.async {
-            UIApplication.shared.open(URL(string: UIApplication.openNotificationSettingsURLString)!)
+            UIApplication.shared.open(URL(string: page)!)
             call.resolve()
         }
     }

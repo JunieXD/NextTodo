@@ -1,5 +1,5 @@
 import { preferences } from '@kit.ArkData';
-import { Shell } from '../shell/Shell';
+import { Files } from '../widgets/Files';
 import { Session } from '../widgets/Kept';
 import { Args, Plugin } from './Plugin';
 
@@ -9,7 +9,7 @@ let store: preferences.Preferences | undefined = undefined;
  * reads too. Private to the app. */
 export function prefs(): preferences.Preferences {
   if (store === undefined) {
-    store = preferences.getPreferencesSync(Shell.context, { name: 'NextTodo' });
+    store = preferences.getPreferencesSync(Files.context, { name: 'NextTodo' });
   }
   return store;
 }

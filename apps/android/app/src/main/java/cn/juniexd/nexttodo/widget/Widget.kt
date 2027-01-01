@@ -770,11 +770,27 @@ object Widget {
 
     private fun needing(network: NetworkType) = Constraints.Builder().setRequiredNetworkType(network).build()
 
-    /** Every 15 minutes, the shortest WorkManager allows, for both widgets. Updates the refreshes there
+    /** Whether there is anything to refresh in the background: a widget, or reminders of what others may change. */
+    fun refreshes(context: Context) =
+        placed(context) || Agenda.placed(context) || Cards.placed(context) || Reminders.asking(context) != null && Local.shared(context)
+
+    /** What the refreshes were last scheduled to need in this process, `none` with nothing to refresh. */
+    private var scheduled: String? = null
+
+    /** Every 15 minutes, the shortest WorkManager allows, while there is anything to refresh. Updates the refreshes there
      * are to the mode now, keeping when they come. */
+    @Synchronized
     fun schedule(context: Context) {
-        val request = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).setConstraints(needing(Local.latest(context))).build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+        val network = if (refreshes(context)) Local.latest(context) else null
+        if (scheduled == (network?.name ?: "none")) return
+        scheduled = network?.name ?: "none"
+        val works = WorkManager.getInstance(context)
+        if (network == null) {
+            works.cancelUniqueWork(WORK)
+        } else {
+            val request = PeriodicWorkRequestBuilder<RefreshWorker>(15, TimeUnit.MINUTES).setConstraints(needing(network)).build()
+            works.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
     }
 
     /** Sets the start's alarm (`refreshAt`) by `start` as of the change `seq`: not by an answer coming late,
@@ -835,10 +851,10 @@ object Widget {
         WorkManager.getInstance(context).enqueueUniqueWork(START, ExistingWorkPolicy.REPLACE, request)
     }
 
-    /** The last of a kind of widget is gone: the refreshes go with the last of all, the start's alarm
+    /** The last of a kind of widget is gone: the refreshes go with the last there is to refresh, the start's alarm
      * with the last that shows which can be done. */
     fun unschedule(context: Context) {
-        if (!placed(context) && !Agenda.placed(context) && !Cards.placed(context)) WorkManager.getInstance(context).cancelUniqueWork(WORK)
+        schedule(context)
         if (!showsReady(context)) refreshAt(context, null)
     }
 
@@ -907,8 +923,9 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     override suspend fun doWork(): Result {
         val soon = runAttemptCount < RETRIES
         return try {
-            RunLog.say("widgets refreshed, try ${runAttemptCount + 1}")
+            RunLog.say("refreshed in the background, try ${runAttemptCount + 1}")
             val synced = Widget.pull(applicationContext, PULL_WAIT_MS)
+            Reminders.refresh(applicationContext)
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
@@ -919,7 +936,7 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             }
             if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
-            RunLog.failed("widgets not refreshed", e)
+            RunLog.failed("not refreshed", e)
             if (soon && (e is IOException || e is HttpError && e.passing)) Result.retry() else throw e
         }
     }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import cn.juniexd.nexttodo.reminders.ReminderReceiver
-import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
 import cn.juniexd.nexttodo.widget.folds
 import java.io.File
@@ -33,7 +32,7 @@ class NextTodoApp : Application() {
         }
         Widget.split(this)
         // To the mode now: in local mode its refreshes need no network (docs/local.md#android).
-        if (Widget.placed(this) || Agenda.placed(this)) Widget.schedule(this)
+        if (Widget.refreshes(this)) Widget.schedule(this)
     }
 
     override fun onTrimMemory(level: Int) {

@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use nexttodo_core::model::FileName;
-use nexttodo_core::{i18n, tr};
+use nexttodo_core::{i18n, reminding, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
@@ -132,6 +132,13 @@ pub extern "C" fn nexttodo_pull(wait_ms: u64) {
     }
 }
 
+/// Whether the server syncs through a drive. False when not running.
+#[allow(unsafe_code, reason = "C calls it by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nexttodo_syncing() -> bool {
+    running().is_ok_and(|(runtime, local)| runtime.block_on(local.syncing()))
+}
+
 /// Whether the server, once started, is still the one at its address: the system may have given its
 /// port to another program while the app was suspended (`Local::answers`). False when not running.
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
@@ -187,6 +194,16 @@ pub extern "C" fn nexttodo_speak(language: *const c_char) {
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_file_name(name: *const c_char) -> *mut c_char {
     reply(&tr!("读取附件名称"), || Ok(FileName::try_from(string(name)?).map_err(Said::new)?.on_disk().into()))
+}
+
+/// What the reminders are to do after `call`, with what was `kept` of them, NULL at first (docs/reminders.md).
+#[allow(unsafe_code, reason = "C calls it by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nexttodo_remind(kept: *const c_char, call: *const c_char) -> *mut c_char {
+    reply(&tr!("设置提醒"), || {
+        let kept = if kept.is_null() { None } else { Some(string(kept)?) };
+        Ok(reminding::run(kept.as_deref(), &string(call)?)?.into())
+    })
 }
 
 /// Frees a string this library answered with.

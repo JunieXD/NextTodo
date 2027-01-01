@@ -211,6 +211,7 @@ class HostService : Service() {
     private fun turnOff() {
         try {
             Hosting.set(this, """{"on":false}""")
+            Widget.schedule(this)
         } catch (e: Exception) {
             val speaking = Language.speaking(this)
             val why = forUser(speaking, speaking.getString(R.string.hosting), e)

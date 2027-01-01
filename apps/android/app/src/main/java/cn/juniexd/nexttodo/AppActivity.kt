@@ -133,7 +133,7 @@ class AppActivity : BridgeActivity() {
      * large it is. */
     private fun opened(intent: Intent?) {
         val link = intent?.data ?: return
-        if (link.scheme == "nexttodo" && link.host == "task") link.lastPathSegment?.let { Reminders.opened(this, it) }
+        if (link.scheme == "nexttodo" && link.host == "task") link.lastPathSegment?.let { task -> thread { Reminders.opened(applicationContext, task) } }
         sizeTapped(applicationContext, intent)
     }
 
@@ -212,6 +212,8 @@ class AppActivity : BridgeActivity() {
         visible = false
         RunLog.say("app left")
         Widget.pageStarting(false)
+        // Syncing through a drive, and letting other devices connect, may have been turned on or off meanwhile.
+        thread { Widget.schedule(applicationContext) }
         if (!covered) AppIcon.show(this)
     }
 

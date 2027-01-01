@@ -60,5 +60,8 @@ export const prepare = (dir: string, from: string): Promise<void> => saidLater((
 /** The backup prepared replaces the data in `dir` when the app starts next. */
 export const commit = (dir: string): void => said(() => server.commit(dir));
 
+/** What the rules every phone shares have the reminders do after `call`, with what they gave to be `kept`, none at first (docs/reminders.md). */
+export const remind = (kept: string | null, call: string): string => said(() => server.remind(kept, call));
+
 /** What an attachment called `name` is called as a file. */
 export const fileName = (name: string): string => said(() => server.fileName(name));

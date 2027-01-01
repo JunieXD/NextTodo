@@ -9,7 +9,7 @@ use std::time::Duration;
 use log::LevelFilter;
 use napi_derive_ohos::napi;
 use nexttodo_core::model::FileName;
-use nexttodo_core::{i18n, tr};
+use nexttodo_core::{i18n, reminding, tr};
 use nexttodo_server::backup;
 use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
@@ -123,6 +123,12 @@ pub fn commit(dir: String) -> napi_ohos::Result<()> {
 #[napi]
 pub fn file_name(name: String) -> napi_ohos::Result<String> {
     run(&tr!("读取附件名称"), FileName::try_from(name).map(|n| n.on_disk()).map_err(|e| Said::new(e).into()))
+}
+
+/// What the reminders are to do after `call`, with what was `kept` of them, none at first (docs/reminders.md).
+#[napi]
+pub fn remind(kept: Option<String>, call: String) -> napi_ohos::Result<String> {
+    run(&tr!("设置提醒"), reminding::run(kept.as_deref(), &call).map_err(Into::into))
 }
 
 /// Speaks `language`, the app's, from now on (docs/design/languages.md#实现): what goes to the user is in

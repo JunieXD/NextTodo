@@ -1,6 +1,7 @@
 import { abilityAccessCtrl, Permissions } from '@kit.AbilityKit';
 import { calendarManager } from '@kit.CalendarKit';
 import { Shell } from '../shell/Shell';
+import { Files } from '../widgets/Files';
 
 /** The app's calendars in the system's (Calendar Kit): the reminders' and the tasks with a deadline
  * (docs/harmonyos.md#提醒, docs/harmonyos.md#写入系统日历). An app writes in none but its own. */
@@ -14,7 +15,7 @@ const ALL = calendarManager.EventFilter.filterByTime(0, Number.MAX_SAFE_INTEGER)
 /** Whether the app may write its calendars. */
 export function allowed(): boolean {
   const atManager = abilityAccessCtrl.createAtManager();
-  const token = Shell.context.applicationInfo.accessTokenId;
+  const token = Files.context.applicationInfo.accessTokenId;
   return PERMISSIONS.every((p) => atManager.checkAccessTokenSync(token, p) === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED);
 }
 
@@ -27,19 +28,19 @@ export async function ask(): Promise<boolean> {
 /** The app's calendars `account`, the name Calendar Kit finds them by: one once made, but for copies, such as
  * one made by a process started in the background, which reads no calendars. */
 export async function ownCalendars(account: string): Promise<calendarManager.Calendar[]> {
-  return (await calendarManager.getCalendarManager(Shell.context).getAllCalendars()).filter((c) => c.getAccount().name === account);
+  return (await calendarManager.getCalendarManager(Files.context).getAllCalendars()).filter((c) => c.getAccount().name === account);
 }
 
 /** Deletes `calendars`, their events with them. */
 export async function deleteCalendars(calendars: calendarManager.Calendar[]): Promise<void> {
   for (const c of calendars) {
-    await calendarManager.getCalendarManager(Shell.context).deleteCalendar(c);
+    await calendarManager.getCalendarManager(Files.context).deleteCalendar(c);
   }
 }
 
 /** Makes the app's calendar `account`, shown as `name` in `color`; it reminds of its events if `reminding`. */
 export async function makeCalendar(account: string, name: string, color: string, reminding: boolean): Promise<calendarManager.Calendar> {
-  const calendars = calendarManager.getCalendarManager(Shell.context);
+  const calendars = calendarManager.getCalendarManager(Files.context);
   const calendar = await calendars.createCalendar({ name: account, type: calendarManager.CalendarType.LOCAL, displayName: name });
   await calendar.setConfig({ enableReminder: reminding, color });
   return calendar;

@@ -7,12 +7,9 @@ import android.widget.Toast
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
 import cn.juniexd.nexttodo.Hosting
-import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.RunLog
-import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.widget.Widget
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -63,24 +60,11 @@ class ReminderReceiver : BroadcastReceiver() {
         }
     }
 
-    /** The reminders as the server has them now, what changed elsewhere since the app last ran counted
-     * (docs/android/reminders.md#弹出前先取最新的): none offline, kept off the network, from an older
-     * server, or when it does not say within `FETCH_MS`; nor once it says the session has ended, its reminders gone then. */
+    /** The reminders as the server has them now (docs/android/reminders.md#在后台取最新的); none when it does not say within `FETCH_MS`. */
     private suspend fun latest(context: Context, asking: Reminders.Asking): JSONObject? {
-        val token = Server.token(context) ?: return null
         Widget.pull(context, PULL_MS)
         // Not waited for longer, though it may go on: a reminder should come when it is due.
-        val got = CoroutineScope(Dispatchers.IO).async {
-            try {
-                Server.reminders(context, token, asking.telling, asking.digest)
-            } catch (_: IOException) {
-                null
-            } catch (e: HttpError) {
-                // The session ended: its reminders go, and none shows.
-                if (e.status == 401) Widget.ended(context, token)
-                null
-            }
-        }
+        val got = CoroutineScope(Dispatchers.IO).async { Reminders.latest(context, asking) }
         return withTimeoutOrNull(FETCH_MS) { got.await() }
     }
 

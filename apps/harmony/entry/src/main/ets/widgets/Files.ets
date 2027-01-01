@@ -2,12 +2,12 @@ import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
 
-/** Which process runs this: the app's, or the widgets' extension's (docs/harmonyos.md#实现). Each writes its
- * own files only. */
-export type Owner = 'app' | 'card';
+/** Which process runs this: the app's, the widgets' extension's (docs/harmonyos.md#实现), or the one that refreshes the reminders
+ * (docs/harmonyos.md#在后台取最新的). Each writes its own files only, but for the reminders'. */
+export type Owner = 'app' | 'card' | 'refresh';
 
 /** What the widgets keep, the files of `widgets/` in the app's files, shared by the app's process and the
- * extension's, which nothing else connects. */
+ * extensions', which nothing else connects. */
 export class Files {
   static context: common.Context;
   static owner: Owner;
@@ -30,12 +30,17 @@ export function read<T>(name: string): T | undefined {
   return fs.accessSync(path(name)) ? JSON.parse(fs.readTextSync(path(name))) as T : undefined;
 }
 
-/** Writes the file `name`: first apart, then in its place, so that the other process reads it whole. */
-export function write(name: string, value: Object): void {
+/** The directory, made the first time. */
+function made(): string {
   if (!fs.accessSync(Files.dir())) {
     fs.mkdirSync(Files.dir());
   }
-  const temp = `${Files.dir()}/${name}.${Files.owner}.tmp`;
+  return Files.dir();
+}
+
+/** Writes the file `name`: first apart, then in its place, so that the other process reads it whole. */
+export function write(name: string, value: Object): void {
+  const temp = `${made()}/${name}.${Files.owner}.tmp`;
   const file = fs.openSync(temp, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
   try {
     fs.writeSync(file.fd, JSON.stringify(value));
@@ -45,14 +50,32 @@ export function write(name: string, value: Object): void {
   fs.renameSync(temp, path(name));
 }
 
+/** The last thing done `alone` in this process. */
+let last: Promise<void> = Promise.resolve();
+
+/** Does `f` with what goes by `name`, which several of the app's processes read and write, to itself: after all begun before, in this
+ * process and in the others. */
+export function alone<T>(name: string, f: () => Promise<T>): Promise<T> {
+  const done = last.then(async () => {
+    const file = fs.openSync(`${made()}/${name}.lock`, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
+    try {
+      await file.lock(true);
+      return await f();
+    } finally {
+      // Which unlocks it, as the process ending does.
+      fs.closeSync(file);
+    }
+  });
+  last = done.then((): void => undefined, (): void => undefined);
+  return done;
+}
+
 /** The picture `name` (`Pictured`), a PNG. */
 export const picture = (name: string): string => `${Files.dir()}/${name}.png`;
 
 /** Writes the picture `name`, `png` in base64: under a name of its own each time, which no other process reads yet. */
 export function writePicture(name: string, png: string): void {
-  if (!fs.accessSync(Files.dir())) {
-    fs.mkdirSync(Files.dir());
-  }
+  made();
   const file = fs.openSync(picture(name), fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
   try {
     fs.writeSync(file.fd, new util.Base64Helper().decodeSync(png).buffer);

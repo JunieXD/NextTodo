@@ -1,5 +1,5 @@
-//! The user's reminders and daily digests as the web app hands them to the device, for the Android app to
-//! fetch before it shows one: what changed elsewhere meanwhile counts (docs/android/reminders.md#弹出前先取最新的).
+//! The user's reminders and daily digests as the web app hands them to the device, for the phones' apps to
+//! fetch while they are not open: what changed elsewhere meanwhile counts (docs/reminders.md#在后台取最新的).
 
 use axum::Json;
 use axum::extract::State;

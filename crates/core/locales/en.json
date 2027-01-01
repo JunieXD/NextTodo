@@ -1784,6 +1784,7 @@
   "设置中的标签最多 {{MAX_TAG_STYLES}} 个": "Up to {{MAX_TAG_STYLES}} tags in the settings",
   "设置从 GitHub 安装的插件是否每天自动更新": "Set whether a plugin installed from GitHub updates by itself every day",
   "设置已修改，当前为：": "Settings changed; now:",
+  "设置提醒": "Setting the reminders",
   "设置提醒需要截止时间": "Reminders need a due date",
   "设置插件在哪些设备上启用，none 为停用": "Set which devices a plugin is on; none turns it off",
   "设置插件能读写哪些文件夹，不给文件夹时为所有事项": "Set which folders a plugin may read and change; without any, all tasks",

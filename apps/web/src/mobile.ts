@@ -43,6 +43,8 @@ export interface ReminderSettings {
   exact: boolean;
   card: boolean;
   overlay: boolean;
+  /** On iOS, whether the system lets the app fetch the latest in the background. */
+  background?: boolean;
   quiet?: boolean;
   ongoing?: boolean;
   insistent?: boolean;
@@ -119,10 +121,10 @@ export interface NextTodoPlugin {
    * notifications, `notices`, as `deviceNotices` gives them, with the latest `made` given on the device then.
    * The first time there are some, asks for notifications first. */
   /** `again`, minutes after which a reminder not handled comes again; none for never. `telling` and
-   * `digestTime`, how they say what they are of and when the digest comes, none while off: Android
-   * fetches them anew with these (docs/android/reminders.md#弹出前先取最新的). `badge`, the tasks the
-   * number on the app's icon counts and when, as `badgeFrom` gives them, as JSON; none, no number
-   * (docs/ui.md#应用图标上的数字). */
+   * `digestTime`, how they say what they are of and when the digest comes, none while off: with the page
+   * not running, the app fetches them anew with these (docs/reminders.md#在后台取最新的). `badge`, the
+   * tasks the number on the app's icon counts and when, as `badgeFrom` gives them, as JSON; none, no
+   * number (docs/ui.md#应用图标上的数字). */
   setReminders(o: {
     reminders: string;
     digest: string;
@@ -245,8 +247,8 @@ export interface NextTodoPlugin {
   checkPermissions(): Promise<{ calendar: PermissionState }>;
   requestPermissions(o: { permissions: "calendar"[] }): Promise<{ calendar: PermissionState }>;
   /** The system settings page of this app, where autostart and battery use are allowed; on iOS, its
-   * notification settings. */
-  openAppSettings(): Promise<void>;
+   * notification settings, unless for what it may do in the `background`. */
+  openAppSettings(o?: { background: boolean }): Promise<void>;
   /** The installed version, and its native version, which builds of the web app may need. */
   appInfo(): Promise<{ version: string; native: number }>;
   /** Says the web app has started, so that the build being tried is kept. */

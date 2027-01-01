@@ -1056,7 +1056,7 @@ There are 8 at most, each a switch or one of a few: a switch gives `on`, what it
 
 Plugins run on the web and in the Android, iOS, HarmonyOS, macOS, Windows and Linux apps, from the same code. The differences:
 
-- Notifications: none on the web; none from the desktop app once it has quit, coming as it opens again, and its system notifications can't be taken back once shown nor have buttons (the pop-up reminder cards on Mac and Windows have them and can be), opening the window only on those two; on HarmonyOS the system calendar shows them, tapping one opens the event in the calendar without the background hearing of it, and one sent now doesn't come.
+- Notifications: none on the web; none from the desktop app once it has quit, coming as it opens again, and its system notifications can't be taken back once shown nor have buttons (the pop-up reminder cards on Mac and Windows have them and can be), opening the window only on those two; on HarmonyOS the system calendar shows them, tapping one opens the event in the calendar without the background hearing of it, and one sent now comes a minute or so later.
 - Background: may pause on phones while the app is in the background, going on when it comes back, usually without loading again. On Android, a tap on a [button of a card](#card-buttons) in a widget loads it for a moment with the app closed.
 - Location: not in the desktop app (`can.location` is `false`); let the user pick a city in the plugin's settings.
 - Recording: not on HarmonyOS and Linux (`can.record` is `false`), nor on a web page opened over plain HTTP.

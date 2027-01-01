@@ -7,7 +7,7 @@ import { app, Completing, hide, Occurrence, unhide, updateApp } from '../widgets
 import { draw, tell } from '../widgets/Draw';
 import { Shell } from '../shell/Shell';
 import { keepSession, KeptSession, keptSession, prefs, session } from './Preferences';
-import { forgetReminders } from './Reminders';
+import { answered, completing } from './Reminders';
 import { words } from './Words';
 
 /** Changes made natively, without the app's page: ticking a task off on a card
@@ -116,6 +116,7 @@ export function complete(c: Completing): Promise<Outcome> {
     const user = changes().hasSync(USER) ? changes().getSync(USER, '') as string : undefined;
     const change: Change = { id: id, ops: [new TaskDone(c.task, isoDay(clock(app().zone)), c.occurrence)], what: what, user: user };
     await keep([...kept(), change]);
+    await completing(id, c.task, c.occurrence);
     const outcome = await send(id);
     if (outcome instanceof Refused || token === undefined || session()?.token !== token) {
       return outcome;
@@ -125,7 +126,6 @@ export function complete(c: Completing): Promise<Outcome> {
       // comes after.
       hidden(change, token, null);
     }
-    await forgetReminders(c.task, c.occurrence);
     return outcome;
   });
 }
@@ -156,6 +156,7 @@ async function send(mine?: string): Promise<Outcome> {
       // Before it goes from the queue: stopped in between, it is sent again, and the server gives the
       // same `seq`.
       hidden(change, now.token, seq);
+      await answered(change.id, seq);
       await keep(kept().filter((c) => c.id !== change.id));
       if (change.id === mine) {
         outcome = new Sent(seq);
@@ -174,6 +175,7 @@ async function send(mine?: string): Promise<Outcome> {
       if (error.passing) {
         return outcome;
       }
+      await answered(change.id);
       await keep(kept().filter((c) => c.id !== change.id));
       const message = forUser(words(), change.what, e as Error);
       if (change.id === mine) {

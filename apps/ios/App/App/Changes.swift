@@ -91,7 +91,6 @@ enum Changes {
     /// down, a notification says why.
     static func complete(task: String, title: String, occurrence: Occurrence?) {
         dispatchPrecondition(condition: .onQueue(queue))
-        let token = Server.token
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
@@ -101,10 +100,8 @@ enum Changes {
         Reminders.queue.sync { Reminders.completing(id: change.id, task: task, occurrence: occurrence) }
         Widgets.queue.sync { Widgets.mark(task, occurrence, doneBy: -1) }
         if case let .refused(message) = send(mine: change.id) {
-            return Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: change.what, message: message) }
+            Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: change.what, message: message) }
         }
-        // Unless signed in again meanwhile, maybe as someone else, whose reminders these are.
-        if token != nil, Server.token == token { Reminders.queue.sync { Reminders.completed(task: task, occurrence: occurrence) } }
     }
 
     /// Tells the user's other devices the reminder of `task`, titled `title`, at `at` was put off `until` then

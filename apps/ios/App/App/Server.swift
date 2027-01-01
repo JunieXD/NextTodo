@@ -51,23 +51,35 @@ enum Server {
     }
 
     /// Submits the change `id`, made of `ops`, to the server at `url`; one submitted before gives what it
-    /// did then. Returns the change's sequence number. Throws `HttpError` when the server turns it down,
-    /// `URLError` when it cannot be reached.
+    /// did then. Returns the change's sequence number.
     static func mutate(url: String, token: String, id: String, ops: Any) throws -> Int64 {
-        var request = URLRequest(url: URL(string: url + "/api/v1/mutations")!, timeoutInterval: 10)
+        // Not as the server answers, as from a proxy in between: kept, to send again.
+        try JSONDecoder().decode(Applied.self, from: post(url, token, "mutations", ["id": id, "ops": ops])).seq
+    }
+
+    /// The reminders and daily digests as the page hands them over, and the change they are as of, `{reminders, digest, seq}`: of the phone's
+    /// zone and time now, said as `telling` says, the digests at `digest`, none for none (docs/api.md#端点).
+    static func reminders(url: String, token: String, telling: String, digest: String?) throws -> [String: Any] {
+        let asked: [String: Any] = ["zone": TimeZone.current.identifier, "now": Int64(Date().timeIntervalSince1970 * 1000), "telling": telling, "digest": digest ?? NSNull()]
+        guard let got = try JSONSerialization.jsonObject(with: post(url, token, "reminders", asked)) as? [String: Any] else { throw URLError(.cannotParseResponse) }
+        return got
+    }
+
+    /// Asks the server at `url` for `path`. Throws `HttpError` when it turns that down, `URLError` when it cannot be reached.
+    private static func post(_ url: String, _ token: String, _ path: String, _ body: [String: Any]) throws -> Data {
+        var request = URLRequest(url: URL(string: url + "/api/v1/" + path)!, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // What the server writes for the user, in the app's language should the account follow the system's.
         request.setValue(Language.code, forHTTPHeaderField: "Accept-Language")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["id": id, "ops": ops])
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try send(request)
         guard (200..<300).contains(response.statusCode) else {
             let message = (try? JSONDecoder().decode(Refusal.self, from: data))?.message
             throw HttpError(status: response.statusCode, message: message ?? tr("server_error", response.statusCode))
         }
-        // Not as the server answers, as from a proxy in between: kept, to send again.
-        return try JSONDecoder().decode(Applied.self, from: data).seq
+        return data
     }
 
     /// What the server answers a change with, as far as it is used.

@@ -15,6 +15,7 @@ pub mod model;
 pub mod ops;
 pub mod recap;
 pub mod reminders;
+pub mod reminding;
 pub mod repeat;
 pub mod reschedule;
 pub mod search;

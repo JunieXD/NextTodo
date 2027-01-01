@@ -92,6 +92,7 @@ export function usePhoneReminders() {
     missing: [
       // The system calendar shows them on HarmonyOS: docs/harmonyos.md#提醒.
       !state.notify && { title: app === "harmony" ? tr("系统日历") : tr("通知"), without: tr("未允许时不会弹出提醒"), allow: [tr("允许"), () => allowNotifications().then(check)] satisfies Allow },
+      state.background === false && { title: tr("后台 App 刷新"), without: tr("未允许时，在其他设备上新设的提醒须打开 App 后才会弹出"), allow: settings(() => NextTodo.openAppSettings({ background: true })) },
       android && !state.exact && { title: tr("准时提醒"), without: tr("未允许时提醒可能延迟几分钟"), allow: settings(() => NextTodo.openExactAlarmSettings()) },
       android && state.calendars === false && { title: tr("读写日历"), without: tr("未允许时不会补发提醒"), allow: settings(() => NextTodo.openAppSettings()) },
       android && state.card && !state.overlay && { title: tr("显示在其他应用上层"), without: tr("未允许时弹窗提醒改用顶部横幅"), allow: settings(() => NextTodo.openOverlaySettings()) },

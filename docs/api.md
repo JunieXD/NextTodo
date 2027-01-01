@@ -61,7 +61,7 @@
 | GET | `/log` | [改动记录](design/history.md#保留和清理)占用多少 `{size}`，字节 |
 | DELETE | `/log` | 清理自己的改动记录，只有登录的会话可以 → 204 |
 | POST | `/mutations` | 提交一个改动，见下文 |
-| POST | `/reminders` | Android 用：[弹出前先取最新的](android/reminders.md#弹出前先取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的（别处“知道了”的不在里面，推迟了的带着 `until`），文字用请求的语言。`zone` 是手机的 IANA 时区名（账号固定了[时区](design/dates.md#时区)时用固定的），`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
+| POST | `/reminders` | 手机 App 用：[在后台取最新的提醒](reminders.md#在后台取最新的)，`{zone, now, telling, digest}` → `{reminders, digest, seq}`，这个用户的全部提醒和每日汇总，同网页交给 App 的（别处“知道了”的不在里面，推迟了的带着 `until`），文字用请求的语言。`zone` 是手机的 IANA 时区名（账号固定了[时区](design/dates.md#时区)时用固定的），`now` 是手机上现在的时间（毫秒），按它们算今天和还在等的前置；`telling` 是 `hidden`、`brief` 或 `described`，同[隐藏通知内容](design/dates.md#提醒)和显示描述；`digest` 是每日汇总的时刻 `HH:MM`，没开时为 `null`。`seq` 是算的时候的最新改动序号 |
 | GET | `/sync` | WebSocket，见[同步协议](#同步协议) |
 | PUT | `/files/{id}` | 上传附件的文件，见[附件](#附件) |
 | GET | `/files/{id}` | 下载附件的文件 |

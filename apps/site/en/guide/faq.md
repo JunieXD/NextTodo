@@ -279,6 +279,16 @@ Due times and reminders are set apart: a due time is the latest to have it done 
 
 Up to 100, more than you'll need. In the details, tap the reminders chip ("+" then "Reminders" when none is set); the menu takes several picks: common ones by the due time and by the start, and "Custom…" for the rest: minutes, hours or days before, or a time some days before (up to 30 days either way), or a time on a set day. Make the ones you use often default reminders in "Settings → Reminders": setting a due date, start or Available from adds the ones counted from it. See [Due dates and reminders](./basics#due-dates-and-reminders).
 
+### Will a reminder set on my computer ring on my phone with the app closed? {#remind-elsewhere}
+
+Yes. Reminders set, changed or completed on other devices, or by an agent, reach the phone without opening the app, though it takes a while:
+
+- Android: about 15 minutes, later while the system saves power; [autostart and running in the background](#background) have to be allowed.
+- iPhone and iPad: whenever the system allows, from a few to some dozens of times a day, more often the more you use the app. NextTodo has to be allowed under "Settings → General → Background App Refresh" of the system; when it isn't, the top of NextTodo's "Settings → Reminders" says so. In Low Power Mode, or after you swipe the app away in the app switcher, the system gives no more chances until you open it again.
+- HarmonyOS: every 2 hours at best, less often when you seldom use the app; in local mode, only when you open the app.
+
+For one due very soon, in ten minutes say, opening the app on the phone is the surest. If your server can send mail or push messages, you can also turn on [email reminders](./basics#email), which the server sends on time.
+
 ### Can a reminder come again if I don't deal with it? {#remind-again}
 
 Yes. In the phone and computer apps, turn on "Remind again if not handled" in "Settings → Reminders": a reminder that pops up and isn't dealt with comes again every 5, 10 or 30 minutes, at most 5 more times; opening the notification, completing the task or snoozing it ends that. HarmonyOS differs; see [Reminders on HarmonyOS are easy to miss](#harmonyos-alerts).

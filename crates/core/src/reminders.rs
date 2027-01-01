@@ -1,7 +1,7 @@
 //! When to remind of the user's tasks (docs/design/dates.md#提醒) and what a reminder says, as the web
 //! app's `domain/reminders.ts` has it, and what a daily digest lists: for the email reminders the server
-//! sends (docs/design/push.md), and as the apps hand them to the device, for the Android app to fetch
-//! before it shows one (docs/android/reminders.md#弹出前先取最新的).
+//! sends (docs/design/push.md), and as the apps hand them to the device, for the phones' to fetch while
+//! they are not open (docs/reminders.md#在后台取最新的).
 //! `fixtures/board.json` and `fixtures/notes.json` hold both to the same.
 
 use serde::{Deserialize, Serialize};
@@ -77,7 +77,7 @@ pub enum Telling {
 /// A reminder as the apps hand it to the device (docs/android/reminders.md): for which time of a
 /// repeating task, whether it can be done from the notification, how many prerequisites the task waits
 /// for as it comes, and its start, which the device reads by its own clock.
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct DeviceReminder {
     pub task: TaskId,
@@ -85,6 +85,8 @@ pub struct DeviceReminder {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub occurrence: Option<Occurrence>,
+    /// None from a web app before it was told.
+    #[serde(default = "completable")]
     pub completable: bool,
     pub title: String,
     pub body: String,
@@ -100,6 +102,10 @@ pub struct DeviceReminder {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub until: Option<i64>,
+}
+
+fn completable() -> bool {
+    true
 }
 
 /// Every reminder there is as the device takes it, those past too, earliest first, saying as much as
@@ -137,7 +143,7 @@ pub fn device_reminders(b: &Board, zone: &impl Zone, telling: Telling, now: i64)
 
 /// The daily digests as the apps hand them to the device (docs/android/reminders.md), which says them of
 /// what is left by then: none while they are off, and whether they hide what they are of.
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct DeviceDigests {
     pub hide: bool,
@@ -146,7 +152,7 @@ pub struct DeviceDigests {
 
 /// A daily digest: when, and the tasks it lists, each with its time, as reminders have it, for the
 /// device to take out one done there.
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct DeviceDigest {
     pub at: i64,
@@ -154,7 +160,7 @@ pub struct DeviceDigest {
 }
 
 /// A task a daily digest lists.
-#[derive(Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize, TS)]
 #[ts(export)]
 pub struct DigestTask {
     pub task: TaskId,

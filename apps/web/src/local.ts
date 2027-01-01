@@ -21,6 +21,7 @@ import { Session } from "./signed-in";
 import { forgetSynced, unsent, unsentOfOthers } from "./sync/persist";
 import type { Store } from "./sync/store";
 import { UserError, language, sentences, tr } from "./i18n";
+import { session as handed } from "./mobile/session";
 import { NativeError, NextTodo, invoke } from "./native";
 import { pick } from "./ui/files";
 
@@ -260,6 +261,8 @@ export type DriveOpens = Pick<DriveTurnOn, "encryption" | "password" | "key">;
 export async function syncThrough(config: DriveConfig, confirm: (body: string) => Promise<boolean>, session: Session, opens: DriveOpens = {}): Promise<boolean> {
   try {
     await api<void>("PUT", "/local/sync", { config, replace: false, ...opens } satisfies DriveTurnOn, SETTING_MS);
+    // Android fetches the reminders in the background from now on: it sees so as they are handed over, left already or not.
+    handed()?.changed();
     return true;
   } catch (e) {
     if (!(e instanceof ApiError && e.code === "has_data")) throw e;

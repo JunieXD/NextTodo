@@ -17,7 +17,6 @@ import { forUser, useFeedback } from "../ui/feedback";
 import { app } from "../api/http";
 import { reveal } from "../desktop";
 import { composing } from "../ui/keys";
-import { copyText } from "../ui/clipboard";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
 import { DescriptionBox } from "../ui/description-box";
@@ -25,6 +24,7 @@ import { startsEdit, useEditTwice } from "../ui/edit-tap";
 import { Hits } from "../ui/hits";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
+import { useGiveBack } from "./give-back";
 import { tr } from "../i18n";
 
 /** Who the daily check for plugins' updates makes its changes as (`UPDATE_ACTOR` in
@@ -55,18 +55,25 @@ type Kept = { value: string; mine: boolean };
  * gone. */
 export type Now = { value: string; by: string | null } | undefined;
 
-/** Saves `mine`, edited from `base`, into a field `now` reads. When the field has changed elsewhere
- * meanwhile, asks whether to keep that or overwrite it. Overwriting can be undone, while giving up the
+/** Saves `mine`, edited from `base`, into a field `now` reads, of a task or a folder. When the field has changed
+ * elsewhere meanwhile, asks whether to keep that or overwrite it. Overwriting can be undone, while giving up the
  * edit cannot, so closing the dialog overwrites; it overwrites whatever is there by the answer, which
- * undoing brings back. Gives what the field holds afterwards; nothing when what it is of is gone. */
-function useKeepEdit(what: string) {
+ * undoing brings back. Gives what the field holds afterwards; nothing when it can't be saved, as when what it is of is
+ * gone: the edit is given back to be copied then. */
+function useKeepEdit(what: string, of: "task" | "folder") {
   const { confirm, snack } = useFeedback();
+  const giveBack = useGiveBack();
   const undo = useUndo();
   return async (now: () => Now, base: string, mine: string, save: Save): Promise<Kept | null> => {
+    const unsaved = (why?: string) => {
+      giveBack({ title: tr("{{what}}未能保存", { what }), why, text: mine });
+      return null;
+    };
+    const gone = () => unsaved(of === "task" ? tr("事项已被删除，或已不再共享") : tr("文件夹已被删除，或已不再共享"));
     let t = now();
-    if (!t) return null;
     // Nothing edited: what is there stays, whoever wrote it.
-    if (mine === base) return { value: t.value, mine: false };
+    if (mine === base) return t ? { value: t.value, mine: false } : null;
+    if (!t) return gone();
     if (t.value !== base && t.value !== mine) {
       const theirs = await confirm({
         title: tr("{{what}}在编辑期间已{{v1}}修改", { what, v1: t.by ? tr("被“{{by}}”", { by: t.by }) : tr("在别处") }),
@@ -77,15 +84,16 @@ function useKeepEdit(what: string) {
         danger: true,
       });
       t = now();
-      if (!t) return null;
-      if (theirs) return { value: t.value, mine: false };
+      if (theirs) return t ? { value: t.value, mine: false } : null;
+      if (!t) return gone();
       if (t.value !== mine) {
         const r = save(mine);
-        if (r) snack({ text: tr("已用本次修改覆盖{{what}}", { what }), action: tr("撤销"), onAction: () => undo(r.id) });
+        if (!r) return unsaved();
+        snack({ text: tr("已用本次修改覆盖{{what}}", { what }), action: tr("撤销"), onAction: () => undo(r.id) });
       }
       return { value: mine, mine: true };
     }
-    if (t.value !== mine) save(mine);
+    if (t.value !== mine && !save(mine)) return unsaved();
     return { value: mine, mine: true };
   };
 }
@@ -114,7 +122,8 @@ export function Title({ task, looked, onSave }: { task: Task; looked: Query | nu
   const [twice] = useEditTwice();
   const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
-  const keep = useKeepEdit(tr("标题"));
+  const giveBack = useGiveBack();
+  const keep = useKeepEdit(tr("标题"), "task");
   const title = useTaskField("title");
   // Where the cursor starts in the box: where the title was clicked.
   const caret = useRef(0);
@@ -130,8 +139,9 @@ export function Title({ task, looked, onSave }: { task: Task; looked: Query | nu
     if (!d) return;
     pending.current.draft = null;
     const c = checkTitle(d.text);
-    if (!c.ok) snack(c.error);
-    else void keep(title(t.id), d.base, c.value, done);
+    if (c.ok) void keep(title(t.id), d.base, c.value, done);
+    else if (d.text.trim()) giveBack({ title: tr("{{what}}未能保存", { what: tr("标题") }), why: c.error, text: d.text });
+    else snack(c.error);
   };
   // Closing the details by a swipe or the back button takes the box away without it losing focus.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- saves once, when leaving
@@ -294,8 +304,9 @@ export function DescriptionEdit({
     setDraft({ text, base: text });
   };
   const openFully = useContext(OpenFully);
-  const { snack, confirm } = useFeedback();
-  const keep = useKeepEdit(tr("描述"));
+  const { snack } = useFeedback();
+  const giveBack = useGiveBack();
+  const keep = useKeepEdit(tr("描述"), files ? "task" : "folder");
   const pending = useRef({ draft, now, onSave, files });
   useEffect(() => {
     pending.current = { draft, now, onSave, files };
@@ -315,18 +326,9 @@ export function DescriptionEdit({
       const { draft, now, onSave, files } = pending.current;
       // Too long to be saved, and the box gone: kept as a file, the description as it was.
       if (draft && files && !checkDescription(draft.text).ok) {
-        void files.onFiles([textFile(draft.text)]).added.then(async (ids) => {
+        void files.onFiles([textFile(draft.text)]).added.then((ids) => {
           if (ids.length) return snack(tr("描述过长，已将全文存为附件"));
-          // It is nowhere else now: till it is copied, or let go.
-          const lost = { title: tr("描述未能保存"), body: tr("描述过长，也未能存为附件。关闭后无法找回，请先复制。"), detail: draft.text, ok: tr("复制全文"), cancel: tr("关闭") };
-          while (await confirm(lost)) {
-            const copied = await copyText(draft.text).then(
-              () => true,
-              () => false,
-            );
-            snack(copied ? tr("已复制全文") : tr("无法复制，请选中文字后复制"));
-            if (copied) return;
-          }
+          giveBack({ title: tr("{{what}}未能保存", { what: tr("描述") }), why: tr("描述过长，也未能存为附件"), text: draft.text });
         });
       } else void save(draft, now, onSave);
     },

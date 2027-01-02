@@ -380,9 +380,16 @@ function useGoing(ref: RefObject<HTMLElement | null>, ms: number, close: () => v
   }, [ref, ms]);
 }
 
-/** A dialog over all else, for a question: its title, and `children` with the answers. */
-export function DialogFrame({ title, close, children }: { title: string; close(): void; children: ReactNode }) {
+type Framed = { title: string; close(): void; children: ReactNode };
+
+/** A dialog over all else, for a question: its title, and `children` with the answers. One there as the page mounts waits for the page's
+ * element, which it goes in. */
+export function DialogFrame(props: Framed) {
   const root = useContext(RootContext);
+  return root && <DialogIn root={root} {...props} />;
+}
+
+function DialogIn({ root, title, close, children }: Framed & { root: HTMLElement }) {
   const scrim = useRef<HTMLDivElement>(null);
   const { back } = useFocusBack();
   useHeldLayout();

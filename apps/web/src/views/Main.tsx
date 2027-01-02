@@ -56,6 +56,7 @@ import { PluginShortcut, ShortcutMenu } from "./plugin-shortcuts";
 import { SaveBack } from "./save-back";
 import { ClipboardOffers, offersClipboard } from "./clipboard-offers";
 import { OfferedFolders } from "./folder-file";
+import { GivenBack, useGiveBack, written } from "./give-back";
 import { ADD_PLUGIN_LINK, addPluginUrl, byItem, pluginStart, pluginUrl, reportUrl, settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
 import { WebBanners } from "./WebLocal";
@@ -114,6 +115,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
             {!inPanel && !inCard && <PluginBackgrounds />}
             {app === "android" && !inCard && <CardCalls />}
             <Events onSignedOut={onSignedOut} />
+            <GivenBack outside={outside} />
             {/* The main window's, done once; the card hands AI jobs over itself. */}
             {!inPanel && !beside && (
               <>
@@ -154,6 +156,7 @@ const RECENT_MS = 2 * 60_000;
 function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const session = useSession();
   const { snack } = useFeedback();
+  const giveBack = useGiveBack();
   // Shown again, unlocked from another of the user's devices: by which.
   useEffect(() => {
     const by = takeUnlockedBy();
@@ -210,11 +213,21 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         // This device's entry on the list, kept up by the app itself, and a reminder handled here, which the other
         // devices don't follow on an older server: the user did nothing to be told about. One asked for is.
         if (m.ops.every((op) => op.op === "device.set" || (op.op === "reminder.handle" && !op.asked))) return;
-        if (unshared) return snack(tr("“{{folder}}”已不再共享，这些改动未保存", { folder: unshared }));
-        if (e.code !== "invalid" || !olderThanApp()) return snack(tr("保存失败：{{message}}", { message: e.message }));
-        if (session.user.local) snack(tr("主机上的 NextTodo 版本较旧，无法保存，请更新主机上的 NextTodo"));
-        else if (session.user.is_admin) snack({ text: tr("服务器版本较旧，无法保存，请先升级服务器"), action: tr("查看"), onAction: () => navigate(settingsUrl("server")) });
-        else snack(tr("服务器版本较旧，无法保存，请联系管理员升级服务器"));
+        const old = !unshared && e.code === "invalid" && olderThanApp();
+        const mine = old && session.user.is_admin && !session.user.local;
+        const why = unshared
+          ? tr("“{{folder}}”已不再共享，这些改动未保存", { folder: unshared })
+          : !old
+            ? tr("保存失败：{{message}}", { message: e.message })
+            : session.user.local
+              ? tr("主机上的 NextTodo 版本较旧，无法保存，请更新主机上的 NextTodo")
+              : mine
+                ? tr("服务器版本较旧，无法保存，请先升级服务器")
+                : tr("服务器版本较旧，无法保存，请联系管理员升级服务器");
+        // Written offline, or as what it is of was deleted elsewhere: it is nowhere else.
+        const text = written(m);
+        if (text) giveBack({ title: tr("内容未能保存"), why, text });
+        else snack({ text: why, ...(mine && { action: tr("查看"), onAction: () => navigate(settingsUrl("server")) }) });
       },
       unsaved: () => snack(tr("无法保存到本机，关闭页面前请保持联网")),
       told: (text) => snack(text),

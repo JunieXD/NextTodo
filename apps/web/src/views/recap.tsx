@@ -8,7 +8,7 @@ import type { AiJobId } from "../api/types/AiJobId";
 import type { Task } from "../api/types/Task";
 import { type Board, nowOf } from "../domain/board";
 import { dateOf, day, daysOf, isoDate, monthTitle, weekdayName, yearTitle } from "../domain/dates";
-import { type Period, type Planned, type Recap, type Recapped, periodOf, plain, planned, recap } from "../domain/recap";
+import { type Period, type Planned, type Recap, type Recapped, periodOf, planned, recap } from "../domain/recap";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
 import { passes, setShown, useFilter, useShown } from "../next-filter";
@@ -18,7 +18,7 @@ import { Seg } from "../ui/controls";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Cut, GroupTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
-import { Description } from "../ui/lazy-markdown";
+import { Description, type Plain, inPlain } from "../ui/lazy-markdown";
 import { useTaskActions } from "./actions";
 import { useOpenAttachment } from "./attachments";
 import { useDoneView } from "./done-view";
@@ -85,10 +85,10 @@ const dueOf = (p: Planned, now: Date) => [dateOf(day(p.first), now), p.task.due!
 
 /** The recap as text to paste into a report: done by folder, how many times for those done more than once;
  * then what is overdue; then what is yet to be done, by folder, `plan` where that is all there can be; each with its
- * description under it, if `described`. */
-function recapText(board: Board, title: string, r: Recap, todo: Planned[], plan: boolean, described: boolean, now: Date): string {
+ * description under it, made `plain`, but for none. */
+function recapText(board: Board, title: string, r: Recap, todo: Planned[], plan: boolean, plain: Plain | null, now: Date): string {
   const lines = [plan ? tr("计划：{{period}}", { period: title }) : tr("回顾：{{period}}", { period: title })];
-  const under = (t: Task) => (described ? plain(t.description).split("\n").filter((l) => l.trim()).map((l) => `  ${l}`) : []);
+  const under = (t: Task) => (plain ? plain(t.description).split("\n").filter((l) => l.trim()).map((l) => `  ${l}`) : []);
   const times = ({ task: { title }, count }: { task: Task; count: number }) => tr("- {{title}}（{{count}} 次）", { title, count });
   if (r.done.length) {
     lines.push("", tr("完成 {{count}} 项", { count: r.done.length }));
@@ -177,7 +177,7 @@ export function RecapBody({ now }: { now: Date }) {
       return to.from <= to.to ? to : { from: to.to, to: to.from };
     });
   };
-  const copy = () => copyText(recapText(board, named, got, todo, plan, described, now)).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
+  const copy = () => copyText(inPlain((plain) => recapText(board, named, got, todo, plan, described ? plain : null, now))).then(() => snack(tr("已复制")), () => snack(tr("复制失败")));
   const row = (t: Task, meta: string, done: boolean, path = !done) => (
     <Fragment key={t.id}>
       <Occurrence task={t} done={done} path={path} meta={meta} onOpen={() => actions.open(t)} />

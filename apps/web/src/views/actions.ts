@@ -17,10 +17,10 @@ import { occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
+import { inPlain } from "../ui/lazy-markdown";
 import { useMarking } from "./marks";
 import { folderUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
-import { plain } from "../domain/recap";
 import { momentLabel, remindLater, toCome } from "../domain/reminders";
 import { pastUntil, putOff, rescheduled } from "../domain/reschedule";
 import { dayLabel, sameDue } from "./reschedule";
@@ -398,7 +398,7 @@ export function useTaskActions(): RowActions & {
 
     copyTitle: (t) => void copyText(t.title, tr("标题")),
 
-    copyAll: (t) => void copyText([t.title, plain(t.description).trim()].filter(Boolean).join("\n\n"), tr("标题和描述")),
+    copyAll: (t) => void copyText(inPlain((plain) => [t.title, plain(t.description).trim()].filter(Boolean).join("\n\n")), tr("标题和描述")),
 
     remove(t) {
       const r = commit([{ op: "task.delete", id: t.id }]);

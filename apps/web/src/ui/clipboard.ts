@@ -6,10 +6,11 @@ import { app } from "../api/http";
 import { UserError, tr } from "../i18n";
 import { NextTodo } from "../native";
 
-/** Puts `text` on the clipboard. A page on plain HTTP has no clipboard API, which browsers give
+/** Puts `given` on the clipboard. A page on plain HTTP has no clipboard API, which browsers give
  * secure pages only (docs/web.md#经-http-打开): there the browser's own copy command, which a click
  * may give, carries it; set in its event, as nothing is selected. */
-export async function copyText(text: string) {
+export async function copyText(given: string | Promise<string>) {
+  const text = typeof given === "string" ? given : await given;
   // Android's WebView before Chromium 118 refuses it, a tap or not (docs/android.md#附件).
   if (app === "android") return NextTodo.copy({ text });
   if ("clipboard" in navigator) return navigator.clipboard.writeText(text);
@@ -27,7 +28,7 @@ export async function copyText(text: string) {
 export function useCopy() {
   const { snack } = useFeedback();
   return useCallback(
-    (text: string, what: string) =>
+    (text: string | Promise<string>, what: string) =>
       copyText(text).then(
         () => snack(tr("已复制{{what}}", { what })),
         () => snack(tr("无法复制{{what}}，请重试", { what })),

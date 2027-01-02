@@ -50,7 +50,7 @@ const WAYS: Way[] = STARS.flatMap((marks) => [true, false].flatMap((longest) => 
 /** What starts a line before its words: a quote's mark, a heading's, an item's of a list with its box. */
 const LEAD = /^[ \t]*(?:>[ \t]*)*(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)?/;
 /** A character: one escaped, one by its name; the end of a line, with what starts the next. */
-const CHARACTER = /\n[ \t]*(?:>[ \t]*)*|\\[!-/:-@[-`{-~]|&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]*);|[\s\S]/giu;
+export const CHARACTER = /\n[ \t]*(?:>[ \t]*)*|\\[!-/:-@[-`{-~]|&(?:#\d{1,7}|#x[\da-f]{1,6}|[a-z][a-z\d]*);|[\s\S]/giu;
 const FIRST = new RegExp(CHARACTER.source, "iu");
 
 /** What is formatted whole, from `from` to `to` in the text: a character, code, a picture, a link. What it `shows`, and `in` which formats;
@@ -77,13 +77,16 @@ interface Span {
 }
 
 export const at = (n: Node): [number, number] => [n.position!.start.offset!, n.position!.end.offset!];
-const said = (n: Node): string => n.value ?? n.children?.map(said).join("") ?? "";
+export const said = (n: Node): string => n.value ?? n.children?.map(said).join("") ?? "";
+/** What the character written as `c` shows, `left` being what its words have left to say: `&nope;`, no character's name, as it is. */
+export const shownBy = (c: string, left: string) =>
+  c[0] === "\n" ? "\n" : c.length < 2 ? c : c[0] === "\\" ? c[1] : c[0] === "&" && left && !left.startsWith(c) ? String.fromCodePoint(left.codePointAt(0)!) : c;
 const blank = (a: Atom) => !a.end && !a.shows.trim();
 export const formatOf = (n: Node) => (n.children?.length ? FORMATS[n.data?.hName ?? n.type] : undefined);
 
-/** `nodes`, whose words start at `from` in `text`, each with its place there: an address of mail and what is around it have none, found only
- * once the rest is read. */
-function placed(nodes: Node[], text: string, from: number): Node[] {
+/** `nodes`, whose words are from `from` to `to` in `text`, each with its place there: an address of mail and what is around it have none,
+ * found only once the rest is read. */
+function placed(nodes: Node[], text: string, from: number, to: number): Node[] {
   let on = from;
   return nodes.map((n) => {
     if (n.position) {
@@ -91,9 +94,9 @@ function placed(nodes: Node[], text: string, from: number): Node[] {
       return n;
     }
     const start = on;
-    for (let left = said(n); left && on < text.length; ) {
+    for (let left = said(n); left && on < to; ) {
       const [c] = text.slice(on).match(FIRST)!;
-      const is = c[0] === "\n" ? "\n" : c.length < 2 ? c : c[0] === "\\" ? c[1] : c[0] === "&" ? String.fromCodePoint(left.codePointAt(0)!) : c;
+      const is = shownBy(c, left);
       // Of the spaces at the end of a line it says nothing.
       if (left.startsWith(is)) left = left.slice(is.length);
       on += c.length;
@@ -102,15 +105,19 @@ function placed(nodes: Node[], text: string, from: number): Node[] {
   });
 }
 
-/** What is before the words of a format, a heading or a table's cell, `LED`. */
-const LED = new Set([...Object.keys(FORMATS), "marked", "heading", "tableCell"]);
-const BEFORE = /^(?:<u>|\*\*(?!\*)|__(?!_)|==|~~|[*_~]|#{1,6}[ \t]+|\|[ \t]*)/;
+const MARK = /^(?:<u>|\*\*(?!\*)|__(?!_)|==|~~|[*_~])/;
+/** What is before the words of a heading, a table's cell or a format. */
+const BEFORE: Record<string, RegExp | undefined> = {
+  heading: /^#{1,6}[ \t]+/,
+  tableCell: /^\|[ \t]*/,
+  ...Object.fromEntries(["marked", ...Object.keys(FORMATS)].map((type) => [type, MARK])),
+};
 
 /** What is in `of`, each with its place in `text`. */
 export function inside(of: Node, text: string): Node[] {
-  const [start] = at(of);
-  const before = LED.has(of.type) ? BEFORE.exec(text.slice(start, start + 200)) : null;
-  return placed(of.children!, text, start + (before?.[0].length ?? 0));
+  const [start, end] = at(of);
+  const before = BEFORE[of.type]?.exec(text.slice(start, start + 200));
+  return placed(of.children!, text, start + (before?.[0].length ?? 0), end);
 }
 
 /** `text` as the preview has it: the `runs` of words to format, a paragraph, a heading or a table's cell each; and what is formatted in

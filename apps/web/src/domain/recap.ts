@@ -8,7 +8,6 @@ import type { WeekStart } from "../api/types/WeekStart";
 import type { Board, Now } from "./board";
 import { endingRecord, times } from "./calendar";
 import { dateOf, day, daysOf, intoWeek, isoDate } from "./dates";
-import { unformatted } from "./text";
 
 /** Days `from` to `to` as people read them: `12月15日`, `12月14日 – 20日`, `12月28日 – 1月3日`. */
 export const daysName = ({ from, to }: { from: string; to: string }, now: Date) =>
@@ -94,14 +93,6 @@ export function planned(board: Board, from: string, to: string, keep: (t: Task) 
 }
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-/** Markdown `text` as plain text to paste: no `#` before the titles, no marks of formats around words, the lists' items after
- * `- `, and an attachment it refers to by its name alone. */
-export const plain = (text: string) =>
-  text
-    .split("\n")
-    .map((l) => unformatted(l.replace(/^#{1,6}\s+/, "").replace(/^(\s*)[*+-]\s+/, "$1- ")).replace(/!?\[([^\]]*)\]\(attachment:[^)]*\)/g, "$1"))
-    .join("\n");
 
 /** How long a recap looks back over: a day, a week, a month, a quarter or a year. */
 export type Period = "day" | "week" | "month" | "quarter" | "year";

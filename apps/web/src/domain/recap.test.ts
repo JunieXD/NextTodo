@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { periodOf, plain } from "./recap";
+import { periodOf } from "./recap";
 
 test("a period has the day in it, from its first day to its last, a number of periods on", () => {
   // 2026-12-15 is a Tuesday.
@@ -11,11 +11,4 @@ test("a period has the day in it, from its first day to its last, a number of pe
   expect(periodOf("quarter", "2026-12-15", "monday")).toEqual({ from: "2026-10-01", to: "2026-12-31" });
   expect(periodOf("quarter", "2026-02-28", "monday", -1)).toEqual({ from: "2025-10-01", to: "2025-12-31" });
   expect(periodOf("year", "2026-12-15", "monday", -1)).toEqual({ from: "2025-01-01", to: "2025-12-31" });
-});
-
-test("a description pasted as plain text loses its marks, not its words", () => {
-  expect(plain("## 交接\n* 给**张三**：[合同.pdf](attachment:019a)\n  + 周五前\n- [x] 已寄出\n见 [说明](https://example.com/a)")).toBe(
-    "交接\n- 给张三：合同.pdf\n  - 周五前\n- [x] 已寄出\n见 [说明](https://example.com/a)",
-  );
-  expect(plain("==**重点**==，**==带上==** *身份证* 和 <u>~~户口本~~</u>")).toBe("重点，带上 身份证 和 户口本");
 });

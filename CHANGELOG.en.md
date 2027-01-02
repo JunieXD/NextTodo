@@ -94,6 +94,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Fixed the back button leaving the app during a search on phones; it now ends the search first.
 - Fixed the line being written hidden behind the buttons below when editing a long description in the quick window or a narrow window.
 - Fixed a title or description being edited getting lost when another device deletes its task; it's now shown in full, to be copied. The same goes for what was written offline and can't be saved once back online, as its task or folder was deleted.
+- Fixed the recap copied as text losing the asterisks in code and the like; its links are now written as words and the address after them.
 
 #### Calendar
 

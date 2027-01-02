@@ -10,7 +10,6 @@ import type { RecapOf } from "../api/types/RecapOf";
 import { aiReady } from "../ai";
 import type { Board } from "../domain/board";
 import { dateOf, isoDate, isoTime, localTime } from "../domain/dates";
-import { plain } from "../domain/recap";
 import { checkJobText } from "../domain/text";
 import { tr } from "../i18n";
 import { keptFilter, narrows, type NextFilter } from "../next-filter";
@@ -20,7 +19,7 @@ import { forUser, Modal, useFeedback } from "../ui/feedback";
 import { Cut } from "../ui/fold";
 import { Icon, Trash2 } from "../ui/icons";
 import { isSendKey, useEnterSends } from "../ui/keys";
-import { Description } from "../ui/lazy-markdown";
+import { Description, inPlain } from "../ui/lazy-markdown";
 import { pictureOf } from "../ui/picture";
 import { saveFile } from "./attachments";
 import { useShowPath } from "./detail-text";
@@ -204,7 +203,7 @@ export function RecapReport({
       )}
       {(report !== null || job.state === "failed") && (
         <div className="recap-report-actions">
-          {report !== null && button(Copy, tr("复制"), () => void copyText(plain(report)).then(() => snack(tr("已复制")), () => snack(tr("复制失败"))))}
+          {report !== null && button(Copy, tr("复制"), () => void copyText(inPlain((plain) => plain(report))).then(() => snack(tr("已复制")), () => snack(tr("复制失败"))))}
           {report !== null &&
             button(ImageDown, tr("导出图片"), () =>
               void exported().then(

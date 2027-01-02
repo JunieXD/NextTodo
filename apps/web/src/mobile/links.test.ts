@@ -18,6 +18,8 @@ vi.mock("../native", () => ({
       inCache = files.get(url)!;
       return { path: "/cache/opened.nexttodo", name: url.split("/").at(-1)! };
     },
+    addListener: async () => {},
+    setSteps: async () => {},
   },
 }));
 vi.mock("../capacitor", () => ({

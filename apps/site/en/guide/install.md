@@ -115,6 +115,10 @@ A free Apple ID can have only 3 apps signed this way at a time.
 
 SideStore refreshes apps in the background; to be safe, connect the VPN and open SideStore every few days, and tap "Refresh All" on "My Apps". SideStore itself counts as one of the 3 apps.
 
+### Going back
+
+Swipe in from the left edge of the screen to go one step back: open dialogs and details close first, then you leave the folder or settings page. Where the top left corner has the sidebar button there's nothing to go back from, and the same swipe opens the sidebar.
+
 ### Reminders {#ios-reminders}
 
 The first time you set a reminder, the app asks to send notifications; tap "Allow". Notifications show on time even with the app closed; long-press one to mark the task done, or snooze it 15 minutes, 1 hour, 3 hours or to 09:00 tomorrow.

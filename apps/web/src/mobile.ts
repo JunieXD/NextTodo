@@ -299,6 +299,10 @@ export interface NextTodoPlugin {
   addListener(event: "host", f: () => void): Promise<PluginListenerHandle>;
   /** On Android, the app asks whether its page runs, for the page to answer `pong` (docs/android.md#停住的页面). */
   addListener(event: "ping", f: () => void): Promise<PluginListenerHandle>;
+  /** iOS: whether the page has a step to take back, which a finger swiping in from the screen's left edge does (docs/ios.md#返回). */
+  setSteps(a: { any: boolean }): Promise<void>;
+  /** iOS: that finger has gone far enough, or was let go there, to go `back`. */
+  addListener(event: "edge", f: (e: { back: boolean }) => void): Promise<PluginListenerHandle>;
   pong(): Promise<void>;
   /** On Android, what plugins' cards in widgets want of the page, one after another. */
   addListener(event: "cardCall", f: (e: CardCall) => void): Promise<PluginListenerHandle>;

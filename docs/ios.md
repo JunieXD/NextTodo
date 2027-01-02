@@ -20,11 +20,19 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 页面来自 `capacitor://localhost`：WKWebView 不能接管 `https` 这个协议，Capacitor 在 iOS 上只能用自己的协议名。请求照样经原生 HTTP（`CapacitorHttp`）发出，不受跨域限制；附件的文件用 WKWebView 自己的 `fetch`，见[附件](#附件)。
 - 会话（服务器地址、令牌和配对的电脑编号）作为一项存在 Capacitor Preferences（iOS 的 `UserDefaults`，App 私有），整项写入、一次读出，旧版本分开存的三项在 App 启动时由原生部分合成一项，同 [Android](android.md#连接服务器)。iOS 不能让 App 单独不参加 iCloud 备份，它们随整机备份（加密）一起备份；从备份恢复到新手机后照样登录着。
 - 设备名是“NextTodo App · iOS”。
-- 没有返回键。对话框、弹窗和详情照常点“×”或“返回”关掉。
+- 没有返回键，从屏幕左边缘往右滑就是，见[返回](#返回)。
 - 键盘弹出时 WebView 随之变矮（`@capacitor/keyboard` 的 `resize: "native"`），和 Android 一样，顶栏不动，底部的快速添加栏留在键盘上面；不然 iOS 会把整个页面往上推，顶栏推出屏幕。插件还隐藏了键盘上方的表单辅助栏（↑ ↓ ✓），点输入框以外的地方收起键盘。这个插件只用在 iOS（`android.includePlugins` 里没有它），Android 的 WebView 自己会变矮。
 - 页面不会被放大：输入框的字小于 16px 时（插件的页面里常见），iOS 在它得到焦点时把整个页面放大到看得清，之后一直停在那里；双击有时也会放大。页面一启动就给 viewport 加上 `maximum-scale=1`（`main.tsx`），这些和两指放大都不再有，插件的 frame 一起管住。关系图、图片查看自己处理捏合，照样能缩放。用浏览器打开的网页版同样加上，Safari 里两指放大不受它限制。
 - 状态栏的文字颜色随 App 里选的主题变（Capacitor 的 `SystemBars`，`theme.ts`），否则 App 选了深色、系统是浅色时，状态栏会是深色底上的深色字。
 - [启动画面](ui.md#启动画面)是 `LaunchScreen.storyboard`：默认主题的底色（`LaunchBackground`，浅色、深色各一）和中间 120pt 的图形（`Splash`，浅色、深色各一）。系统在 App 第一次画出时就撤掉它，那时页面还没画好，所以 `MainViewController` 先在 WebView 上盖一层同一个 storyboard 的画面，页面经 `nextTodoLaunch` 消息（只认主 frame 的）说它的接上了，再在 0.15 秒里淡出。图标和启动画面的图形由 `apps/web/scripts/icons.js` 生成，见[界面](ui.md#产品图标)。
+
+## 返回
+
+手指从屏幕左边缘往右滑，退一步，和 Android 的返回键同一套：先关掉最后打开的弹窗、菜单、详情，再退出批量操作、搜索、文件夹和设置的子页（[返回](ui.md#返回)）。没有步可退的页面上，从边上滑照旧拉出[左栏](ui/pages.md#手机上的左栏)。
+
+- 手指旁边从屏幕边上出来一个带“‹”的深色圆片，跟着手指上下；滑过 64，圆片变大一点，手机轻震一下（同行的滑动过半），这时松手就退，滑回去再松手不算；没滑够但甩得快的也退。没有做成页面跟着手指移开：退的多半不是页面，是弹窗和详情，它们往下收，跟着手指横着走反而怪。
+- 由原生认（`EdgeBack`，`UIScreenEdgePanGestureRecognizer`），不由网页认：手指落在插件的 frame 上时页面听不到，横着滚的地方浏览器会先拿走。页面有没有步可退经 `setSteps` 说一声，没有时手势关着，边上的手指归页面；滑够了、松手了经 `edge` 事件告诉页面，页面退一步（`ui/back.ts`）。
+- 认出来以后，页面正收着的这根手指要拿走，不然从边上滑过一行，既退了一步又把它划成完成：WebKit 用自己的手势识别器把触摸交给页面，不归这个手势取消，所以把网页视图的识别器关一下再打开，页面收到 `touchcancel`。弹窗开着时页面不让下面滚动（`preventDefault`），WebKit 就让别的手势都失败，所以识别器加在窗口上、不在网页视图上，并且不许被别的识别器取消，两样缺一样都不灵（2027-01-02 在 iOS 27.2 上试的）。
 
 ## 扫码连接
 

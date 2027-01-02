@@ -7,7 +7,8 @@ import { NextTodo } from "../native";
 import { offerFolder } from "../offered-folders";
 import { signedIn } from "../plugins/auth";
 import { tooOld } from "../server-update";
-import { back } from "../ui/back";
+import { back, onSteps } from "../ui/back";
+import { haptic } from "../ui/haptics";
 import { shortcutUrl } from "../plugins/shortcuts";
 import { session } from "./session";
 
@@ -75,8 +76,8 @@ async function stillOpened() {
   for await (const c of tx.store.iterate()) offer(c.key, c.value);
 }
 
-/** Listens for taps on notifications and the widget, and for Android's back button. The plugin keeps
- * the tap that started the app until there is a listener. */
+/** Listens for taps on notifications and the widget, and for Android's back button and the swipe from the edge that is one on
+ * iPhones. The plugin keeps the tap that started the app until there is a listener. */
 export async function listen() {
   if (!beside) next(stillOpened);
   await Promise.all([
@@ -87,6 +88,10 @@ export async function listen() {
     }),
   ]);
   if (app === "android" && !beside) answerPings();
+  if (app === "ios") {
+    await NextTodo.addListener("edge", (e) => (e.back ? void back() : haptic("tick")));
+    onSteps((any) => void NextTodo.setSteps({ any }));
+  }
 }
 
 /** Answers the app asking whether this page runs (docs/android.md#停住的页面): in a task of its own, which waits while the page

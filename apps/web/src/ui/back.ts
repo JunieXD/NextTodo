@@ -11,6 +11,23 @@ type Layer = (typeof LAYERS)[number];
 
 const steps: { layer: number; take: () => void }[] = [];
 
+/** What hears whether there is a step to take, and what it was told last. */
+let hears: ((any: boolean) => void) | undefined;
+let told = false;
+
+/** Has `f` hear whether there is a step to take, now and as that changes: the iPhone app takes a swipe from the screen's edge
+ * only then, which is the page's own else. */
+export function onSteps(f: (any: boolean) => void) {
+  hears = f;
+  f((told = steps.length > 0));
+}
+
+/** Once all drawn together is: a dialog in another's place leaves none for a moment. */
+const tell = () =>
+  queueMicrotask(() => {
+    if (told !== steps.length > 0) hears?.((told = steps.length > 0));
+  });
+
 /** While `step` is given, back calls it before the steps below it. */
 export function useBack(layer: Layer, step: (() => void) | null) {
   const latest = useRef(step);
@@ -22,7 +39,11 @@ export function useBack(layer: Layer, step: (() => void) | null) {
     if (!on) return;
     const entry = { layer: LAYERS.indexOf(layer), take: () => latest.current?.() };
     steps.push(entry);
-    return () => void steps.splice(steps.indexOf(entry), 1);
+    tell();
+    return () => {
+      steps.splice(steps.indexOf(entry), 1);
+      tell();
+    };
   }, [on, layer]);
 }
 

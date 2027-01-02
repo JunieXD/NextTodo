@@ -115,6 +115,10 @@ NextTodo 不上架 App Store，用 [iloader](https://github.com/nab138/iloader) 
 
 SideStore 会在后台自动续签；隔几天打开一次 VPN 和 SideStore，在“My Apps”页点“Refresh All”最稳妥。它自己也算 3 个 App 里的一个。
 
+### 返回
+
+从屏幕左边缘往右滑，退一步：先关掉打开的弹窗和详情，再退出文件夹、设置的子页。页面左上角是左栏按钮时没有步可退，这样滑打开左栏。
+
 ### 提醒 {#ios-reminders}
 
 第一次设了提醒后，App 会请求发送通知，点“允许”。到点即使没打开 App 也会弹出通知；长按通知可以直接“完成”，或推迟 15 分钟、1 小时、3 小时，或推迟到明天 09:00。

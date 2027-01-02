@@ -70,6 +70,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Encrypting the data on a cloud drive asks for the password twice, and when several devices turn it on, it says which one's password and recovery code work.
 - The pairing code for connecting another device is now six digits.
 
+#### Apps
+
+- On iPhones, a swipe from the left edge of the screen goes back: it closes what is open first, then leaves the folder or settings page.
+
 ### Fixes
 
 #### Tasks

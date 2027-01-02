@@ -33,7 +33,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
         "systemCalendars", "systemEvents",
         "settleChanges", "updateLists", "clearWidgets", "updateDays", "updateColors", "updateCountdown",
-        "log", "shareLog", "share", "openedFile",
+        "log", "shareLog", "share", "openedFile", "setSteps",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -54,9 +54,21 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// The calls to `location` waiting for an answer; on the main thread.
     private var locating: [CAPPluginCall] = []
 
+    /// What takes the page a step back from the screen's edge; on the main thread.
+    private var edge: EdgeBack?
+
     /// The attachments opened in the last run go as the page loads.
     override public func load() {
         try? FileManager.default.removeItem(at: Self.attachments)
+        edge = EdgeBack(bridge!.webView!, passed: { self.notifyListeners("edge", data: ["back": false]) }, went: { self.notifyListeners("edge", data: ["back": true]) })
+    }
+
+    /// Whether the page has a step to take back, for a finger from the screen's edge.
+    @objc func setSteps(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.edge!.steps = call.getBool("any")!
+            call.resolve()
+        }
     }
 
     /// Does `work`, which is to `what`, on `queue`: resolves `call` with what it gives, or rejects it

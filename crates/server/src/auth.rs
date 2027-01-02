@@ -50,7 +50,13 @@ pub fn setup_code() -> String {
     (0..8).map(|_| char::from(SETUP[rand::random_range(0..SETUP.len())])).collect()
 }
 
-/// A code made by `setup_code` as someone typed or pasted it: no spaces or dashes, in capitals.
+/// A code to read off one screen and type in on another, good for a few minutes: easy to type, and as few tries as it takes are not
+/// enough to find it.
+pub(crate) fn digits() -> String {
+    format!("{:06}", rand::random_range(0..1_000_000))
+}
+
+/// A code as someone typed or pasted it: no spaces or dashes, in capitals.
 pub(crate) fn typed_code(given: &str) -> String {
     given.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_uppercase()
 }

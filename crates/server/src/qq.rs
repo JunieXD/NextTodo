@@ -19,7 +19,7 @@ use tokio_tungstenite::tungstenite::Message as Frame;
 use ts_rs::TS;
 
 use crate::ai::llm::Http;
-use crate::auth::Auth;
+use crate::auth::{self, Auth};
 use crate::channels::{self, Note};
 use crate::error::{ApiError, Json};
 use crate::hooks::{self, Unsent};
@@ -162,7 +162,7 @@ impl Qq {
         let mut codes = self.codes.lock().expect("not poisoned");
         codes.retain(|_, c| c.until > now);
         let digits = loop {
-            let digits = format!("{:06}", rand::random_range(0..1_000_000));
+            let digits = auth::digits();
             if !codes.values().any(|c| c.digits == digits) {
                 break digits;
             }

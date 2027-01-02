@@ -152,7 +152,7 @@ The computer apps (macOS, Windows, Linux) and the Android app, used on their own
 
 Tap "Connect by QR code" on the sign-in page and scan the code on the computer, and it's connected. If you can't scan, tap "Pairing code", fill in the computer's address and the pairing code, and tap "Connect".
 
-<img src="../../../../docs/images/en/guide-lan-login.webp" width="270" alt="The sign-in page with Pairing code picked, the computer's address and an 8-character pairing code filled in, and Connect and Connect by QR code below">
+<img src="../../../../docs/images/en/guide-lan-login.webp" width="270" alt="The sign-in page with Pairing code picked, the computer's address and a 6-digit pairing code filled in, and Connect and Connect by QR code below">
 
 If the phone is already used on its own, first tap "Use a server instead" in "Settings → Local mode" to get back to the sign-in page. The phone's own data stays on the phone, not merged into the computer's.
 

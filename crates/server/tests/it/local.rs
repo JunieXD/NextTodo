@@ -256,10 +256,12 @@ async fn another_device_signs_in_once_with_the_code_shown_and_stays_as_the_app_s
     let local = Local::start(&dir).await.unwrap();
     assert_eq!(call(&local, "GET", "/auth/setup", "", None).await.1, json!({ "needed": false, "pairing": true }));
     let pair = |code: &str| json!({ "code": code, "device": "NextTodo App · Android" });
-    assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("23456789"))).await.0, 400, "none made yet");
+    assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("123456"))).await.0, 400, "none made yet");
 
     let (code, _) = local.pairing_code();
-    let typed = format!("{}-{}", &code[..4], code[4..].to_lowercase());
+    assert!(code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit()), "{code}");
+    // As it is shown.
+    let typed = format!("{} {}", &code[..3], &code[3..]);
     let (status, paired) = call(&local, "POST", "/auth/pair", "", Some(pair(&typed))).await;
     assert_eq!(status, 200, "{paired}");
     let phone = paired["secret"].as_str().unwrap().to_owned();
@@ -277,7 +279,7 @@ async fn another_device_signs_in_once_with_the_code_shown_and_stays_as_the_app_s
     // Five wrong ones and the code is gone, the right one too.
     let (code, _) = local.pairing_code();
     for _ in 0..5 {
-        assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("ZZZZZZZZ"))).await.0, 400);
+        assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("no digits"))).await.0, 400);
     }
     assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair(&code))).await.0, 400);
     clean([dir]);

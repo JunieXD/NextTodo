@@ -345,7 +345,7 @@ pub async fn send_code(State(st): State<AppState>, auth: Auth, Json(req): Json<E
         }
         sent.push(now);
     }
-    let digits = format!("{:06}", rand::random_range(0..1_000_000));
+    let digits = auth::digits();
     let body = tr!("验证码：{{digits}}\n\n10 分钟内有效。如非本人在 NextTodo 中验证邮箱，请忽略此邮件。", digits = digits);
     if let Err(why) = mail.send(address.clone(), &tr!("NextTodo 验证码"), body).await {
         tracing::warn!(user = auth.user_id, why, "verification code not sent");

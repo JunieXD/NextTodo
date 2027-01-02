@@ -228,7 +228,7 @@ function PairDialog({ onPaired, onClose }: { onPaired(): Promise<void>; onClose(
           </p>
           <QrCode rows={pairing.qr} label={tr("配对二维码")} />
           <Copyable label={tr("地址")} hint={pairing.addresses.length > 1 ? tr("也可用 {{v1}}", { v1: pairing.addresses.slice(1).join(tr("、")) }) : undefined} text={pairing.addresses[0]} />
-          <Copyable label={tr("配对码")} text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
+          <Copyable label={tr("配对码")} text={`${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}`} />
         </>
       )}
     </Modal>

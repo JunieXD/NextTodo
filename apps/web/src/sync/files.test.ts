@@ -52,6 +52,7 @@ function tab(u: string, queued: Mutation[]) {
         for (const id of settled) await unqueue(u, id);
         return true;
       },
+      online: () => true,
       send: (m) => sent.push(m),
       uploaded: (m) => files.has(m),
       awaiting: (m, missing) => files.awaiting(m, missing),

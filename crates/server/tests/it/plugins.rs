@@ -302,7 +302,7 @@ fn set(generation: &Value, key: &str, value: Value) -> Value {
 }
 
 #[tokio::test]
-async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
+async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_5_megabytes() {
     let t = TestApp::new();
     let s = t.admin().await;
     let bob = t.user(&s, "bob").await;
@@ -331,10 +331,10 @@ async fn a_plugin_keeps_its_data_as_of_its_generation_up_to_a_megabyte() {
 
     // Written for other data, as after it was installed again: refused.
     assert_eq!(t.mutate(&s, json!([set(&json!(id()), "count", json!(4))])).await.status, StatusCode::CONFLICT);
-    let big = "x".repeat(600_000);
+    let big = "x".repeat(3_000_000);
     assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK);
     let r = t.mutate(&s, json!([set(&generation, "b", json!(big))])).await;
-    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("插件的数据不可超过 1 MB")));
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("插件的数据不可超过 5 MB")));
     assert_eq!(t.mutate(&s, json!([set(&generation, "a", json!(big))])).await.status, StatusCode::OK, "in place of itself");
     // Not changes to the todos: the history leaves them out.
     assert_eq!(t.ok(&s, "log", json!({})).await["data"], json!([]));
@@ -748,6 +748,28 @@ async fn a_page_that_takes_patches_is_told_and_says_what_changed_alone() {
     assert_eq!(missed(since).await, [(false, false), (false, false), (true, false)], "the first was set whole");
     change(json!({ "op": "plugin.set", "value": "一段别的" })).await;
     assert_eq!(missed(since + 1).await, [(false, false), (false, false), (true, false)], "so was the last");
+}
+
+#[tokio::test]
+async fn a_page_that_takes_patches_has_the_versions_before_from_its_copy_on_connecting() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let generation = installed(&t, &s).await;
+    t.mutate(&s, json!([set(&generation, "count", json!(1))])).await;
+    let (_, newer) = check(&t, &s, &package("1.1.0")).await;
+    t.mutate(&s, json!([install(&newer)])).await;
+    let addr = serve(&t).await;
+    let packages = async |query: &str| {
+        let told = Client::taking(addr, &s, query).await.hello(&me, None, 0).await;
+        let k = &told["plugins"][0]["package"];
+        let mut logged = told["changes"].as_array().unwrap().iter().flat_map(|c| c["effects"].as_array().unwrap());
+        let last = logged.rfind(|e| e["kind"] == "plugin").unwrap()["after"]["package"]["previous"]["data"].clone();
+        (k["manifest"]["version"].clone(), k["previous"]["data"].clone(), last)
+    };
+    let (version, kept) = (json!("1.1.0"), json!({ "count": 1 }));
+    assert_eq!(packages("patches=true").await, (version.clone(), Value::Null, kept.clone()), "the change told of it");
+    assert_eq!(packages("").await, (version, kept.clone(), kept));
 }
 
 #[tokio::test]

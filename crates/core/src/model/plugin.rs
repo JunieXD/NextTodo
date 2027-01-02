@@ -355,7 +355,7 @@ text_type!(
 );
 
 /// The most of its data a plugin keeps, keys and values written as JSON, in bytes.
-pub const PLUGIN_DATA_MAX: usize = 1 << 20;
+pub const PLUGIN_DATA_MAX: usize = 5 << 20;
 
 /// A value a plugin keeps under a key, the user's (docs/design/plugins/data.md).
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]

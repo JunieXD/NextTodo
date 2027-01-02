@@ -53,6 +53,7 @@ function setup(saved: Saved = Store.empty()) {
   const dropped: Mutation[] = [];
   const confirmed: Mutation[] = [];
   let last = saved;
+  let online = true;
   const outbox = new Map(saved.outbox.map((p) => [p.mutation.id, p]));
   const store = new Store(ME, saved, {
     save(copy, queued: Pending[], settled) {
@@ -61,6 +62,7 @@ function setup(saved: Saved = Store.empty()) {
       last = { ...copy, outbox: [...outbox.values()] };
       return written.then(() => true);
     },
+    online: () => online,
     send: (m) => sent.push(m),
     uploaded: (m) => m.ops.every((op) => op.op !== "attachment.add" || uploaded.has(op.id)),
     awaiting(m, missing) {
@@ -79,7 +81,8 @@ function setup(saved: Saved = Store.empty()) {
     written = new Promise((r) => (release = r));
     return release;
   };
-  return { store, sent, rejected, arrived, titles, hold, uploaded, awaited, dropped, confirmed, saved: () => last };
+  const connect = (on: boolean) => void (online = on);
+  return { store, sent, rejected, arrived, titles, hold, uploaded, awaited, dropped, confirmed, connect, saved: () => last };
 }
 
 /** Lets the saves made so far finish. */
@@ -766,8 +769,13 @@ test("what a plugin keeps goes as what it changes, one that is not waiting for t
   store.connected(true);
   const set = (value: unknown) => store.commit([{ op: "plugin.set", ...DAYS, generation: id(9), value }], DAYS.plugin).id;
   const patch = (rev: string, patch: unknown) => ({ op: "plugin.patch", ...DAYS, generation: id(9), rev, patch });
-  const values = [counted(3, 2), counted(5, 7), null, counted(1, 5)];
-  const [first, second, ...rest] = values.map(set);
+  const values = [counted(3, 2), counted(5, 7), null];
+  const ids: string[] = [];
+  for (const value of values) {
+    ids.push(set(value));
+    await settle();
+  }
+  const [first, second] = ids;
   const { id: aside } = store.commit([{ op: "task.create", id: id(1), title: "交电费" }]);
   await settle();
   const both = [...replacing(3, 1), ...replacing(5, 7)];
@@ -775,7 +783,43 @@ test("what a plugin keeps goes as what it changes, one that is not waiting for t
 
   sent.length = 0;
   for (const id of [first, second]) store.reject(id, { code: "stale", message: "" });
-  expect(sent.map((m) => [m.id, "value" in m.ops[0] && m.ops[0].value])).toEqual([first, second, ...rest].map((id, i) => [id, values[i]]));
+  expect(sent.map((m) => [m.id, "value" in m.ops[0] && m.ops[0].value])).toEqual(ids.map((id, i) => [id, values[i]]));
+});
+
+test("what a plugin sets again before it is sent goes once, as it is last; not where it was sent, or something else was done to its data since", async () => {
+  const { store, sent, saved, connect } = setup(keeping());
+  connect(false);
+  const set = (value: unknown, key = DAYS.key, run?: string) =>
+    store.commit([{ op: "plugin.set", ...DAYS, key, generation: id(9), value }], DAYS.plugin, run).id;
+  const waiting = () => saved().outbox.map((p) => p.mutation.id);
+  const ran = set(1, DAYS.key, id(70));
+  // The room this makes may be what the other key takes.
+  const cleared = set(null);
+  const other = set(3, "other");
+  await settle();
+  set(4);
+  store.commit([{ op: "folder.create", id: id(71), name: "别的事" }]);
+  await settle();
+  const last = set(5);
+  await settle();
+  expect([waiting().filter((id) => [ran, cleared, other, last].includes(id)), store.getView().pending]).toEqual([[ran, cleared, other, last], 5]);
+  connect(true);
+  store.connected();
+  const next = set(6);
+  await settle();
+  expect([sent.length, waiting().at(-1), waiting().length]).toEqual([6, next, 6]);
+});
+
+test("a plugin's version before, which a server taking patches leaves out on connecting, stays as the copy has it", () => {
+  const { store } = setup(keeping());
+  const installed = (version: string, previous?: object) => ({ id: DAYS.plugin, on: "all", package: { generation: id(9), manifest: { version }, ...(previous && { previous }) } }) as unknown as Plugin;
+  const before = { manifest: { version: "1.0.0" }, data: { days } };
+  const kept = () => store.getView().all.plugins.map((p) => [p.package!.manifest.version, p.package!.previous]);
+  store.receive([], 1, { plugins: [installed("1.1.0", before)] });
+  store.receive([], 1, { plugins: [installed("1.1.0")], patches: true });
+  expect(kept()).toEqual([["1.1.0", before]]);
+  store.receive([], 1, { plugins: [installed("1.1.0")] });
+  expect(kept()).toEqual([["1.1.0", undefined]]);
 });
 
 test("what another device changed of what a plugin keeps is taken where it is of what is here, and kept without the values", () => {

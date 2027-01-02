@@ -189,6 +189,7 @@ class Link {
     const msg = JSON.parse(text) as ClientMessage;
     if (msg.type === "mutate") {
       this.sent.push(msg.mutation);
+      this.device.sent.add(msg.mutation.id);
       if (this.device.unheard.has(msg.mutation.id)) seen.add("sent again after its acknowledgement was lost");
     }
     this.up.push(text);
@@ -229,6 +230,7 @@ class Link {
     this.device.hear(msg);
     if (msg.type === "changes" && !this.synced) {
       this.synced = true;
+      this.device.sent = new Set();
       this.expected = [...this.device.unsettled];
     }
     if (msg.type === "changes" && msg.changes.some((e) => e.effects.some((x) => x.kind === "plugin_data" && x.after?.patch))) seen.add("told what a plugin changed alone");
@@ -266,7 +268,7 @@ vi.stubGlobal("WebSocket", Link);
 type Account = Session["user"];
 
 /** A page's hooks that do nothing. */
-const quiet: Hooks = { save: () => Promise.resolve(true), send() {}, uploaded: () => true, awaiting() {}, rejected() {}, dropped() {}, arrived() {}, confirmed() {} };
+const quiet: Hooks = { save: () => Promise.resolve(true), online: () => false, send() {}, uploaded: () => true, awaiting() {}, rejected() {}, dropped() {}, arrived() {}, confirmed() {} };
 
 /** A device of a user: a page with its store and socket, and what the page has learned, as the messages handed to
  * it say, to check its store by. */
@@ -281,6 +283,8 @@ class Device {
   base: number;
   /** Changes made here whose fate the page has not heard, in the order made: what the saved outbox is to be. */
   unsettled: MutationId[] = [];
+  /** Of those, what went since the page last caught up. */
+  sent = new Set<MutationId>();
   /** Changes made here, as made. */
   readonly made = new Map<MutationId, Mutation>();
   readonly rejected = new Set<MutationId>();
@@ -302,6 +306,7 @@ class Device {
 
   /** The page, opened from what it saved. */
   open() {
+    this.sent = new Set();
     this.store = new Store(this.user.id, structuredClone(this.saved), {
       ...quiet,
       save: (copy, queued, settled) => {
@@ -309,6 +314,7 @@ class Device {
         this.saved = structuredClone({ ...copy, outbox });
         return Promise.resolve(true);
       },
+      online: () => this.socket.online,
       send: (m) => this.socket.send(m),
     });
     const receive = this.store.receive.bind(this.store);
@@ -352,6 +358,21 @@ class Device {
       this.rejected.add(msg.id);
       settled(msg.id);
     }
+  }
+
+  /** The plugin sets `key` again: what it set there and has not gone is as if never made, back to what else was done to its data. */
+  setAgain(key: string) {
+    const over: MutationId[] = [];
+    for (const id of [...this.unsettled].reverse()) {
+      const [op] = this.made.get(id)!.ops;
+      if (this.sent.has(id) || op.op === "undo" || (op.op === "plugin.set" && op.key !== key)) break;
+      if (op.op === "plugin.set") over.push(id);
+    }
+    if (over.length) seen.add("set again before it was sent");
+    for (const id of over) this.made.delete(id);
+    const left = (ids: MutationId[]) => ids.filter((id) => !over.includes(id));
+    this.unsettled = left(this.unsettled);
+    if (this.link) this.link.expected = left(this.link.expected);
   }
 
   /** The saved outbox is what the page has not heard the fate of; opened again, the page shows what it does now. */
@@ -526,6 +547,7 @@ function change(w: World, d: Device): boolean {
     if (e instanceof Rejected) return false;
     throw e;
   }
+  if (o.op === "plugin.set") d.setAgain(o.key);
   d.made.set(id, structuredClone(d.store.queued.at(-1)!));
   const making = o.op === "task.update" && w.created.get(o.id);
   if (making && d.unsettled.includes(making)) seen.add("changed before its making was confirmed");
@@ -798,7 +820,7 @@ describe.skipIf(!SERVER)("sync", () => {
     }
     if (SEED === undefined) {
       const wanted = ["change", "release", "deliver", "drop", "reconnect", "timer", "reopen", "share", "changed before its making was confirmed", "sent again after its acknowledgement was lost", "acknowledged, already in a copy downloaded", "removed from the share while offline",
-        "told what a plugin changed alone", "sent what a plugin changed alone", "set elsewhere meanwhile, sent again whole", "waited for a patch before it"];
+        "told what a plugin changed alone", "sent what a plugin changed alone", "set elsewhere meanwhile, sent again whole", "waited for a patch before it", "set again before it was sent"];
       expect(wanted.filter((s) => !seen.has(s)), "not in the fixed batch").toEqual([]);
     }
   });

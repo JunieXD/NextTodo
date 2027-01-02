@@ -184,7 +184,7 @@ export function pluginSet(cx: Cx, op: OpOf<"plugin.set">) {
   const after: PluginData = { plugin: op.plugin, key: op.key, value: op.value, ...(cx.id && { rev: cx.id }) };
   const others = [...cx.d.plugin_data.values()].filter((d) => d.plugin === op.plugin && d.key !== op.key);
   if (others.reduce((n, d) => n + dataSize(d), dataSize(after)) > PLUGIN_DATA_MAX) {
-    throw new Rejected("invalid", tr("插件的数据不可超过 1 MB"));
+    throw new Rejected("invalid", tr("插件的数据不可超过 5 MB"));
   }
   if (!was || !same(was.value, op.value)) push(cx, { kind: "plugin_data", before: was ?? null, after });
 }
@@ -301,7 +301,7 @@ function checkedOn(cx: Cx, on: Enabled): Enabled {
 }
 
 /** The most a plugin keeps, as `PLUGIN_DATA_MAX` in crates/core/src/model/plugin.rs has it and counts it. */
-const PLUGIN_DATA_MAX = 1 << 20;
+const PLUGIN_DATA_MAX = 5 << 20;
 
 /** The most days a plugin marks, as `MARKS_MAX` in crates/core/src/model/plugin.rs has it. */
 const MARKS_MAX = 2000;
@@ -315,4 +315,11 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
  * also takes U+FEFF and leaves U+0085. */
 const trim = (s: string) => s.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
 
-export const dataSize = (d: { key: string; value: unknown }) => bytes(d.key) + bytes(JSON.stringify(d.value));
+const sizes = new WeakMap<object, number>();
+
+/** Counted once: every change waiting to be sent is made again with each new one, and a plugin may keep a lot. */
+export function dataSize(d: { key: string; value: unknown }) {
+  let size = sizes.get(d);
+  if (size === undefined) sizes.set(d, (size = bytes(d.key) + bytes(JSON.stringify(d.value))));
+  return size;
+}

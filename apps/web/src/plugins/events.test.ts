@@ -11,6 +11,7 @@ const OTHER = "019a4b2c-0000-7000-8000-000000000002";
 const page = () =>
   new Store(ME, Store.empty(), {
     save: () => Promise.resolve(true),
+    online: () => false,
     send() {},
     uploaded: () => true,
     awaiting() {},

@@ -393,7 +393,7 @@ export interface Nt {
   undo(batch: number): Promise<number | null>;
   /** A new id for what `apply` creates: a UUIDv7, the only kind the server takes. */
   id(): string;
-  /** The plugin's own data, up to 1 MB, on all the user's devices. */
+  /** The plugin's own data, up to 5 MB (1 MB before 1.13), on all the user's devices. */
   storage: {
     get(key: string): Promise<NonNullable<Json> | undefined>;
     /** Not `null`: `remove` takes a key away. */

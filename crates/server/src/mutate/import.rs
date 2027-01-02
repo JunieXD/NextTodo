@@ -141,7 +141,7 @@ pub fn import(conn: &mut Connection, actor: &Actor, id: MutationId, import: Impo
         };
         let data: Vec<&PluginData> = import.plugin_data.iter().filter(|d| d.plugin == p.id).collect();
         if data.iter().map(|d| d.size()).sum::<usize>() > PLUGIN_DATA_MAX {
-            return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), None));
+            return Err(ApiError::invalid(tr!("插件的数据不可超过 5 MB"), None));
         }
         for d in data {
             // Set by a change of the account it is from.

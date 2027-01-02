@@ -176,6 +176,7 @@ export class Session {
     });
     this.store = new Store(user.id, saved, {
       save: (copy, queued, settled) => this.saver.save(copy, queued, settled),
+      online: () => this.socket.online,
       send: (m) => this.socket.send(m),
       uploaded: (m) => this.files.has(m),
       awaiting: (m, missing) => this.files.awaiting(m, missing),

@@ -45,8 +45,9 @@ afterEach(() => vi.useRealTimers());
 
 /** A socket to `ws://old` that moves to `ws://new` when `relocate` finds it there. */
 function connect(relocate?: () => Promise<boolean>, saved: () => Promise<unknown> = async () => {}) {
-  const store = new Store("me", Store.empty(), {
+  const store: Store = new Store("me", Store.empty(), {
     save: () => saved().then(() => true),
+    online: () => socket.online,
     send: (m) => socket.send(m),
     uploaded: () => true,
     awaiting() {},
@@ -396,7 +397,7 @@ test("a run is answered once the server took the changes made in it, or turned o
 });
 
 test("told of a change to another value than is here, it connects anew, to be told whole values", async () => {
-  const store = new Store("me", Store.empty(), { save: async () => true, send() {}, uploaded: () => true, awaiting() {}, dropped() {}, rejected() {}, arrived() {}, confirmed() {} });
+  const store = new Store("me", Store.empty(), { save: async () => true, online: () => false, send() {}, uploaded: () => true, awaiting() {}, dropped() {}, rejected() {}, arrived() {}, confirmed() {} });
   const socket = new Socket(store, { url: (patches) => `ws://server?patches=${patches}`, user: "me", resync: async () => {}, signedOut() {}, status() {} });
   socket.start();
   onTestFinished(() => socket.stop());

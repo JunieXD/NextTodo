@@ -391,7 +391,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | owner_id | TEXT → users | |
 | plugin_id | TEXT | 插件 ID |
 | key | TEXT | 键，1 到 200 个字；和 `owner_id`、`plugin_id` 一起是主键 |
-| value | TEXT（JSON） | 值，按 JavaScript 的 `JSON.stringify` 写（数字 `1.0` 写成 `1`），网页本地算的大小和服务端一样。每个插件的键和值（UTF-8 字节）合起来最多 1 MB，导入时也查 |
+| value | TEXT（JSON） | 值，按 JavaScript 的 `JSON.stringify` 写（数字 `1.0` 写成 `1`），网页本地算的大小和服务端一样。每个插件的键和值（UTF-8 字节）合起来最多 5 MB，导入时也查 |
 | rev | TEXT，可空 | 用 `plugin.set` 写下这个值的改动的 ID；别的办法写的、加这一列以前写的为空。用来[只传改动](design/plugins/data.md#只传改动) |
 
 ### plugin_badges

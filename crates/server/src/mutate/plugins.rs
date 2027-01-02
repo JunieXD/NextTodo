@@ -265,7 +265,7 @@ impl Cx<'_> {
         }
         let after = PluginData::new(plugin.clone(), key.clone(), value.clone());
         if store::data_size(self.c, self.user, plugin, key)? + after.size() > PLUGIN_DATA_MAX {
-            return Err(ApiError::invalid(tr!("插件的数据不可超过 1 MB"), Some("value".into())));
+            return Err(ApiError::invalid(tr!("插件的数据不可超过 5 MB"), Some("value".into())));
         }
         self.put_own(before, after)
     }

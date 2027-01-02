@@ -845,7 +845,7 @@ test("a plugin keeps data and badges as of its generation, and its removal takes
   run(d, 11, [{ op: "plugin.badge", plugin: "file/pomodoro", generation: file, task, badge: { text: "3", color: "primary" } }]);
   expect(d.plugin_badges.get(badgeKey("file/pomodoro", task))).toEqual({ plugin: "file/pomodoro", task, text: "3", color: "primary" });
   expect(() => run(d, 12, [set("count", 4, id(93))])).toThrow(Rejected);
-  expect(() => run(d, 12, [set("big", "x".repeat(1 << 20))])).toThrow(Rejected);
+  expect(() => run(d, 12, [set("big", "x".repeat(5 << 20))])).toThrow(Rejected);
   run(d, 12, [set("count", null)]);
   expect(d.plugin_data.size).toBe(0);
 

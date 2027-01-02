@@ -13,6 +13,7 @@ function following(prefs: Prefs | undefined) {
   const { prefs: _, ...base } = Store.empty().base;
   const store = new Store(ME, { ...Store.empty(), base: { ...base, ...(prefs && { prefs }) } }, {
     save: () => Promise.resolve(true),
+    online: () => false,
     send() {},
     uploaded: () => true,
     awaiting() {},

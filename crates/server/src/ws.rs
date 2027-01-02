@@ -100,7 +100,8 @@ pub enum ServerMessage {
         changes: Vec<LogEntry>,
         /// The settings that go with the account, its devices and plugins, in the first answer to `hello`:
         /// a copy may lack them, made while the server was too old to keep them, or before an upgrade set
-        /// some (docs/design/plugins.md#内置插件).
+        /// some (docs/design/plugins.md#内置插件). To a page that takes patches the plugins come without the versions before, which
+        /// its copy has, with all that the plugins kept then.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional, as = "Option<Prefs>")]
         prefs: Option<Box<Prefs>>,
@@ -478,8 +479,16 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
         // Connected, it is in use, asking for nothing as it may for months: so it lasts (docs/design.md#账号).
         auth::used(c, &token, last_used, now, USED_EVERY_MS)?;
         let batch = changes_since(c, &owner, since, patches)?;
-        let account = if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?, store::plugins(c, &owner)?)) } else { None };
-        Ok((batch, account))
+        if !first {
+            return Ok((batch, None));
+        }
+        let mut plugins = store::plugins(c, &owner)?;
+        if patches {
+            for package in plugins.iter_mut().filter_map(|p| p.package.as_mut()) {
+                package.previous = None;
+            }
+        }
+        Ok((batch, Some((store::prefs(c, &owner)?, store::devices(c, &owner)?, plugins))))
     });
     match read.await {
         Ok((batch, account)) => {

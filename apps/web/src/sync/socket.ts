@@ -125,9 +125,13 @@ export class Socket {
     this.connect();
   }
 
-  /** Sends a change now if connected; otherwise it goes out with the rest after reconnecting. */
+  /** Whether it has caught up, and takes changes to send. */
+  get online() {
+    return this.synced;
+  }
+
   send(m: Mutation) {
-    if (this.synced) this.write({ type: "mutate", mutation: m });
+    this.write({ type: "mutate", mutation: m });
   }
 
   /** Tells the server, connected, which plugins' actions for agents run here now (docs/design/plugins/agent.md):
@@ -265,7 +269,7 @@ export class Socket {
           !this.store.receive(
             msg.changes.map((e) => ({ ...e, effects: older.effects(e.effects) })),
             msg.seq,
-            { prefs: msg.prefs, devices: msg.devices?.map(older.device), plugins: msg.plugins },
+            { prefs: msg.prefs, devices: msg.devices?.map(older.device), plugins: msg.plugins, patches: msg.patches },
           )
         ) {
           // Not to be, the server telling them in the order they were made: told whole from now on, the copy here is right again.

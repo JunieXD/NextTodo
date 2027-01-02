@@ -43,6 +43,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.
 - The Next widget on Android updates as soon as a task falls due and at midnight, even offline.
 
+#### Plugins
+
+- Each plugin can keep up to 5 MB of data, up from 1 MB.
+
 #### Appearance
 
 - On phones, the page behind the open sidebar is blurred, and swiping left beside the sidebar closes it too.

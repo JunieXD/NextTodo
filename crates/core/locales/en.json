@@ -1130,7 +1130,7 @@
   "插件没有在 30 秒内回答，动作可能已经或稍后生效：看改动记录确认后再试": "The plugin didn't answer within 30 seconds, and the action may have taken effect or may yet: check the history before trying again",
   "插件的 ID 或名称，见 nexttodo plugins": "The plugin's ID or name; see nexttodo plugins",
   "插件的当前版本没有该动作": "This version of the plugin has no such action",
-  "插件的数据不可超过 1 MB": "A plugin's data can't exceed 1 MB",
+  "插件的数据不可超过 5 MB": "A plugin's data can't exceed 5 MB",
   "插件的数据已被替换，本次改动未保存": "The plugin's data has been replaced since, so this change wasn't saved",
   "插件的文件夹中，只有不在文件夹树里显示的能改 access，只能在 edit 和 view 之间改": "Of a plugin's folders, only those kept out of the folder tree can change access, and only between edit and view",
   "插件的文件夹在不在文件夹树里显示，建好就不能改": "Whether a plugin's folder shows in the folder tree is set when it is made and can't change",

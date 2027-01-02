@@ -67,6 +67,8 @@ export interface Hooks {
    * the server confirmed or turned down. Every change that arrives settles, also one queued in
    * another tab. Resolves once written, true, or failed to be. */
   save(copy: Copy, queued: Pending[], settled: MutationId[]): Promise<boolean>;
+  /** Whether the connection has caught up: else all that waits goes once it has. */
+  online(): boolean;
   send(m: Mutation): void;
   /** Whether the files of the attachments `m` adds are on the server. */
   uploaded(m: Mutation): boolean;
@@ -172,6 +174,10 @@ function passes(m: Mutation, { alone, names, owners }: WithFiles) {
   return !after && !names.some((id) => text.includes(id));
 }
 
+/** `plugin` with the version before that the copy's `had`. */
+const withPrevious = (plugin: Plugin, had: Plugin | undefined): Plugin =>
+  plugin.package && had?.package?.previous ? { ...plugin, package: { ...plugin.package, previous: had.package.previous } } : plugin;
+
 /** From how long on, in characters, what a plugin sets may go as what that changes. */
 const PATCHED_FROM = 1000;
 
@@ -199,7 +205,7 @@ export class Store {
   private readonly saving = new Set<MutationId>();
   /** The changes made in runs of plugins' actions not settled yet, by run. */
   private readonly inRuns = new Map<RunId, MutationId[]>();
-  /** Changes handed to `send` since the connection last caught up. */
+  /** Changes sent since the connection last caught up. */
   private released = new Set<MutationId>();
   /** The last save asked for: saves are written in turn, so this one is the last to be. */
   private lastSave = Promise.resolve(true);
@@ -317,7 +323,7 @@ export class Store {
     // The plugins' keys patches are on their way to. One may be turned down, another value being there by then, and go again, with those after
     // it, which are of what it makes. What sets such a key whole, or takes it away, waits for the answer: taken first, it would end up under it.
     const patching = new Set<string>();
-    for (const m of ready) {
+    for (const m of this.hooks.online() ? ready : []) {
       const keys = setBy(m);
       if (!this.released.has(m.id)) {
         const to = this.patches ? this.asPatch(m) : m;
@@ -353,17 +359,36 @@ export class Store {
     made.ops = ops.map((op) => (op.op === "completion.undo" ? { op: "undo", mutation: undid[n++] } : op));
     // The server would drop the connection it comes on, and all after it wait for good.
     if (new TextEncoder().encode(JSON.stringify(made)).length > MAX_BYTES) throw new Rejected("invalid", tr("每次改动不能超过 8 MB，请分几次进行"));
-    this.outbox.push(pending);
+    const over = this.doneOver(made);
+    this.outbox = [...this.outbox.filter((p) => !over.includes(p.mutation.id)), pending];
     // Sent once saved: a tab that hears of it from the server takes it out of the saved outbox,
     // which only works if it is there by then.
     const { id } = pending.mutation;
     this.saving.add(id);
-    void this.changed([pending]).then(() => {
+    void this.changed([pending], over).then(() => {
       this.saving.delete(id);
       this.flush();
     });
     if (run) this.inRuns.set(run, [...(this.inRuns.get(run) ?? []), id]);
     return { id, effects };
+  }
+
+  /** The changes not sent yet that `made` does over: a plugin setting the key it sets, which alone goes. Made offline, each
+   * would wait with its whole value, and be made again with every change here. Back to what else was done to its data since: that may
+   * need the room an earlier one of the key made. */
+  private doneOver(made: Mutation): MutationId[] {
+    const sole = ({ ops, run }: Mutation) => (ops.length === 1 && ops[0].op === "plugin.set" && !run ? ops[0] : undefined);
+    const set = sole(made);
+    if (!set) return [];
+    const over: MutationId[] = [];
+    for (let i = this.outbox.length - 1; i >= 0; i--) {
+      const m = this.outbox[i].mutation;
+      if (this.released.has(m.id)) break;
+      const was = sole(m);
+      if (was && was.plugin === set.plugin && was.key === set.key && was.generation === set.generation) over.push(m.id);
+      else if (m.ops.some((o) => o.op.startsWith("plugin.") || o.op === "undo")) break;
+    }
+    return over;
   }
 
   /** Once the changes made here in run `run` stand with the server: whether it took them all. */
@@ -451,8 +476,9 @@ export class Store {
   };
 
   /** Changes from the server, in order, up to `seq`, and on connecting the account's settings, devices
-   * and plugins as of it. Whether they are taken: not where one says what it changed of another value than is here. */
-  receive(entries: LogEntry[], seq: number, { prefs, devices, plugins }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[] } = {}): boolean {
+   * and plugins as of it, those without the versions before from a server that takes `patches`. Whether they are
+   * taken: not where one says what it changed of another value than is here. */
+  receive(entries: LogEntry[], seq: number, { prefs, devices, plugins, patches }: { prefs?: Prefs; devices?: Device[]; plugins?: Plugin[]; patches?: boolean } = {}): boolean {
     if (!fits(this.base, entries.flatMap((e) => e.effects))) return false;
     const mine = new Set(this.outbox.map((p) => p.mutation.id));
     const arrived = new Set(entries.map((e) => e.id));
@@ -465,7 +491,7 @@ export class Store {
     }
     if (prefs) this.base.prefs = prefs;
     if (devices) this.base.devices = new Map(devices.map((d) => [d.id, d]));
-    if (plugins) this.base.plugins = new Map(plugins.map((p) => [p.id, p]));
+    if (plugins) this.base.plugins = new Map(plugins.map((p) => [p.id, patches ? withPrevious(p, this.base.plugins.get(p.id)) : p]));
     this.seq = seq;
     const confirmed = this.outbox.filter((p) => arrived.has(p.mutation.id)).map((p) => p.mutation);
     // The server had one, and has it no more: it came to nothing since, which the server tells of itself

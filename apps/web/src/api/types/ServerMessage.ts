@@ -14,7 +14,8 @@ export type ServerMessage = { "type": "changes", seq: number, changes: Array<Log
 /**
  * The settings that go with the account, its devices and plugins, in the first answer to `hello`:
  * a copy may lack them, made while the server was too old to keep them, or before an upgrade set
- * some (docs/design/plugins.md#内置插件).
+ * some (docs/design/plugins.md#内置插件). To a page that takes patches the plugins come without the versions before, which
+ * its copy has, with all that the plugins kept then.
  */
 prefs?: Prefs, devices?: Array<Device>, plugins?: Array<Plugin>, 
 /**

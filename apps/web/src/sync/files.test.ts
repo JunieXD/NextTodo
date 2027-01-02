@@ -5,7 +5,7 @@ import "fake-indexeddb/auto";
 import { openDB } from "idb";
 import { expect, test, vi } from "vitest";
 import type { Mutation } from "../api/types/Mutation";
-import { draft, stagedFiles, withdraw, withdrawn } from "./drafts";
+import { DRAFT, draft, setting, stagedFiles, withdraw, withdrawn } from "./drafts";
 import { type FileMessage, Files } from "./files";
 import { load, unqueue } from "./persist";
 import { Store } from "./store";
@@ -107,7 +107,7 @@ test("a change whose file is no longer on the device goes, as one turned down, a
   open.files.stop();
 });
 
-test("the calendar gets back a job's draft when an attachment cannot go", async () => {
+test("the draft gets back a job's text and files, for its folder, when an attachment cannot go", async () => {
   const u = user(5);
   const job = id(9);
   const text = "买打印纸";
@@ -121,9 +121,8 @@ test("the calendar gets back a job's draft when an attachment cannot go", async 
   await device(u, [m], []);
   const open = tab(u, [m]);
   await vi.waitFor(() => expect(open.store.queued).toEqual([]));
-  expect(draft(u, "calendar")).toBe(text);
-  expect(stagedFiles(u, "calendar")).toMatchObject([{ id: id(6), error: expect.any(String) }]);
-  expect(draft(u, "root")).toBe("");
+  expect([draft(u, DRAFT), setting(u, DRAFT).into]).toEqual([text, { folder: null, on: "root" }]);
+  expect(stagedFiles(u, DRAFT)).toMatchObject([{ id: id(6), error: expect.any(String) }]);
   open.files.stop();
 });
 

@@ -10,7 +10,8 @@ import { tr } from "../i18n";
 import { useKept } from "../kept";
 import { useTimeGridOn } from "../prefs";
 import { useView } from "../session";
-import { draft, quickAddPlace } from "../sync/drafts";
+import { draft } from "../sync/drafts";
+import { PLACE } from "./add-draft";
 import { Seg } from "../ui/controls";
 import { useWide } from "../ui/hooks";
 import { later } from "../ui/later";
@@ -61,7 +62,7 @@ export function useCalendarPick(now: Date, view: CalendarView) {
   const [slot, setSlot] = useState<(Slot & { date: string }) | null>(null);
   const [writing, setWriting] = useState(0);
   if (view !== "time" && slot) setSlot(null);
-  const picked = chosen && (chosen.on === today || draft(me, quickAddPlace(undefined, chosen.date))) ? chosen.date : today;
+  const picked = chosen && (chosen.on === today || draft(me, PLACE)) ? chosen.date : today;
   return {
     picked,
     // Another day picked, it goes.

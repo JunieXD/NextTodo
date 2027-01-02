@@ -18,7 +18,6 @@ import { choosingFiles, useKeepFiles } from "./attachments";
 import { takeSharedInto } from "./add-draft";
 import { PluginShortcut } from "./plugin-shortcuts";
 import { QuickAdd, type Sent } from "./quick-add";
-import { quickAddPlace } from "../sync/drafts";
 import { tr } from "../i18n";
 
 /** The height the bar last had, which the sheet keeps from when the page shows until the bar is drawn: index.html
@@ -154,7 +153,6 @@ function AddCard() {
   // Gone since the widget last heard, or from another app, which may name anything.
   const folder = into !== null && board.inTree(into) && board.editable(into) ? into : undefined;
   const of = pagedFilters(usePrefs().filters).find((f) => f.page === page);
-  const place = quickAddPlace(folder, on, of?.page);
   /** The server would not start the AI job sent with the settings on this device. */
   const [unstarted, setUnstarted] = useState(false);
   /** Left, or asked to close. */
@@ -169,7 +167,7 @@ function AddCard() {
 
   // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has.
   useEffect(() => {
-    void takeSharedInto(session.user.id, place, aiOn, keepFiles, snack)
+    void takeSharedInto(session.user.id, aiOn, keepFiles, snack)
       .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e)))
       .finally(() => {
         setTaken(true);

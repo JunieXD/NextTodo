@@ -59,27 +59,33 @@ export function addedTo(board: Board, page: AddsOn, used: FolderId | null) {
   if (fixedAddTo(board) !== undefined && localStorage.getItem(picked(page, board.me)) === JSON.stringify(used)) keep(picked(page, board.me), null);
 }
 
-/** The folder the bar on `page`, or on the page of `folder`, adds to, and picking another (docs/ui.md#其他). Until one is
- * picked or fixed, the first folder the page's `filter` lists, so that a new task shows there; in a folder, itself or the one
- * in it last picked; or `set`, for one add alone, one outside it, from the quick add card opened from a widget showing it. */
-export function useInto(board: Board, page: AddsOn, folder: FolderId | null | undefined, filter: NextFilter, set: FolderId | null | undefined, onSet: (f: FolderId | null | undefined) => void) {
+/** The folder the bar on `page`, or on the page of `folder`, adds to, and picking another (docs/ui.md#其他): the one `set` for what is in
+ * it, wherever that was picked. Until one is picked or fixed, the first folder the page's `filter` lists, so that a new task shows there; in
+ * a folder, itself or the one in it last picked. */
+export function useInto(board: Board, page: AddsOn, folder: FolderId | null | undefined, filter: NextFilter, set: FolderId | null | undefined, onSet: (f: FolderId | null) => void) {
   const { store } = useSession();
+  const chosen = set !== undefined && board.inTree(set) && board.editable(set) ? set : undefined;
   const target = useAddTo(board, page, narrowsFolders(filter) ? board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) : undefined);
   const last = useAddIn(board.me, folder);
-  if (folder === undefined) return { into: target ?? null, picks: true, opens: true, pick: (f: FolderId | null) => pickAddTo(board.me, page, f) };
+  if (folder === undefined) {
+    const pick = (f: FolderId | null) => {
+      pickAddTo(board.me, page, f);
+      onSet(f);
+    };
+    return { into: chosen !== undefined ? chosen : (target ?? null), picks: true, opens: true, pick };
+  }
   const inside = board.folderTree().filter((f) => (inCard || board.inSubtree(f, folder)) && board.editable(f));
-  const within = set !== undefined ? set : last;
+  const into = chosen !== undefined ? chosen : last !== undefined && inside.includes(last) ? last : folder;
   return {
-    into: within !== undefined && inside.includes(within) ? within : folder,
-    /** Whether there is more than one to pick. */
-    picks: inside.length > 1,
+    into,
+    /** Whether there is more than one to pick, or it goes elsewhere. */
+    picks: inside.length > 1 || into !== folder,
     /** Whether the picker has a use all the same, for a new folder in this one. */
     opens: inside.length > 0,
     pick(f: FolderId | null) {
       // As it is by now: the folder may have just been made.
-      const inIt = store.getView().board.inSubtree(f, folder);
-      if (inIt) pickAddIn(board.me, folder, f);
-      onSet(inIt ? undefined : f);
+      if (store.getView().board.inSubtree(f, folder)) pickAddIn(board.me, folder, f);
+      onSet(f);
     },
   };
 }

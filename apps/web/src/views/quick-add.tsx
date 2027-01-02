@@ -28,7 +28,7 @@ import { NextTodo } from "../native";
 import { type PagedFilter, addingFor, useFilter, useListedBy } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { useBuiltIn, useCommit, useConnection, useSession, useUndo, useView, useWeekStart } from "../session";
-import { type Setting, quickAddPlace } from "../sync/drafts";
+import { type Setting, pageOf } from "../sync/drafts";
 import { useDropAnywhere } from "../ui/drop";
 import { Tip, forUser, useFeedback, useFloor } from "../ui/feedback";
 import { focusAtEnd } from "../ui/focus";
@@ -201,9 +201,10 @@ export function QuickAdd({
   const fits = folder === undefined && !inCard ? addingFor(filter, board.now.today) : {};
   // Under a filter by tags, written in to start with (docs/design/tags.md#加标签).
   const prefill = (fits.tags ?? []).map((g) => `#${g} `).join("");
-  const draft = useAddDraft(quickAddPlace(folder, on, of?.page), prefill);
+  const here = pageOf(folder, on, of?.page);
+  const draft = useAddDraft(here, prefill);
   const { title, edit, set, keepSet, staged, idle } = draft;
-  const { into, picks, opens, pick: pickInto } = useInto(board, page, folder, filter, set.into, (into) => keepSet({ ...set, into }));
+  const { into, picks, opens, pick: pickInto } = useInto(board, page, folder, filter, draft.picked, (folder) => keepSet({ ...set, into: { folder, on: here } }));
 
   const [params] = useSearchParams();
   const [location, navigate] = useLocation();

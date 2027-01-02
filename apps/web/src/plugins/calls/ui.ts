@@ -8,7 +8,7 @@ import { seenBy } from "../../domain/plugins";
 import { checkDate, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
 import { NextTodo } from "../../native";
-import { addToDraft, quickAddPlace } from "../../sync/drafts";
+import { addToDraft } from "../../sync/drafts";
 import type { Rect } from "../../ui/menu";
 import { REFUSED, scheme } from "../../ui/schemes";
 import { type Tick, playDone, playTheirs } from "../../ui/sounds";
@@ -180,7 +180,7 @@ export const uiCalls = {
     if (folder !== undefined && !b.editable(folder)) throw new Refused("forbidden", tr("只读的文件夹中不能添加事项"));
     // With “接下来” off here, the root's, where its address goes.
     const into = folder === undefined && !onHere(b, "next") ? null : folder;
-    addToDraft(user.id, quickAddPlace(into), words);
+    addToDraft(user.id, words, into);
     return opening(`${into === undefined ? "/" : folderUrl(into)}?add`);
   },
   "ui.swipe": ({ plugin, at, board, all, context, taskActions, frame, snack, may, swiped }, args) => {

@@ -339,7 +339,7 @@ export class Files {
       this.user,
       m.id,
       job && {
-        place: job.day ? "calendar" : (job.folder_id ?? "root"),
+        folder: job.folder_id ?? null,
         text: job.text,
         files: attaching(m).map((a) => ({ id: fileOf(a), name: a.name, type: a.type, size: a.size, ...(a === op && { error: reason }) })),
       },

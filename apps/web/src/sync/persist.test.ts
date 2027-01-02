@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { openDB } from "idb";
 import { IDBFactory } from "fake-indexeddb";
 import { expect, test, vi } from "vitest";
-import { draft, keepDraft, stagedFiles, withdraw, withdrawn } from "./drafts";
+import { DRAFT, draft, keepDraft, stagedFiles, withdraw, withdrawn } from "./drafts";
 import { COPY_FORMAT, forget, forgetCopy, forgetOthers, load, saver, unsentOfOthers } from "./persist";
 import { type Copy, Store } from "./store";
 
@@ -194,7 +194,7 @@ test("a completion record saved while a time kept only its latest is that time's
 });
 
 test("a change withdrawn into a draft leaves the outbox as the app opens, its text and files back in the box once", async () => {
-  const u = user(7);
+  const u = user(27);
   await load(someone(u), "here");
   const db = await raw();
   await db.put("copies", copy(1), [u, "tab-a"]);
@@ -202,13 +202,13 @@ test("a change withdrawn into a draft leaves the outbox as the app opens, its te
   // The tab the server turned the files down in wrote the draft, and closed before taking the change
   // out; told again, it puts nothing back twice.
   const file = { id: "019a4b2c-0000-7000-8000-000000000200", name: "图片 1.png", type: "image/png", size: 3, error: "文件超过服务器允许的大小" };
-  const back = { place: "root", text: "买菜", files: [file] };
+  const back = { folder: null, text: "买菜", files: [file] };
   withdraw(u, pending(1).mutation.id, back);
   withdraw(u, pending(1).mutation.id, back);
   const opened = await load(someone(u), "here");
   expect(opened!.outbox.map((p) => p.at)).toEqual([2]);
   // Still noted: a tab open meanwhile may have it, and is told by the tab that uploads.
-  expect([draft(u, "root"), stagedFiles(u, "root"), withdrawn(u)]).toEqual(["买菜", [file], [pending(1).mutation.id]]);
+  expect([draft(u, DRAFT), stagedFiles(u, DRAFT), withdrawn(u)]).toEqual(["买菜", [file], [pending(1).mutation.id]]);
 });
 
 test("the copies and outbox of the version released before attachments stay as it upgrades", async () => {

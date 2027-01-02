@@ -1,10 +1,9 @@
-// What is in an add box and not added yet (sync/drafts.ts), as the box at `place` has it: its text, what is set for the
-// task besides, and the files staged with it.
+// What is in the quick add bar and not added yet (sync/drafts.ts): its text, what is set for the task besides, and the files staged with it.
 
-import { type ClipboardEvent, useCallback, useEffect, useState } from "react";
+import { type ClipboardEvent, useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import { setAiMode, aiSetUp } from "../ai";
 import { app, beside } from "../api/http";
-import { inPanel } from "../desktop";
+import { inPanel, widgetLabel } from "../desktop";
 import { type Dropped, filesPasted, plan } from "../attach";
 import { isFolderFile } from "../folder-file";
 import { appended, linesIn, oneLine } from "../domain/text";
@@ -12,7 +11,7 @@ import { tr } from "../i18n";
 import { takeShared } from "../mobile/shared";
 import { offerFolder } from "../offered-folders";
 import { useSession } from "../session";
-import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
+import { DRAFT, type Setting, type Staged, draft, draftIn, draftsOf, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useFeedback } from "../ui/feedback";
 import { useKeepFiles, useLinkDropped } from "./attachments";
@@ -26,43 +25,48 @@ function notFolders(files: File[]): File[] {
   return files.filter((f) => !isFolderFile(f));
 }
 
+/** Where this window's draft is kept: a desktop widget's apart from the others', as it stays in sight while they are typed in. */
+export const PLACE = widgetLabel ?? DRAFT;
+
 /** Puts what another app shared (`takeShared`), or on the desktop what the user agreed to add from the
- * clipboard (docs/desktop.md#剪贴板里的事项), into the add box at `place`: the text after what it has, and
+ * clipboard (docs/desktop.md#剪贴板里的事项), into the draft: the text after what it has, and
  * the files staged. Such text goes to AI organizing where it is on (`aiOn`) and set up, being a passage or
  * a screenshot more often than a title. */
-export async function takeSharedInto(user: string, place: string, aiOn: boolean, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
+export async function takeSharedInto(user: string, aiOn: boolean, keepFiles: ReturnType<typeof useKeepFiles>, snack: (text: string) => void) {
   const { text, files, errors } = app === "desktop" ? { text: takeAgreed(), files: [], errors: [] } : await takeShared();
   for (const e of errors) snack(e);
   const attached = notFolders(files);
   if (!text && !attached.length) return;
   const ai = aiOn && (await aiSetUp(user));
   await setAiMode(ai);
-  if (text) keepDraft(user, place, [draft(user, place), ai ? text : oneLine(text)].filter(Boolean).join(ai ? "\n" : " "));
-  const kept = await keepFiles(plan(attached, stagedFiles(user, place).map((f) => f.name), snack));
-  if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
+  if (text) keepDraft(user, PLACE, [draft(user, PLACE), ai ? text : oneLine(text)].filter(Boolean).join(ai ? "\n" : " "));
+  const kept = await keepFiles(plan(attached, stagedFiles(user, PLACE).map((f) => f.name), snack));
+  if (kept.length) keepStaged(user, PLACE, [...stagedFiles(user, PLACE), ...kept]);
 }
 
-/** The box's draft; `start`, the text it starts from. */
-export function useAddDraft(place: string, start: string) {
+/** The draft, in the bar on the page `here` (`pageOf`); `start`, the text it starts from there. */
+export function useAddDraft(here: string, start: string) {
   const me = useSession().user.id;
   const { snack } = useFeedback();
-  const [title, setTitle] = useState(() => draft(me, place));
-  const [set, setSet] = useState(() => setting(me, place));
-  const [staged, setStaged] = useState(() => stagedFiles(me, place));
+  const kept = useSyncExternalStore(onDrafts, () => draftsOf(me));
+  const { text, files: staged, set } = useMemo(() => draftIn(kept, PLACE), [kept]);
+  // What it starts from is this page's, and nothing to go on with on another: not kept.
+  const [started, setStarted] = useState(false);
+  const title = text || (started ? start : "");
   const keepFiles = useKeepFiles();
   const linkDropped = useLinkDropped();
-  // An AI job turned down comes back here, also from another tab; the box of another tab is kept too.
-  const reload = useCallback(() => {
-    setTitle(draft(me, place));
-    setStaged(stagedFiles(me, place));
-    setSet(setting(me, place));
-  }, [me, place]);
-  useEffect(() => onDrafts(reload), [reload]);
-  const keepSet = (s: Setting) => setSet(keepSetting(me, place, s));
+  const keepSet = (s: Setting) => keepSetting(me, PLACE, s);
+  const idle = (title === "" || title === start) && !staged.length && Object.entries(set).every(([k, v]) => k === "plain" || k === "into" || v === null);
+  // Picked with nothing in the box, a folder was for that page, which has it kept too (add-to.ts): gone as the box is another's.
+  const elsewhere = idle && set.into !== undefined && set.into.on !== here;
+  const left = useEffectEvent(() => keepSet({ ...set, into: undefined }));
+  useEffect(() => {
+    if (elsewhere) left();
+  }, [elsewhere]);
   /** Puts `text` in the box, `pasted` on several lines if so. */
   const edit = (text: string, pasted?: string[] | null) => {
-    setTitle(text);
-    keepDraft(me, place, text);
+    setStarted(text === start);
+    keepDraft(me, PLACE, text === start ? "" : text);
     // Times left as words, and a due cleared, are about the text then: deleted and written again, a time is read
     // again, rather than the box going on ignoring it unseen.
     const cleared = text === "" || text === start;
@@ -72,16 +76,13 @@ export function useAddDraft(place: string, start: string) {
     const lines = pasted ?? undefined;
     if (plain.length !== (set.plain?.length ?? 0) || due !== set.due || today !== set.today || lines !== set.lines) keepSet({ ...set, plain, due, today, lines });
   };
-  const stage = (files: Staged[]) => {
-    setStaged(files);
-    keepStaged(me, place, files);
-  };
+  const stage = (files: Staged[]) => keepStaged(me, PLACE, files);
   const addFiles = async (given: File[]) => {
     const files = notFolders(given);
     if (!files.length) return;
     const kept = await keepFiles(plan(files, staged.map((f) => f.name), snack));
     // As they are now: more may have come meanwhile. None once signed out, when the drafts are gone.
-    if (kept.length) stage([...stagedFiles(me, place), ...kept]);
+    if (kept.length) stage([...stagedFiles(me, PLACE), ...kept]);
   };
   return {
     title,
@@ -91,7 +92,9 @@ export function useAddDraft(place: string, start: string) {
     keepSet,
     staged,
     /** Whether nothing is in it to add. */
-    idle: (title === "" || title === start) && !staged.length && Object.entries(set).every(([k, v]) => k === "plain" || v === null),
+    idle,
+    /** The folder picked for what is in it, whichever page that was on; with nothing in it, only on that page. */
+    picked: elsewhere ? undefined : set.into?.folder,
     /** Pasted, or written for AI organizing, on several lines, and nothing else set: each. */
     lines: !staged.length && Object.keys(set).every((k) => ["lines", "plain", "into"].includes(k)) ? (set.lines ?? linesIn(title)) : null,
     addFiles,
@@ -112,7 +115,7 @@ export function useAddDraft(place: string, start: string) {
       void addFiles(files);
       if (ai && folders.length) return snack(tr("文件夹不能作为附件"));
       linkDropped(folders, (links) => {
-        const s = setting(me, place);
+        const s = setting(me, PLACE);
         const c = appended(s.description ?? "", links);
         if (!c.ok) return snack(c.error);
         keepSet({ ...s, description: c.value });
@@ -120,7 +123,7 @@ export function useAddDraft(place: string, start: string) {
       });
     },
     /** Takes what another app shared, or the clipboard's text agreed to. */
-    takeShared: (aiOn: boolean) => takeSharedInto(me, place, aiOn, keepFiles, snack).then(reload),
+    takeShared: (aiOn: boolean) => takeSharedInto(me, aiOn, keepFiles, snack),
     /** Whether the files staged can go; one the server turned down has to be taken out first. */
     canSend() {
       const refused = staged.find((f) => f.error);

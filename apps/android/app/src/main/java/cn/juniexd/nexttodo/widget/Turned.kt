@@ -18,9 +18,6 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.padding
-import androidx.glance.layout.width
-import androidx.glance.semantics.contentDescription
-import androidx.glance.semantics.semantics
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.R
@@ -88,29 +85,27 @@ class TodayAction : ActionCallback {
 
 internal fun pick(day: LocalDate) = actionRunCallback<PickDayAction>(actionParametersOf(DayKey to day.toString()))
 
-/** ‹ or ›, a `step` back or on from a widget turned `by` so many, beside the title in a header with `top` over and `under`
- * below its text. With nowhere to go, or `still`, it is faint, and a tap does nothing: it is one of the widget's own yet, as no gap
- * is left (see `EDGE`). */
+/** ‹ and › side by side after the title in a header with `top` over and `under` below its text, as large as the header's buttons, turning a widget
+ * turned `by` so many. One with nowhere to go, or `still`, is faint, and a tap on it does nothing: it is one of the widget's own yet, as no gap is
+ * left (see `EDGE`). */
 @Composable
-internal fun TurnArrow(context: Context, pages: Pages, by: Int, step: Int, scale: Float, top: Dp, under: Dp, still: Boolean = false) {
-    val colors = LocalColors.current
-    val back = step < 0
-    val turns = !still && by + step in pages.reach
-    Box(
-        // The title as far from either: each arrow 18 wide beside it, the rest of its room outside.
-        GlanceModifier.width(if (back) BACK else ON).fillMaxHeight()
-            .padding(start = if (back) EDGE - 4.dp else 0.dp, top = top, end = if (back) 0.dp else 10.dp, bottom = under)
-            .semantics { contentDescription = context.getString(if (back) pages.back else pages.on) }
-            .clickable(actionRunCallback<TurnAction>(actionParametersOf(PagesKey to pages.name, ByKey to if (turns) step else 0))),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(if (back) "‹" else "›", style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale, fontFamily = colors.font))
+internal fun TurnArrows(context: Context, pages: Pages, by: Int, top: Dp, under: Dp, still: Boolean = false) {
+    for (step in listOf(-1, 1)) {
+        val back = step < 0
+        val turns = !still && by + step in pages.reach
+        Icon(
+            if (back) R.drawable.ic_widget_previous else R.drawable.ic_widget_next,
+            context.getString(if (back) pages.back else pages.on),
+            actionRunCallback<TurnAction>(actionParametersOf(PagesKey to pages.name, ByKey to if (turns) step else 0)),
+            top,
+            under,
+            faint = !turns,
+        )
     }
 }
 
-/** How wide the arrows are, the room outside them too. */
-internal val BACK = EDGE + 14.dp
-internal val ON = 28.dp
+/** How wide the two are. */
+internal val TURNS = BUTTON * 2
 
 /** `今天` after ›, in a widget turned to another week or month: back to this one. */
 @Composable

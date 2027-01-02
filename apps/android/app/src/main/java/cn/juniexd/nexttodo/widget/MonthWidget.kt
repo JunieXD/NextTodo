@@ -257,26 +257,26 @@ private class Fill(val day: MonthDay, val lines: Int, val kept: Int, private val
     val views = labels.size + if (more > 0) 1 else 0
 }
 
-/** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month
+/** `11月 ‹ ›`, which open the calendar on it and turn through the months, `今天` back to this month
  * from another, red `逾期 3` when anything is, which opens it on today, and the buttons; as `Header` is,
- * edge to edge. */
+ * edge to edge, the refresh button giving way too. */
 @Composable
-private fun MonthHeader(context: Context, look: Look, month: Month, by: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
+private fun MonthHeader(context: Context, asked: Look, month: Month, by: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
     val colors = LocalColors.current
-    val scale = capped(context, look.scale, HEADER_GROWS)
+    val scale = capped(context, asked.scale, HEADER_GROWS)
+    val left = LocalSize.current.width - EDGE - wide(context, month.title, 17f * scale, colors.face(FontWeight.Bold)) - TURNS - if (by != 0) todayWide(context, scale) else 0.dp
+    val look = if (left < buttonsWide(asked, true)) asked.copy(refresh = false) else asked
     val text = GlanceModifier.fillMaxHeight().padding(top = HEAD_TOP, bottom = HEAD_UNDER)
     Row(GlanceModifier.fillMaxWidth().height(HEAD), verticalAlignment = Alignment.CenterVertically) {
-        TurnArrow(context, Pages.MONTHS, by, -1, scale, HEAD_TOP, HEAD_UNDER)
-        Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
+        Box(text.padding(start = EDGE).clickable(calendar), contentAlignment = Alignment.CenterStart) {
             // No year, the months a few apart: four cells may be as narrow as 250dp.
             Text(month.title, style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold, fontFamily = colors.font), maxLines = 1)
         }
-        TurnArrow(context, Pages.MONTHS, by, 1, scale, HEAD_TOP, HEAD_UNDER)
+        TurnArrows(context, Pages.MONTHS, by, HEAD_TOP, HEAD_UNDER)
         if (by != 0) BackToday(context, scale, HEAD_TOP, HEAD_UNDER)
         // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, `3 overdue`, should it fit, or
         // nothing, which opens the calendar as the title does.
-        val arrows = BACK + ON + if (by != 0) todayWide(context, scale) else 0.dp
-        val room = LocalSize.current.width - arrows - wide(context, month.title, 17f * scale, colors.face(FontWeight.Bold)) - buttonsWide(look, true) - 8.dp
+        val room = left - buttonsWide(look, true) - 8.dp
         val late = month.overdue?.takeIf { wide(context, it, 12f * scale, colors.face(colors.medium)) <= room }
         Box(
             text.defaultWeight().padding(start = 4.dp, end = 4.dp).clickable(if (late != null) open(context, "nexttodo://calendar/month/$today") else calendar),

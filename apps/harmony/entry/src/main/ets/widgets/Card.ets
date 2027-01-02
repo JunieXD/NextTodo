@@ -260,16 +260,14 @@ struct Card {
     .height('100%')
   }
 
-  /** ‹ or › beside a title, faint where it `turns` nothing. */
+  /** ‹ or ›, side by side after a title, faint where it `turns` nothing. */
   @Builder
-  arrow(v: CardView, t: Tone, back: boolean, turns: boolean, says: Resource, tap: () => void) {
-    Text(back ? '‹' : '›')
-      .fontSize(20 * v.scale)
-      .fontColor(turns && !this.picking ? t.text : t.done)
-      .width(back ? EDGE + 14 : 28)
+  arrow(t: Tone, back: boolean, turns: boolean, says: Resource, tap: () => void) {
+    SymbolGlyph(back ? $r('sys.symbol.chevron_left') : $r('sys.symbol.chevron_right'))
+      .fontSize(20)
+      .fontColor([turns && !this.picking ? t.secondary : t.done])
       .height('100%')
-      .textAlign(TextAlign.Center)
-      .padding({ left: back ? EDGE - 4 : 0, right: back ? 0 : 10 })
+      .padding({ left: 10, right: 10 })
       .flexShrink(0)
       .accessibilityText(says)
       .onClick(tap)
@@ -289,15 +287,12 @@ struct Card {
       .onClick(() => this.backToday())
   }
 
-  /** The title and the buttons; on a card of weeks, which shows the week `i` of them, the title between the arrows. */
+  /** The title and the buttons; on a card of weeks, which shows the week `i` of them, the arrows after the title. */
   @Builder
   header(v: CardView, i: number, t: Tone) {
     Row() {
       // The title lists the folders, should there be any; the space after it opens the app still.
       Flex({ alignItems: ItemAlign.Center }) {
-        if (this.turns(v)) {
-          this.arrow(v, t, true, i > 0, $r('app.string.previous_week'), () => this.turnWeek(v, -1))
-        }
         Text(v.title ?? '')
           .fontSize(17 * v.scale)
           .fontWeight(FontWeight.Bold)
@@ -316,7 +311,8 @@ struct Card {
             .onClick(() => this.onTitle(v))
         }
         if (this.turns(v)) {
-          this.arrow(v, t, false, i < (this.weeksOf(v)?.weeks.length ?? 0) - 1, $r('app.string.next_week'), () => this.turnWeek(v, 1))
+          this.arrow(t, true, i > 0, $r('app.string.previous_week'), () => this.turnWeek(v, -1))
+          this.arrow(t, false, i < (this.weeksOf(v)?.weeks.length ?? 0) - 1, $r('app.string.next_week'), () => this.turnWeek(v, 1))
           if (i !== this.weeksOf(v)?.at && !this.picking) {
             this.toToday(v, t)
           }
@@ -324,7 +320,7 @@ struct Card {
       }
       .layoutWeight(1)
       .height('100%')
-      .padding({ left: this.turns(v) ? 0 : EDGE })
+      .padding({ left: EDGE })
       .onClick(() => this.open(this.opensOf(v)))
       if (v.refresh) {
         SymbolGlyph($r('sys.symbol.arrow_2_circlepath'))
@@ -969,20 +965,21 @@ struct Card {
     .onClick(() => this.pick(m, d.date))
   }
 
-  /** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month from
+  /** `11月 ‹ ›`, which open the calendar on it and turn through the months, `今天` back to this month from
    * another, red `逾期 3` when anything is, which opens it on today, and the buttons. */
   @Builder
   monthHeader(v: CardView, m: MonthView, i: number, t: Tone) {
     Row() {
-      this.arrow(v, t, true, i > 0, $r('app.string.previous_month'), () => this.turn(m, i - 1))
       Text(m.months[i].title)
         .fontSize(17 * v.scale)
         .fontWeight(FontWeight.Bold)
         .fontColor(t.text)
         .maxLines(1)
         .height('100%')
+        .padding({ left: EDGE })
         .onClick(() => this.open(this.calendarOf(m, m.months[i])))
-      this.arrow(v, t, false, i < m.months.length - 1, $r('app.string.next_month'), () => this.turn(m, i + 1))
+      this.arrow(t, true, i > 0, $r('app.string.previous_month'), () => this.turn(m, i - 1))
+      this.arrow(t, false, i < m.months.length - 1, $r('app.string.next_month'), () => this.turn(m, i + 1))
       if (i !== m.at) {
         this.toToday(v, t)
       }

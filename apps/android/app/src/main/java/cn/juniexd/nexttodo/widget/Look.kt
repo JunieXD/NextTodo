@@ -308,7 +308,7 @@ internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EM
  * button where the widget has `add`. Lower with the buttons alone, which keep to the right; the space
  * before them still opens what the title does, as the widget leaves no gap (see `EDGE`). With folders to
  * `switch` among, the title lists them (`Folders`), and the space after it does what `onTitle` does. Of a week turned
- * `by` so many, the title is between the arrows. With nothing
+ * `by` so many, the arrows come after the title. With nothing
  * in it, only the space above the list, which does too: the list's own padding would take a tap there
  * and do nothing. */
 @Composable
@@ -318,13 +318,16 @@ internal fun Header(context: Context, asked: Look, title: String, onTitle: Actio
     val lists = switch.folders.isNotEmpty()
     // While the folders are listed, no days are there to turn.
     val away = by != null && by != 0 && !switch.picking
-    val beside = (if (by == null) EDGE else BACK + ON) + (if (away) todayWide(context, scale) else 0.dp) + (if (lists) ARROW else 0.dp)
+    val beside = EDGE + (if (by == null) 0.dp else TURNS) + (if (away) todayWide(context, scale) else 0.dp) + (if (lists) ARROW else 0.dp)
     val width = LocalSize.current.width
     // Without the refresh button where the title has no room beside both: what it lists comes by itself.
-    val least = minOf(wide(context, title, TITLE_SP * scale * SMALLER, face), em(context, TITLE_SP * scale) * 3)
+    val smallest = sizes(context, TITLE_SP * scale).takeWhile { it >= TITLE_SP * scale * SMALLER }.last()
+    val least = minOf(wide(context, title, smallest, face), em(context, TITLE_SP * scale) * 3)
     val look = if (asked.title && width - beside - buttonsWide(asked, add != null) < least) asked.copy(refresh = false) else asked
     val room = width - beside - buttonsWide(look, add != null)
-    val size = fitting(context, title, TITLE_SP * scale, face, room, SMALLER)
+    // Larger by the system's setting, it may go as small as without it, rather than be cut.
+    val grown = maxOf(em(context, TITLE_SP * scale) / TITLE_SP.dp, 1f)
+    val size = fitting(context, title, TITLE_SP * scale, face, room, SMALLER / grown)
     val height = headerHeight(look, add != null && look.add)
     if (height == TOP) {
         Box(GlanceModifier.fillMaxWidth().height(TOP).clickable(onTitle)) {}
@@ -341,16 +344,15 @@ internal fun Header(context: Context, asked: Look, title: String, onTitle: Actio
         if (look.title && (lists || by != null)) {
             // As wide as it is written; cut off, it takes all there is.
             val fits = wide(context, title, size, face) <= room
-            by?.let { TurnArrow(context, Pages.WEEKS, it, -1, scale, top, bottom, still = switch.picking) }
             Row(
-                (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = if (by == null) EDGE else 0.dp, top = top, bottom = bottom)
+                (if (fits) GlanceModifier.fillMaxHeight() else rest).padding(start = EDGE, top = top, bottom = bottom)
                     .clickable(if (lists) actionRunCallback<PickFolderAction>() else onTitle),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 said(if (fits) GlanceModifier else GlanceModifier.defaultWeight())
                 if (lists) Arrow(context, switch.picking)
             }
-            by?.let { TurnArrow(context, Pages.WEEKS, it, 1, scale, top, bottom, still = switch.picking) }
+            by?.let { TurnArrows(context, Pages.WEEKS, it, top, bottom, still = switch.picking) }
             if (away) BackToday(context, scale, top, bottom)
             if (fits) Box(rest.clickable(onTitle)) {}
         } else {
@@ -396,22 +398,23 @@ internal fun buttonsWide(look: Look, adds: Boolean): Dp {
 /** The icon of a button of the header, across, and the space on either side that is the button's too. */
 private val ICON = 22.dp
 private val AROUND = 9.dp
+internal val BUTTON = AROUND + ICON + AROUND
 
 /** What is right of the last button's icon: what is drawn of it ends at `EDGE`, as the rows do, and the pictures leave some blank there. */
 private val REFRESH_END = EDGE - 2.dp
 private val ADD_END = EDGE - 4.dp
 
 /** A button of the header, tapped anywhere in the header's height, `top` and `bottom` the header's own, and as far as `end` right of its
- * icon. */
+ * icon; `faint` where it does nothing now. */
 @Composable
-private fun Icon(drawable: Int, label: String, onClick: Action, top: Dp, bottom: Dp, end: Dp) {
+internal fun Icon(drawable: Int, label: String, onClick: Action, top: Dp, bottom: Dp, end: Dp = AROUND, faint: Boolean = false) {
     val colors = LocalColors.current
     Image(
         ImageProvider(drawable),
         label,
-        alpha = colors.iconAlpha,
+        alpha = if (faint) 1f else colors.iconAlpha,
         modifier = GlanceModifier.width(AROUND + ICON + end).fillMaxHeight().padding(start = AROUND, top = top + 5.dp, end = end, bottom = bottom + 5.dp).clickable(onClick),
-        colorFilter = ColorFilter.tint(colors.icon),
+        colorFilter = ColorFilter.tint(if (faint) colors.done else colors.icon),
     )
 }
 

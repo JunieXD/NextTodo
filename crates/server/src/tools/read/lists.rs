@@ -227,7 +227,8 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     if let Some(card) = &a.card {
         // As the plugin has them, those not to be done yet too: neither filtered nor in an order of their own.
         let card = snap.plugin_cards.iter().find(|k| k.plugin == card.plugin && k.name == card.name);
-        let of = card.ok_or_else(|| ApiError::not_found(tr!("没有这张卡片")))?.card.tasks.iter().flat_map(|t| &t.0);
+        let card = &card.ok_or_else(|| ApiError::not_found(tr!("没有这张卡片")))?.card;
+        let of = card.tasks.iter().flat_map(|t| &t.0);
         let mut tasks: Vec<&Task> = of.filter_map(|id| b.task(*id)).filter(|t| t.done_at.is_none()).collect();
         let total = tasks.len();
         tasks.truncate(limit);
@@ -240,8 +241,15 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
                 v["editable"] = false.into();
             }
         }
-        let text = if tasks.is_empty() { tr!("这张卡片上暂无未完成的事项。") } else { lines(&tasks, total, true) };
+        let mut said: Vec<String> = card.rows.iter().flat_map(|r| &r.0).map(text::card_row).collect();
+        if !tasks.is_empty() {
+            said.push(lines(&tasks, total, true));
+        }
+        let text = if said.is_empty() { tr!("这张卡片上暂无未完成的事项。") } else { said.join("\n") };
         let mut data = json!({ "tasks": listed, "total": total });
+        if let Some(rows) = &card.rows {
+            data["rows"] = json!(rows);
+        }
         if let Some((date, time)) = b.next_start() {
             data["next_start"] = text::moment(&date, time.as_ref()).into();
         }

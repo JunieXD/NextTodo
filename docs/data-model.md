@@ -438,6 +438,7 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 | html | TEXT，可空 | 插件自己画的样子，最多 16384 字节，存的是给的原样，画的时候净化 |
 | later | TEXT（JSON），可空 | 之后的样子 `[{at, title, text, value?, progress?, html?}]`，1 到 12 个，`at` 是 Unix 毫秒，从早到晚 |
 | tasks | TEXT（JSON），可空 | 它的事项的 ID，按给的先后，最多 40 个 |
+| rows | TEXT（JSON），可空 | 它[自己的清单](design/plugins/runtime.md#卡片的清单) `[{id, title, text?, value?, done?, open?}]`，按给的先后，最多 40 行 |
 
 ### ai_calls
 

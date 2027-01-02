@@ -17,7 +17,12 @@ export interface SaidBadge {
   color: string;
 }
 
-/** A task in a list: its `circle` to `tick`, only to `view`, or `dashed`; what is said before when it is due, and, `late`, of one due later than
+/** What a row of a plugin's card opens, its page `page`, or the plugin. */
+export interface OfCard {
+  page?: string;
+}
+
+/** A task in a list, or a row of a plugin's `card`: its `circle` to `tick`, only to `view`, or `dashed`; of a card's row, `ticked` already or `none` too; what is said before when it is due, and, `late`, of one due later than
  * a task after it; its `tone` `overdue`, `today` or `later`. */
 export interface SaidTask {
   id: string;
@@ -35,6 +40,7 @@ export interface SaidTask {
   due?: When;
   tone: string;
   late?: string;
+  card?: OfCard;
 }
 
 export interface SaidGroup {

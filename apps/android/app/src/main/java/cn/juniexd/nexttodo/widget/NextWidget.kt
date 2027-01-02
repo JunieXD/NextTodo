@@ -29,7 +29,7 @@ class NextWidget : ListWidget(Kind.NEXT, 300.dp, 170.dp) {
             !shown.signedIn -> Note(context, context.getString(R.string.open_to_sign_in), room, open(context, "nexttodo://home"))
             shown.switch.picking -> Folders(context, shown.switch, look.scale)
             listing.groups.isEmpty() && listing.more == null -> Note(context, context.getString(shown.filter.nothing), room, home)
-            else -> Tasks(context, listing, look, Style.NEXT, room, home)
+            else -> Tasks(context, listing, look, Style.NEXT, room, home, shown.filter.page)
         }
     }
 }

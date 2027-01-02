@@ -501,7 +501,7 @@ open class NextTodoPlugin : Plugin() {
             for (list in (0 until lists.length()).map(lists::getJSONObject)) {
                 val chosen = list.optString("filter").ifEmpty { null }
                 val filter = Filter.of(list)
-                list.optJSONArray("tasks")?.let { kept = Widget.show(context, listOf(Kind.NEXT), chosen, filter, JSONObject().put("tasks", it).toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, listOf(Kind.NEXT), chosen, filter, JSONObject().put("tasks", it).putOpt("rows", list.optJSONArray("rows")).toString(), list.optJSONObject("tasks_switch")?.toString(), seq, token) || kept }
                 list.optJSONObject("agenda")?.let { kept = Widget.show(context, Widget.CALENDARS, chosen, filter, it.toString(), list.optJSONObject("agenda_switch")?.toString(), seq, token) || kept }
             }
             if (kept) Widget.startAt(context, nextStart, seq, token)

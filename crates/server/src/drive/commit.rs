@@ -81,7 +81,8 @@ use crate::mutate::puts_back_kept;
 /// 42: the account's settings have `time_grid_hours` and `log_days`; a commit may clear the log, `clear_log`.
 /// 43: a commit may set numbers for tasks aside for a device, `numbers`, and comes before the files it attaches; the last one of a
 /// generation says which the history goes on in, `moved`.
-pub(crate) const FORMAT: i64 = 43;
+/// 44: a plugin's card may list rows of its own, `rows`.
+pub(crate) const FORMAT: i64 = 44;
 
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;

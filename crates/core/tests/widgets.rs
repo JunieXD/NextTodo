@@ -181,6 +181,37 @@ mod next {
     }
 
     #[test]
+    fn a_cards_own_rows_come_before_its_tasks_one_tapped_turned_till_the_plugin_says() {
+        let rows = json!([
+            { "id": "water", "title": "喝水", "value": "3/8", "text": "连续 12 天", "done": false, "open": "today" },
+            { "id": "run", "title": "跑步", "done": true },
+            { "id": "note", "title": "今天下雨" },
+        ]);
+        let list = json!({ "rows": rows, "tasks": [task("a", json!({ "waiting": true }))] });
+        let shown = |more: Value| {
+            let said = next(more, list.clone());
+            said["groups"][0]["rows"].as_array().unwrap().iter().map(|r| json!([r["id"], r["circle"], r["faint"]])).collect::<Vec<_>>()
+        };
+        let task = json!(["a", "dashed", true]);
+        assert_eq!(
+            shown(json!({})),
+            [json!(["water", "tick", false]), json!(["run", "ticked", true]), json!(["note", "none", false]), task.clone()]
+        );
+        let tapped = json!({ "ticked": [{ "task": "water" }, { "task": "run" }] });
+        assert_eq!(shown(tapped)[..2], [json!(["water", "ticked", false]), json!(["run", "tick", true])]);
+        let water = next(json!({}), list.clone())["groups"][0]["rows"][0].clone();
+        assert_eq!(
+            (&water["step"], &water["due"]["text"], &water["card"]),
+            (&json!("3/8"), &json!("连续 12 天"), &json!({ "page": "today", "done": false }))
+        );
+        assert_eq!(
+            next(json!({}), json!({ "rows": rows, "tasks": [] }))["groups"][0]["rows"][1]["card"],
+            json!({ "done": true }),
+            "the plugin itself"
+        );
+    }
+
+    #[test]
     fn what_was_done_on_the_phone_is_hidden_from_a_list_of_before() {
         let list = json!({ "tasks": [task("a", json!({})), task("b", json!({ "due": { "date": "2026-12-02", "repeat": {} }, "completions": { "count": 2, "last": "2026-12-01" } }))] });
         let ids = |more: Value| {

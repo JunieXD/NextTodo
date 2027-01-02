@@ -307,6 +307,7 @@ local/
 - 格式 41：插件的小标签可以按重复事项的每一次写不同的字（`times`），[卡片](design/plugins/runtime.md#卡片)可以带之后的样子 `later` 和它的事项 `tasks`；插件[主题的选项](design/plugins/theme.md)可以换图标和装饰图（`icons`、`empty`、`header`）。数据库升到版本 101，记下前三样（`plugin_badges.times`、`plugin_cards.later`、`plugin_cards.tasks`）。
 - 格式 42：跟着账号的设置有[时间轴显示的钟点](ui/calendar.md) `time_grid_hours` 和改动记录[保留几天](design/history.md#保留和清理) `log_days`；提交可以清理改动记录（`clear_log`）。数据库升到版本 102（表不变，防止旧版本接收带前者的快照或备份）和 103（改动日志的操作和变化压缩成一列 `packed`）。
 - 格式 43：提交可以给一台设备领一批[编号](local/drive.md#编号)（`numbers`），加附件的提交可以先于它的文件，一代的最后一个提交写着历史[换到了哪一代](local/drive.md#换一代)（`moved`）。数据库升到版本 104（借网盘同步的几张表）。网盘文件夹的布局多了格式 2：[加密](local/drive.md#加密)的一代，旧版本读到就提示更新；没加密的仍是 1。
+- 格式 44：插件的卡片可以有[自己的清单](design/plugins/runtime.md#卡片的清单) `rows`。数据库升到版本 106，记下它（`plugin_cards.rows`）。
 
 ## 不做
 

@@ -142,7 +142,7 @@ filtered! {
         #[schemars(with = "Vec<String>", description = "同时给出这些插件放在事项标题后面的小标签（badges），按这里的先后；小组件用")]
         pub plugins: Vec<PluginId>,
         #[schemars(
-            description = "列出插件的一张卡片带的事项（cards 里带 tasks 的），按插件给的先后，还不能做的也列出；不能和筛选条件同时提供"
+            description = "列出插件的一张卡片带的事项（cards 里带 tasks 的），按插件给的先后，还不能做的也列出，它自己的行（rows）列在前面；不能和筛选条件同时提供"
         )]
         pub card: Option<CardArg>,
     }

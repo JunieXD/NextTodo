@@ -10,7 +10,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::i18n;
-use crate::model::{Date, Language, Occurrence, Time};
+use crate::model::{CardRow, Date, Language, Occurrence, Time};
 use crate::reminders::format_due;
 use crate::repeat::parts;
 use crate::tr;
@@ -175,6 +175,9 @@ fn occurrence(due: Option<&Due>, completions: Option<&Completions>) -> Option<Oc
 #[derive(Deserialize)]
 struct NextList {
     tasks: Vec<NextTask>,
+    /// Of a plugin's card, what it lists of its own before its tasks (docs/design/plugins/runtime.md#卡片的清单).
+    #[serde(default)]
+    rows: Vec<CardRow>,
     /// Those back tomorrow, done with for today, each with where it goes among them.
     #[serde(default)]
     resting: Vec<NextTask>,
@@ -402,11 +405,12 @@ enum State {
 }
 
 /// What of when a task is due it is written in: late, due today, or neither.
-#[derive(Clone, Copy, PartialEq, Serialize)]
+#[derive(Clone, Copy, Default, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Tone {
     Overdue,
     Today,
+    #[default]
     Later,
 }
 
@@ -418,8 +422,8 @@ struct When {
     short: Option<String>,
 }
 
-/// A task in a list.
-#[derive(Serialize)]
+/// A task in a list, or a row of a plugin's card.
+#[derive(Default, Serialize)]
 struct Row<'a> {
     id: &'a str,
     title: &'a str,
@@ -448,15 +452,31 @@ struct Row<'a> {
     /// Said of one due later than a task after it.
     #[serde(skip_serializing_if = "Option::is_none")]
     late: Option<String>,
+    /// Of a card's row, what is its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card: Option<OfCard<'a>>,
 }
 
-/// The circle of a task: to be ticked, only to view, or dashed, of one that can't be done now.
+/// Of a row of a plugin's card: the page of the plugin's it opens, or the plugin itself; and whether it is `done` as the plugin has it, which
+/// says what a tap on its circle asks, whatever it shows meanwhile.
 #[derive(Serialize)]
+struct OfCard<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    page: Option<&'a str>,
+    done: bool,
+}
+
+/// The circle of a task: to be ticked, only to view, or dashed, of one that can't be done now. Of a card's row, to be ticked too, or
+/// ticked and to be ticked off; or it has none.
+#[derive(Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Circle {
     Tick,
     View,
     Dashed,
+    Ticked,
+    #[default]
+    None,
 }
 
 impl Circle {
@@ -764,7 +784,7 @@ impl Ask {
         }
         tasks.extend(list.waiting.iter().map(|t| (t, true)));
         let (now, tomorrow) = ((self.today.clone(), self.time.clone()), (self.today.plus(1), midnight()));
-        let (mut rows, mut ends) = (Vec::new(), Vec::new());
+        let (mut rows, mut ends): (Vec<_>, Vec<_>) = (list.rows.iter().map(|r| self.card_row(r)).collect(), Vec::new());
         let mut more = match self.total {
             Some(total) => total.saturating_sub(tasks.iter().filter(|(t, _)| self.shows(&t.folder)).count()),
             // In which folders those the server didn't give are isn't known.
@@ -818,11 +838,29 @@ impl Ask {
                 due: due.map(|d| self.when(&d.at, d.from.as_ref(), self.countdown.of(&t.tags))).or_else(|| by.map(|b| self.when_after(b))),
                 tone,
                 late: (due.is_some() && by.is_some()).then(|| tr!("晚于后续")),
+                card: None,
             });
         }
         let groups = if rows.is_empty() { Vec::new() } else { vec![Group { title: None, overdue: false, rows }] };
         let until = ends.into_iter().filter(|at| *at > now).min().map(written_at);
         Says { list: Groups { groups, more, more_text: more_text(more), nothing: None }, until }
+    }
+
+    /// The row `r` of a card: one whose circle was tapped, the other way round meanwhile.
+    fn card_row<'a>(&self, r: &'a CardRow) -> Row<'a> {
+        let id = r.id.as_str();
+        Row {
+            id,
+            title: r.title.as_str(),
+            path: "/",
+            step: r.value.as_ref().map(|v| v.as_str().to_owned()),
+            mine: true,
+            circle: r.done.map_or(Circle::None, |done| if done == self.is_ticked(id, None) { Circle::Tick } else { Circle::Ticked }),
+            faint: r.done == Some(true),
+            due: r.text.as_ref().map(|t| When { text: t.as_str().to_owned(), short: None }),
+            card: Some(OfCard { page: r.open.as_ref().map(|p| p.as_str()), done: r.done == Some(true) }),
+            ..Row::default()
+        }
     }
 
     /// The tasks there are of `a`, as of today: what was due on the days before and is open still is overdue too.
@@ -891,6 +929,7 @@ impl Ask {
             },
             tone: if self.state(l) == State::Overdue { Tone::Overdue } else { Tone::Later },
             late: None,
+            card: None,
         }
     }
 

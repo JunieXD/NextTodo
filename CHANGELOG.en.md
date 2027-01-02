@@ -23,6 +23,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Reminder cards on computers can use another sound: the system's, one of six built in, or none; the built-in ones have a volume.
 
+#### Widgets and quick windows
+
+- The Next widget on Android and HarmonyOS can list a plugin's own items, such as today's habits: tap a circle to check one in, or the rest of the row to open it. This takes a plugin that supports it; on HarmonyOS a tap on the circle opens the plugin.
+
 #### Plugins
 
 - Plugins can let a swipe to the right over their pages open the sidebar on phones.

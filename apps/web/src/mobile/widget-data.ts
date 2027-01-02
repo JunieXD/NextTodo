@@ -84,6 +84,7 @@ export function widgetLists(board: Board, widgets: PlacedWidget[], plugins: Plug
       ...widgetAsks(board, chosen, plugins),
       ...(by.some((w) => w.kind === "next") && {
         tasks: !shows ? widgetTasks(board, filter, plugins) : "card" in shows ? cardTasks(board, cardOf(board, shows.card, plugins), plugins) : pageTasks(board, pageOf(board, shows.page), plugins).tasks,
+        ...(shows && "card" in shows && { rows: cardOf(board, shows.card, plugins)?.rows ?? [] }),
         tasks_switch: shows ? { folders: [] } : switchOf(board, filter, true),
       }),
       ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter, plugins), agenda_switch: switchOf(board, filter, false) }),

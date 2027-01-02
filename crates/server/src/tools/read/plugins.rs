@@ -29,6 +29,7 @@ pub fn cards(c: &Connection, cx: &Cx, args: CardsArgs) -> Result<Output, ApiErro
     for (p, k) in installed {
         for card in cards.iter().filter(|card| card.plugin == p.id) {
             lines.push(text::card(k.manifest.name.of(i18n::speaking()), &card.card.face));
+            lines.extend(card.card.rows.iter().flat_map(|r| &r.0).map(text::card_row));
             let mut row = json!(card);
             if args.html {
                 let mut later = card.card.later.iter().flat_map(|l| &l.0);

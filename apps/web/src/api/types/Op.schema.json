@@ -2101,7 +2101,7 @@
       ]
     },
     "Card": {
-      "description": "What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片), and of\nhow it will be; and the tasks it is of.",
+      "description": "What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片), and of\nhow it will be; and the tasks it is of, and what else it lists.",
       "type": "object",
       "properties": {
         "html": {
@@ -2112,6 +2112,9 @@
         },
         "progress": {
           "$ref": "#/$defs/Progress"
+        },
+        "rows": {
+          "$ref": "#/$defs/CardRows"
         },
         "tasks": {
           "$ref": "#/$defs/CardTasks"
@@ -2138,6 +2141,41 @@
     "CardName": {
       "type": "string",
       "format": "CardName"
+    },
+    "CardRow": {
+      "description": "A row of a card's own, of what is not a task, as a habit is not (docs/design/plugins/runtime.md#卡片的清单): with a circle, `done` or not,\nwhich the plugin hears tapped; tapped beside that, it opens the page `open` of the plugin on it.",
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/RowId"
+        },
+        "open": {
+          "$ref": "#/$defs/PlaceId"
+        },
+        "text": {
+          "$ref": "#/$defs/RowText"
+        },
+        "title": {
+          "$ref": "#/$defs/RowTitle"
+        },
+        "value": {
+          "$ref": "#/$defs/CardValue"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    "CardRows": {
+      "description": "The rows of a card's own, for phones' “接下来” widgets to list before its tasks: up to 40, each `id` once.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/CardRow"
+      }
     },
     "CardTasks": {
       "description": "The user's tasks a card is of, in the order given, for phones' “接下来” widgets to list: up to 40.",
@@ -4148,6 +4186,18 @@
         "edit",
         "view"
       ]
+    },
+    "RowId": {
+      "type": "string",
+      "format": "RowId"
+    },
+    "RowText": {
+      "type": "string",
+      "format": "RowText"
+    },
+    "RowTitle": {
+      "type": "string",
+      "format": "RowTitle"
     },
     "RowsLook": {
       "type": "string",

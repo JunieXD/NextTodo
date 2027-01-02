@@ -203,8 +203,9 @@ test("those back tomorrow come all of them with a long list's first tasks, takin
   expect([counted(pages[0].list), (JSON.parse(pages[0].list) as { total: number }).total]).toEqual([[55, 50], 107]);
 });
 
-test("a “接下来” widget showing a plugin's card lists its tasks as the plugin has them, by its title; nothing once it is gone", () => {
-  const card = { plugin: "file/p", name: "today", title: "今天", text: "3 项", tasks: [id(3), id(2), id(1), id(4), id(5), id(9)] };
+test("a “接下来” widget showing a plugin's card lists its rows and its tasks as the plugin has them, by its title; nothing once it is gone", () => {
+  const rows = [{ id: "water", title: "喝水", done: false }];
+  const card = { plugin: "file/p", name: "today", title: "今天", text: "3 项", rows, tasks: [id(3), id(2), id(1), id(4), id(5), id(9)] };
   const snapshot: Snapshot = {
     ...emptySnapshot(),
     folders: [{ ...folder(10, "课程表"), plugin: { id: "file/p", access: "view" } }],
@@ -221,9 +222,9 @@ test("a “接下来” widget showing a plugin's card lists its tasks as the pl
   };
   const page = { id: "today", plugin: "file/p" };
   // Paused, one has no deadline to make.
-  expect(shown("today", ["file/p"])).toEqual([[["交报告", true, true, null], ["做饭", true, true, null], ["买菜", false, true, null], ["上课", false, false, null]], { page: { ...page, name: "今天", adds: false } }]);
-  expect(shown("today", [])).toEqual([[], { page }]);
-  expect(shown("gone", ["file/p"])).toEqual([[], { page: { ...page, id: "gone" } }]);
+  expect(shown("today", ["file/p"])).toEqual([[["交报告", true, true, null], ["做饭", true, true, null], ["买菜", false, true, null], ["上课", false, false, null]], { rows, page: { ...page, name: "今天", adds: false } }]);
+  expect(shown("today", [])).toEqual([[], { rows: [], page }]);
+  expect(shown("gone", ["file/p"])).toEqual([[], { rows: [], page: { ...page, id: "gone" } }]);
 });
 
 test("a widget can be switched to the folders picked, or those in the only one, but not to those it leaves out", () => {

@@ -83,13 +83,22 @@ const NEXT: Style = { circles: true, under: true };
 const AGENDA: Style = { circles: false, under: false };
 const DAY: Style = { circles: true, under: false };
 
-/** The rows of `list` on the card of `d`, `over` them so much of its height. A task takes a line on one as `low`, or where its circle's colour tells its folder. */
-function groupsOf(d: Drawing, list: SaidList, style: Style, lowCard: boolean, over: number): DayGroup[] {
+/** What a tap on `t` opens: the task, or a row of a card of `plugin`. */
+function opensOf(t: SaidTask, plugin: string | undefined): string {
+  if (t.card === undefined) {
+    return `nexttodo://task/${t.id}`;
+  }
+  return `nexttodo://plugin/${plugin}` + (t.card.page === undefined ? '' : `?page=${encodeURIComponent(t.card.page)}&item=${encodeURIComponent(t.id)}`);
+}
+
+/** The rows of `list` on the card of `d`, `over` them so much of its height. A task takes a line on one as `low`, or where its circle's colour tells its folder.
+ * Of a plugin's card, that is the `plugin`'s. */
+function groupsOf(d: Drawing, list: SaidList, style: Style, lowCard: boolean, over: number, plugin?: string): DayGroup[] {
   const look = d.kept.look;
   const scale = scaleOf(look);
   const tasks = list.groups.flatMap((g) => g.rows);
-  // The grey circle of what can't be done now tells no folder.
-  const told = style.circles && tasks.every((t) => t.path === '/' || t.circle !== 'dashed') && d.light.byFolder(tasks.map((t) => t.path));
+  // The grey circle of what can't be done now tells no folder; nor has a card's row one.
+  const told = style.circles && tasks.every((t) => t.card === undefined) && tasks.every((t) => t.path === '/' || t.circle !== 'dashed') && d.light.byFolder(tasks.map((t) => t.path));
   const oneLine = look.folders === 'show' ? false : look.folders === 'hide' ? true : lowCard || told;
   const tone = (t: SaidTask, dark: boolean): RowTone => {
     const c = d.colors(dark, t.mine);
@@ -111,10 +120,14 @@ function groupsOf(d: Drawing, list: SaidList, style: Style, lowCard: boolean, ov
       lines: 1,
       high: way.high,
       wide: way.wide,
+      opens: opensOf(t, plugin),
       circle: style.circles,
+      bare: t.circle === 'none',
       dashed: t.circle === 'dashed',
+      filled: t.ticked || t.circle === 'ticked',
       ticked: t.ticked,
-      complete: style.circles && t.circle === 'tick' ? JSON.stringify(new Completing(t.id, t.title, t.occurrence)) : undefined,
+      // A card's row is the plugin's to turn, and no page runs here to ask it: the circle opens it, as the rest.
+      complete: style.circles && t.circle === 'tick' && t.card === undefined ? JSON.stringify(new Completing(t.id, t.title, t.occurrence)) : undefined,
       step: way.step ? t.step : undefined,
       badges: badges.slice(0, way.badges),
       beside: way.beside,
@@ -156,7 +169,7 @@ function next(d: Drawing): Shown {
     view.note = d.word(nothing(filter));
   }
   if (view.note === undefined) {
-    view.groups = groupsOf(d, list, NEXT, d.card.dimension !== formInfo.FormDimension.Dimension_4_4, headerHeight(view.title, view.refresh || view.add));
+    view.groups = groupsOf(d, list, NEXT, d.card.dimension !== formInfo.FormDimension.Dimension_4_4, headerHeight(view.title, view.refresh || view.add), page?.plugin);
     view.more = list.more_text;
   }
   const times = list.until === undefined ? [] : [momentOf(list.until)];

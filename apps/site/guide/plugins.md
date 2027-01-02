@@ -209,7 +209,7 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），1.11 起还有 `later`（[之后的样子](#card-later)）和 `tasks`（[带着的事项](#card-tasks)），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
+- 卡片有 `title`（最多 20 个字，一行）、`text`（最多 200 个字，能换行）、`value`（大字写的值，最多 12 个字）、`progress`（0 到 1）和 `html`（最多 16 KB，1.5 是 4 KB），1.11 起还有 `later`（[之后的样子](#card-later)）和 `tasks`（[带着的事项](#card-tasks)），1.13 起有 `rows`（[自己的清单](#card-tasks)），每个插件最多 8 张。读屏读 `title`、`value` 和 `text`，有 `html` 时也是。
 - `<nt-plugin-card>` 按当前的主题画：一块同 `<nt-card>` 的底，上面是标题、值、说明和进度条；宽度跟着所在的地方，高度跟着内容，可以给它定高度。点了打开发布它的插件。没有这张卡片的（没装、停用了、去掉了）什么都不画。用户给你的插件选了[范围](#权限)时，别的插件的卡片画不了，在它的位置写明原因，页面里别的照常；自己的总能画。
 - 给了 `html` 的只画它，规则同[事项上的内容](#事项上的内容)，样式写在 `plugin.json` 的 `"cards": {"css": "cards.css"}` 里，可以和小标签的是同一个文件，见[自己设计卡片](#card-design)。带 `data-action`（1.7 起）、`data-open`（1.9 起）、`data-task` 和 `data-done`（1.11 起）这些的元素是按钮，见[卡片上的按钮](#card-buttons)。
 - 要自己画的用 `nt.plugins.cards()` 的数据：`html` 和 `css` 已经净化过，放进一个 shadow root 里就同 NextTodo 画的一样。卡片变了时收到 `data`。
@@ -355,9 +355,31 @@ await nt.cards.set("next", {
 
 Android 上没允许精确闹钟的最多晚十分钟，鸿蒙上最多晚五分钟。
 
-#### 带着事项 {#card-tasks}
+#### 带着清单 {#card-tasks}
 
 手机的小组件里卡片是一张图，不能滚动。一长串事项写进 `tasks`（最多 40 个 ID，1.11 起），用户就能在“接下来”小组件的“显示内容”里选你的这张卡片，照你给的先后列出它们，滚动、勾选、打开都是现成的，鸿蒙的卡片上也能勾。没做完的才列，做完的不用你去掉。
+
+不是事项的写进 `rows`（最多 40 行，1.13 起），列在事项前面，样子和事项一样。比如今天要打卡的习惯：
+
+```ts
+await nt.cards.set("today", {
+  title: "今天的习惯", value: "1/2", text: "还有 1 个没打卡",
+  rows: [
+    { id: "water", title: "喝水", text: "连续 12 天", value: "3/8", done: false, open: "habits" },
+    { id: "run", title: "跑步", done: true, open: "habits" },
+  ],
+});
+
+// 后台里：点了圆圈
+nt.on("card.action", async ({ action, item }) => {
+  if (item) await checkIn(item, action === "check"); // 改数据，再用 nt.cards.set 换上卡片
+});
+```
+
+- `id`（最多 64 个字）你自己认得就行，`title` 最多 100 个字，`text` 是下面的小字（60 个），`value` 写在行末（12 个），都是一行。
+- 给了 `done` 的前面有圆圈：点了你的后台收到 `card.action`，`action` 是 `check` 或 `uncheck`，`item` 是这一行的 `id`。圆圈马上变过来，之后照你换上的卡片；没换就变回去。别的同[卡片上的按钮](#card-buttons)：要有后台，做不成的抛出错误。
+- 点这一行打开 `open` 写的页面（`plugin.json` 里页面的 `id`），页面从 `nt.context.item` 读到是哪一行；不写的打开你的插件。
+- 鸿蒙上点圆圈也是打开这一行。旧版本不认识 `rows`，照旧显示卡片别的部分，不用为它把 `api` 提到 1.13。
 
 ### 左栏 {#sidebar}
 
@@ -451,7 +473,7 @@ saveButton.onclick = async () => {
 | `notification` | 用户点了插件的通知或通知上的按钮，带着 `{id, action}`，见[通知](#通知)。1.2 起 | 后台 |
 | `filter` | 这台设备上“接下来”或日历的筛选变了，不论是谁改的，带着 `{page, filter}`，同 `nt.filter.get`；要 `read`，选了范围的收不到。1.5 起 | 运行中的页面，含后台 |
 | `badge.action` | 用户点了小标签的 HTML 里带 `data-action` 的元素，带着 `{task, action}`，见[事项上的内容](#事项上的内容)。1.5 起 | 后台 |
-| `card.action` | 用户在小组件或菜单栏小窗里点了你的卡片上带 `data-action` 的元素，带着 `{card, action}`，见[卡片上的按钮](#card-buttons)。1.7 起 | 后台 |
+| `card.action` | 用户在小组件或菜单栏小窗里点了你的卡片上带 `data-action` 的元素，带着 `{card, action}`，见[卡片上的按钮](#card-buttons)。1.7 起；1.13 起点了卡片[清单](#card-tasks)里一行的圆圈也收到，另有 `item` | 后台 |
 | `card.refresh` | Android 的小组件上放着你的卡片，过了零点，或你的插件的通知弹出了：把卡片换成现在的，见[卡片上的按钮](#card-buttons)。1.7 起 | 后台 |
 
 `data` 仅用于重画，不在其中写数据。`task.*` 不含其他设备、agent 和插件的改动，错过的也不补发：按数据计算的，读 `nt.data()`，事件只当提示。`changed` 在每台开着的设备上各发一次，插件没运行时的也不补：要对每个改动做一件只该做一次的事（比如往别的服务同步），写 `one_device`，启动时先按数据补上。整份数据重新下载时（加入或退出共享、离线太久），不逐个发 `changed`，后台重新加载，同样在启动时补上。

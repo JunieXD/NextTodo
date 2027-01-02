@@ -61,7 +61,7 @@ columns!(PluginBadge { task as "task_id", plugin as "plugin_id", badge: (Badge) 
 columns!(Badge { text, color, place, html, rank, times: json });
 columns!(PluginMark { day, plugin as "plugin_id", text, color });
 columns!(PluginCard { plugin as "plugin_id", name, card: (Card) });
-columns!(Card { face: (CardFace), later: json, tasks: json });
+columns!(Card { face: (CardFace), later: json, tasks: json, rows: json });
 columns!(CardFace { title, text, value, progress, html });
 columns!(ReminderHandle { task as "task_id", at, until, asked });
 columns!(NextOrder { task as "task_id", sort_key });

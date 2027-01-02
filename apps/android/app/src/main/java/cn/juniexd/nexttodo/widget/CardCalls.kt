@@ -88,6 +88,17 @@ internal object CardCalls {
         error?.let { Widget.toast(context, it) }
     }
 
+    /** The circle of `row` tapped, which its plugin hears as `action`: it shows turned at once, till its card comes back or this is over. */
+    suspend fun turn(context: Context, row: CardRow, action: String) = withContext(Dispatchers.Main) {
+        Widget.turning(context, row, true)
+        val error = try {
+            call(context, heard(row.plugin, "card.action", JSObject().put("card", row.card).put("action", action).put("item", row.id)))
+        } finally {
+            Widget.turning(context, row, false)
+        }
+        error?.let { Widget.toast(context, it) }
+    }
+
     private const val ACTION = "action"
     private const val DONE = "done"
     private const val DUE = "due"

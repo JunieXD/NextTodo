@@ -3,7 +3,7 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, CardFace, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue,
+    AiJob, AiPictures, AiUse, BadgeText, BuiltIn, CardFace, CardRow, Date, Device, Due, DueAfter, Enabled, EnabledKind, Filter, FilterDue,
     FilterState, FolderId, Language, Manifest, NewTasks, Period, Permission, Plugin, Prefs, Remind, RemindBefore, RemindOn, Repeat,
     RepeatFrom, Site, SortBy, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
@@ -129,6 +129,17 @@ pub fn card(plugin: &str, c: &CardFace) -> String {
         said.push(tr!("进度 {{percent}}%", percent = (f64::from(p) * 100.0).round()));
     }
     tr!("{{plugin}} · {{title}}：{{said}}", plugin = plugin, title = c.title.as_str(), said = said.join(&tr!("，")))
+}
+
+/// A row of a card's own, under it: `- [x] 喝水：3/8，连续 12 天`.
+pub fn card_row(r: &CardRow) -> String {
+    let circle = r.done.map_or("", |done| if done { "[x] " } else { "[ ] " });
+    let said: Vec<&str> = r.value.iter().map(|v| v.as_str()).chain(r.text.iter().map(|t| t.as_str())).collect();
+    let title = r.title.as_str();
+    format!(
+        "- {circle}{}",
+        if said.is_empty() { title.to_owned() } else { tr!("{{title}}：{{said}}", title = title, said = said.join(&tr!("，"))) }
+    )
 }
 
 pub fn plugin(p: &Plugin, devices: &[Device]) -> String {

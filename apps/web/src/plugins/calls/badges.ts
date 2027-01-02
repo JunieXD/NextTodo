@@ -5,6 +5,7 @@ import type { BadgeColor } from "../../api/types/BadgeColor";
 import type { BadgePlace } from "../../api/types/BadgePlace";
 import type { Card } from "../../api/types/Card";
 import type { CardFace } from "../../api/types/CardFace";
+import type { CardRow } from "../../api/types/CardRow";
 import type { Op } from "../../api/types/Op";
 import { MAX_OPS } from "../../domain/apply";
 import { seenBy } from "../../domain/plugins";
@@ -58,11 +59,24 @@ function mark(v: unknown): Mark | null {
  * buttons do. */
 function card(cx: Asking, v: unknown): Card | null {
   if (v === null) return null;
-  const { later, tasks } = (v ?? {}) as Partial<Record<keyof Card, unknown>>;
+  const { later, tasks, rows } = (v ?? {}) as Partial<Record<keyof Card, unknown>>;
   const times = (l: unknown): l is { at: number }[] => Array.isArray(l) && l.every((x) => Number.isSafeInteger((x as { at?: unknown } | null)?.at));
   if (later !== undefined && !times(later)) throw new Refused("invalid", tr("卡片的 later 应为一组 {at, …}，at 为 Unix 毫秒，其余同卡片"));
   if (tasks !== undefined && !(Array.isArray(tasks) && tasks.every((t) => typeof t === "string" && V7.test(t)))) throw new Refused("invalid", tr("卡片的 tasks 应为一组事项 ID"));
-  return { ...face(cx, v), ...(later && { later: later.map((l) => ({ at: l.at, ...face(cx, l) })) }), ...(tasks !== undefined && { tasks }) };
+  return { ...face(cx, v), ...(later && { later: later.map((l) => ({ at: l.at, ...face(cx, l) })) }), ...(tasks !== undefined && { tasks }), ...(rows !== undefined && { rows: rowsOf(cx, rows) }) };
+}
+
+/** `v`, the rows of a card's own, each with the page it opens one of the plugin's. */
+function rowsOf({ m }: Asking, v: unknown): CardRow[] {
+  const wrong = () => new Refused("invalid", tr("卡片的 rows 应为一组 {id, title, text?, value?, done?, open?}，done 为 true 或 false，其余为文字"));
+  if (!Array.isArray(v)) throw wrong();
+  return v.map((r: Partial<Record<keyof CardRow, unknown>> | null) => {
+    const { id, title, text, value, done, open } = r ?? {};
+    const said = (x: unknown) => x === undefined || typeof x === "string";
+    if (typeof id !== "string" || typeof title !== "string" || !said(text) || !said(value) || !said(open) || (done !== undefined && typeof done !== "boolean")) throw wrong();
+    if (open !== undefined && !m.pages?.some((p) => p.id === open)) throw new Refused("not_found", tr("plugin.json 中没有卡片要打开的页面“{{page}}”", { page: open as string }));
+    return { id, title, ...(text !== undefined && { text: text as string }), ...(value !== undefined && { value: value as string }), ...(done !== undefined && { done }), ...(open !== undefined && { open: open as string }) };
+  });
 }
 
 /** What `v`, a card, says, or what it says later. */

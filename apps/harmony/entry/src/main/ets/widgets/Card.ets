@@ -539,7 +539,9 @@ struct Card {
       Row() {
         if (row.circle) {
           Stack() {
-            this.circle(row.ticked, row.dashed, r.mark, r.onMark)
+            if (!row.bare) {
+              this.circle(row.filled, row.dashed, r.mark, r.onMark)
+            }
           }
           .width(EDGE + CIRCLE)
           .height('100%')
@@ -547,7 +549,7 @@ struct Card {
           .align(Alignment.Start)
           .onClick(() => {
             if (row.complete === undefined) {
-              this.open(`nexttodo://task/${row.task}`);
+              this.open(row.opens);
             } else if (!row.ticked) {
               this.complete(row.complete);
             }
@@ -600,7 +602,7 @@ struct Card {
         .height('100%')
         .justifyContent(FlexAlign.Center)
         .padding({ left: row.circle ? 0 : EDGE, right: EDGE })
-        .onClick(() => this.open(`nexttodo://task/${row.task}`))
+        .onClick(() => this.open(row.opens))
       }
       .width('100%')
       .height(row.high)
@@ -613,10 +615,10 @@ struct Card {
     Text(late).fontSize(12 * v.scale).fontColor(r.late).fontWeight(FontWeight.Medium).maxLines(1).margin({ left: 6 }).flexShrink(0)
   }
 
-  /** A task's circle: filled and ticked while it is being completed; dashed for one that can't be. */
+  /** A task's circle: filled while it is being completed; dashed for one that can't be. */
   @Builder
-  circle(ticked: boolean, dashed: boolean, mark: string, onMark: string) {
-    if (ticked) {
+  circle(filled: boolean, dashed: boolean, mark: string, onMark: string) {
+    if (filled) {
       Column().width(22).height(22).borderRadius(11).backgroundColor(mark)
       SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([onMark])
     } else {
@@ -653,7 +655,7 @@ struct Card {
               }.opacity($r('app.float.in_dark'))
             }
           }
-        }, (row: TaskRow) => row.complete ?? `${row.task} ${row.beside ?? row.under}`)
+        }, (row: TaskRow) => row.complete ?? `${row.task} ${row.beside ?? row.under} ${row.filled}`)
       }, (day: DayGroup) => day.title ?? '')
       if (more !== undefined) {
         this.moreItem(v, more, groups[0]?.rows[0]?.circle ? EDGE + CIRCLE : EDGE, groups.length > 0)

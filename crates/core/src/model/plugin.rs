@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{
-    Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, MAX_UNTIL, Manifest, MediaType, MutationId, PluginVersion,
-    TaskId,
+    Date, DeviceId, DeviceKind, FileId, FileSize, FolderId, Language, Localized, MAX_UNTIL, Manifest, MediaType, MutationId, PlaceId,
+    PluginVersion, TaskId,
 };
 use crate::patch::Edit;
 use crate::{i18n, tr};
@@ -691,6 +691,74 @@ impl TryFrom<Vec<TaskId>> for CardTasks {
     }
 }
 
+text_type!(
+    /// What a plugin knows a row of its card by: 1 to 64 characters.
+    RowId,
+    |s| if (1..=64).contains(&s.chars().count()) { Ok(s) } else { Err(tr!("卡片每一行的 id 应为 1 到 64 个字")) }
+);
+
+text_type!(
+    /// What a row of a card is, on one line: up to 100 characters.
+    RowTitle,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 100 && !t.contains(['\n', '\r']) {
+            Ok(t.to_owned())
+        } else {
+            Err(tr!("卡片每一行的标题应为 1 到 100 个字，仅一行"))
+        }
+    }
+);
+
+text_type!(
+    /// What a row of a card says under its title, on one line: up to 60 characters.
+    RowText,
+    |s| {
+        let t = s.trim();
+        if !t.is_empty() && t.chars().count() <= 60 && !t.contains(['\n', '\r']) {
+            Ok(t.to_owned())
+        } else {
+            Err(tr!("卡片每一行的说明应为 1 到 60 个字，仅一行"))
+        }
+    }
+);
+
+/// A row of a card's own, of what is not a task, as a habit is not (docs/design/plugins/runtime.md#卡片的清单): with a circle, `done` or not,
+/// which the plugin hears tapped; tapped beside that, it opens the page `open` of the plugin on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[ts(export)]
+pub struct CardRow {
+    pub id: RowId,
+    pub title: RowTitle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub text: Option<RowText>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub value: Option<CardValue>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub done: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub open: Option<PlaceId>,
+}
+
+/// The rows of a card's own, for phones' “接下来” widgets to list before its tasks: up to 40, each `id` once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema)]
+#[serde(try_from = "Vec<CardRow>")]
+#[ts(export)]
+pub struct CardRows(pub Vec<CardRow>);
+
+impl TryFrom<Vec<CardRow>> for CardRows {
+    type Error = String;
+
+    fn try_from(rows: Vec<CardRow>) -> Result<Self, String> {
+        let once = rows.iter().enumerate().all(|(i, r)| rows[..i].iter().all(|b| b.id != r.id));
+        if rows.len() <= 40 && once { Ok(Self(rows)) } else { Err(tr!("卡片的 rows 最多 40 行，id 不能重复")) }
+    }
+}
+
 /// What a card says from `at` on, in milliseconds since 1970.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
@@ -721,7 +789,7 @@ impl TryFrom<Vec<LaterCard>> for LaterCards {
 }
 
 /// What a plugin shows of how it is now, for other plugins to put on their pages (docs/design/plugins/runtime.md#卡片), and of
-/// how it will be; and the tasks it is of.
+/// how it will be; and the tasks it is of, and what else it lists.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
 #[ts(export)]
 pub struct Card {
@@ -733,6 +801,9 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tasks: Option<CardTasks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub rows: Option<CardRows>,
 }
 
 impl Card {
@@ -742,7 +813,7 @@ impl Card {
         let Some(LaterCards(mut come)) = self.later else { return self };
         let to_come = come.split_off(come.partition_point(|l| l.at <= now));
         let later = (!to_come.is_empty()).then_some(LaterCards(to_come));
-        Self { face: come.pop().map_or(self.face, |l| l.face), later, tasks: self.tasks }
+        Self { face: come.pop().map_or(self.face, |l| l.face), later, tasks: self.tasks, rows: self.rows }
     }
 }
 

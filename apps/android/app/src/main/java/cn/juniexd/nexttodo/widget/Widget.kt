@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.collection.intSetOf
@@ -56,6 +57,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -170,6 +172,9 @@ data class Filter(
 data class Page(val id: String, val name: String?, val adds: Boolean, val plugin: String? = null, val was: String? = null) {
     fun json(): JSONObject = JSONObject().put("id", id).putOpt("name", name).put("adds", adds).putOpt("plugin", plugin).putOpt("was", was)
 
+    /** Whether it is `other`, whatever that is called by now. */
+    fun same(other: Page?) = other?.id == id && other.plugin == plugin
+
     /** What the widget opens: it, or where to pick another for the widget `id`. */
     fun opens(widget: Int) = when {
         name == null -> "nexttodo://page/settings/widget?widget=$widget"
@@ -177,9 +182,17 @@ data class Page(val id: String, val name: String?, val adds: Boolean, val plugin
         else -> "nexttodo://page/filters/$id"
     }
 
+    /** What `row` of its card opens: a page of the plugin's on it, or the plugin. */
+    fun opens(row: Task) = "nexttodo://plugin/$plugin" + row.card!!.page?.let { "?page=${Uri.encode(it)}&item=${Uri.encode(row.id)}" }.orEmpty()
+
     companion object {
         fun of(o: JSONObject) = Page(o.getString("id"), o.optString("name").ifEmpty { null }, o.optBoolean("adds"), o.optString("plugin").ifEmpty { null }, o.optString("was").ifEmpty { null })
     }
+}
+
+/** Row `id` of `plugin`'s card `card`. */
+data class CardRow(val plugin: String, val card: String, val id: String) {
+    fun of(page: Page?) = page?.plugin == plugin && page.id == card
 }
 
 /** Which tasks' due dates are written as the days left: `all`, or those with one of `tags` (docs/ui.md#事项行). */
@@ -467,9 +480,14 @@ object Widget {
     suspend fun setShows(context: Context, id: Int, parts: Map<String, Boolean>) = update(context, "showing otherwise", id) { edit -> edit.apply { parts.forEach(::putBoolean) } }
 
     /** Has the widget `id` list what `chosen` lets through, its fetches asking for `filter`: the list it
-     * has is of what it listed before, and the next replaces it, the app's or the one fetched at once. */
+     * has is of what it listed before, and the next replaces it, the app's or the one fetched at once. A plugin's rows go
+     * at once, being nothing without their card. */
     suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
-        update(context, "another filter", id) { Switch.forget(filter.write(it.putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS))) }
+        val card = Filter.read(of(context, id)).page?.takeIf { it.plugin != null }
+        val rows = card != null && !card.same(filter.page)
+        update(context, "another filter", id) {
+            Switch.forget(filter.write(it.putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS))).apply { if (rows) remove(LIST) }
+        }
         started(context)
     }
 
@@ -511,6 +529,8 @@ object Widget {
             // A list older than the one kept is not taken, nor what that was asked by.
             if (Server.token(context) == token && chosen(prefs) == chosen && keep(prefs, list, seq)) {
                 Switch.write(filter.write(prefs.edit()), switch).apply()
+                // As their plugin has them now.
+                turning.update { rows -> rows.filterNot { it.of(filter.page) }.toSet() }
                 taken = true
             }
         }
@@ -525,6 +545,18 @@ object Widget {
     /** The tasks being completed, in the order they were ticked off: each in its own session only. Kept in memory, as the completing is: should
      * the app be stopped, both end. */
     private val ticked = MutableStateFlow<Map<String, Ticked>>(emptyMap())
+
+    /** The rows of plugins' cards tapped that their plugins have not turned yet. */
+    private val turning = MutableStateFlow<Set<CardRow>>(emptySet())
+
+    /** Shows `row` turned in the lists, or as its card has it. */
+    suspend fun turning(context: Context, row: CardRow, on: Boolean) {
+        val was = turning.getAndUpdate { if (on) it + row else it - row }
+        if ((row in was) != on) update(context, if (on) "row tapped" else "row let go", listOf(Kind.NEXT)) {}
+    }
+
+    /** The plugins whose cards “接下来” widgets list. */
+    fun cardsListed(context: Context) = ids(context, Kind.NEXT).mapNotNull { Filter.read(of(context, it)).page?.plugin }
 
     /** Whether the app's page is starting: from its activity's start till the page has shown, or the activity
      * is left. The widgets draw after it (`afterPageStart`): their sessions compose on the main thread, which
@@ -586,7 +618,7 @@ object Widget {
             .putOpt("within", switch.shows?.let { JSONObject().put("path", it.path).put("direct", filter.direct) })
             .putOpt("seq", kept.seq)
             .put("done", done.apply { for ((task, t) in gone) put(Done.key(task, t.occurrence), JSONObject.NULL) })
-            .put("ticked", JSONArray(going.map { (task, t) -> JSONObject().put("task", task).putOpt("occurrence", t.occurrence?.json()) }))
+            .put("ticked", JSONArray(going.map { (task, t) -> JSONObject().put("task", task).putOpt("occurrence", t.occurrence?.json()) } + turning.value.filter { it.of(filter.page) }.map { JSONObject().put("task", it.id) }))
             .put("most", MOST_LISTED)
             .put("no_later", !shows(prefs, LATER))
             .put("no_ended", titled && !shows(prefs, ENDED))
@@ -971,8 +1003,8 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (Widget.placed(applicationContext, Kind.CARD)) {
                 Cards.refresh(applicationContext)
                 Cards.askLook(applicationContext)
-                Cards.turnDay(applicationContext)
             }
+            Cards.turnDay(applicationContext)
             if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
             RunLog.failed("not refreshed", e)

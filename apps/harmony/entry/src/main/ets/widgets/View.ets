@@ -69,9 +69,14 @@ export interface TaskRow {
   lines: number;
   high: number;
   wide: number;
-  /** With a circle: dashed for one that can't be done now; ticked off, shown done while it is being completed. */
+  /** What a tap opens: it, or a row of a plugin's card, by the plugin. */
+  opens: string;
+  /** With a circle, or `bare` where that would be: dashed for one that can't be done now; filled for one ticked off, shown done while it is being
+   * completed, or a card's row that is done. */
   circle: boolean;
+  bare: boolean;
   dashed: boolean;
+  filled: boolean;
   ticked: boolean;
   /** What completing it takes, as the app's `complete` call has it; none where that can't be. */
   complete?: string;

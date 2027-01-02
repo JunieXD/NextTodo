@@ -416,6 +416,12 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
         json!({ "title": "x", "text": "x", "later": [{ "at": 2, "title": "y", "text": "" }] }),
         json!({ "title": "x", "text": "x", "later": [{ "at": i64::MAX, "title": "y", "text": "y" }] }),
         json!({ "title": "x", "text": "x", "tasks": (0..41).map(|_| id()).collect::<Vec<_>>() }),
+        json!({ "title": "x", "text": "x", "rows": (0..41).map(|n| json!({ "id": n.to_string(), "title": "y" })).collect::<Vec<_>>() }),
+        json!({ "title": "x", "text": "x", "rows": [{ "id": "a", "title": "y" }, { "id": "a", "title": "z" }] }),
+        json!({ "title": "x", "text": "x", "rows": [{ "id": "", "title": "y" }] }),
+        json!({ "title": "x", "text": "x", "rows": [{ "id": "a", "title": "两\n行" }] }),
+        json!({ "title": "x", "text": "x", "rows": [{ "id": "a", "title": "y", "text": "字".repeat(61) }] }),
+        json!({ "title": "x", "text": "x", "rows": [{ "id": "a", "title": "y", "value": "1234567890123" }] }),
     ] {
         assert_eq!(t.mutate(&s, json!([card("bad", bad.clone())])).await.status, StatusCode::BAD_REQUEST, "{bad}");
     }
@@ -442,6 +448,25 @@ async fn cards_are_up_to_8_a_plugin_and_go_with_it() {
     let r = t.mutate(&s, json!([{ "op": "plugin.remove", "plugin": "file/pomodoro", "keep_data": true }])).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(t.snapshot(&s).await["plugin_cards"], json!([]));
+}
+
+/// For widgets fetching the card, and for agents.
+#[tokio::test]
+async fn a_card_lists_rows_of_its_own_before_the_tasks_it_is_of() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let generation = installed(&t, &s).await;
+    let task = id();
+    t.mutate(&s, json!([{ "op": "task.create", "id": task, "title": "交电费" }])).await;
+    let rows = json!([{ "id": "water", "title": "喝水", "value": "3/8", "text": "连续 12 天", "done": false, "open": "today" }, { "id": "run", "title": "跑步", "done": true }]);
+    let habits = json!({ "title": "习惯", "text": "1/2", "tasks": [task], "rows": rows });
+    let op = json!({ "op": "plugin.card", "plugin": "file/pomodoro", "generation": generation, "name": "habits", "card": habits });
+    assert_eq!(t.mutate(&s, json!([op])).await.status, StatusCode::OK);
+    let listed = t.ok(&s, "next", json!({ "card": { "plugin": "file/pomodoro", "name": "habits" } })).await;
+    assert_eq!((&listed["data"]["rows"], &listed["data"]["tasks"][0]["title"]), (&rows, &json!("交电费")));
+    let said = listed["text"].as_str().unwrap();
+    assert!(said.starts_with("- [ ] 喝水：3/8，连续 12 天\n- [x] 跑步\n") && said.contains("交电费"), "{said}");
+    assert!(t.ok(&s, "cards", json!({})).await["text"].as_str().unwrap().contains("- [x] 跑步"));
 }
 
 /// As the app has it (docs/ui/next.md#接下来的筛选): off everywhere, a plugin's badges are not what lists go by.

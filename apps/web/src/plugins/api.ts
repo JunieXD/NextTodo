@@ -204,6 +204,26 @@ export interface Card extends CardFace {
   /** The user's tasks it is of, in this order, 40 at most: phones' “接下来” widgets can list them, the user picking the card there,
    * to scroll and to tick off. Since 1.11. */
   tasks?: TaskId[];
+  /** Rows of its own, of what is not a task, as a habit is not, in this order, 40 at most: listed there before `tasks`, as the phone draws its
+   * own lists. Since 1.13. */
+  rows?: CardRow[];
+}
+
+/** A row of a card's own, in phones' “接下来” widgets. Tapped, it opens the plugin. */
+export interface CardRow {
+  /** The plugin's own, 1 to 64 characters, each once. */
+  id: string;
+  /** 1 to 100 characters on one line. */
+  title: string;
+  /** Under it, or beside it where there is room for a line alone: 1 to 60 characters on one line. */
+  text?: string;
+  /** At its end, as “3/8”: 1 to 12 characters. */
+  value?: string;
+  /** Given, it has a circle before it, filled where `true`: tapped, the background hears `card.action` with `check`, or `uncheck` of one
+   * filled, and the row's `id` as `item`, and puts the card up as it is then. */
+  done?: boolean;
+  /** The id of one of the plugin's pages, which the row opens then, `nt.context.item` being the row's `id`. */
+  open?: string;
 }
 
 /** What a card says. */
@@ -336,8 +356,9 @@ export interface Events {
   /** An element with `data-action` tapped in its card `card`, in a widget or the menu bar panel of this device: in the
    * background alone, which a phone may have started for it with the app closed. What comes of it is waited for by the
    * promise the listener returns, before the widget shows the card anew; since 1.11, one it rejects with an error tells the user
-   * its `message`, where the button was tapped. Since 1.7. */
-  "card.action": { card: string; action: string };
+   * its `message`, where the button was tapped. Since 1.7. Of a row of the card's own whose circle was tapped, `action` is `check` or
+   * `uncheck` and `item` the row's `id`, since 1.13. */
+  "card.action": { card: string; action: string; item?: string };
   /** Its cards in this phone's widgets are to be as they are now, put up with `nt.cards.set`: midnight has passed, or a
    * notification of its came due. In the background alone, started for it and waited for as for `card.action`; on Android
    * alone, a computer's background running on by itself. Since 1.7. */

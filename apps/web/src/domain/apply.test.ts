@@ -905,13 +905,22 @@ test("a plugin puts up cards, 8 at most, which go with it", () => {
     { title: "x", text: "x", value: "1234567890123" },
     { title: "x", text: "x", progress: 1.5 },
     { title: "x", text: "x", html: "x".repeat(16385) },
+    ...[
+      [{ id: "", title: "喝水" }],
+      [{ id: "a", title: " " }],
+      [{ id: "a", title: "喝水", text: "两\n行" }],
+      [{ id: "a", title: "喝水", value: "1234567890123" }],
+      [{ id: "a", title: "喝水" }, { id: "a", title: "跑步" }],
+      Array.from({ length: 41 }, (_, n) => ({ id: `${n}`, title: "喝水" })),
+    ].map((rows) => ({ title: "x", text: "x", rows })),
   ])
     expect(() => run(d, 12, [card("bad", bad)]), JSON.stringify(bad)).toThrow(Rejected);
   for (const name of ["", "n".repeat(33)]) for (const c of [{ title: "x", text: "x" }, null]) expect(() => run(d, 12, [card(name, c)])).toThrow(new Rejected("invalid", "卡片的名字应为 1 到 32 个字"));
   // Trimmed as the server trims, which takes U+0085 and keeps U+FEFF.
   expect(() => run(d, 12, [card("bad", { title: `\uFEFF${"字".repeat(20)}`, text: "x" })])).toThrow(new Rejected("invalid", "卡片的标题应为 1 到 20 个字，仅一行"));
-  run(d, 12, [card("timer", { title: `\u0085${"字".repeat(20)}`, text: "x" })]);
-  expect(d.plugin_cards.get(cardKey("file/pomodoro", "timer"))?.title).toBe("字".repeat(20));
+  run(d, 12, [card("timer", { title: `\u0085${"字".repeat(20)}`, text: "x", rows: [{ id: " a", title: " 喝水 ", text: "连续 12 天 ", value: " 3/8", done: false, open: "today" }, { id: "b", title: "下雨" }] })]);
+  const { title, rows } = d.plugin_cards.get(cardKey("file/pomodoro", "timer"))!;
+  expect([title, rows]).toEqual(["字".repeat(20), [{ id: " a", title: "喝水", text: "连续 12 天", value: "3/8", done: false, open: "today" }, { id: "b", title: "下雨" }]]);
 
   run(d, 12, Array.from({ length: 7 }, (_, n) => card(`c${n}`, { title: "x", text: "x" })));
   expect(() => run(d, 13, [card("ninth", { title: "x", text: "x" })])).toThrow(new Rejected("invalid", "每个插件最多 8 张卡片"));

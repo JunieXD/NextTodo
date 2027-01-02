@@ -209,7 +209,7 @@ for (const { plugin, name } of chosen) {
 }
 ```
 
-- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5), and since 1.11 `later` ([what it says later](#card-later)) and `tasks` ([the tasks it is of](#card-tasks)); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
+- A card has a `title` (up to 20 characters, on one line), `text` (up to 200, lines and all), a `value` written large (up to 12), `progress` (0 to 1) and `html` (up to 16 KB, 4 in 1.5), and since 1.11 `later` ([what it says later](#card-later)) and `tasks` ([the tasks it is of](#card-tasks)), and since 1.13 `rows` ([a list of its own](#card-tasks)); 8 at most for a plugin. Screen readers read the `title`, `value` and `text`, with `html` too.
 - `<nt-plugin-card>` draws it in the current theme: on a card as `<nt-card>`'s, its title, value, text and progress bar; as wide as where it is and as tall as what it shows, unless given a height. Clicked, it opens the plugin that put it up. Where there is no such card (not installed, turned off, taken down), nothing is drawn. Once the user has limited your plugin to some [folders](#permissions), other plugins' cards can't be drawn: their place says why, and the rest of your page goes on. Your own always are.
 - With `html`, that alone is drawn, by the rules of [Content on tasks](#content-on-tasks), its styles in `plugin.json` as `"cards": {"css": "cards.css"}`, which may be the badges' own file; see [Designing a card](#card-design). Elements with `data-action` (since 1.7), `data-open` (since 1.9), `data-task`, `data-done` (since 1.11) and the like are buttons, see [Buttons on a card](#card-buttons).
 - To draw it yourself, take what `nt.plugins.cards()` gives: its `html` and `css` are cleaned, and drawn together in a shadow root they look as NextTodo draws them. As cards change, `data` comes.
@@ -355,9 +355,31 @@ await nt.cards.set("next", {
 
 It comes up to ten minutes late on Android where exact alarms aren't allowed, and up to five on HarmonyOS.
 
-#### Listing tasks {#card-tasks}
+#### Cards with a list {#card-tasks}
 
 In a phone's widget a card is a picture, which doesn't scroll. Give a long list of tasks as `tasks` (up to 40 IDs, since 1.11), and the user can pick your card under "What it shows" of a Next widget: it lists them in your order, to scroll, tick off and open, on HarmonyOS too. Those done are left out, with nothing for you to do.
+
+What is not a task goes in `rows` (up to 40, since 1.13), listed before the tasks and looking like them. Today's habits, say:
+
+```ts
+await nt.cards.set("today", {
+  title: "Today's habits", value: "1/2", text: "1 to check in",
+  rows: [
+    { id: "water", title: "Drink water", text: "12 days in a row", value: "3/8", done: false, open: "habits" },
+    { id: "run", title: "Run", done: true, open: "habits" },
+  ],
+});
+
+// In the background: a circle was tapped
+nt.on("card.action", async ({ action, item }) => {
+  if (item) await checkIn(item, action === "check"); // change the data, then put up the card with nt.cards.set
+});
+```
+
+- The `id` (up to 64 characters) is whatever you know the row by, `title` takes up to 100 characters, `text`, in small print under it, 60, and `value`, at the end of the row, 12, each on one line.
+- A row with `done` has a circle: tapped, your background hears `card.action` with `check` or `uncheck` as the `action` and the row's `id` as the `item`. The circle turns at once, and then shows what the card you put up says; put up none, and it turns back. The rest is as for [Buttons on a card](#card-buttons): it takes a background, and an error thrown says why it couldn't be done.
+- The row itself opens the page `open` names (a page's `id` in `plugin.json`), which reads the row's `id` from `nt.context.item`; without it, your plugin.
+- On HarmonyOS a tap on the circle opens the row too. Older versions don't know `rows` and show the rest of the card as ever, so leave `api` as it is.
 
 ### Sidebar {#sidebar}
 
@@ -451,7 +473,7 @@ saveButton.onclick = async () => {
 | `notification` | The user tapped one of the plugin's notifications or a button on it, with `{id, action}`; see [Notifications](#notifications). Since 1.2 | The background |
 | `filter` | The filter of “接下来” or the calendar on this device changed, whoever changed it, with `{page, filter}` as `nt.filter.get` gives it; needs `read`, not with a scope. Since 1.5 | Pages running, the background too |
 | `badge.action` | The user clicked an element with `data-action` in a badge's HTML, with `{task, action}`; see [Content on tasks](#content-on-tasks). Since 1.5 | The background |
-| `card.action` | The user tapped an element with `data-action` on your card in a widget or the menu bar panel, with `{card, action}`; see [Buttons on a card](#card-buttons). Since 1.7 | The background |
+| `card.action` | The user tapped an element with `data-action` on your card in a widget or the menu bar panel, with `{card, action}`; see [Buttons on a card](#card-buttons). Since 1.7. Since 1.13, or the circle of a row of your card's [list](#card-tasks), with its `item` too | The background |
 | `card.refresh` | Your card is on an Android home screen, and midnight has passed or a notification of your plugin's came: put up the card as it is now; see [Buttons on a card](#card-buttons). Since 1.7 | The background |
 
 Use `data` to draw again only, not to write. `task.*` leave out changes from other devices, agents and plugins, and missed ones don't come later: work from `nt.data()`, taking events as a hint. `changed` comes once on each device open, and not for changes while the plugin wasn't running: to do something once for each change (syncing it to another service, say), set `one_device` and catch up from the data as it starts. When the whole copy is downloaded again (joining or leaving a shared folder, offline too long), changes don't come one by one as `changed`: the background loads again, and catches up as it starts.

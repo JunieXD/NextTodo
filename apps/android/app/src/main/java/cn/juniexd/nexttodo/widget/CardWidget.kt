@@ -247,10 +247,10 @@ object Cards {
 
     private fun names(context: Context) = JSONObject(prefs(context).getString(NAMES, "{}")!!)
 
-    private fun acts(context: Context, plugin: String) = JSONArray(prefs(context).getString(ACTING, "[]")).let { a -> (0 until a.length()).any { a.getString(it) == plugin } }
+    fun acts(context: Context, plugin: String) = JSONArray(prefs(context).getString(ACTING, "[]")).let { a -> (0 until a.length()).any { a.getString(it) == plugin } }
 
-    /** The plugins with cards on the home screen and a background to bring them up to date. */
-    fun acting(context: Context): Set<String> = ids(context).mapNotNull { chosen(context, it)?.first }.filter { acts(context, it) }.toSet()
+    /** The plugins with cards on the home screen, drawn or listed, and a background to bring them up to date. */
+    fun acting(context: Context): Set<String> = (ids(context).mapNotNull { chosen(context, it)?.first } + Widget.cardsListed(context)).filter { acts(context, it) }.toSet()
 
     /** Has the page hand over the style sheets the cards on the home screen want and that aren't here, their plugins updated on
      * another device say: asked for once a day, as it may come by none either. */

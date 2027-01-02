@@ -222,6 +222,8 @@ interface PageList {
   page?: FilterPage;
   /** In the shape of the `next` tool's data's, and the `agenda` tool's data. */
   tasks?: Object[];
+  /** Of a plugin's card, what it lists of its own before them. */
+  rows?: Object[];
   tasks_switch?: Switch;
   agenda?: Object;
   agenda_switch?: Switch;
@@ -229,9 +231,11 @@ interface PageList {
 
 class PageTasks {
   tasks: Object[];
+  rows?: Object[];
 
-  constructor(tasks: Object[]) {
+  constructor(tasks: Object[], rows?: Object[]) {
     this.tasks = tasks;
+    this.rows = rows;
   }
 }
 
@@ -353,7 +357,7 @@ export async function updateWidgets(args: Args): Promise<undefined> {
           data: dataOf(now),
           seq: seq,
           at: Date.now(),
-          list: JSON.stringify(agenda ?? new PageTasks(tasks ?? [])),
+          list: JSON.stringify(agenda ?? new PageTasks(tasks ?? [], list.rows)),
           nextStart: args['nextStart'] as string | undefined,
         });
       } else if (chosen !== undefined) {

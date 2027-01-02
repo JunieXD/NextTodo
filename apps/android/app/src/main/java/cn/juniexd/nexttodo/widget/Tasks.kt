@@ -17,6 +17,7 @@ import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
@@ -80,18 +81,19 @@ internal fun edge() = if (LocalSize.current.width < NO_CIRCLE_BELOW) 8.dp else E
 /** What a list is like: with `circles`, which tick its tasks off; when one is due is said `under` its title, with its folder, where tasks take two lines. */
 internal enum class Style(val circles: Boolean, val under: Boolean) { NEXT(true, true), AGENDA(false, false), DAY(true, false) }
 
-/** `listing` in the rest of the column, laid out for the `room` there is; a tap beside the tasks `opens`. */
+/** `listing` in the rest of the column, laid out for the `room` there is; a tap beside the tasks `opens`. Of a plugin's card, that is `of`. */
 @Composable
-internal fun ColumnScope.Tasks(context: Context, listing: Listing, look: Look, style: Style, room: Dp, opens: Action) {
+internal fun ColumnScope.Tasks(context: Context, listing: Listing, look: Look, style: Style, room: Dp, opens: Action, of: Page? = null) {
     val size = LocalSize.current
     val colors = LocalColors.current
     val edge = edge()
     val scale = look.scale
     val tiny = size.width < TINY_BELOW
     val tasks = listing.tasks
+    val card = of?.takeIf { it.plugin != null }?.let { Listed(it, Cards.acts(context, it.plugin!!)) }
     val indent = if (style.circles && size.width >= NO_CIRCLE_BELOW) CIRCLE else 0.dp
-    // The grey circle of what can't be done now tells no folder.
-    val told = style.circles && tasks.all { it.path == "/" || it.circle != Ring.DASHED } && colors.byFolder(tasks.map { it.path })
+    // The grey circle of what can't be done now tells no folder; nor has a card's row one.
+    val told = style.circles && tasks.none { it.card != null } && tasks.all { it.path == "/" || it.circle != Ring.DASHED } && colors.byFolder(tasks.map { it.path })
     val compact = tiny || look.oneLine(size.height < COMPACT_BELOW || told)
     val wide = size.width - edge * 2 - indent
     val rows = listing.groups.map { group -> group to group.tasks.mapIndexed { i, task -> Laid(context, task, wide, indent, compact, tiny, style, i == 0, scale, colors) } }
@@ -114,13 +116,16 @@ internal fun ColumnScope.Tasks(context: Context, listing: Listing, look: Look, s
                     at++
                 }
                 val first = at
-                itemsIndexed(laid) { i, row -> TaskItem(context, row, lines[first + i], edge, indent, scale) }
+                itemsIndexed(laid) { i, row -> TaskItem(context, row, lines[first + i], edge, indent, scale, card) }
                 at += laid.size
             }
             more?.let { (text, sp) -> item { More(text, sp, tasks.isEmpty(), edge, indent, scale, opens) } }
         }
     }
 }
+
+/** The card of a plugin that rows are of, and whether the plugin has a background, to turn them. */
+private class Listed(val page: Page, val acts: Boolean)
 
 /** How a task's row is laid out, `wide` for what it says: what is beside its title leaves that enough (`READ`, `LEAST`). When it is due goes
  * there, whole, or short; or else under it, before its folder. In the narrowest, `tiny`, the title is alone. */
@@ -184,7 +189,7 @@ private class Laid(context: Context, val task: Task, wide: Dp, indent: Dp, compa
  * tap on a clickable with another inside as a tap on the inner one, and a tap on none as a tap on
  * the first in the item. With no `indent`, it has no circle. */
 @Composable
-private fun TaskItem(context: Context, laid: Laid, lines: Int, edge: Dp, indent: Dp, scale: Float) {
+private fun TaskItem(context: Context, laid: Laid, lines: Int, edge: Dp, indent: Dp, scale: Float, card: Listed?) {
     val task = laid.task
     val colors = LocalColors.current.let { if (task.mine) it else it.theirs }
     val small = { color: ColorProvider -> TextStyle(color = color, fontSize = SMALL.sp * scale, fontFamily = colors.font) }
@@ -197,7 +202,7 @@ private fun TaskItem(context: Context, laid: Laid, lines: Int, edge: Dp, indent:
     )
     val warning = @Composable { Text(task.late!!, GlanceModifier.padding(start = 6.dp), style = small(colors.today).copy(fontWeight = colors.medium), maxLines = 1) }
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-        Column(GlanceModifier.fillMaxWidth().padding(horizontal = edge).clickable(open(context, "nexttodo://task/${task.id}"))) {
+        Column(GlanceModifier.fillMaxWidth().padding(horizontal = edge).clickable(open(context, if (task.card == null) "nexttodo://task/${task.id}" else card!!.page.opens(task)))) {
             if (!laid.first) Divider(indent)
             Column(GlanceModifier.fillMaxWidth().padding(start = indent, top = laid.space, bottom = laid.space)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +235,8 @@ private fun TaskItem(context: Context, laid: Laid, lines: Int, edge: Dp, indent:
             }
         }
         when {
-            indent == 0.dp -> {}
+            indent == 0.dp || task.circle == Ring.NONE -> {}
+            task.card != null -> RowTick(context, task, colors, edge, card!!)
             task.circle == Ring.DASHED -> Circle(R.drawable.ic_widget_dashed, colors.rail, edge)
             task.circle == Ring.TICK -> Tick(context, task, colors, edge)
             else -> Circle(R.drawable.ic_widget_check, colors.mark(task.path).first, edge)
@@ -283,21 +289,38 @@ private fun taken(context: Context, text: String?, space: Dp, scale: Float, face
  * it done while that goes on. */
 @Composable
 private fun Tick(context: Context, task: Task, colors: Colors, edge: Dp) {
+    val complete = listOfNotNull(TaskKey to task.id, TitleKey to task.title, task.occurrence?.let { OccurrenceKey to it.json().toString() })
+    if (task.ticked) Ticked(context, colors, task, edge, null) else Unticked(context, colors.mark(task.path).first, edge, actionRunCallback<CompleteAction>(actionParametersOf(*complete.toTypedArray())))
+}
+
+/** As `Tick`, of a row of a plugin's card: a tap has its background turn it, should it have one (`acts`), or else opens the row. */
+@Composable
+private fun RowTick(context: Context, row: Task, colors: Colors, edge: Dp, card: Listed) {
+    val turn = if (card.acts) actionRunCallback<TurnRowAction>(actionParametersOf(PluginKey to card.page.plugin!!, CardKey to card.page.id, RowKey to row.id, DoneKey to row.card!!.done)) else null
+    when {
+        row.circle == Ring.TICKED -> Ticked(context, colors, row, edge, turn)
+        turn == null -> Circle(R.drawable.ic_widget_check, colors.mark(row.path).first, edge)
+        else -> Unticked(context, colors.mark(row.path).first, edge, turn)
+    }
+}
+
+/** Larger than the circle, from the widget's side up to where the title starts, to be easy to hit; round at the ends, for its ripple. */
+private fun tapped(edge: Dp) = GlanceModifier.width(edge + CIRCLE).height(CIRCLE).padding(start = edge).cornerRadius(CIRCLE / 2)
+
+@Composable
+private fun Unticked(context: Context, tint: ColorProvider, edge: Dp, onTap: Action) {
+    Box(tapped(edge).clickable(onTap), contentAlignment = Alignment.CenterStart) {
+        Image(ImageProvider(R.drawable.ic_widget_check), context.getString(R.string.mark_done), GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
+    }
+}
+
+@Composable
+private fun Ticked(context: Context, colors: Colors, task: Task, edge: Dp, onTap: Action?) {
     val (mark, onMark) = colors.mark(task.path)
-    if (task.ticked) {
-        Box(GlanceModifier.width(edge + 26.dp).height(26.dp).padding(start = edge + 2.dp, top = 2.dp, end = 2.dp, bottom = 2.dp)) {
+    Box(if (onTap == null) tapped(edge) else tapped(edge).clickable(onTap), contentAlignment = Alignment.CenterStart) {
+        Box(GlanceModifier.size(26.dp).padding(2.dp)) {
             Image(ImageProvider(R.drawable.ic_widget_dot), context.getString(R.string.done), GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(mark))
             Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(onMark))
-        }
-    } else {
-        val complete = listOfNotNull(TaskKey to task.id, TitleKey to task.title, task.occurrence?.let { OccurrenceKey to it.json().toString() })
-        // Larger than the circle, from the widget's side up to where the title starts, to be easy to
-        // hit; round at the ends, for its ripple.
-        Box(
-            GlanceModifier.width(edge + CIRCLE).height(CIRCLE).padding(start = edge).cornerRadius(CIRCLE / 2).clickable(actionRunCallback<CompleteAction>(actionParametersOf(*complete.toTypedArray()))),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Image(ImageProvider(R.drawable.ic_widget_check), context.getString(R.string.mark_done), GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(mark))
         }
     }
 }
@@ -422,6 +445,20 @@ class CompleteAction : ActionCallback {
             // Offline: it goes later, and the list with it.
             else -> {}
         }
+    }
+}
+
+private val PluginKey = ActionParameters.Key<String>("plugin")
+private val CardKey = ActionParameters.Key<String>("card")
+private val RowKey = ActionParameters.Key<String>("row")
+private val DoneKey = ActionParameters.Key<Boolean>("done")
+
+/** Has the background of the plugin whose card the widget lists turn a row of it (docs/android/widgets.md#显示内容). */
+class TurnRowAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val row = CardRow(parameters[PluginKey]!!, parameters[CardKey]!!, parameters[RowKey]!!)
+        // Not where the widget lists another by now, the launcher not having drawn it yet.
+        if (row.of(Filter.read(Widget.of(context, GlanceAppWidgetManager(context).getAppWidgetId(glanceId))).page)) CardCalls.turn(context, row, if (parameters[DoneKey]!!) "uncheck" else "check")
     }
 }
 

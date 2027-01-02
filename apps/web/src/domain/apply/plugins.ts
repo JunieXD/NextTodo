@@ -2,6 +2,7 @@
 
 import { BUILT_INS } from "../../api/types/BUILT_INS";
 import type { CardFace } from "../../api/types/CardFace";
+import type { CardRow } from "../../api/types/CardRow";
 import type { Enabled } from "../../api/types/Enabled";
 import type { FileId } from "../../api/types/FileId";
 import type { Package } from "../../api/types/Package";
@@ -248,8 +249,10 @@ export function pluginCard(cx: Cx, op: OpOf<"plugin.card">) {
   if (later && (!later.length || later.length > 12 || later.some((l, i) => l.at < 0 || l.at > MAX_UNTIL || (i > 0 && l.at <= later[i - 1].at)))) throw new Rejected("invalid", tr("卡片的 later 应写 1 到 12 个时刻，从早到晚"));
   const { tasks } = op.card;
   if (tasks && tasks.length > 40) throw new Rejected("invalid", tr("卡片的 tasks 最多 40 个事项"));
+  const rows = op.card.rows?.map(rowOf);
+  if (rows && (rows.length > 40 || new Set(rows.map((r) => r.id)).size < rows.length)) throw new Rejected("invalid", tr("卡片的 rows 最多 40 行，id 不能重复"));
   if (!was && [...cx.d.plugin_cards.values()].filter((k) => k.plugin === op.plugin).length >= CARDS_MAX) throw new Rejected("invalid", tr("每个插件最多 8 张卡片"));
-  const after: PluginCard = { plugin: op.plugin, name: op.name, ...face, ...(later && { later }), ...(tasks && { tasks }) };
+  const after: PluginCard = { plugin: op.plugin, name: op.name, ...face, ...(later && { later }), ...(tasks && { tasks }), ...(rows && { rows }) };
   if (!same(was, after)) push(cx, { kind: "plugin_card", before: was ?? null, after });
 }
 
@@ -263,6 +266,22 @@ function faceOf(card: CardFace): CardFace {
   if (progress !== undefined && !(progress >= 0 && progress <= 1)) throw new Rejected("invalid", tr("进度应为 0 到 1 的数"));
   if (html !== undefined && (!html || bytes(html) > 16384)) throw new Rejected("invalid", tr("卡片的 html 应为 1 到 16384 字节"));
   return { title, text, ...(value !== undefined && { value }), ...(progress !== undefined && { progress }), ...(html !== undefined && { html }) };
+}
+
+/** A row of a card, as the server keeps it. */
+function rowOf({ id, title, text, value, done, open }: CardRow): CardRow {
+  const line = (s: string | undefined, most: number, wrong: string) => {
+    const t = s === undefined ? undefined : trim(s);
+    if (t !== undefined && (!t || [...t].length > most || /[\n\r]/.test(t))) throw new Rejected("invalid", wrong);
+    return t;
+  };
+  if (!id || [...id].length > 64) throw new Rejected("invalid", tr("卡片每一行的 id 应为 1 到 64 个字"));
+  const said = {
+    title: line(title, 100, tr("卡片每一行的标题应为 1 到 100 个字，仅一行"))!,
+    text: line(text, 60, tr("卡片每一行的说明应为 1 到 60 个字，仅一行")),
+    value: line(value, 12, tr("卡片的值应为 1 到 12 个字，仅一行")),
+  };
+  return { id, title: said.title, ...(said.text !== undefined && { text: said.text }), ...(said.value !== undefined && { value: said.value }), ...(done !== undefined && { done }), ...(open !== undefined && { open }) };
 }
 
 /** Plugin `id`'s version `k` as it is now, with its data, badges, marks and cards, to go back to. */

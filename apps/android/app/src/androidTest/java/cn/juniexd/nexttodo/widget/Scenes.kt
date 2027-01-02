@@ -36,8 +36,13 @@ internal class Scenes(private val app: Context, private val context: Context, pr
     private val labels = if (zh) listOf("初八", "二十三", "国家公祭日", "冬至", "圣诞节") else listOf("Christmas Day", "Solstice", "New Year’s Eve")
     private val card = if (zh) PluginCard("habits", "today", "今天的习惯和打卡", "还差跑步、背单词、读书和早睡，坚持到周日就满 30 天了", "12/15", 0.6f) else PluginCard("habits", "today", "Today’s habits and streaks", "Running, vocabulary, reading and an early night to go; keep it up until Sunday", "12/15", 0.6f)
 
+    /** What a card lists of its own, each part as long as it may be (docs/design/plugins/runtime.md#卡片的清单). */
+    private val rows = titles.indices.map { i ->
+        of("id" to "$i", "title" to titles[i].repeat(3).take(100), "text" to titles[0].repeat(2).take(60), "value" to "12345/678 min".take(12).takeIf { i % 3 != 2 }, "done" to (i % 2 == 0).takeIf { i != 3 })
+    }
+
     /** What the user wrote, or a plugin. */
-    val theirs = (titles + LONG.let { long -> titles[0].repeat(9).take(long) } + folders.map { it.trim('/').replace("/", " / ") } + folders.map { it.substringAfterLast('/') } + badges.map { it.first } + name + tag + labels + listOfNotNull(card.title, card.text)).toSet()
+    val theirs = (rows.flatMap { row -> listOf("title", "text", "value").mapNotNull { row.opt(it) as String? } } + titles + LONG.let { long -> titles[0].repeat(9).take(long) } + folders.map { it.trim('/').replace("/", " / ") } + folders.map { it.substringAfterLast('/') } + badges.map { it.first } + name + tag + labels + listOfNotNull(card.title, card.text)).toSet()
 
     private fun of(vararg fields: Pair<String, Any?>) = JSONObject().apply { for ((key, value) in fields) putOpt(key, value) }
 
@@ -91,6 +96,7 @@ internal class Scenes(private val app: Context, private val context: Context, pr
             "事项少" to shown(Kind.NEXT, list(tasks.take(2), 2)),
             "没有事项" to shown(Kind.NEXT, list(emptyList(), 0)),
             "没登录" to shown(Kind.NEXT, list(emptyList(), 0)).copy(signedIn = false),
+            "插件的清单" to shown(Kind.NEXT, list(tasks.take(2), 2).put("rows", JSONArray(rows))) { putString(Filter.PAGE, "${Page("today", name, false, "habits").json()}") },
         ) + scenes(TITLED, "换文件夹" to shown(Kind.NEXT, list(tasks, 7), picking)) + scenes(FULL, "装满" to shown(Kind.NEXT, list(full(dues[0], "step" to JSONArray(listOf(12, 34)), "due_by" to due(today)), 60)))
     }
 

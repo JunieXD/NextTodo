@@ -458,7 +458,7 @@ function PlacedWidgets({ onRead }: { onRead(widgets: PlacedWidget[]): void }) {
   const showInstead = (w: PlacedWidget) => {
     const items = [
       ...pages.map((f): [string, string] => [showing({ page: f.page }), f.name]),
-      ...groups.flatMap(({ cards }) => cards.filter((c) => c.tasks).map((c): [string, string] => [showing({ card: c }), cardName(c)])),
+      ...groups.flatMap(({ cards }) => cards.filter((c) => c.tasks || c.rows).map((c): [string, string] => [showing({ card: c }), cardName(c)])),
     ];
     const of = shownIn(w.filter);
     if (w.kind !== "next" || (!of && !items.length)) return null;

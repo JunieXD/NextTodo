@@ -41,7 +41,7 @@ data class Group(val title: String?, val overdue: Boolean, val tasks: List<Task>
     }
 }
 
-/** A task in a list, in the folder at `path`, written `folder` unless that is the top level. */
+/** A task in a list, in the folder at `path`, written `folder` unless that is the top level; or a row of a plugin's `card`. */
 data class Task(
     val id: String,
     val title: String,
@@ -63,6 +63,7 @@ data class Task(
     val tone: Tone,
     /** What is said of one due later than a task after it. */
     val late: String?,
+    val card: OfCard?,
 ) {
     companion object {
         fun from(o: JSONObject) = Task(
@@ -81,15 +82,21 @@ data class Task(
             o.optJSONObject("due")?.let { When(it.getString("text"), it.text("short")) },
             Tone.valueOf(o.getString("tone").uppercase()),
             o.text("late"),
+            o.optJSONObject("card")?.let { OfCard(it.text("page"), it.getBoolean("done")) },
         )
     }
 }
 
+/** Of a row of a plugin's card: the page of the plugin's it opens, or the plugin itself; and whether it is `done` as the plugin has it, whatever its
+ * circle shows while that turns it. */
+data class OfCard(val page: String?, val done: Boolean)
+
 /** When a task is due, as it is written, and `short`, where there is little room, unless it says nothing then. */
 data class When(val text: String, val short: String?)
 
-/** The circle of a task: to be ticked, only to view, or dashed, of one that can't be done now. */
-enum class Ring { TICK, VIEW, DASHED }
+/** The circle of a task: to be ticked, only to view, or dashed, of one that can't be done now. Of a card's row, to be ticked too, or ticked and
+ * to be ticked off; or none. */
+enum class Ring { TICK, VIEW, DASHED, TICKED, NONE }
 
 /** What when a task is due is written in: late, due today, or neither. */
 enum class Tone { OVERDUE, TODAY, LATER }

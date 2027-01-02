@@ -72,7 +72,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Appearance
 
 - On phones, the page behind the open sidebar is blurred, and swiping left beside the sidebar closes it too.
-- The icons and names on the Glass theme's tab bar are closer together.
+- The icons and names on the Glass theme's bottom bar are closer together.
 
 #### Accounts and sync
 
@@ -92,7 +92,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed the back button leaving the app during a search on phones; it now ends the search first.
-- Fixed the line being written hidden behind the buttons below when editing a long description in the quick window or a narrow window.
+- Fixed the line you are writing going behind the buttons below it in a long description, in the quick window or a narrow window.
 - Fixed a title or description being edited getting lost when another device deletes its task; it's now shown in full, to be copied. The same goes for what was written offline and can't be saved once back online, as its task or folder was deleted.
 - Fixed the recap copied as text losing the asterisks in code and the like; its links are now written as words and the address after them.
 

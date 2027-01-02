@@ -165,6 +165,7 @@ async function draw() {
   await nt.ui.go("shortcut", { id: "note" });
   await nt.ui.go("shortcut", { id: "note", plugin: "file/habits", item: "water" });
   await nt.ui.showKeyboard();
+  nt.ui.sidebarSwipe(true);
   await nt.ui.go("done");
   await nt.ui.quickAdd({ text: "读完第 3 章", folder: where });
   const swipes: SwipeAction | null = nt.context.swipe.left ?? nt.context.swipe.right;

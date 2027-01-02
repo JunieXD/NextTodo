@@ -484,6 +484,10 @@ export interface Nt {
      * it is the latest, its first 100 characters. What it gives drops the level without calling `back`. At most 20 levels:
      * one more throws `invalid`. Since 1.2. */
     onBack(back: () => void, options?: { title?: string }): () => void;
+    /** Whether a finger swiped to the right over the plugin's page or folder view draws the sidebar out on a phone, as over NextTodo's
+     * own: not till turned on, as a page may be swiped sideways itself. Fields, what scrolls sideways and what has `touch-action: none`
+     * keep it to themselves. It does nothing elsewhere. Since 1.13. */
+    sidebarSwipe(on: boolean): void;
     /** Opens NextTodo's page, as its own buttons do, closing the panels the plugin is in, its dialogs and settings: in
      * the main window from the menu bar panel; not in the background. `not_found` for “接下来” or the calendar turned off
      * here, or a page not running here. Since 1.5. */

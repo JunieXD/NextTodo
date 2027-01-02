@@ -75,8 +75,8 @@ export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end
           return;
         }
         s.sideways = true;
-        // A pen let go outside still lets go here.
-        el.current!.setPointerCapture(e.pointerId);
+        // A pen let go outside still lets go here. One a plugin's frame tells of has no pointer here (plugins/host.tsx).
+        if (e.isTrusted) el.current!.setPointerCapture(e.pointerId);
         take();
       }
       s.dx = dx;

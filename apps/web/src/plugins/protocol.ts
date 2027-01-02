@@ -48,6 +48,9 @@ export type FromFrame =
   | { nt: "levels"; titles: (string | null)[] }
   /** Esc pressed in it, and not taken there: as if pressed in NextTodo. */
   | { nt: "escape" }
+  /** A finger going sideways over it, which the plugin lets draw the sidebar out (sidebar-swipe.ts): `dx` from where it came down, as it
+   * comes, goes on, and is let go or taken away. */
+  | { nt: "swipe"; dx: number; how: "down" | "move" | "up" | "cancel" }
   /** Thrown and not caught. */
   | { nt: "error"; message: string }
   /** It makes a sound itself, its first. */

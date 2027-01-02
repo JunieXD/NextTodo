@@ -20,6 +20,7 @@ import { still } from "../ui/motion";
 import { HeaderArt } from "../ui/theme-art";
 import { Drawer, type Drawing } from "../ui/Drawer";
 import { Sheet } from "../ui/Sheet";
+import { keepsSideways } from "../ui/sideways";
 import { type Sideways, useSideways } from "../ui/swipe";
 import { app, desktopOs } from "../api/http";
 import { NextTodo } from "../native";
@@ -56,16 +57,6 @@ import { Sidebar } from "./Sidebar";
 
 /** Opens the sidebar, from a first page's title row, or by a finger drawing it out over the page. */
 const Side = createContext<{ open(): void; draw: Sideways }>(null!);
-
-/** Whether a finger going sideways on `at` in `page` is for that: a field, the graph, a control dragged that way, or what scrolls. */
-function keepsSideways(at: Element, page: Element) {
-  for (let e: Element | null = at; e && e !== page; e = e.parentElement) {
-    if (e.matches("input, textarea, .graph-wrap, .seg")) return true;
-    const { touchAction, overflowX } = getComputedStyle(e);
-    if (touchAction === "none" || (e.scrollWidth > e.clientWidth && /auto|scroll/.test(overflowX))) return true;
-  }
-  return false;
-}
 
 /** Whether the page shown was opened from the sidebar: a first page then, however deep it is. */
 const FromSide = createContext(false);

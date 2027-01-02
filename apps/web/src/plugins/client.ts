@@ -7,6 +7,7 @@ import { faceOf } from "../chosen-face";
 import { thrown } from "../error-events";
 import { goBy } from "../zoned-date";
 import { holdZoom } from "../hold-zoom";
+import { sidebarSwipe } from "./sidebar-swipe";
 import type { Toggle } from "../ui/md-edit";
 import { takeOver } from "./own-sounds";
 import type { Backdrop, Call, CardOf, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
@@ -267,6 +268,7 @@ const nt: Nt = {
         told();
       };
     },
+    sidebarSwipe: sidebarSwipe(send),
     go: (...to) => call("ui.go", ...to),
     quickAdd: (options) => call("ui.quickAdd", options),
     // One of NextTodo's own gives nothing to stop: that way of calling it says so.

@@ -84,6 +84,10 @@ function useFrameContext(plugin: PluginId, { place, id }: At, on: On, args: Json
   return { plugin, place, ...(id && { id }), ...on, ...(args !== undefined && { args }), user: user.id, language, theme: { base, controls, motion, dark }, layout: wide ? "wide" : "narrow", can, swipe };
 }
 
+/** The finger a frame tells of (sidebar-swipe.ts), whose events here are of no pointer of the device's. */
+const FRAME_FINGER = -1;
+const SWIPED = ["down", "move", "up", "cancel"];
+
 /** The most levels to go back from a frame shows. */
 const MOST_LEVELS = 20;
 /** A level's title as it is shown, its first 100 characters, found in its first 200 code units without going through a
@@ -377,6 +381,11 @@ function Frame({ plugin, at, on = {}, openedAt, args: opened, onClose, fit, heig
       // As if pressed here, from the frame the user is in alone.
       if (m?.nt === "escape")
         return live() && document.activeElement === frame.current && frame.current.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      // As if over the frame: what is around it takes it, as over the rest of the page (ui/swipe.ts).
+      if (m?.nt === "swipe") {
+        const of = { bubbles: true, pointerId: FRAME_FINGER, pointerType: "touch", isPrimary: true, clientX: m.dx, buttons: m.how === "down" || m.how === "move" ? 1 : 0 };
+        return Number.isFinite(m.dx) && SWIPED.includes(m.how) && frame.current.dispatchEvent(new PointerEvent(`pointer${m.how}`, of));
+      }
       if (m?.nt === "ready") return started();
       if (m?.nt === "sounded") return sounded();
       if (m?.nt === "running") {

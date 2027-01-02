@@ -21,7 +21,7 @@
 
 1. 打开模板 [nexttodo-plugin-template](https://github.com/JunieXD/nexttodo-plugin-template)，点“Use this template”建自己的仓库，克隆下来。它本身就是一个插件“今天截止”。
 2. `npm install`，再 `npm run build`，打出 `dist/plugin.zip`。
-3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上在底部栏的“更多”里）。
+3. 在 NextTodo 的“设置 → 插件 → 添加插件 → 从文件安装”里选它，左栏多了“今天截止”（手机上在底部栏“设置”的左边；几个插件都有页面时，在那里的“更多”里）。
 4. 打开[开发者模式](#dev-mode)，改了代码几秒内就重新加载，不用再打包安装。
 
 番茄钟 [nexttodo-pomodoro](https://github.com/JunieXD/nexttodo-pomodoro) 和习惯打卡 [nexttodo-habits](https://github.com/JunieXD/nexttodo-habits) 是两个完整的例子：番茄钟用到了面板、菜单项、设置页、小标签和通知，习惯打卡用到了面板、插件的 `hidden` 文件夹、完成记录和给 agent 的动作。
@@ -81,7 +81,7 @@
 
 | 扩展点 | 写法 | 在哪 |
 |---|---|---|
-| 页面 | `pages: [{id, title, icon, file}]` | 左栏，手机上还有底部栏的“更多”（也可以直接放到底部栏上） |
+| 页面 | `pages: [{id, title, icon, file}]` | 左栏，手机上还有底部栏的“更多”，只有它一个页面时那一项就是它（也可以拖到底部栏上一直显示） |
 | 文件夹视图 | `views: [{id, title, icon, file}]` | 文件夹页“列表、关系图”的切换里，`nt.context.folder` 是这个文件夹 |
 | 面板 | `panels: [{id, at, file, description}]`，`at` 是 `detail`、`next`、`tray`（1.2 起）、`folder`、`calendar`、`done`（1.5 起）或 `sidebar`（1.6 起）；`description` 可以不写（1.6 起），一句话说它显示什么，写在用户关掉这个面板的开关下面 | 事项详情里描述下面，“接下来”的列表上面，桌面 App 菜单栏小窗里列表上面（“接下来”、日程和日历三个视图都有，小窗弹出时才加载），文件夹页的列表上面（`nt.context.folder` 是这个文件夹，根目录没有），日历里月、周、年或时间轴下面，“已完成”的列表上面，或[左栏](#sidebar)里 |
 | 菜单项 | `menus: [{id, on, title, file}]`，`on` 是 `task` 或 `folder` | 事项、文件夹的菜单里，点了打开插件的对话框 |
@@ -111,7 +111,7 @@
 | `nt.badges` | `set(事项 ID, {text, color, place?, html?, rank?, times?})` 加小标签，`color` 是 `primary`、`error`、`warn`、`neutral`；`place: "title"` 放在事项行的标题后面，标题长时先省略标题（接口 1.2 起），`"end"` 放在行的最右边，`"below"` 是行下面整宽的一条（1.5 起），不给是同标签一起；`html` 是插件自己画的样子，最多 1024 字节，见[事项上的内容](#事项上的内容)（1.5 起）；`rank` 是用户按它排序时用的整数（32 位，可以是负数），小的在前，也决定它在筛选里的先后（接口 1.2 起）；`times` 是重复事项的每一次写的字，见[事项上的内容](#事项上的内容)（1.11 起）；`null` 去掉；`set({事项 ID: 标签或 null, …})` 一次给多个事项；`list()` 列出加过的 |
 | `nt.marks` | `set(日子, {text, color})` 在日历的这一天上加标记，日子是 `YYYY-MM-DD`，`color` 同小标签；`null` 去掉；`set({日子: 标记或 null, …})` 一次给多天，最多 1000 天；`list(从, 到)` 列出这几天加过的。每个插件最多 2000 天；一天有标签的日历标记或几个插件的标记时只写一个，标签的在前，再按插件装上的先后（接口 1.2 起） |
 | `nt.notify` | `schedule({id, at, title, body, actions, card, window, open})` 在这台设备上到点发通知，`cancel(id)` 取消，`list()` 还排着的（接口 1.2 起）；要 `notify`，见[通知](#通知) |
-| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板（`pickDate({value})` 从这一天开始选，1.11 起），`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，1.11 起也能打开别的应用的链接（`obsidian://…`），`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`sidebarSwipe(开关)` 手机上在插件的页面里往右滑也打开左栏，默认关，页面自己不左右滑的建议打开（1.13 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），1.10 起还有[快捷入口](#shortcuts)（`"shortcut"`，`{id, plugin, item}`，`item` 1.11 起），`showKeyboard()` 给输入框焦点以后在 Android 上叫出键盘（1.10 起），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题，1.9 起还能播插件自己的[声音](#sounds)（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
+| `nt.ui` | `open(ID)` 打开事项或文件夹，`toast` 提示条，`confirm` 确认框，`pickTask`、`pickFolder`、`pickDate` 选择面板（`pickDate({value})` 从这一天开始选，1.11 起），`pickLook` 同文件夹的颜色和图标对话框（1.2 起），`choose` 挂在元素下面的下拉菜单，`openUrl` 先请用户确认再用浏览器打开，1.11 起也能打开别的应用的链接（`obsidian://…`），`close` 关掉自己的对话框（在 `dialog` 打开的对话框里 `close(结果)` 交回结果），`onBack` 登记一层[返回](#返回)（1.2 起），`sidebarSwipe(开关)` 手机上在插件的页面里往右滑也打开左栏，默认关，建议打开，整页左右滑的（翻页、拖动）除外；输入框和能横着滚的一排照旧归它们自己，不用来回开关（1.13 起），`dialog(ID, {title, args})` 打开自己的对话框，关掉时得到交回的结果，点外面或返回关掉的是 `null`，参数和结果都是 JSON，各最多 100 KB（1.2 起），`pickTime({at, value, optional})` NextTodo 的时间选择，得到 `HH:MM`，没有 `value` 时从接下来的整 5 分钟开始，`optional` 时能选“不设时间”得到空字符串，还是开始的 `value` 得到 `null`（1.2 起），`go(页面, 选项)` 打开“接下来”（`"next"`）、某天的日历（`"calendar"`，`{date}`）、“已完成”（`"done"`）、搜索（`"search"`，`{text}` 填好关键词）、插件的页面（`"page"`，`{id, plugin, item}`，不写 `plugin` 是自己的，`item` 是[左栏](#sidebar)里的哪一条，1.6 起）或别的插件（`"plugin"`，`{id}`，同点它的通知：它的第一个页面，没有页面的打开它在“插件”里的那一页），1.10 起还有[快捷入口](#shortcuts)（`"shortcut"`，`{id, plugin, item}`，`item` 1.11 起），`showKeyboard()` 给输入框焦点以后在 Android 上叫出键盘（1.10 起），`quickAdd({text, folder})` 打开快速添加，填好文字，有 `folder` 时加到这个文件夹，`swipe(事项 ID, "left" 或 "right", {at})` 做这台设备上往这边滑事项行做的事，“以后再做”“更多”的菜单挂在元素 `at` 下面，除了复制标题和“更多”都要 `write`，`sound("done")` 响同完成事项时的音效，还有 `"unlock"`、`"clear"`，跟着用户选的完成音效和主题，1.9 起还能播插件自己的[声音](#sounds)（这四个 1.5 起；`go`、`quickAdd` 先关掉插件所在的弹窗，对话框、设置都是，后台不能用）。选择面板、菜单、`pickTime` 和 `dialog` 每个页面同时只开一个，开着时再要的直接得到 `null` |
 | `nt.filter` | 这台设备上“接下来”和日历的筛选：`get("next")`、`get("calendar")` 得到它，`set(页面, 筛选)` 换掉它，同用户在筛选弹窗里选；格式同保存的筛选，只是没有 `name`：`{folders, except_folders, starred, tags, except_tags, badges, except_badges}`，1.6 起还有 `due`（`today` 已逾期和今天截止的，`tomorrow` 明天，`week` 7 天内，`none` 没有截止的；日历不按它筛选）和 `direct`（`true` 时不含子文件夹），1.10 起还有 `days`（`week` 是几天内，不写是 7）和 `undated`（`true` 时没有截止的也列），都可以不写，`{}` 是全部；变了时收到 `filter` 事件。比如在“接下来”顶部的面板里画一排标签，点了筛选。要 `read`，选了范围的不能用。1.5 起 |
 | `nt.actions` | `handle(动作 ID, 函数)` 在后台实现给 agent 的动作，见[给 agent 用](#给-agent-用) |
 | `nt.format` | 按 NextTodo 的写法写日期和截止：`date("2026-11-27")` 是“11月27日”，`due(截止, true)` 是“还剩 5 天”，1.4 起截止带时段的写成“12月21日 14:00–15:00”；`markdown(文字)` 按事项描述的写法转成 HTML |
@@ -376,7 +376,7 @@ nt.on("card.action", async ({ action, item }) => {
 });
 ```
 
-- `id`（最多 64 个字）你自己认得就行，`title` 最多 100 个字，`text` 是下面的小字（60 个），`value` 写在行末（12 个），都是一行。
+- `id`（最多 64 个字）你自己认得就行，一张卡片里不能重复，`title` 最多 100 个字，`text` 是下面的小字（60 个），`value` 写在行末（12 个），都是一行。
 - 给了 `done` 的前面有圆圈：点了你的后台收到 `card.action`，`action` 是 `check` 或 `uncheck`，`item` 是这一行的 `id`。圆圈马上变过来，之后照你换上的卡片；没换就变回去。别的同[卡片上的按钮](#card-buttons)：要有后台，做不成的抛出错误。
 - 点这一行打开 `open` 写的页面（`plugin.json` 里页面的 `id`），页面从 `nt.context.item` 读到是哪一行；不写的打开你的插件。
 - 鸿蒙上点圆圈也是打开这一行。旧版本不认识 `rows`，照旧显示卡片别的部分，不用为它把 `api` 提到 1.13。

@@ -34,7 +34,7 @@ For plugins that read or change tasks, set **Can read and change** when installi
 
 | What a plugin adds | Where |
 |---|---|
-| Pages | On a phone, under More on the bottom bar, tapped again to go to another page, and in the sidebar (tap the button left of the title to open it); on a computer, in the sidebar under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; a phone has the bottom bar and the sidebar each by itself; drag a page into the "Bottom bar" part to have it on the bottom bar at all times |
+| Pages | On a phone, left of Settings on the bottom bar, tapped again to go to another when several plugins have pages, and in the sidebar (tap the button left of the title to open it); on a computer, in the sidebar under More, below Calendar. A plugin's own page in Settings → Plugins has a row to open its page too. Reorder or hide them in Settings → Pages, where Next, Calendar, Folders and Settings are too; a phone has the bottom bar and the sidebar each by itself; drag a page into the "Bottom bar" part to have it on the bottom bar at all times |
 | Folder views | In the List and Graph switch on a folder's page |
 | Panels | At the top of Next, on folder pages, under the calendar, above the list in Done, or under the description in a task's details; ordered and turned on and off in "Panels" in Settings → Plugins |
 | Content in the sidebar | At the right of the plugin's page in the sidebar and under it, like the minutes focused today and a few shortcuts; or a block of its own, like a small calendar, ordered and turned on and off with the pages in Settings → Pages |

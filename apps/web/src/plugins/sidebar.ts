@@ -43,7 +43,7 @@ export function readSidebar(v: unknown, isIcon?: (code: string) => boolean): { o
   return { ok: true, value: { ...(c.value !== undefined && { value: c.value }), ...(items.length > 0 && { items }) } };
 }
 
-/** What the plugins whose data is among `data` have on their pages' items, by the page as `keyOf` (PluginPages.tsx) has
+/** What the plugins whose data is among `data` have on their pages' items, by the page as `keyOf` (here.ts) has
  * it. */
 export function sidebarContents(data: PluginData[]): Map<string, SidebarContent> {
   const contents = new Map<string, SidebarContent>();

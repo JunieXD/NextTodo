@@ -52,11 +52,12 @@ export interface Kept {
   hidden: string[];
 }
 
-/** The tab bar's besides: whether it has 更多, till turned on or off as `tabsOf` has it; and the page behind it opened last, which
- * it shows. */
+/** The tab bar's besides: whether it has 更多, till turned on or off as `tabsOf` has it; the page behind it opened last, which
+ * it shows; and whether the pages have their names under their icons, as they do till turned off. */
 export interface KeptTabs extends Kept {
   more?: boolean;
   last?: string;
+  named?: boolean;
 }
 
 /** As they are till arranged. The sidebar has 设置 at its foot, whatever the order; “接下来” has 已完成 on it, where the tab bar is. */

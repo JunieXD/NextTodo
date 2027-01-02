@@ -6,8 +6,10 @@ import { Switch as Toggle } from "radix-ui";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Filter } from "../api/types/Filter";
-import { cutFilterName } from "../domain/text";
+import { checkWidgetName, cutFilterName } from "../domain/text";
 import { ALL, type NextFilter, type PagedFilter, filterName, keptFilter, pickedBy, sameFilter, savedFilter } from "../next-filter";
+import { usePageNames } from "../page-names";
+import { type PluginPageOf, keyOf } from "../plugins/here";
 import { useBuiltIn, usePrefs, useView } from "../session";
 import { Action, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -26,6 +28,7 @@ import { tr } from "../i18n";
 
 export function PageSettings() {
   const wide = useWide();
+  const { named, change } = useTabPages();
   const [picked, pick] = useState<Place>("tabs");
   const place = wide ? "sidebar" : picked;
   const [adding, setAdding] = useState(false);
@@ -46,6 +49,11 @@ export function PageSettings() {
             ? tr("拖动可调整顺序，在左栏里也能直接拖。仅对这台设备生效")
             : tr("长按拖动可调整顺序，在左栏里也能直接拖。仅对这台设备生效")}
       </p>
+      {place === "tabs" && (
+        <div className="group settings">
+          <Switch label={tr("底部栏显示名字")} sub={tr("关闭后只显示图标")} on={named} onChange={(named) => change({ named })} />
+        </div>
+      )}
       <div className="group settings">
         <Action label={tr("添加筛选页面")} onClick={() => setAdding(true)} />
         <Action label={tr("添加插件")} sub={tr("四象限、看板、习惯打卡等页面由插件提供")} onClick={() => navigate(addPluginUrl)} />
@@ -66,7 +74,8 @@ function PageRows({ place, onEdit }: { place: Place; onEdit(f: PagedFilter): voi
   // Behind 更多 there; with that off, nowhere.
   const behind = !onTabs || tabs.on;
   const [{ hidden: off }, keepPanels] = useKeptPanels();
-  const { snack } = useFeedback();
+  const [, name] = usePageNames();
+  const { snack, prompt } = useFeedback();
   const builtIn: Partial<Record<string, boolean>> = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") };
   const turn: Partial<Record<string, (on: boolean) => void>> = { next: useTurn("next"), calendar: useTurn("calendar") };
   const list = useRef<HTMLDivElement>(null);
@@ -103,6 +112,19 @@ function PageRows({ place, onEdit }: { place: Place; onEdit(f: PagedFilter): voi
     if (on && parts.first.includes(key) && !fits(key)) return void isFull();
     change(on ? shown(key) : { hidden: [...kept.hidden, key] });
   };
+  const rename = async (p: PluginPageOf) => {
+    const own = said(p.plugin.package!.manifest.pages!.find(({ id }) => id === p.page.id)!.title);
+    const typed = await prompt({
+      title: tr("重命名页面"),
+      label: tr("名字"),
+      value: said(p.page.title),
+      placeholder: own,
+      hint: tr("留空则用默认名称：{{name}}", { name: own }),
+      check: checkWidgetName,
+      ok: tr("保存"),
+    });
+    if (typed !== null) name(keyOf(p), typed === own ? "" : typed);
+  };
   const row = (e: Entry) => {
     if (e === MORE) {
       const it = { icon: <Icon of={Ellipsis} size={20} />, label: tr("更多") };
@@ -131,7 +153,7 @@ function PageRows({ place, onEdit }: { place: Place; onEdit(f: PagedFilter): voi
       sub: theirs ? (theirs.name === theirs.title ? undefined : theirs.name) : own || isPlugins(e) ? undefined : pickedBy(board, e),
     };
     const turned = behind || parts.first.includes(key) ? { on: shows(key), onChange: (on: boolean) => show(key, on) } : undefined;
-    if (!own && !isPlugins(e)) return <FilterRow key={key} {...it} f={e} shown={turned} onEdit={() => onEdit(e)} />;
+    if (!own) return <EditedRow key={key} {...it} shown={turned} onEdit={() => (isPlugins(e) ? void rename(e) : onEdit(e))} />;
     return turned ? <Switch key={key} {...it} {...turned} /> : <Plain key={key} {...it} />;
   };
   const empty = <p className="part-empty">{tr("暂无页面，可拖到此处")}</p>;
@@ -167,8 +189,8 @@ function Plain({ icon, label, sub }: { icon: ReactNode; label: string; sub?: str
   );
 }
 
-/** The row of filter `f`'s page: its name turns it as the other rows do, where it can be `shown` or not; the button edits it. */
-function FilterRow({ icon, label, f, sub, shown, onEdit }: { icon: ReactNode; label: string; f: PagedFilter; sub?: string; shown?: { on: boolean; onChange(on: boolean): void }; onEdit(): void }) {
+/** The row of a filter's page, or a plugin's: its name turns it as the other rows do, where it can be `shown` or not; the button edits it. */
+function EditedRow({ icon, label, sub, shown, onEdit }: { icon: ReactNode; label: string; sub?: string; shown?: { on: boolean; onChange(on: boolean): void }; onEdit(): void }) {
   const id = useId();
   return (
     <div className="row">
@@ -178,7 +200,7 @@ function FilterRow({ icon, label, f, sub, shown, onEdit }: { icon: ReactNode; la
           <span>{label}</span>
           {sub && <span className="folder-sub">{sub}</span>}
         </label>
-        <Tip label={tr("编辑“{{name}}”", { name: f.name })}>
+        <Tip label={tr("编辑“{{name}}”", { name: label })}>
           <button className="icon-btn" onClick={onEdit}>
             <Icon of={Pencil} size={18} />
           </button>

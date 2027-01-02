@@ -21,7 +21,7 @@ import { named } from "./PluginPages";
 /** The tab bar's item: page `of`, which a tap opens, or with none “更多”. On a page behind it (`on`), or with none, a tap
  * opens the grid, as a long press does anywhere: the finger slid on to a page, letting go opens it. With `others` behind
  * it than the page it shows, an arrow up tells of them. In the grid, the page one is on goes to its top (`onAgain`). */
-export function MoreTab({ of, others, on, onOpen, onAgain }: { of?: Page; others: boolean; on: boolean; onOpen(p: Page): void; onAgain(p: Page): void }) {
+export function MoreTab({ of, size, others, on, onOpen, onAgain }: { of?: Page; size: number; others: boolean; on: boolean; onOpen(p: Page): void; onAgain(p: Page): void }) {
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   // Where across the screen the grid grows from: the item's middle.
@@ -55,7 +55,7 @@ export function MoreTab({ of, others, on, onOpen, onAgain }: { of?: Page; others
     <>
       <button ref={button} className={`tab${on ? " on" : ""}`} onClick={() => (on || !of ? show() : onOpen(of))}>
         <span className="tab-ic">
-          {of ? <PageIcon p={of} size={22} /> : <Icon of={Ellipsis} size={22} />}
+          {of ? <PageIcon p={of} size={size} /> : <Icon of={Ellipsis} size={size} />}
           {of && others && (
             <span className="tab-up">
               <Icon of={ChevronUp} size={12} width={2.4} />

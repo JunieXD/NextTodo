@@ -28,9 +28,6 @@ export function usePluginPageAt(location: string): PluginPageOf | null | undefin
   return pages.find((p) => p.plugin.id === plugin && p.page.id === page) ?? null;
 }
 
-/** How a page is kept, as the panels are. */
-export const keyOf = ({ plugin, page }: PluginPageOf) => `${plugin.id} ${page.id}`;
-
 /** An icon in package `k`, as big as NextTodo's own and in the text's color like them (an `img` would draw
  * its `currentColor` black): the puzzle piece till it is read. */
 export function PluginIcon({ k, path, size = 20 }: { k: Package; path: string; size?: number }) {
@@ -104,7 +101,7 @@ export function LevelCrumbs({ names, levels }: { names: string[]; levels: Levels
   ));
 }
 
-/** Page `of`'s title, and its plugin's name. */
+/** Page `of`'s title, as the user may have it, and its plugin's name. */
 export const named = ({ plugin, page }: PluginPageOf) => ({ title: said(page.title), name: installedName(plugin.package!.manifest) });
 
 /** “面板” in the plugins' settings: whether each panel shows and in what order, for each place they go in. */

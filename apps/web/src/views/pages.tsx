@@ -10,11 +10,12 @@ import { beside } from "../api/http";
 import type { Filter } from "../api/types/Filter";
 import type { FilterPageId } from "../api/types/FilterPageId";
 import { inPanel } from "../desktop";
-import { type PluginPageOf, pagesOf, useRunning } from "../plugins/here";
+import { type PluginPageOf, keyOf, pagesOf, useRunning } from "../plugins/here";
 import { tr } from "../i18n";
 import { keep, read, useKept } from "../kept";
 import type { Board } from "../domain/board";
 import { MAX_FILTERS, type PagedFilter, pagedFilters, sameFilter, savedFilter } from "../next-filter";
+import { usePageNames } from "../page-names";
 import { prefsOf } from "../prefs";
 import { useBuiltIn, usePrefs, useSetPrefs, useView } from "../session";
 import { useFeedback } from "../ui/feedback";
@@ -25,7 +26,7 @@ import { EmojiGlyph } from "./folder-look";
 import { filterAt, filterUrl, folderUrl, pluginPageUrl, settingsUrl } from "./nav";
 import { KEPT, type Kept, type KeptTabs, MORE, OWN, type Own, type Place, SIDEBAR, TABS, arranged, arrangedAs, behindAs, filterKey, isPanelKey, keyAt, panelKey, tabsOf } from "./page-order";
 import { type PanelOf, panelsAt, useKeptPanels } from "./PluginPanels";
-import { PluginIcon, keyOf, named } from "./PluginPages";
+import { PluginIcon, named } from "./PluginPages";
 
 /** A page here: NextTodo's own, a plugin's, or a filter's. */
 export type Page = Own | PluginPageOf | PagedFilter;
@@ -87,10 +88,11 @@ function useKeptPages<K extends Kept>(place: Place, standard: K): [K, (change: P
  * with their plugins off here, nor a panel turned off. */
 function useHere() {
   const plugins = useRunning();
+  const [names] = usePageNames();
   const [{ hidden: off }] = useKeptPanels();
   const filters = pagedFilters(usePrefs().filters);
   const builtIn: Partial<Record<string, boolean>> = { next: useBuiltIn("next"), calendar: useBuiltIn("calendar") };
-  const theirs = plugins.flatMap((p) => [...pagesOf(p), ...panelsAt([p], "sidebar", [])]);
+  const theirs = plugins.flatMap((p) => [...pagesOf(p, names), ...panelsAt([p], "sidebar", [])]);
   const pages = new Map<string, Page | PanelOf>([...OWN, ...theirs, ...filters].map((p) => [pageKey(p), p]));
   return { pages, there: (k: string) => builtIn[k] ?? !(isPanelKey(k) && off.some((key) => panelKey(key) === k)) };
 }
@@ -135,6 +137,8 @@ export function useTabPages() {
     on,
     fits,
     last: last === undefined ? undefined : (pages.get(last) as Page),
+    /** Whether each has its name under its icon. */
+    named: kept.named !== false,
     /** Whether 已完成 is a page of its own there, rather than one gone into from another. */
     done: shows("done") && (parts.first.includes("done") || on),
     /** Puts the pages behind 更多 shown, by key, in the order `now`. */

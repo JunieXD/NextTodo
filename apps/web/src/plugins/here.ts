@@ -9,6 +9,7 @@ import type { PanelAt } from "../api/types/PanelAt";
 import type { Board } from "../domain/board";
 import { reach } from "../domain/plugins";
 import type { Plugin } from "../api/types/Plugin";
+import { type PageNames, usePageNames } from "../page-names";
 import { useView } from "../session";
 import { useInSight } from "../ui/hooks";
 import { pluginPageUrl, pluginUrl } from "../views/nav";
@@ -55,11 +56,21 @@ export function usePluginViews(folder: FolderId | null): PluginPageOf[] {
   return running.filter((p) => reach(all, board.me, p)(folder)).flatMap((plugin) => (plugin.package!.manifest.views ?? []).map((page) => ({ plugin, page })));
 }
 
-/** Plugin `plugin`'s pages. */
-export const pagesOf = (plugin: Plugin): PluginPageOf[] => (plugin.package!.manifest.pages ?? []).map((page) => ({ plugin, page }));
+/** How a page is kept, as the panels are. */
+export const keyOf = ({ plugin, page }: PluginPageOf) => `${plugin.id} ${page.id}`;
+
+/** Plugin `plugin`'s pages, titled as the user has `names` for them. */
+export const pagesOf = (plugin: Plugin, names: PageNames): PluginPageOf[] =>
+  (plugin.package!.manifest.pages ?? []).map((page) => {
+    const name = names[keyOf({ plugin, page })];
+    return { plugin, page: name ? { ...page, title: { zh: name, en: name } } : page };
+  });
 
 /** The pages of the plugins running here. */
-export const usePluginPages = (): PluginPageOf[] => useRunning().flatMap(pagesOf);
+export function usePluginPages(): PluginPageOf[] {
+  const [names] = usePageNames();
+  return useRunning().flatMap((p) => pagesOf(p, names));
+}
 
 /** A plugin's notification as the apps hand it to the device: `key`, the plugin's ID, a space and its own; `made`, when it was scheduled, for
  * the app to tell one scheduled for now from one handed over before; `from`, the plugin's name, none where the content

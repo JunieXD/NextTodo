@@ -227,7 +227,7 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
   const tabButton = (p: Page) => (
     <button key={pageKey(p)} className={`tab${pageKey(p) === key ? " on" : ""}`} onClick={() => (pageKey(p) === key ? again(p) : open(p))}>
       <span className="tab-ic">
-        <PageIcon p={p} size={22} />
+        <PageIcon p={p} size={pages.named ? 22 : 26} />
       </span>
       <span className="tab-label">{pageTitle(p)}</span>
     </button>
@@ -249,8 +249,8 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
       {batch.on ? (
         <BatchBar />
       ) : away ? null : (
-        <nav className={`tabbar${at < 0 ? " unpicked" : ""}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
-          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={shows} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
+        <nav className={`tabbar${at < 0 ? " unpicked" : ""}${pages.named ? "" : " bare"}`} ref={lens} style={{ "--n": bar.length, "--i": at }}>
+          {bar.map((e) => (e === MORE ? <MoreTab key={MORE} of={shows} size={pages.named ? 22 : 26} others={pages.shown.more.some((p) => isPage(p) && p !== shows)} on={isBehind} onOpen={open} onAgain={again} /> : tabButton(e)))}
         </nav>
       )}
       {selected && board.task(selected) && (

@@ -80,6 +80,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - After you stop syncing through a cloud drive, its account and password stay on this device, so turning it on again doesn't ask for them; changing the drive's settings, a password that stays the same can be left empty. The same goes for a server's "Upload to a cloud drive".
 - Encrypting the data on a cloud drive asks for the password twice, and when several devices turn it on, it says which one's password and recovery code work.
 - The pairing code for connecting another device is now six digits.
+- Devices syncing through a cloud drive may run different versions: one not upgraded yet (1.10 or newer) goes on syncing, and asks for an update only when a change uses something new. A device that joins, or hasn't synced for long, still needs the update first.
 
 #### Apps
 

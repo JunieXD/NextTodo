@@ -323,9 +323,13 @@ impl Device {
 
     /// Installs a plugin, `file/habit-tracker`.
     async fn installs_plugin(&self) {
+        self.installs_version("1.0.0").await;
+    }
+
+    async fn installs_version(&self, version: &str) {
         use base64::Engine;
         let zip = crate::plugins::tests::zipped(&[
-            ("plugin.json", crate::plugins::tests::MANIFEST),
+            ("plugin.json", &crate::plugins::tests::MANIFEST.replace("1.0.0", version)),
             ("icon.svg", "<svg/>"),
             ("pages/week.html", "<p>hi</p>"),
         ]);
@@ -2707,6 +2711,53 @@ fn a_folder_or_commit_of_a_newer_format_asks_for_an_update_whatever_else_changed
     assert!(matches!(Place::read(newer.as_bytes()), Err(Trouble::NewerVersion)));
     let newer = json!({ "format": super::commit::FORMAT + 1, "id": id(), "entries": [] }).to_string();
     assert!(matches!(super::worker::parse(newer.as_bytes()), Err(Trouble::NewerVersion)));
+}
+
+/// A commit says the oldest format that has all there is in it: the devices not updated yet go on with every other (docs/local.md#格式版本).
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_an_older_version_cannot_read_asks_it_for_an_update() {
+    let (store, devices) = devices(1).await;
+    let a = &devices[0];
+    a.installs_plugin().await;
+    let [Value::Text(f)] = &dump(a.db(), "SELECT package ->> '$.file' FROM plugins")[0][..] else { panic!("installed") };
+    let plugin = |mut op: serde_json::Value| {
+        op["plugin"] = json!("file/habit-tracker");
+        op["generation"] = json!(f);
+        json!([op])
+    };
+    let task = |id: &str, unit: &str| {
+        let repeat = json!({ "every": 30, "unit": unit, "from": "done" });
+        json!([{ "op": "task.create", "id": id, "title": r#""unit":"hour""#, "due": { "date": "2026-11-20", "time": "08:00", "repeat": repeat } }])
+    };
+    let card = |rows: serde_json::Value| {
+        plugin(json!({ "op": "plugin.card", "name": "today", "card": { "title": "习惯", "text": "3", "rows": rows } }))
+    };
+    let (daily, hourly) = (id(), id());
+    let format = async || {
+        caught_up(&store, &devices).await;
+        let commit = a.view.get(&super::commit::path("g", a.applied())).unwrap().unwrap();
+        serde_json::from_slice::<serde_json::Value>(&commit).unwrap()["format"].as_i64().unwrap()
+    };
+    let changes = [
+        (task(&daily, "day"), 43),
+        (task(&hourly, "minute"), 44),
+        // What it is before counts too: the older one reads that as well.
+        (json!([{ "op": "task.update", "id": hourly, "due": null }]), 44),
+        (json!([{ "op": "task.update", "id": hourly, "title": "换药" }]), 43),
+        (card(json!([{ "id": "run", "title": "跑步" }])), 44),
+        (plugin(json!({ "op": "plugin.card", "name": "today", "card": null })), 44),
+        // A card of that name is no list; and what a plugin keeps may say anything.
+        (plugin(json!({ "op": "plugin.card", "name": "rows", "card": { "title": "习惯", "text": "3" } })), 43),
+        (plugin(json!({ "op": "plugin.set", "key": "goals", "value": { "rows": [{ "unit": "hour" }] } })), 43),
+    ];
+    for (ops, expected) in changes {
+        a.made(ops.clone()).await.unwrap();
+        assert_eq!(format().await, expected, "{ops}");
+    }
+    // Updated, the plugin has the data of the version before with it.
+    a.installs_version("1.1.0").await;
+    assert_eq!(format().await, 43);
+    assert_eq!(a.count("SELECT count(*) FROM plugins WHERE package ->> '$.previous.data.goals.rows[0].unit' = 'hour'"), 1);
 }
 
 /// Commits of versions before the built-in plugins: what they did to the settings' switches that are

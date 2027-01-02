@@ -19,7 +19,7 @@ use super::place::Place;
 use crate::ai::settings::Synced;
 use crate::mutate::puts_back_kept;
 
-/// How this version of the app writes commits, and the newest it reads: one more each time what an
+/// The newest format of commits this version of the app reads and writes: one more each time what an
 /// older version would not read changes, the operations and what they did included
 /// (docs/local.md#格式版本). Every format before it is still read. 2: a repeat may end or go by the lunar
 /// calendar, a folder has a colour and an icon, and each time a repeating task is done is recorded. 3:
@@ -84,6 +84,36 @@ use crate::mutate::puts_back_kept;
 /// 44: a plugin's card may list rows of its own, `rows`; a repeat may go by the clock, its `unit` `hour` or `minute`.
 pub(crate) const FORMAT: i64 = 44;
 
+/// The format of a commit with nothing of `ADDED` in it, which 1.10 reads.
+const COMMON: i64 = 43;
+
+/// What the formats after `COMMON` added to changes, as it is in their JSON: a commit with any of it says that format, and only it has the
+/// devices not updated yet wait for their update (docs/local.md#格式版本). What can't be told by this, as of a limit raised, has `COMMON`
+/// raised to its format. `rows` as the list it is: a plugin may have a card, or an action for agents a parameter, of that name.
+const ADDED: &[(i64, &str)] = &[(44, r#""rows":["#), (44, r#""unit":"hour""#), (44, r#""unit":"minute""#)];
+
+/// The oldest format that has all there is in `items`.
+fn needed(items: &[Item]) -> i64 {
+    let said = items.iter().flat_map(|item| match item {
+        Item::Mutation(m) => m.ops.iter().map(said).chain(m.effects.iter().map(said)).collect(),
+        other => vec![said(other)],
+    });
+    let said: Vec<String> = said.collect();
+    let newer = ADDED.iter().filter(|(_, new)| said.iter().any(|s| s.contains(new)));
+    newer.map(|(format, _)| *format).max().unwrap_or(COMMON)
+}
+
+/// What it says, in JSON, but for what plugins keep: that may say anything, and is the same to every version.
+fn said(what: &impl Serialize) -> String {
+    let mut said = serde_json::to_value(what).expect("commits serialize");
+    for kept in ["/value", "/before/value", "/after/value", "/before/package/previous/data", "/after/package/previous/data"] {
+        if let Some(kept) = said.pointer_mut(kept) {
+            kept.take();
+        }
+    }
+    said.to_string()
+}
+
 /// The first format whose items are packed.
 pub(crate) const PACKED: i64 = 36;
 
@@ -102,7 +132,7 @@ pub(crate) fn pack(id: Uuid, items: &[Item]) -> Vec<u8> {
     let mut gz = GzEncoder::new(Vec::new(), Compression::default());
     gz.write_all(&serde_json::to_vec(items).expect("commits serialize")).expect("written to memory");
     let gz = BASE64.encode(gz.finish().expect("written to memory"));
-    serde_json::to_vec(&Packed { id, format: FORMAT, gz }).expect("commits serialize")
+    serde_json::to_vec(&Packed { id, format: needed(items), gz }).expect("commits serialize")
 }
 
 pub(crate) fn unpack(body: &[u8]) -> anyhow::Result<Commit> {

@@ -193,6 +193,43 @@ rules() {
     echo "改动的结构（$op）和 $last 不同，网盘提交的格式也要加一版：$format 的 FORMAT，写进 docs/local.md"
     bad=1
   fi
+  # And its commits are told apart by what is new in them: what isn't told would be read by older devices as if it were not there.
+  if [[ -n $last ]]; then
+    python3 -I - "$last" "$format" <<'EOF' || bad=1
+import io, pathlib, re, subprocess, sys, tarfile
+
+last, commit = sys.argv[1:]
+types = "apps/web/src/api/types"
+# Not in the drive: what sets a plugin's data by its changes goes there as `plugin.set`, and `rev` is each device's own (docs/design/plugins/data.md).
+apart = {("Op plugin.patch", '"plugin.patch"'), ("PluginData", "rev"), ("PluginData", "patch")}
+
+def parts(files):
+    "The fields and values of each type changes are made of, an operation being one for itself."
+    found, todo = {}, ["Op", "Effect"]
+    while todo:
+        name = todo.pop()
+        if name in found or name not in files:
+            continue
+        text = re.sub(r"/\*.*?\*/", "", files[name], flags=re.S)
+        todo += re.findall(r'from "\./(\w+)\.js"', text)
+        body = text.split("export type", 1)[1]
+        for one in re.split(r'(?=\{ "op": )', body) if name == "Op" else [body]:
+            op = re.match(r'\{ "op": "(.+?)"', one)
+            found[f"Op {op[1]}" if op else name] = set(re.findall(r'"[^"]+"|\w+(?=\??: )', one))
+    return found
+
+archive = subprocess.run(["git", "archive", last, types], check=True, capture_output=True).stdout
+with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+    then = parts({pathlib.Path(f.name).stem: tar.extractfile(f).read().decode() for f in tar if f.name.endswith(".ts")})
+now = parts({f.stem: f.read_text() for f in pathlib.Path(types).glob("*.ts")})
+told = re.search(r"const ADDED:.*?;\n", pathlib.Path(commit).read_text(), re.S)[0]
+new = {(t, m) for t in now if t in then or t.startswith("Op ") for m in now[t] - then.get(t, set()) if t in then or m == f'"{t[3:]}"'}
+missing = sorted(f"{t}：{m}" for t, m in new - apart if (f":{m}" if m[0] == '"' else f'"{m}":') not in told)
+if missing:
+    print(f"改动里比 {last} 多了这些，{commit} 的 ADDED 认不出来，旧版本的设备会当作没有，照读不误：", *missing, sep="\n")
+    sys.exit(1)
+EOF
+  fi
   return $bad
 }
 

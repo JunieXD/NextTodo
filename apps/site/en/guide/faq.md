@@ -211,7 +211,7 @@ Local mode needs network access too. The app runs a server of its own on the pho
 
 Best together.
 
-- Cloud drive sync: once one is upgraded, what it writes to the drive may be in a newer format; one not upgraded stops as it reads it, saying "Sync blocked: The drive holds data from a newer NextTodo; update the app first", and goes on syncing once upgraded, losing nothing.
+- Cloud drive sync: from 1.10 on, devices on different versions go on syncing. One not upgraded stops only as it reads a change that uses something new (say the upgraded one made a task that repeats every 4 hours), saying "Sync blocked: The drive holds data from a newer NextTodo; update the app first", and goes on syncing once upgraded, losing nothing. A device that joins, or hasn't synced for long, needs the upgrade first.
 - With a server: with an app newer than the server, accounts that aren't admins see "The server is older than the app, and some changes may not save; ask the admin to upgrade it"; a server too old for the app to read says which version the app needs.
 - Connected to local mode on another device ([Let other devices connect](./local#lan)), with the host older than this device, you see "NextTodo on the host is older than on this device, so some changes may not save. Update NextTodo on the host."
 

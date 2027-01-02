@@ -6,7 +6,19 @@ import { type ComponentProps, type RefObject, useEffect, useLayoutEffect, useRef
 import { tr } from "../i18n";
 import { Tip } from "./feedback";
 import { BulletList, Icon, Undo2 } from "./icons";
-import { type Editing, type Format, type Toggle, editing, fit, keysOf, reveal, sideways } from "./md-edit";
+import { ahead } from "./later";
+import { type Editing, type Format, type Looks, type Read, type Showing, type Toggle, editing, fit, keysOf, reveal, showing, sideways } from "./md-edit";
+
+let looks: ((text: string) => Looks) | undefined;
+const load = () =>
+  import("./md-looks").then(
+    (m) => (looks = m.looks),
+    // Words are seen as they are written then, which the formats below the box, missing with it, tell of.
+    () => (looks = () => []),
+  );
+ahead(load);
+/** How a text looks, at once if `load` is done. */
+const read: Read = (text) => looks?.(text) ?? load().then((looks) => looks(text));
 
 /** The box and the buttons below it, in a group with `writing`. Opens `initial` tall, as what it
  * takes the place of, until fitted: what scrolls around it is not cut short meanwhile. With `start`,
@@ -31,10 +43,18 @@ export function DescriptionBox({
   onDone?(): void;
 } & Pick<ComponentProps<"textarea">, "onFocus" | "onBlur" | "onPaste" | "onDrop">) {
   const copy = useRef<HTMLTextAreaElement>(null);
+  const under = useRef<HTMLDivElement>(null);
+  const over = useRef<HTMLDivElement>(null);
+  const shown = useRef<Showing>(null);
   /** Whether it was last written in by a key or a button, which brings the cursor in sight. */
   const typed = useRef(false);
   useLayoutEffect(() => {
+    shown.current = showing(area.current!, under.current!, over.current!, read);
+    return shown.current.stop;
+  }, [area]);
+  useLayoutEffect(() => {
     const [box, measure] = [area.current!, copy.current!];
+    shown.current!.draw();
     fit(box, measure);
     if (!typed.current) return;
     typed.current = false;
@@ -58,20 +78,24 @@ export function DescriptionBox({
   }, [area]);
   return (
     <>
-      <textarea
-        ref={area}
-        className="md-edit"
-        style={{ height: initial }}
-        value={text}
-        placeholder={tr("添加描述，支持 Markdown")}
-        aria-label={tr("描述")}
-        onChange={(e) => {
-          typed.current = true;
-          onText(e.target.value);
-        }}
-        {...on}
-      />
-      <textarea ref={copy} className="md-edit md-copy" />
+      <div className="md-box">
+        <div ref={under} className="md-edit md-look" aria-hidden />
+        <textarea
+          ref={area}
+          className="md-edit"
+          style={{ height: initial }}
+          value={text}
+          placeholder={tr("添加描述，支持 Markdown")}
+          aria-label={tr("描述")}
+          onChange={(e) => {
+            typed.current = true;
+            onText(e.target.value);
+          }}
+          {...on}
+        />
+        <textarea ref={copy} className="md-edit md-copy" />
+        <div ref={over} className="md-edit md-look md-over" aria-hidden />
+      </div>
       <Buttons key={version} area={area} onDone={onDone} />
     </>
   );

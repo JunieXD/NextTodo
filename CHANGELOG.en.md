@@ -52,6 +52,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Search results support batch actions, with tasks to do and completed ones listed in groups that can be selected at once.
 - A whole hour written in Chinese characters in a title is read as the due time too, while one that counts things, as in "three suggestions", no longer is.
 - What you have started writing in the add box stays as you switch pages, along with the folder, due date and attachments you have picked for it.
+- Descriptions show their formats as you write: bold, highlights, strikethrough, underline, headings, links and ticked items look so at once, with marks such as "**" dimmed.
 
 #### Calendar
 

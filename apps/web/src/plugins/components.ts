@@ -2,7 +2,7 @@
 // whose names and attributes are promised, drawn inside by NextTodo, which plugins can't restyle. Runs in
 // the frame after client.ts, built into a script of its own (vite.config.ts, `?script`).
 
-import { type Editing, type Toggle, editing, fit, isFormat, keysOf, reveal, sideways } from "../ui/md-edit";
+import { type Editing, type Read, type Toggle, editing, fit, isFormat, keysOf, reveal, showing, sideways } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
 import { still } from "../ui/motion";
 import { goesAlong, goesSideways, take, takeMoves } from "../ui/sideways";
@@ -1218,6 +1218,7 @@ class NtEditor extends HTMLElement {
   #copy: HTMLTextAreaElement;
   #tools: HTMLElement;
   #editing: Editing | null = null;
+  #draw: () => void;
   #sideways = () => {};
   #undoable = false;
   #sized = new ResizeObserver(() => fit(this.#box, this.#copy));
@@ -1227,8 +1228,24 @@ class NtEditor extends HTMLElement {
       ${COMMON}
       :host { display: block; background-color: var(--nt-group); border-radius: var(--nt-radius); box-shadow: var(--nt-card-edge); overflow: clip;
         -webkit-backdrop-filter: var(--nt-card-backdrop); backdrop-filter: var(--nt-card-backdrop); }
-      .editor { position: relative; }
-      .box { display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; background: none; }
+      .written { position: relative; }
+      .box { display: block; width: 100%; margin: 0; border: 0; outline: none; resize: none; background: none;
+        white-space: pre-wrap; overflow-wrap: break-word; font-kerning: none; font-variant-ligatures: none; text-spacing-trim: space-all; }
+      /* What is written as it looks, under the box, and what an input method composes, over it: as NextTodo's (sheets.css). */
+      .editor .box.look { position: absolute; inset: 0; pointer-events: none; }
+      .look:not(:empty) + .box { position: relative; color: transparent; caret-color: var(--nt-text); }
+      @supports (color: color-mix(in srgb, red, red)) { .look:not(:empty) + .box::selection { background: color-mix(in srgb, var(--nt-primary) 28%, transparent); } }
+      .look-bold, .look-heading { -webkit-text-stroke: .025em; }
+      .look-mark { border-radius: 3px; background: var(--nt-mark); }
+      .look-strike, .look-done { text-decoration: line-through; }
+      .look-underline, .look-link { text-decoration: underline; }
+      .look-link { color: var(--nt-primary); }
+      .look-quote { color: var(--nt-text-variant); }
+      .look-code { border-radius: 3px; background: var(--nt-surface-container); }
+      .editor .box.over, .look-composing { color: transparent; }
+      .over > .look-composing { color: var(--nt-text); text-decoration: underline; }
+      @supports (-webkit-touch-callout: none) { .over > .look-composing { text-decoration: none; } }
+      @media (forced-colors: active) { .editor .box.look { display: none; } }
       /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor for
          that to be scrolled into sight above the row. Of no height of its own, which the box's measured rule has. */
       .editor .box.copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; scroll-margin-bottom: calc(var(--tool) + 1px); }
@@ -1250,10 +1267,13 @@ class NtEditor extends HTMLElement {
       button:not(:disabled):active { background-color: var(--nt-press); }
       @media (hover: hover) { @supports (color: color-mix(in srgb, red, red)) { button:not(:disabled):hover { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 8%, transparent); } } }
       button:focus-visible { outline: 2px solid var(--nt-primary); outline-offset: -2px; }
-    </style><div class="editor"><textarea class="box"></textarea><textarea class="box copy" tabindex="-1" aria-hidden="true"></textarea><div class="tools"><div class="row"></div><span class="end"></span></div></div>`;
+    </style><div class="editor"><div class="written"><div class="box look" aria-hidden="true"></div><textarea class="box"></textarea><textarea class="box copy" tabindex="-1" aria-hidden="true"></textarea><div class="box look over" aria-hidden="true"></div></div><div class="tools"><div class="row"></div><span class="end"></span></div></div>`;
     [this.#box, this.#copy] = this.#root.querySelectorAll("textarea");
     this.#tools = this.#root.querySelector(".tools")!;
+    const [under, over] = this.#root.querySelectorAll<HTMLElement>(".look");
+    this.#draw = showing(this.#box, under, over, (nt.format as unknown as { looks: Read }).looks).draw;
     this.#box.addEventListener("input", () => {
+      this.#draw();
       fit(this.#box, this.#copy);
       // Once the edit has put the cursor where it goes, as a button does after putting the text in.
       queueMicrotask(() => reveal(this.#box, this.#copy));
@@ -1261,7 +1281,7 @@ class NtEditor extends HTMLElement {
     this.#box.addEventListener("change", () => this.dispatchEvent(new Event("change", { bubbles: true })));
     // The buttons leave the focus, and the keyboard, where they are.
     this.#tools.addEventListener("mousedown", (e) => e.preventDefault());
-    this.#draw();
+    this.#drawTools();
   }
   get value() {
     return this.#box.value;
@@ -1269,6 +1289,7 @@ class NtEditor extends HTMLElement {
   /** A text of its own: undo starts again from it. */
   set value(text: string) {
     this.#box.value = text;
+    this.#draw();
     if (this.#editing) this.#start();
     if (this.isConnected) fit(this.#box, this.#copy);
   }
@@ -1292,7 +1313,7 @@ class NtEditor extends HTMLElement {
     if (name === "value") this.value = value ?? "";
     else if (name === "placeholder") this.#box.placeholder = value ?? "";
     else if (name === "aria-label") aria(this.#box, "label", value);
-    else this.#draw();
+    else this.#drawTools();
   }
   #start() {
     this.#editing?.stop();
@@ -1315,7 +1336,7 @@ class NtEditor extends HTMLElement {
       this.dispatchEvent(new Event("done"));
     } else this.dispatchEvent(new CustomEvent("tool", { detail: { name } }));
   }
-  #draw() {
+  #drawTools() {
     const en = nt.context.language === "en";
     const button = (name: string) => {
       const b = document.createElement("button");

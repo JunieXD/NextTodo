@@ -7,6 +7,9 @@ import { tr } from "../i18n";
 
 const waiting: (() => Promise<unknown>)[] = [];
 
+/** Has `load` fetched ahead too, what shows nothing by itself. */
+export const ahead = (load: () => Promise<unknown>) => void waiting.push(load);
+
 interface Options<P> {
   /** Whether it is fetched ahead: not what most never open. */
   ahead?: boolean;

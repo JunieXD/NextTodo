@@ -7,7 +7,7 @@ import { dateOf, day, dueLabel } from "../../domain/dates";
 import { festival, holidayIn, holidayName, solarTerm } from "../../domain/holidays";
 import { lunarDate, lunarText } from "../../domain/lunar";
 import { nextDue } from "../../domain/repeat";
-import { checkDate, checkDescription, checkTime } from "../../domain/text";
+import { MAX_DESCRIPTION, checkDate, checkDescription, checkTime } from "../../domain/text";
 import { tr } from "../../i18n";
 import type { Toggle } from "../../ui/md-edit";
 import type { CalendarDay } from "../api";
@@ -46,5 +46,10 @@ export const dateCalls = {
   "format.date": (_, args) => dateOf(day(checked(args[0], checkDate)), new Date()),
   "format.due": (_, args) => dueLabel(due(args[0]), new Date(), args[1] === true),
   "format.markdown": async (_, args) => (await import("../markdown")).markdownHtml(checked(args[0], checkDescription)),
+  // One longer than a description may be is shown as it is.
+  "format.looks": async (_, args) => {
+    const text = args[0] as string;
+    return text.length > MAX_DESCRIPTION ? [] : (await import("../../ui/md-looks")).looks(text);
+  },
   "format.toggle": async (_, args) => (await import("../../ui/md-formats")).toggleFormat(...(args as Parameters<Toggle>)),
 } satisfies CallsOf;

@@ -8,7 +8,7 @@ import { thrown } from "../error-events";
 import { goBy } from "../zoned-date";
 import { holdZoom } from "../hold-zoom";
 import { sidebarSwipe } from "./sidebar-swipe";
-import type { Toggle } from "../ui/md-edit";
+import type { Read, Toggle } from "../ui/md-edit";
 import { takeOver } from "./own-sounds";
 import type { Backdrop, Call, CardOf, Fetched, Fetching, FromFrame, Look, Start, ThemeFontFile, ToFrame } from "./protocol";
 
@@ -343,7 +343,10 @@ const nt: Nt = {
   },
 };
 // For `nt-editor` alone (components.ts): the parser it takes is large, and NextTodo has it.
-Object.assign(nt.format, { toggle: ((...of) => call("format.toggle", ...of)) satisfies Toggle });
+Object.assign(nt.format, {
+  toggle: ((...of) => call("format.toggle", ...of)) satisfies Toggle,
+  looks: ((text) => call("format.looks", text)) satisfies Read,
+});
 // For `nt-plugin-card` alone, which shows some that `nt.plugins` doesn't give.
 Object.assign(nt.plugins, { card: ((...of) => call("plugins.card", ...of)) satisfies CardOf });
 Object.defineProperty(globalThis, "nt", { value: nt });

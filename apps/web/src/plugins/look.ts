@@ -79,7 +79,7 @@ const PARTS: Part[] = [
   [":host(nt-task)", ".row.task > .row-inner", ["min-height", "padding-top", "padding-bottom"]],
   [".done ~ .title, .dropped ~ .title", ".task.done .task-title", ["color", "text-decoration-line", "text-decoration-color"]],
   [".badge", ".m-tag", ["min-height", "padding-left", "padding-right", "border-radius", "font-size", "font-weight"]],
-  ["li.ck.on > .ck-own, .box::placeholder", ".muted", ["color"]],
+  ["li.ck.on > .ck-own, .box::placeholder, .look-sign, .look-done", ".muted", ["color"]],
   [".editor .box", ".md-edit", ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "color", "padding-top", "padding-right", "padding-bottom", "padding-left", "min-height"]],
   [".editor .tool", ".md-tools .icon-btn", ["border-radius", "color", ...MOTION]],
   [".editor .done", ".md-tools .text-btn", ["padding-left", "padding-right", "border-radius", "color", "font-size", "font-weight", ...MOTION]],

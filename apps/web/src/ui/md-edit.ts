@@ -68,6 +68,121 @@ export function sideways(row: HTMLElement) {
   };
 }
 
+/** What words are shown in as they are written: their format, or what else they are; or the `sign`s of it, Markdown's own characters. */
+export type Look = Format | "heading" | "link" | "code" | "quote" | "done" | "sign" | "composing";
+
+/** Where each is in a text, in the order they start, one before those within it (md-looks.ts). */
+export type Looks = [from: number, to: number, as: Look][];
+
+/** Tells how a text looks, now or later. */
+export type Read = (text: string) => Looks | Promise<Looks>;
+
+/** `looks` of `was`, each where its words are in `now`, what changed between the two being one stretch: it is of a look only within its
+ * words, not at either end. */
+export function moved(looks: Looks, was: string, now: string): Looks {
+  const most = Math.min(was.length, now.length);
+  let from = 0;
+  while (from < most && was[from] === now[from]) from++;
+  let same = 0;
+  while (same < most - from && was[was.length - 1 - same] === now[now.length - 1 - same]) same++;
+  const [to, by] = [was.length - same, now.length - was.length];
+  return looks.flatMap(([a, b, as]): Looks => {
+    const start = a >= to ? a + by : Math.min(a, to + by);
+    const end = b <= from ? b : b >= to ? b + by : from;
+    return start < end ? [[start, end, as]] : [];
+  });
+}
+
+/** Puts `text` in `layer`, each of `looks` in an element of its class. */
+function dress(layer: HTMLElement, text: string, looks: Looks) {
+  const whole = document.createDocumentFragment();
+  // Those begun and not ended yet, each in the one before.
+  const open: { to: number; in: ParentNode }[] = [{ to: text.length, in: whole }];
+  let on = 0;
+  const write = (to: number) => {
+    if (on < to) open.at(-1)!.in.append(text.slice(on, to));
+    on = Math.max(on, to);
+  };
+  const end = (at: number) => {
+    for (let last = open.at(-1)!; open.length > 1 && last.to <= at; last = open.at(-1)!) {
+      write(last.to);
+      open.pop();
+    }
+  };
+  for (const [from, to, as] of looks) {
+    end(from);
+    write(from);
+    const el = document.createElement("span");
+    el.className = `look-${as}`;
+    open.at(-1)!.in.append(el);
+    open.push({ to: Math.min(to, open.at(-1)!.to), in: el });
+  }
+  end(text.length);
+  write(text.length);
+  layer.replaceChildren(whole);
+}
+
+/** A text up to this long is read again at each letter; a longer one, which may take a phone longer than a letter does, once typing rests. */
+const AT_ONCE = 2000;
+const REST = 200;
+
+/** Shows what is written in `box` in `under`, a layer under it, as `read` says it looks, now or later; until then what was read before goes
+ * along with what is typed. The box's own words are not seen, only its cursor and what is selected (`.md-look` in sheets.css). What an input
+ * method composes goes in `over`, one over it: the box may colour what is behind that. Until `stop`. */
+export function showing(box: HTMLTextAreaElement, under: HTMLElement, over: HTMLElement, read: Read) {
+  let text = "";
+  let looks: Looks = [];
+  // What an input method composes, and where it began: a word typed before, taken up again, ends there.
+  let composed = "";
+  let began = 0;
+  let timer = 0;
+  let stopped = false;
+  const put = (now: Looks) => {
+    looks = now;
+    const at = composed ? [began, box.selectionEnd - composed.length].find((at) => at >= 0 && text.startsWith(composed, at)) : undefined;
+    const composing: Looks = at === undefined ? [] : [[at, at + composed.length, "composing"]];
+    dress(under, text, [...looks, ...composing].sort((a, b) => a[0] - b[0] || b[1] - a[1]));
+    dress(over, composing.length ? text : "", composing);
+  };
+  const look = () => {
+    const [of, found] = [text, read(text)];
+    if (Array.isArray(found)) return put(found);
+    put(looks);
+    void found.then((found) => !stopped && text === of && put(found));
+  };
+  const begin = () => {
+    began = box.selectionStart;
+  };
+  const composing = (e: CompositionEvent) => {
+    composed = e.type === "compositionend" ? "" : e.data;
+    put(looks);
+  };
+  box.addEventListener("compositionstart", begin);
+  box.addEventListener("compositionupdate", composing);
+  box.addEventListener("compositionend", composing);
+  return {
+    /** Once what is written has changed, by typing or from elsewhere. */
+    draw() {
+      if (box.value === text) return;
+      looks = moved(looks, text, box.value);
+      text = box.value;
+      clearTimeout(timer);
+      if (text.length <= AT_ONCE) return look();
+      put(looks);
+      timer = window.setTimeout(look, REST);
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      box.removeEventListener("compositionstart", begin);
+      box.removeEventListener("compositionupdate", composing);
+      box.removeEventListener("compositionend", composing);
+    },
+  };
+}
+
+export type Showing = ReturnType<typeof showing>;
+
 type Snapshot = { text: string; select: [number, number] };
 
 /** Typing, which goes into one step of undo while it keeps on in one place without a pause. */

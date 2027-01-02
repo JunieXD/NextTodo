@@ -148,9 +148,11 @@ export function checkFolderName(s: string): Checked {
   return c.ok && c.value.includes("/") ? { ok: false, error: tr("文件夹名称不能包含 /") } : c;
 }
 
+export const MAX_DESCRIPTION = 20_000;
+
 export function checkDescription(s: string): Checked {
   const value = s.replace(control, "");
-  if (length(value) > 20_000) return { ok: false, error: tr("描述不能超过 20000 个字") };
+  if (length(value) > MAX_DESCRIPTION) return { ok: false, error: tr("描述不能超过 20000 个字") };
   return { ok: true, value };
 }
 

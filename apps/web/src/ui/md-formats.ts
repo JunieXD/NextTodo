@@ -9,19 +9,21 @@ import type { Format } from "./md-edit";
 import type { Edit } from "./md-lists";
 import { reading } from "./Markdown";
 
-/** Of the syntax tree, what is needed here. */
-interface Node {
+/** Of the syntax tree, what is needed here and where its looks are told (md-looks.ts). */
+export interface Node {
   type: string;
   url?: string;
   identifier?: string;
   value?: string;
+  alt?: string | null;
+  checked?: boolean | null;
   children?: Node[];
   data?: { hName?: string };
   position?: { start: { offset?: number }; end: { offset?: number } };
 }
 
 const parser = unified().use(remarkParse).use(reading).freeze();
-const parsed = (text: string) => parser.runSync(parser.parse(text)) as Node;
+export const parsed = (text: string) => parser.runSync(parser.parse(text)) as Node;
 
 /** The nodes that show words in a format. */
 const FORMATS: Record<string, Format> = { strong: "bold", emphasis: "italic", delete: "strike", mark: "mark", u: "underline" };
@@ -74,10 +76,10 @@ interface Span {
   to: number;
 }
 
-const at = (n: Node): [number, number] => [n.position!.start.offset!, n.position!.end.offset!];
+export const at = (n: Node): [number, number] => [n.position!.start.offset!, n.position!.end.offset!];
 const said = (n: Node): string => n.value ?? n.children?.map(said).join("") ?? "";
 const blank = (a: Atom) => !a.end && !a.shows.trim();
-const formatOf = (n: Node) => (n.children?.length ? FORMATS[n.data?.hName ?? n.type] : undefined);
+export const formatOf = (n: Node) => (n.children?.length ? FORMATS[n.data?.hName ?? n.type] : undefined);
 
 /** `nodes`, whose words start at `from` in `text`, each with its place there: an address of mail and what is around it have none, found only
  * once the rest is read. */
@@ -100,16 +102,23 @@ function placed(nodes: Node[], text: string, from: number): Node[] {
   });
 }
 
-/** What is before the words of a format, a heading or a table's cell. */
+/** What is before the words of a format, a heading or a table's cell, `LED`. */
+const LED = new Set([...Object.keys(FORMATS), "marked", "heading", "tableCell"]);
 const BEFORE = /^(?:<u>|\*\*(?!\*)|__(?!_)|==|~~|[*_~]|#{1,6}[ \t]+|\|[ \t]*)/;
+
+/** What is in `of`, each with its place in `text`. */
+export function inside(of: Node, text: string): Node[] {
+  const [start] = at(of);
+  const before = LED.has(of.type) ? BEFORE.exec(text.slice(start, start + 200)) : null;
+  return placed(of.children!, text, start + (before?.[0].length ?? 0));
+}
 
 /** `text` as the preview has it: the `runs` of words to format, a paragraph, a heading or a table's cell each; and what is formatted in
  * them. */
 function read(text: string): { runs: Atom[][]; spans: Span[] } {
   const [runs, spans]: [Atom[][], Span[]] = [[], []];
   const within = (of: Node, run: Atom[], formats: ReadonlySet<Format>) => {
-    const [start] = at(of);
-    const nodes = placed(of.children!, text, start + (BEFORE.exec(text.slice(start, start + 200))?.[0].length ?? 0));
+    const nodes = inside(of, text);
     nodes.forEach((n, i) => {
       const [from, to] = at(n);
       const source = text.slice(from, to);

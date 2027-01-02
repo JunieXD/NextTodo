@@ -145,10 +145,35 @@
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
 /* An empty description: the line that starts writing one. */
 .md-add { display: block; width: 100%; padding: 14px 16px; text-align: left; font-size: 15px; line-height: 1.65; color: var(--on-surface-faint); }
-.md-edit { display: block; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
+.md-box { position: relative; background: var(--group-bg); }
+/* Its letters are as wide each by itself as side by side: in pieces, as below, words go to the next line where they do in the box. */
+.md-edit { display: block; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: none; color: var(--on-surface); font: 15px/1.65 var(--font);
+  white-space: pre-wrap; overflow-wrap: break-word; font-kerning: none; font-variant-ligatures: none; text-spacing-trim: space-all; }
 /* A copy of the box, out of sight and as wide: measured in its stead, and put on the line with the cursor
    for that to be scrolled into sight (ui/description-box.tsx). */
-.writing > .md-edit.md-copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; }
+.md-edit.md-copy { position: absolute; top: 0; left: 0; height: 0; min-height: 0; visibility: hidden; pointer-events: none; }
+/* What is written as it looks (ui/md-edit.ts), under the box, whose own words are not seen then, its cursor and what is selected over it.
+   No look changes how wide or high a letter is, or it would not be where the cursor is. */
+.md-edit.md-look { position: absolute; inset: 0; pointer-events: none; }
+.md-look:not(:empty) + .md-edit { position: relative; color: transparent; caret-color: var(--on-surface); }
+/* Over them, they are to be read through it. */
+@supports (color: color-mix(in srgb, red, red)) { .md-look:not(:empty) + .md-edit::selection { background: color-mix(in srgb, var(--primary) 28%, transparent); } }
+.look-sign { color: var(--on-surface-faint); }
+.look-bold, .look-heading { -webkit-text-stroke: .025em; }
+.look-mark { border-radius: 3px; background: var(--mark); }
+.look-strike, .look-done { text-decoration: line-through; }
+.look-done { color: var(--on-surface-faint); }
+.look-underline, .look-link { text-decoration: underline; }
+.look-link { color: var(--primary); }
+.look-quote { color: var(--on-surface-variant); }
+.look-code { border-radius: 3px; background: var(--surface-container); }
+/* What an input method composes is seen in the layer over the box alone. */
+.md-over, .look-composing { color: transparent; }
+.md-over > .look-composing { color: var(--on-surface); text-decoration: underline; }
+/* iPhones underline it in a colour of their own, seen all the same. */
+@supports (-webkit-touch-callout: none) { .md-over > .look-composing { text-decoration: none; } }
+/* In the system's own contrast, which has the box's words seen again. */
+@media (forced-colors: active) { .md-look { display: none; } }
 /* The buttons below a description being written, in sight at the bottom when the box runs past it,
    as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.
    They stick above the padding of what it scrolls in, which keeps the cursor above them as it is typed:

@@ -12,7 +12,7 @@ type Named<T, In extends string = ""> = {
 
 /** What a frame asks NextTodo to do, as `nt`'s functions are named; and of the recording `device.record` started, to be given it
  * once it ends, and to end it; to stop a sound `ui.sound` started; to stop a `fetch`; and what `nt-editor` and `nt-plugin-card` ask. */
-export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle" | "plugins.card";
+export type Call = Named<Nt> | "device.recorded" | "device.stopRecording" | "ui.stopSound" | "fetch.stop" | "format.toggle" | "format.looks" | "plugins.card";
 
 /** Card `name` of `plugin`, for `nt-plugin-card`: none where there is no such one. */
 export type CardOf = (plugin: string, name: string) => Promise<PluginCard | undefined>;

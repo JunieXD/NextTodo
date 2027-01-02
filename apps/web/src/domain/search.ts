@@ -6,8 +6,10 @@ import type { Folder } from "../api/types/Folder";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { Board } from "./board";
-import { readsAs } from "./pinyin";
+import { readAs } from "./pinyin";
+import { firstWords } from "./reminders";
 import { takeTags } from "./tags";
+import type { Span } from "./text";
 
 /** What a search looks for: tasks with each of the tags written in it as `#早上`, and each of its words in the
  * title, the description or the name of an attachment; and folders with each word in the name or the description. One
@@ -35,10 +37,52 @@ export function numbers({ number }: Query, label: string): 0 | 1 | null {
 const written = (name: string, typed: string) => name.toLowerCase().includes(typed.toLowerCase());
 
 /** Whether `name` has `typed` in it, any case, or some of it is read so: a name among others found as it is typed. */
-export const holds = (name: string, typed: string) => written(name, typed) || readsAs(name.toLowerCase(), typed.toLowerCase());
+export const holds = (name: string, typed: string) => written(name, typed) || readAs(name.toLowerCase(), typed.toLowerCase()) !== null;
 
 /** Whether attachment `a`'s name has one of the words looked for. */
 export const names = (q: Query, a: Attachment) => q.words.some((w) => holds(a.name, w));
+
+/** Where in `text` the words `q` looks for are written, in order, those that touch as one; and, `read` too, as a title is found by pinyin,
+ * what is read as one that is not. */
+export function hits(q: Query, text: string, read = false): Span[] {
+  const low = text.toLowerCase();
+  // Of letters that are as long in lower case, as all but a few are: the places are those of `text` then.
+  if (low.length !== text.length) return [];
+  const all = q.words.flatMap((w) => {
+    const at: Span[] = [];
+    for (let i = low.indexOf(w); i >= 0; i = low.indexOf(w, i + w.length)) at.push({ from: i, to: i + w.length });
+    const as = read && !at.length ? readAs(low, w) : null;
+    return as ? [as] : at;
+  });
+  const apart: Span[] = [];
+  for (const s of all.sort((a, b) => a.from - b.from)) {
+    const last = apart.at(-1);
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to);
+    else apart.push(s);
+  }
+  return apart;
+}
+
+/** How much of a line comes before what was looked for in it, where that isn't at its start. */
+const LEAD = 12;
+
+/** What `q` found task `t` by in its description: the line with the first of the words the title doesn't have, or of any, without its
+ * Markdown, from a little before it; none where the description has none of them. */
+export function foundIn(q: Query, t: Pick<Task, "title" | "description">): string | null {
+  const missing = q.words.filter((w) => !holds(t.title, w));
+  for (const words of [missing, q.words]) {
+    for (const raw of t.description.split("\n")) {
+      const sought = { ...q, words };
+      if (!hits(sought, raw).length) continue;
+      const line = firstWords(raw) ?? raw.trim();
+      // Within a link's address, say, which the words alone don't have.
+      const shown = hits(sought, line).length ? line : raw.trim();
+      const from = hits(sought, shown)[0].from - LEAD;
+      return from > 0 ? `…${shown.slice(from)}` : shown;
+    }
+  }
+  return null;
+}
 
 /** The tasks of `tasks` that `q` finds, in the board's order: the one by its number, done or not, then the open ones,
  * then the finished ones, and of each those with every word as it is written before those with some only read so. */

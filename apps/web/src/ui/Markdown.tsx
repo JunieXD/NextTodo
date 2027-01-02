@@ -3,15 +3,17 @@
 // first shown, being large and not needed to start (`lazyMarkdown`).
 
 import { File as FileIcon } from "lucide-react";
-import { Children, isValidElement, type MouseEvent, type ReactNode } from "react";
+import { Children, isValidElement, type MouseEvent, type ReactNode, useEffect, useEffectEvent } from "react";
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from "react-markdown";
 import remarkCjk from "remark-cjk-friendly/parseOnly";
 import remarkCjkStruck from "remark-cjk-friendly-gfm-strikethrough/parseOnly";
 import remarkGfm from "remark-gfm";
 import type { Attachment } from "../api/types/Attachment";
+import type { Query } from "../domain/search";
 import { tr } from "../i18n";
 import { Box } from "./controls";
 import { useFeedback } from "./feedback";
+import { marked } from "./hits";
 import { Icon } from "./icons";
 import { AttachmentChip } from "./attachment-chip";
 import { bareLinks } from "./md-bare-links";
@@ -152,6 +154,8 @@ export function Description({
   onPath,
   base,
   sections,
+  looked,
+  onShown,
 }: {
   source: string;
   /** The task's; none for a folder's, which refers to none (docs/ui.md#文件夹的描述). */
@@ -164,7 +168,13 @@ export function Description({
   base?: Base;
   /** Only those of its sections, as a plugin's README shows; all of it without. */
   sections?: ReadonlySet<string>;
+  /** What a search looks for, to mark where it is. */
+  looked?: Query | null;
+  /** It is on the page. */
+  onShown?(): void;
 }) {
+  const shown = useEffectEvent(() => onShown?.());
+  useEffect(() => shown(), []);
   const feedback = useFeedback();
   // Web pages and mail open outside the app as links. Paths on a computer, and links to other apps once the
   // user has seen where, open only as the app handles them: buttons, with no address for a middle click or
@@ -202,7 +212,7 @@ export function Description({
   return (
     <Markdown
       remarkPlugins={sections ? [...syntax, sectioned(sections)] : syntax}
-      rehypePlugins={[positions]}
+      rehypePlugins={looked ? [positions, marked(looked)] : [positions]}
       urlTransform={urlsFrom(base)}
       components={{
         a: link,

@@ -19,6 +19,7 @@ import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } fro
 import { aiEdits } from "../domain/jobs";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { firstWords } from "../domain/reminders";
+import { type Query, foundIn } from "../domain/search";
 import { movesAmong } from "../domain/folds";
 import { asShown, sortOp } from "../domain/reorder";
 import { inPanel, inWidget } from "../desktop";
@@ -27,6 +28,7 @@ import { useBuiltIn, useCommit, useCountdown, usePrefs, useSession, useUndo, use
 import { More, ROWS_AT_ONCE } from "../ui/batches";
 import { Tip, useFeedback } from "../ui/feedback";
 import { haptic } from "../ui/haptics";
+import { Hits } from "../ui/hits";
 import { useWideWindow } from "../ui/hooks";
 import { useDrawn } from "../ui/places";
 import { Box, Check } from "../ui/controls";
@@ -205,9 +207,9 @@ export function TaskRow({
   chain?: ChainButton & { whole?: boolean };
   /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
   theirs?: boolean;
-  /** In a search's results, its attachments whose names have what was looked for, which open from a line
-   * of their own (docs/ui/attachments.md#搜索附件); and whether it is its `number` that was. */
-  found?: { list: Attachment[]; number: boolean; open(a: Attachment): void };
+  /** In a search's results, what it looks for, marked in the title and a line of the description; its attachments whose names have that,
+   * which open from a line of their own (docs/ui/attachments.md#搜索附件); and whether it is its `number` that was looked for. */
+  found?: { q: Query; list: Attachment[]; number: boolean; open(a: Attachment): void };
   actions: RowActions;
 }) {
   const marks = useMarks();
@@ -215,7 +217,7 @@ export function TaskRow({
   const counts = useCountdown();
   const countdown = counts(t) && status !== "archived" && status !== "done" && status !== "dropped";
   const [notes] = useRowNotes();
-  const note = notes ? rowNote(t) : undefined;
+  const note = (found && foundIn(found.q, t)) ?? (notes ? rowNote(t) : undefined);
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
@@ -334,7 +336,7 @@ export function TaskRow({
     <button type="button" className="task-main" aria-pressed={choosing ? chosen : undefined}>
       <span className="task-head">
         {/* Struck through as it is ticked, line by line (styles/themes.css). */}
-        <span className="task-title">{marks.pop.has(t.id) ? <span>{t.title}</span> : t.title}</span>
+        <span className="task-title">{marks.pop.has(t.id) ? <span>{t.title}</span> : <Hits q={found?.q ?? null} text={t.title} read />}</span>
         <TitleStar task={t} />
         {at && (
           <span className="task-step">
@@ -343,7 +345,11 @@ export function TaskRow({
         )}
         <TitleBadges badges={badges.title} />
       </span>
-      {note && <span className="task-note">{note}</span>}
+      {note && (
+        <span className="task-note">
+          <Hits q={found?.q ?? null} text={note} />
+        </span>
+      )}
       {meta.length > 0 && <span className="task-meta">{meta}</span>}
       <EdgeBadges badges={badges.below} at="below" />
     </button>
@@ -708,7 +714,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
 }
 
 /** Folder `folder`'s row in a list, `depth` levels in from the page's own folders, with the arrow that
- * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `listed` among those a search found
+ * unfolds what it holds in place, when it holds something to unfold (docs/ui.md#布局); `listed` among those a search for `q` found
  * or the archived ones, with where it is instead. */
 export function FolderRow({
   folder,
@@ -716,6 +722,7 @@ export function FolderRow({
   depth = 0,
   unfold = null,
   listed,
+  q = null,
   onOpen,
 }: {
   folder: Folder;
@@ -723,6 +730,7 @@ export function FolderRow({
   depth?: number;
   unfold?: { open: boolean; toggle(): void } | null;
   listed?: "found" | "archive";
+  q?: Query | null;
   onOpen(): void;
 }) {
   const away = board.archived(folder.id) !== undefined;
@@ -749,7 +757,7 @@ export function FolderRow({
           </span>
           <span className="folder-main">
             <span>
-              <FolderName board={board} id={folder.id} />
+              <FolderName board={board} id={folder.id} q={q} />
             </span>
             <span className="folder-sub">{sub}</span>
           </span>

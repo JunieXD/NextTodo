@@ -10,6 +10,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
 import { AI_ACTOR } from "../domain/jobs";
 import { dropped, filesPasted, reference, textFile } from "../attach";
+import type { Query } from "../domain/search";
 import { checkDescription, checkTitle, oneLine } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
@@ -21,6 +22,7 @@ import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
 import { DescriptionBox } from "../ui/description-box";
 import { startsEdit, useEditTwice } from "../ui/edit-tap";
+import { Hits } from "../ui/hits";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
 import { tr } from "../i18n";
@@ -98,8 +100,16 @@ function useTaskField(field: "title" | "description") {
   };
 }
 
-/** The title, edited in place. */
-export function Title({ task, onSave }: { task: Task; onSave: Save }) {
+/** How far into what `root` shows the cursor is at `offset` in `node`, which may be a part of it. */
+function within(root: Node, [node, offset]: [Node, number]) {
+  const before = document.createRange();
+  before.setStart(root, 0);
+  before.setEnd(node, offset);
+  return before.toString().length;
+}
+
+/** The title, edited in place, with what a search `looked` for marked. */
+export function Title({ task, looked, onSave }: { task: Task; looked: Query | null; onSave: Save }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [twice] = useEditTwice();
   const openFully = useContext(OpenFully);
@@ -135,11 +145,11 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
             if (!startsEdit(e, twice)) return;
             // From the keyboard (no `detail`), at the end.
             const at = e.detail ? caretAt(e.clientX, e.clientY) : null;
-            caret.current = at && at[0] === e.currentTarget.firstChild ? at[1] : task.title.length;
+            caret.current = at && e.currentTarget.contains(at[0]) ? within(e.currentTarget, at) : task.title.length;
             setDraft({ text: task.title, base: task.title });
           }}
         >
-          {task.title}
+          <Hits q={looked} text={task.title} read />
         </button>
       </h2>
     );
@@ -184,6 +194,9 @@ export function useShowPath() {
     app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 中打开"));
 }
 
+/** What a search `looked` for, to mark in a description, and its being `onShown`, which may come later. */
+type Searched = { looked?: Query | null; onShown?(): void };
+
 /** A description where what it is of can only be viewed: no editing, its checklist doesn't tick; with
  * `after` after it. A task's refers to its attachments. */
 export function DescriptionView({
@@ -192,19 +205,20 @@ export function DescriptionView({
   onAttachment,
   className = "group",
   after,
+  ...search
 }: {
   text: string;
   attachments?: Attachment[];
   onAttachment?(a: Attachment): void;
   className?: string;
   after?: ReactNode;
-}) {
+} & Searched) {
   const showPath = useShowPath();
   if (!text.trim()) return null;
   return (
     <div className={className}>
       <div className="md">
-        <Description source={text} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
+        <Description source={text} attachments={attachments} onAttachment={onAttachment} onPath={showPath} {...search} />
       </div>
       {after}
     </div>
@@ -230,9 +244,9 @@ export function tooLong(e: ClipboardEvent<HTMLTextAreaElement>): File | null {
 }
 
 /** The task's description in its details: with none, a line that starts writing one. */
-export function DescriptionSection({ task, onSave, ...files }: { task: Task; onSave: Save } & Files) {
+export function DescriptionSection({ task, onSave, looked, onShown, ...files }: { task: Task; onSave: Save } & Files & Searched) {
   const description = useTaskField("description");
-  return <DescriptionEdit text={task.description} now={description(task.id)} onSave={onSave} files={files} className="group" add />;
+  return <DescriptionEdit text={task.description} now={description(task.id)} onSave={onSave} files={files} className="group" add looked={looked} onShown={onShown} />;
 }
 
 /** A description, a task's or a folder's: shown as Markdown with tickable checklists, and edited as text
@@ -247,6 +261,7 @@ export function DescriptionEdit({
   className,
   add = false,
   after,
+  ...search
 }: {
   text: string;
   now(): Now;
@@ -258,7 +273,7 @@ export function DescriptionEdit({
   add?: boolean;
   /** After it when there is one, while not edited. */
   after?: ReactNode;
-}) {
+} & Searched) {
   const [draft, setDraft] = useState<Draft | null>(start === undefined ? null : { text, base: text });
   const showPath = useShowPath();
   const [twice] = useEditTwice();
@@ -434,7 +449,7 @@ export function DescriptionEdit({
                 edit(inText ? sourceAt(text, e.currentTarget, ...at) : text.length);
               }}
             >
-              <Description source={text} attachments={files?.attachments} onChange={onSave} onAttachment={files?.onAttachment} onPath={showPath} />
+              <Description source={text} attachments={files?.attachments} onChange={onSave} onAttachment={files?.onAttachment} onPath={showPath} {...search} />
             </div>
             {after}
           </>

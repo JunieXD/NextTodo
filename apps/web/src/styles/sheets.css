@@ -118,7 +118,9 @@
 .md ul { list-style: disc; } .md ol { list-style: decimal; }
 .md :is(a, .md-link), .group-note a { color: var(--primary); text-decoration: underline; }
 .md .md-link { display: inline; }
-.md mark { padding: 1px 2px; border-radius: 3px; background: var(--mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* What a search looks for (ui/hits.tsx), in lists too: as wide as unmarked, for nothing to move. */
+.hit { border-radius: 3px; background: var(--mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.md mark:not(.hit) { padding: 1px 2px; border-radius: 3px; background: var(--mark); color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .md pre { overflow-x: auto; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: var(--surface-container); }
 .md pre code { padding: 0; background: none; }
 .md hr { border: 0; border-top: .5px solid var(--outline-variant); margin: 12px 0; }

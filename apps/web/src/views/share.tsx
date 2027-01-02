@@ -14,9 +14,11 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Role } from "../api/types/Role";
 import type { Board } from "../domain/board";
+import type { Query } from "../domain/search";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
+import { Hits } from "../ui/hits";
 import { Downward } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { besideGlyph } from "./folder-look";
@@ -76,12 +78,13 @@ export function sharer(board: Board, f: FolderId): string | null {
   return share && share.folder_id === f && share.owner !== board.me ? share.owner : null;
 }
 
-/** A folder's name beside its icon, or with none, `alone`; and who shares it when that is someone else: `装修 · Alice`. */
-export function FolderName({ board, id, alone = false }: { board: Board; id: FolderId | null; alone?: boolean }) {
+/** A folder's name beside its icon, or with none, `alone`; and who shares it when that is someone else: `装修 · Alice`. With what a search
+ * for `q` found it by marked. */
+export function FolderName({ board, id, alone = false, q = null }: { board: Board; id: FolderId | null; alone?: boolean; q?: Query | null }) {
   const by = id && sharer(board, id);
   return (
     <>
-      {alone ? board.folderName(id) : besideGlyph(board, id)}
+      <Hits q={q} text={alone ? board.folderName(id) : besideGlyph(board, id)} read />
       {by && <span className="shared-by"> · {board.name(by)}</span>}
     </>
   );

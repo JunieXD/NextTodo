@@ -425,6 +425,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 
 It searches every folder's tasks by title, description and attachments' names, with each result marked with its folder. Folders whose names or descriptions match are listed at the top; tap one to open it, quicker than going down level by level when you have many.
 
+- What you search for is highlighted. When it's in a description, that line shows under the title; when the title doesn't have it, opening the task goes right there, however long the description is.
 - Change the tasks found together: click "[Batch actions](#batch-actions)" by the title. Those to do and those completed are in groups of their own; click a group's name to pick all of it.
 - Several words, separated by spaces, must all be there, in any order: "report lab" finds "Hand in the lab report". Write `#morning` for only tasks with that tag.
 - Know a task's number (`#178` at the top right of its details)? Search for `178` or `#178`: it comes first.

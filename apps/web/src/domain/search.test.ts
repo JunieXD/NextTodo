@@ -6,7 +6,7 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { emptySnapshot } from "./data";
-import { find, findFolders, holds, names, numbers, searching } from "./search";
+import { find, findFolders, foundIn, hits, holds, names, numbers, searching } from "./search";
 
 /** The titles a search for `query` finds among `tasks`, in order. */
 function found(query: string, tasks: (Partial<Task> & { title: string; files?: string[] })[]) {
@@ -53,6 +53,27 @@ test("Chinese is found by its pinyin: whole, the first letters, or both, the las
   for (const typed of ["b", "ybs", "baogaoa", "bagao", "2026"]) expect(holds("提交 实验报告", typed), typed).toBe(false);
   // Read more than one way, with ü as v, and with letters and digits between.
   for (const [name, typed] of [["重复事项", "chongfu"], ["银行转账", "yhzz"], ["绿萝浇水", "lvluo"], ["买 iPhone 17 壳", "miphone17ke"], ["周报3", "zb3"]]) expect(holds(name, typed), name).toBe(true);
+});
+
+test("what was looked for is shown where it is: each word, every time, whichever its case, those that touch as one; and read so where not written", () => {
+  const shown = (query: string, text: string, read?: boolean) => hits(searching(query), text, read).map((s) => text.slice(s.from, s.to));
+  expect(shown("报告 实验", "提交实验报告，报告要两份")).toEqual(["实验报告", "报告"]);
+  expect(shown("api #早上", "Read the API docs, then the api key")).toEqual(["API", "api"]);
+  expect(shown("sybg", "提交 实验 报告 实验报告", true)).toEqual(["实验 报告"]);
+  expect(shown("bg", "报报告", true)).toEqual(["报告"]);
+  expect(shown("bg 提交", "BG 提交报告", true)).toEqual(["BG", "提交"]);
+  expect(shown("sybg", "提交实验报告")).toEqual([]);
+  expect(shown("#3", "买 3 斤苹果")).toEqual([]);
+});
+
+test("of a description, the line with what the title doesn't have is shown, without its Markdown, from a little before it", () => {
+  const of = (query: string, title: string, description: string) => foundIn(searching(query), { title, description });
+  const long = "# 报告\n\n- [ ] 先把上周的 **实验数据** 整理成表格，再写结论\n- [x] 交报告";
+  expect(of("数据 报告", "交报告", long)).toBe("先把上周的 实验数据 整理成表格，再写结论");
+  expect(of("结论", "交报告", long)).toBe("…验数据 整理成表格，再写结论");
+  expect(of("报告", "交报告", long)).toBe("报告");
+  expect(of("example", "看文章", "先看 [这篇](https://example.com/a)")).toBe("…这篇](https://example.com/a)");
+  expect(of("合同", "交报告", long)).toBeNull();
 });
 
 test("a long text read many ways is searched in no time", () => {

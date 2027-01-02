@@ -6,6 +6,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 ### New features
 
+#### Tasks
+
+- Search results highlight what you look for; when it is in a description, that line shows under the title, and when the title doesn't have it, the details open right at it.
+
 #### Folders and tags
 
 - Export a folder, or a few tasks you pick, as a file to send to someone: they double-click it, or open it with NextTodo on a phone, and import a separate copy to tick off, attachments and dependencies included. You don't need to be on the same server, and it works in local mode too.

@@ -2,7 +2,7 @@
 // waits for and what waits for it.
 
 import { AppWindow, CalendarCheck, KeyRound, type LucideIcon, Star, User } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
 import type { Completion } from "../api/types/Completion";
@@ -15,14 +15,17 @@ import { day, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, spanI
 import { type Dropped, draggingFiles, dropped, filesIn, reference } from "../attach";
 import { inPanel, openMain } from "../desktop";
 import { putOff } from "../domain/reschedule";
+import { holds } from "../domain/search";
 import { appended } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
 import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { RowFold } from "../ui/fold";
+import { Hits, useLookedFor } from "../ui/hits";
 import { useWide } from "../ui/hooks";
 import { Icon, X } from "../ui/icons";
 import { useKeyboardUp } from "../ui/keyboard";
+import { OpenFully } from "../ui/Sheet";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments, useLinkDropped } from "./attachments";
 import { Calendar as DatePicker, TimeRow } from "./day-time";
@@ -133,9 +136,26 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
   const dropping = useFileDrop(id, viewing ? null : take);
   const keyboard = useKeyboardUp();
   const top = useRef<HTMLDivElement>(null);
+  const scroller = () => top.current!.closest(".sheet-scroll, .pane-inner")!;
   useLayoutEffect(() => {
-    top.current!.closest(".sheet-scroll, .pane-inner")!.scrollTop = 0;
+    scroller().scrollTop = 0;
   }, []);
+  const looked = useLookedFor();
+  const openFully = useContext(OpenFully);
+  /** What it was opened for, to go to as the description is there: no more once that was edited, and is shown again. */
+  const sought = useRef(looked);
+  /** Scrolls to the first place in the description of what a search found the task by that its title doesn't have, where that is far down,
+   * with what comes before it in sight too. On a phone it opens fully for that. */
+  const toSought = () => {
+    const words = sought.current?.words.filter((w) => !holds(t!.title, w)) ?? [];
+    const hit = [...top.current!.querySelectorAll(".md .hit")].find((h) => words.some((w) => h.textContent!.toLowerCase().includes(w)));
+    if (!hit) return;
+    openFully();
+    // By how far apart the two are, the panel sliding in still.
+    const { top: from, height } = scroller().getBoundingClientRect();
+    const down = hit.getBoundingClientRect().top - from;
+    if (down > height * 0.7) scroller().scrollTop += down - height / 3;
+  };
   if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   // A repeating task's time just done stays done a moment in the check, which takes it back (docs/ui.md#交互细节).
@@ -211,7 +231,13 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
           />
         </span>
         <div className="d-title-wrap">
-          {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
+          {viewing ? (
+            <h2 className="d-title">
+              <Hits q={looked} text={t.title} read />
+            </h2>
+          ) : (
+            <Title key={t.id} task={t} looked={looked} onSave={(title) => update({ title })} />
+          )}
           <div className="d-status">
             <span className={`pill ${shown}`}>{STATUS[shown]}</span>
             {/* What it waits for. */}
@@ -260,16 +286,21 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
       )}
 
       {viewing ? (
-        <DescriptionView text={t.description} attachments={board.attachments(t.id)} onAttachment={attachments.open} />
+        <DescriptionView text={t.description} attachments={board.attachments(t.id)} onAttachment={attachments.open} looked={looked} onShown={toSought} />
       ) : (
         <DescriptionSection
           key={t.id}
           task={t}
           attachments={board.attachments(t.id)}
-          onEditing={(insert) => (editing.current = insert)}
+          onEditing={(insert) => {
+            editing.current = insert;
+            sought.current = null;
+          }}
           onSave={(description) => update({ description })}
           onFiles={add}
           onAttachment={attachments.open}
+          looked={looked}
+          onShown={toSought}
         />
       )}
       {!viewing && <Adders before={() => setPanel("pred")} after={() => setPanel("succ")} files={{ onAdd: add, onLink: link }} />}

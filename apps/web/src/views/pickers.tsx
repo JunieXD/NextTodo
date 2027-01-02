@@ -16,6 +16,7 @@ import { Action, CheckRow } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { Batches } from "../ui/batches";
 import { RowFold } from "../ui/fold";
+import { Hits } from "../ui/hits";
 import { Back, Icon, Onward, Plus, Search } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
@@ -276,7 +277,7 @@ export function TaskPicker({
         <div className="row-inner">
           <span {...tint(`dot ${status}`, color(t))} />
           <span className="dep-main">
-            <span className="dep-title">{t.title}</span>
+            <span className="dep-title">{path ? <Hits q={looksFor(query)} text={t.title} read /> : t.title}</span>
             {note && <span className="dep-path">{note}</span>}
           </span>
         </div>

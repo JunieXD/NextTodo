@@ -33,6 +33,7 @@ import { type PluginPageOf, usePluginViews } from "../plugins/here";
 import { Tip, useFeedback } from "../ui/feedback";
 import { Clock, Done, Folder as FolderIcon, Icon, List, Tag as TagIcon, Workflow } from "../ui/icons";
 import { MenuButton, type MenuItem } from "../ui/menu";
+import { useLookFor } from "../ui/hits";
 import { useWide } from "../ui/hooks";
 import { later } from "../ui/later";
 import { useTaskActions } from "./actions";
@@ -776,6 +777,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
   const actions = useTaskActions();
   const attachment = useOpenAttachment();
   const choice = useChoice();
+  useLookFor(query);
   const q = searching(query);
   // Kept as tasks are chosen among them: looking through many thousands takes a moment.
   const [folders, hits] = useMemo(() => {
@@ -808,7 +810,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
       </p>
     );
   const few = folders.length > FOLDERS_FOUND ? FOLDERS_FOUND - 1 : folders.length;
-  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} listed="found" onOpen={() => go(folderUrl(f.id))} />;
+  const folderRow = (f: Folder) => <FolderRow key={f.id} folder={f} board={board} listed="found" q={q} onOpen={() => go(folderUrl(f.id))} />;
   return (
     <>
       {folders.length > 0 && (
@@ -840,7 +842,7 @@ export function SearchResults({ query, now, go }: { query: string; now: Date; go
                       path
                       batchable
                       selected={selected === t.id}
-                      found={{ list: board.attachments(t.id).filter((a) => names(q, a)), number: numbered(t), open: (a) => attachment.open(a, t.id) }}
+                      found={{ q, list: board.attachments(t.id).filter((a) => names(q, a)), number: numbered(t), open: (a) => attachment.open(a, t.id) }}
                       actions={actions}
                     />
                   ))}

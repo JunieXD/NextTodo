@@ -92,6 +92,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Fixed the back button leaving the app during a search on phones; it now ends the search first.
+- Fixed the line being written hidden behind the buttons below when editing a long description in the quick window or a narrow window.
 
 #### Calendar
 

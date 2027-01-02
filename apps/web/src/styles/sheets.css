@@ -178,10 +178,13 @@
    as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.
    They stick above the padding of what it scrolls in, which keeps the cursor above them as it is typed:
    its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner, .scroll, the
-   new task's, a folder's own). Their group clips without scrolling, which would keep them inside it. */
+   new task's, a folder's own). Over the details' bar both are higher by as much. Their group clips without
+   scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
 .writing:focus-within .md-tools { position: sticky; z-index: 1; bottom: 0; }
-.barred .writing:focus-within .md-tools { bottom: calc(var(--d-bar-h) + var(--safe-bottom) - var(--pad)); }
+.barred { --over-bar: calc(var(--d-bar-h) + var(--safe-bottom) - var(--pad)); }
+.barred .writing:focus-within .md-tools { bottom: var(--over-bar); }
+.barred .md-copy { scroll-margin-bottom: var(--over-bar); }
 .md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { flex: none; width: 44px; height: 44px; border-radius: 10px; }
 /* Those that don't fit are scrolled to, faded out where there are more (ui/md-edit.ts); 撤销 and 完成 stay. */

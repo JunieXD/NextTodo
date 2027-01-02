@@ -87,7 +87,7 @@
 .desk .connect-banner { top: 12px; }
 /* Relative: what covers the details while files are dragged over covers the pane, not what scrolls in it. */
 .detail-pane { position: relative; background: var(--surface-low); border-left: 1px solid var(--outline-variant); overflow: hidden; min-width: 0; transition: border-color .2s; }
-.pane-inner { --pad: 32px; width: var(--pane); height: 100%; overflow-y: auto; padding: 20px 0 var(--pad); scroll-padding-bottom: calc(var(--d-bar-h) + 45px); transition: width .2s var(--ease); }
+.pane-inner { --pad: 32px; width: var(--pane); height: 100%; overflow-y: auto; padding: 20px 0 var(--pad); scroll-padding-bottom: calc(var(--pad) + 45px); transition: width .2s var(--ease); }
 .pane-closed .detail-pane { border-left-color: transparent; }
 /* Narrower, the details lie over the middle, which keeps what it stacks to itself (docs/ui.md#布局). */
 .desk-cols.over { grid-template-columns: var(--side-w) minmax(0, 1fr); }

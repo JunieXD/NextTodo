@@ -486,16 +486,14 @@ export const widgetThroughKey = (label: string) => `nexttodo.widgetThrough.${lab
 /** Kept while the widget `label` is locked in place (widget.ts). */
 export const widgetLockedKey = (label: string) => `nexttodo.widgetLocked.${label}`;
 
-type Widgets = { labels: string[]; full: boolean; dock: boolean };
+type Widgets = { labels: string[]; /** Those set to be over every window instead of under them. */ pinned: string[]; full: boolean; dock: boolean };
 
 export const desktopWidget = {
   list: () => invoke<Widgets>("widgets"),
   /** A new widget showing `page`, a path of the panel's. */
   add: (page: string) => invoke<void>("add_widget", { page }),
   remove: (label: string) => invoke<void>("remove_widget", { label }),
-  /** Whether this widget is set to be over every window instead of under them. */
-  pinned: () => invoke<boolean>("widget_pinned"),
-  pin: (pinned: boolean) => invoke<void>("pin_widget", { pinned }),
+  pin: (label: string, pinned: boolean) => invoke<void>("pin_widget", { label, pinned }),
   /** Whether widgets dragged to the edge of the screen slide into it. */
   dock: (on: boolean) => invoke<void>("dock_widgets", { on }),
   onChange: (changed: (removed: string | null) => void) => getCurrentWindow().listen<string | null>("widgets-changed", ({ payload }) => changed(payload)),

@@ -201,7 +201,7 @@ To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Se
 
 - They can check off tasks and quick add too, and open a task's details in the widget (in the main window when the widget is very small); click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.
-- To keep one above other windows, tick "Always on top" in its view menu.
+- To keep one above other windows, tick "Always on top" in its view menu, or click its row in "Settings → Widgets" and turn it on there.
 - Their look is set in "Settings → Widgets": the background color, opacity, text color and size, and, under "More options", whether tasks name their folder and whether due dates are dates or days left.
 - To show only some folders, tags or starred tasks, click the filter icon at its top, or its row in the settings. Each widget has its own, apart from Next in the main window; one showing a folder needs none. Its row in the settings also has "Name" at the top, to give it a name its top row then shows.
 - So it isn't dragged away by accident: click its row in the settings and turn on "Lock in place"; locked, it can't be dragged or resized, and ticking and adding work as usual.

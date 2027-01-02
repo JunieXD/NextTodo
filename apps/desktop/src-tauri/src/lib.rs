@@ -548,7 +548,6 @@ pub fn run() {
             widget::remove_widget,
             widget::close_widget,
             widget::pin_widget,
-            widget::widget_pinned,
             widget::dock_widgets,
             widget::widget_in_use,
             widget::widget_through,

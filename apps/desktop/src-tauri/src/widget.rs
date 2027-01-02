@@ -146,6 +146,8 @@ pub fn start(app: &AppHandle) {
 #[derive(Serialize)]
 pub struct Widgets {
     labels: Vec<String>,
+    /// Those set to stay over every window. At an edge a widget is over them meanwhile anyway, so its layer doesn't tell.
+    pinned: Vec<String>,
     full: bool,
     dock: bool,
 }
@@ -153,7 +155,12 @@ pub struct Widgets {
 #[tauri::command]
 pub fn widgets(app: AppHandle) -> Result<Widgets, String> {
     let kept = kept(&app)?;
-    Ok(Widgets { labels: kept.widgets.iter().map(Widget::label).collect(), full: kept.widgets.len() >= LIMIT, dock: kept.dock })
+    Ok(Widgets {
+        labels: kept.widgets.iter().map(Widget::label).collect(),
+        pinned: kept.widgets.iter().filter(|w| w.pinned).map(Widget::label).collect(),
+        full: kept.widgets.len() >= LIMIT,
+        dock: kept.dock,
+    })
 }
 
 /// Whether widgets dragged to the edge of the screen slide into it; those in it come out once off.
@@ -239,31 +246,20 @@ pub async fn close_widget(widget: WebviewWindow) -> Result<(), String> {
     changed(app, Some(widget.label()))
 }
 
-/// Whether the widget calling it is set to stay over every window. At an edge it is over them meanwhile
-/// anyway, so its layer doesn't tell.
+/// The widget goes over every window, or back under them, and stays so; at an edge, once off it.
 #[tauri::command]
-pub fn widget_pinned(widget: WebviewWindow) -> Result<bool, String> {
-    Ok(kept(widget.app_handle())?.widgets.iter().any(|w| w.label() == widget.label() && w.pinned))
-}
-
-/// The widget calling it goes over every window, or back under them, and stays so; at an edge, once off it.
-#[tauri::command]
-pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), String> {
+pub async fn pin_widget(app: AppHandle, label: String, pinned: bool) -> Result<(), String> {
     // Another at once would otherwise leave the window as one says and the file as the other.
     let _turn = TURN.lock().unwrap();
-    if !is_widget(widget.label()) {
-        return Err(tr!("这不是桌面小组件"));
-    }
-    update(widget.app_handle(), |kept| {
-        if let Some(kept) = kept.widgets.iter_mut().find(|w| w.label() == widget.label()) {
-            kept.pinned = pinned;
-        }
+    update(&app, |kept| {
+        let widget = kept.widgets.iter_mut().find(|w| w.label() == label).ok_or_else(|| tr!("这不是桌面小组件"))?;
+        widget.pinned = pinned;
         Ok(())
     })?;
-    if dock::at_edge(widget.label()) {
-        return Ok(());
+    if let Some(widget) = app.get_webview_window(&label).filter(|_| !dock::at_edge(&label)) {
+        layer(&widget, pinned).map_err(|e| for_user(&tr!("置顶桌面小组件"), &e))?;
     }
-    layer(&widget, pinned).map_err(|e| for_user(&tr!("置顶桌面小组件"), &e))
+    changed(&app, None)
 }
 
 /// Over every window, or under them.

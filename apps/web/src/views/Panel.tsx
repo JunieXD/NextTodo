@@ -366,10 +366,11 @@ function Pages({ path }: { path: string }) {
   ];
   const theirs = board.sharedWithMe();
   const [pinned, setPinned] = useState(false);
+  // Each time it opens: the main window's settings pin it too.
   useEffect(() => {
-    if (widgetLabel) void desktopWidget.pinned().then(setPinned);
-  }, []);
-  const pin = (on: boolean) => void desktopWidget.pin(on).then(() => setPinned(on), (e: unknown) => snack(forUser(tr("置顶"), e)));
+    if (widgetLabel && menu) void desktopWidget.list().then((w) => setPinned(w.pinned.includes(widgetLabel!)));
+  }, [menu]);
+  const pin = (on: boolean) => void desktopWidget.pin(widgetLabel!, on).catch((e: unknown) => snack(forUser(tr("置顶"), e)));
   const remove = () => {
     if (widgetLabel) void desktopWidget.remove(widgetLabel).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
   };

@@ -124,7 +124,7 @@ function DesktopWidget() {
       <h2 className="group-title">{tr("桌面上的小组件")}</h2>
       <div className="group settings widget-list">
         {widgets?.labels.map((label) => (
-          <DesktopWidgetRow key={label} label={label} />
+          <DesktopWidgetRow key={label} label={label} pinned={widgets.pinned.includes(label)} />
         ))}
         <AddWidget className="row" disabled={!widgets || widgets.full}>
           {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => (
@@ -204,9 +204,9 @@ function AddWidget({ className, disabled, children }: { className: string; disab
   );
 }
 
-/** A desktop widget: what it shows, and what it lists, tapped to pick that; a folder's page lists the
+/** A desktop widget, over every window if `pinned`: what it shows, and what it lists, tapped to pick that; a folder's page lists the
  * folder, whatever a filter says. */
-function DesktopWidgetRow({ label }: { label: string }) {
+function DesktopWidgetRow({ label, pinned }: { label: string; pinned: boolean }) {
   const { board } = useView();
   const [kept] = useKept(widgetPageKey(label));
   const path = kept ?? "/";
@@ -218,16 +218,19 @@ function DesktopWidgetRow({ label }: { label: string }) {
   const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
+  // Heard of once done, as the list changes.
+  const pin = (on: boolean) => void desktopWidget.pin(label, on).catch((e: unknown) => snack(forUser(tr("置顶"), e)));
   const [through, setThrough] = useThrough(label);
   const [locked, setLocked] = useLockedInPlace(label);
   const [named, rename] = useWidgetName(label);
-  const marks = [through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
+  const marks = [pinned && tr("置顶"), through && tr("点击穿透"), locked && tr("锁定位置")].filter(Boolean).join(" · ");
   const filtered = PAGES.some((p) => p.path === path) && path !== CARDS_PAGE;
   const title = usePageTitle();
   const head = (
     <>
       <NameField name={named ?? ""} placeholder={title(path)} check={checkWidgetName} onName={(to) => rename(to || undefined)} />
       <div className="group settings filter-titled">
+        <Switch label={tr("置顶")} sub={tr("始终显示在其他窗口上方")} on={pinned} onChange={pin} />
         <Switch label={tr("锁定位置")} sub={tr("无法拖动和改变大小")} on={locked} onChange={setLocked} />
         <Switch label={tr("点击穿透")} sub={tr("鼠标穿过小组件，操作其下方的桌面；小组件仅供查看")} on={through} onChange={setThrough} />
       </div>

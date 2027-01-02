@@ -42,6 +42,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.
 - The Next widget on Android updates as soon as a task falls due and at midnight, even offline.
+- Desktop widgets can also be kept on top from "Settings → Widgets", including click-through ones.
 
 #### Plugins
 

@@ -222,6 +222,9 @@ fn to_do(snap: &Snapshot, me: &str) -> Map<String, Value> {
     let agenda = calendar::agenda(&b, &from, 90);
     let days: Value = agenda.days.values().flatten().map(|d| json!([d.task.id, d.due, d.later])).collect();
     let time = Time::try_from("08:00".to_owned()).unwrap();
+    // Those of one moment come as the tasks were read, which two readings needn't do alike.
+    let mut reminders = device_reminders(&b, &Utc, Telling::Described, NOW);
+    reminders.sort_by_key(|r| (r.at, r.task));
     let Value::Object(to_do) = json!({
         "next": ids(b.next()),
         "waiting": ids(b.waiting()),
@@ -230,7 +233,7 @@ fn to_do(snap: &Snapshot, me: &str) -> Map<String, Value> {
         "next_start": b.next_start(),
         "overdue": ids(agenda.overdue),
         "days": days,
-        "reminders": device_reminders(&b, &Utc, Telling::Described, NOW),
+        "reminders": reminders,
         "digests": device_digests(&b, &Utc, Some(&time), false),
     }) else {
         unreachable!()

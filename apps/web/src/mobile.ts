@@ -25,14 +25,14 @@ import type { Scheme } from "./theme";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
-  id: number;
+  id: number | string;
   name: string;
   account: string;
   synced: boolean;
 }
 
 /** Where the tasks with a deadline are written: the app's own calendar, or one of the device's by id. */
-export type CalendarTarget = "own" | number;
+export type CalendarTarget = "own" | DeviceCalendar["id"];
 
 /** What reminders are allowed: `notify`, to show; `exact`, to come on time; and whether the reminder
  * card is on and allowed to draw over other apps (`overlay`). On Android, whether their channel is turned
@@ -234,8 +234,8 @@ export interface NextTodoPlugin {
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
   /** Where the tasks with a deadline are written in the system calendar, if anywhere
-   * (docs/android.md#写入系统日历). */
-  calendar(): Promise<{ target?: CalendarTarget }>;
+   * (docs/android.md#写入系统日历), and on iOS the `account` the app's own calendar is in, if any. */
+  calendar(): Promise<{ target?: CalendarTarget; account?: string }>;
   /** The device's calendars the app may write to, but its own; with the permission. */
   calendars(): Promise<{ calendars: DeviceCalendar[] }>;
   /** Writes there from now on, or nowhere without a target; what was written before goes. */
@@ -246,9 +246,9 @@ export interface NextTodoPlugin {
   clearCalendar(): Promise<void>;
   checkPermissions(): Promise<{ calendar: PermissionState }>;
   requestPermissions(o: { permissions: "calendar"[] }): Promise<{ calendar: PermissionState }>;
-  /** The system settings page of this app, where autostart and battery use are allowed; on iOS, its
-   * notification settings, unless for what it may do in the `background`. */
-  openAppSettings(o?: { background: boolean }): Promise<void>;
+  /** The system settings page of this app, where autostart and battery use are allowed; on iOS, the one of its
+   * `notifications` when asked for. */
+  openAppSettings(o?: { notifications: boolean }): Promise<void>;
   /** The installed version, and its native version, which builds of the web app may need. */
   appInfo(): Promise<{ version: string; native: number }>;
   /** Says the web app has started, so that the build being tried is kept. */

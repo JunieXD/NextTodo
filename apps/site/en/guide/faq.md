@@ -567,7 +567,7 @@ Tap "Forgot the PIN?" on the lock screen and enter the recovery code you noted w
 
 ### Can I see my tasks in the iPhone's calendar or Google Calendar? {#calendar-apps}
 
-Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. On Android and HarmonyOS you can also turn on "Add to system calendar" in "Settings → Plugins" to write tasks with due times into the phone's calendar, see [Writing to the system calendar](./install#android-calendar).
+Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. In the phone apps you can also turn on "Add to system calendar" in "Settings → Plugins" to write tasks with due times into the phone's calendar, see [Android and HarmonyOS](./install#android-calendar) or [iPhone](./install#ios-calendar).
 
 ### A NextTodo subscription in a calendar app sometimes fails to refresh {#ical-offline}
 

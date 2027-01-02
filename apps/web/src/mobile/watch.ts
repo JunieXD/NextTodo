@@ -35,7 +35,7 @@ export interface Notices {
   on(changed: () => void): () => void;
 }
 
-/** Keeps the reminders, the plugins' `notices` and the widgets, and on Android and HarmonyOS the calendar, in
+/** Keeps the reminders, the plugins' `notices`, the widgets and the calendar in
  * step with the copy of the user's data `signedIn` has, also when the app comes back to the front: the time has moved on,
  * and the permissions may have changed.
  * Takes in the changes made by the widget and reminders meanwhile, and on Android `commit`s the tasks Android's
@@ -113,7 +113,7 @@ export function watch(
       queued = false;
       return update();
     }).catch(failed);
-    if (app === "android" || app === "harmony") inTurn(calendar).catch(failed);
+    inTurn(calendar).catch(failed);
   };
   const now = () => {
     clearTimeout(timer);
@@ -159,7 +159,7 @@ export function watch(
             .catch(failed);
         }).catch(failed)
       : undefined;
-  const watched: Watched = { changed, now: waiting, ...((app === "android" || app === "harmony") && { writeCalendar: calendar }) };
+  const watched: Watched = { changed, now: waiting, writeCalendar: calendar };
   begin(watched);
   takeOver().catch(failed);
   // Once settled, as for a change: what the sync brings from the server as the app starts would have it all done
@@ -186,13 +186,13 @@ export function watch(
   };
 }
 
-/** Takes away every reminder, those shown already too, empties the widgets, and on Android and HarmonyOS deletes the events
+/** Takes away every reminder, those shown already too, empties the widgets, and deletes the events
  * written in the calendar; after the updates under way. The calendar failing goes to
  * `failed` and holds back neither the rest nor the sign-out: what is left there stays noted, and the
  * next session's first update deletes it, reporting should it fail again. Before a session there is no one to tell, and
  * that update alone reports. */
 export const clear = async (made: number, failed: (e: unknown) => void = () => {}) => {
-  const calendar = app === "ios" ? undefined : inTurn(() => NextTodo.clearCalendar()).catch(failed);
+  const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
     try {
       await NextTodo.clearWidgets();

@@ -4,7 +4,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 import { useAccounts } from "../accounts";
 import { useLocation } from "wouter";
-import { app, serverUrl, webLocal } from "../api/http";
+import { app, phoneApp, serverUrl, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { builtInHere } from "../builtins";
@@ -156,7 +156,7 @@ export function SettingsPage({ at: { section, channel, plugin }, onSignOut }: { 
     system: () => (
       <>
         {builtInHere(board, "ical") && (!local.inLocalMode() ? <IcalSettings base={serverUrl() || location.origin} /> : hosts ? <LanIcalSettings /> : <IcalSettings base={null} />)}
-        {app === "android" || app === "harmony" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
+        {phoneApp ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),
     plugins: () => <PluginsPage />,

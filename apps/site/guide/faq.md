@@ -567,7 +567,7 @@ macOS 和 Windows 上能。把小组件拖到屏幕的左、右或上边缘就�
 
 ### 能在 iPhone 或 Google 日历里看到待办吗？ {#calendar-apps}
 
-能。在“设置 → 系统 → 日历订阅”里生成一个订阅链接，添加到日历 App 里，截止日期就会显示在那里，见[订阅到别的日历 App](./basics#ical)。日历 App 里只能看，改不了。Android 和鸿蒙上还可以在“设置 → 插件”里打开“写入系统日历”，把带截止时间的事项写进手机的日历，见[写入系统日历](./install#android-calendar)。
+能。在“设置 → 系统 → 日历订阅”里生成一个订阅链接，添加到日历 App 里，截止日期就会显示在那里，见[订阅到别的日历 App](./basics#ical)。日历 App 里只能看，改不了。手机 App 里还可以在“设置 → 插件”里打开“写入系统日历”，把带截止时间的事项写进手机的日历，见 [Android 和鸿蒙](./install#android-calendar)、[iPhone](./install#ios-calendar)。
 
 ### 日历 App 里订阅的 NextTodo 有时读取失败 {#ical-offline}
 

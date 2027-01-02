@@ -1,6 +1,7 @@
 import Capacitor
 import CoreHaptics
 import CoreLocation
+import EventKit
 import QuickLook
 import UIKit
 import UniformTypeIdentifiers
@@ -31,7 +32,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
         "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "findComputer", "certificateInvalid",
         "appIcon", "setAppIcon", "setShortcuts", "setLanguage", "setTimeZone", "haptic", "vibrate", "location",
-        "systemCalendars", "systemEvents",
+        "systemCalendars", "systemEvents", "calendar", "calendars", "setCalendar", "updateCalendar", "clearCalendar", "checkPermissions", "requestPermissions",
         "settleChanges", "updateLists", "clearWidgets", "updateDays", "updateColors", "updateCountdown",
         "log", "shareLog", "share", "openedFile", "setSteps",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
@@ -181,9 +182,9 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         }
     }
 
-    /// The app's notification settings, or, for what else the system lets it do in the `background`, its page in the system's settings.
+    /// The app's page in the system's settings, or the one of its `notifications`.
     @objc func openAppSettings(_ call: CAPPluginCall) {
-        let page = call.getBool("background") == true ? UIApplication.openSettingsURLString : UIApplication.openNotificationSettingsURLString
+        let page = call.getBool("notifications") == true ? UIApplication.openNotificationSettingsURLString : UIApplication.openSettingsURLString
         DispatchQueue.main.async {
             UIApplication.shared.open(URL(string: page)!)
             call.resolve()
@@ -588,7 +589,8 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     @objc func systemCalendars(_ call: CAPPluginCall) {
         Task {
             do {
-                call.resolve(try await SystemCalendars.allowed(asking: call.getBool("ask") == true) ? ["calendars": SystemCalendars.calendars()] : [:])
+                let allowed = call.getBool("ask") == true ? try await SystemCalendars.ask() : SystemCalendars.allowed
+                call.resolve(allowed ? ["calendars": SystemCalendars.calendars()] : [:])
             } catch {
                 call.reject(forUser(tr("reading_calendars"), error))
             }
@@ -598,14 +600,55 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// What is in `calendars` of the system's on the days from `from` to `to`, `events`: none when not allowed, or `gone`, one of
     /// the calendars being there no more.
     @objc func systemEvents(_ call: CAPPluginCall) {
+        work(call, tr("reading_calendars"), on: .global(qos: .userInitiated)) {
+            guard SystemCalendars.allowed else { return [:] }
+            let calendars = call.getArray("calendars", String.self)!
+            guard let events = SystemCalendars.events(in: calendars, from: call.getString("from")!, to: call.getString("to")!) else { return ["gone": true] }
+            return ["events": events]
+        }
+    }
+
+    /// Where the tasks with a deadline are written in the system calendar (`DeviceCalendar`), if anywhere.
+    @objc func calendar(_ call: CAPPluginCall) {
+        work(call, tr("reading_calendar_settings"), on: DeviceCalendar.queue) { DeviceCalendar.state() }
+    }
+
+    @objc func calendars(_ call: CAPPluginCall) {
+        work(call, tr("reading_calendars"), on: DeviceCalendar.queue) { ["calendars": DeviceCalendar.calendars()] }
+    }
+
+    @objc func setCalendar(_ call: CAPPluginCall) {
+        work(call, tr("setting_calendar"), on: DeviceCalendar.queue) {
+            try DeviceCalendar.set(call.getString("target"))
+            return [:]
+        }
+    }
+
+    @objc func updateCalendar(_ call: CAPPluginCall) {
+        work(call, tr("updating_calendar"), on: DeviceCalendar.queue) {
+            try DeviceCalendar.update(call.getString("events")!)
+            return [:]
+        }
+    }
+
+    @objc func clearCalendar(_ call: CAPPluginCall) {
+        work(call, tr("clearing_calendar"), on: DeviceCalendar.queue) {
+            try DeviceCalendar.clear()
+            return [:]
+        }
+    }
+
+    @objc override public func checkPermissions(_ call: CAPPluginCall) {
+        call.resolve(["calendar": SystemCalendars.allowed ? "granted" : EKEventStore.authorizationStatus(for: .event) == .notDetermined ? "prompt" : "denied"])
+    }
+
+    /// The system asks once: turned down then, the user is to allow it in the system's settings.
+    @objc override public func requestPermissions(_ call: CAPPluginCall) {
         Task {
             do {
-                guard try await SystemCalendars.allowed(asking: false) else { return call.resolve() }
-                let calendars = call.getArray("calendars", String.self)!
-                guard let events = SystemCalendars.events(in: calendars, from: call.getString("from")!, to: call.getString("to")!) else { return call.resolve(["gone": true]) }
-                call.resolve(["events": events])
+                call.resolve(["calendar": try await SystemCalendars.ask() ? "granted" : "denied"])
             } catch {
-                call.reject(forUser(tr("reading_calendars"), error))
+                call.reject(forUser(tr("asking_calendars"), error))
             }
         }
     }

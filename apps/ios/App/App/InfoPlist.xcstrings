@@ -7,13 +7,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lets plugins read your calendars, such as Calendar import showing their events here"
+            "value": "Writes your tasks' due dates to a calendar, and lets plugins read your calendars, such as Calendar import"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "供插件读取系统日历，比如“导入日历”把其中的日程列进来"
+            "value": "把事项的截止时间写入系统日历，或供插件读取，比如“导入日历”"
           }
         }
       }
@@ -24,13 +24,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lets plugins read your calendars, such as Calendar import showing their events here"
+            "value": "Writes your tasks' due dates to a calendar, and lets plugins read your calendars, such as Calendar import"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "供插件读取系统日历，比如“导入日历”把其中的日程列进来"
+            "value": "把事项的截止时间写入系统日历，或供插件读取，比如“导入日历”"
           }
         }
       }

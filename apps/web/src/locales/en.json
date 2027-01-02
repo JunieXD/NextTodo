@@ -859,6 +859,7 @@
   "写上在等什么": "Say what for",
   "写入 ~/.zshrc 等 shell 配置": "Put in ~/.zshrc or another shell config",
   "写入 App 新建的“NextTodo”日历，仅保存在这台设备上。": "Written to a “NextTodo” calendar the app creates, on this device only.",
+  "写入 App 新建的“NextTodo”日历，随账号 {{account}} 同步到云端。": "Written to a “NextTodo” calendar the app creates, which syncs to the cloud with {{account}}.",
   "写入的文件夹": "Folders written",
   "写入的日历": "Calendar written to",
   "写入系统日历": "Add to system calendar",

@@ -23,6 +23,7 @@
 		7C1E5A0D3B9F4E62A8D01746 /* RunLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2946B7F10C84A3E95BE6F21 /* RunLog.swift */; };
 		5B0F2C7A91D34E08A6C3E417 /* Refresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */; };
 		4E8B12C6A07D43F9B5E21C38 /* Zone.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F3D06A5C2E4B788A6D17E4 /* Zone.swift */; };
+		7C2A91D5E60B4837AF1D4E92 /* DeviceCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = D84B5F03A1724C9E9E60B7C1 /* DeviceCalendar.swift */; };
 		5B7D20E4C91A4F36A8D3E15F /* EdgeBack.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3C86E1F7D0B4925B6F4082C /* EdgeBack.swift */; };
 		6B1F0C4E9D2A47B8A35E7F12 /* SystemCalendars.swift in Sources */ = {isa = PBXBuildFile; fileRef = C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */; };
 		5AC67918AD5D9C589088A030 /* Changes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746D1F5691265098258ACF36 /* Changes.swift */; };
@@ -80,6 +81,7 @@
 		D2946B7F10C84A3E95BE6F21 /* RunLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunLog.swift; sourceTree = "<group>"; };
 		9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Refresh.swift; sourceTree = "<group>"; };
 		91F3D06A5C2E4B788A6D17E4 /* Zone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Zone.swift; sourceTree = "<group>"; };
+		D84B5F03A1724C9E9E60B7C1 /* DeviceCalendar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceCalendar.swift; sourceTree = "<group>"; };
 		A3C86E1F7D0B4925B6F4082C /* EdgeBack.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeBack.swift; sourceTree = "<group>"; };
 		C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemCalendars.swift; sourceTree = "<group>"; };
 		746D1F5691265098258ACF36 /* Changes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Changes.swift; sourceTree = "<group>"; };
@@ -154,6 +156,7 @@
 				9E61D4B82FA7450C8B13F6D2 /* Refresh.swift */,
 				D2946B7F10C84A3E95BE6F21 /* RunLog.swift */,
 				91F3D06A5C2E4B788A6D17E4 /* Zone.swift */,
+				D84B5F03A1724C9E9E60B7C1 /* DeviceCalendar.swift */,
 				A3C86E1F7D0B4925B6F4082C /* EdgeBack.swift */,
 				C27A5D918E3B4F06B9146AE3 /* SystemCalendars.swift */,
 				E1A7C3000000000000000012 /* Widgets.swift */,
@@ -343,6 +346,7 @@
 				5B0F2C7A91D34E08A6C3E417 /* Refresh.swift in Sources */,
 				7C1E5A0D3B9F4E62A8D01746 /* RunLog.swift in Sources */,
 				4E8B12C6A07D43F9B5E21C38 /* Zone.swift in Sources */,
+				7C2A91D5E60B4837AF1D4E92 /* DeviceCalendar.swift in Sources */,
 				5B7D20E4C91A4F36A8D3E15F /* EdgeBack.swift in Sources */,
 				6B1F0C4E9D2A47B8A35E7F12 /* SystemCalendars.swift in Sources */,
 				E1A7C3000000000000000013 /* Widgets.swift in Sources */,

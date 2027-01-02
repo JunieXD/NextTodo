@@ -11,7 +11,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 | `crates/ios` | 本机模式的服务端，编译成静态库链接进 App 和小组件，见[本机模式](#本机模式) |
 
 - 最低支持 iOS 16.0：页面跑在系统的 WKWebView 里，内核随 iOS 更新，网页端的[最低要求](web.md#浏览器)因此也是 Safari 16.0。能装 iOS 16 的是 iPhone 8 及以后的机型。
-- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、小组件的数据、原生发出的改动、本机模式、备份恢复、附件、版本、打开系统设置和查服务器的证书。小组件的设置、写入系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
+- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、小组件的数据、原生发出的改动、本机模式、备份恢复、附件、写入系统日历、版本、打开系统设置和查服务器的证书。小组件的设置、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
 
 ## 连接服务器
 
@@ -150,6 +150,17 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - **明文 HTTP**：App Transport Security 允许明文，见[直接用 HTTP](design.md#直接用-http)。页面（`capacitor://localhost`）连 `http://127.0.0.1` 和 `ws://127.0.0.1` 不算混合内容。本机的服务端允许来源 `capacitor://localhost` 跨域，同 Android 的 `https://localhost`。
 - 和 Android 一样：网页只用安装包自带的；设置里不显示令牌一组，agent 接不进来；后台挂起期间 AI 整理暂停，进程被结束的下次启动时记为失败。
 
+## 写入系统日历
+
+同 [Android](android.md#写入系统日历)，用 EventKit 写：写哪些、哪些文件夹、写什么、何时更新、换日历和退出登录时怎样都一样。由原生的 `DeviceCalendar` 做，和提醒分开排队。不同在于：
+
+- **“NextTodo”日历建在哪里**：iCloud 的日历开着时，iOS 不显示只在手机上的日历，所以建在新日程默认去的账号里，多半是 iCloud，会同步到用户的其他设备；那个账号不让建日历的，依次试手机本地、iCloud 这类和 Exchange 的。“系统日历”一组的说明写明“仅保存在这台设备上”或“随账号 iCloud 同步到云端”。同一个 Apple 账号有几台设备的，开一台就都看得到，几台都开会有几个同名的日历。
+- 系统没有只读的本机日历：用户能往“NextTodo”日历里加自己的日程，关闭时有别的日程的留着这个日历，只删 NextTodo 写的，再打开时接着用它。
+- **认出自己写的**：日程的网址是 `nexttodo://task/<事项 ID>?by=<这台设备的记号>`，按它和交来的比较、增删改，不另记日程的编号：EventKit 的编号在账号整个重新同步后会变，靠它认会越写越多。记号是第一次用时随机生成的，同一个账号里别的设备写的不会被当成自己的；插件读系统日历时，哪台设备写的都不列。日历的编号也会变，所以连名字、账号一起记着，找不到时按它们找。
+- 日程里点这个网址（iOS 显示成“NextTodo”和“打开”）就打开这个事项。
+- EventKit 只能按日子找日程，一次最多四年，所以记着写过的日子从哪天到哪天、一共几个，更新时连同这次要写的一起找；找到的比写过的少（用户删掉了，或者在系统日历里挪到了别的日子），再把 1970 到 2100 年找一遍，挪走的改回来，不留下一份没人管的。
+- **权限**：要“完全访问”（iOS 17 起；之前是“允许”），和插件读日历共用。系统只问一次，被拒绝过的，打开时弹出带“前往设置”的提示条。
+
 ## 附件
 
 - 页面上传、下载附件的文件用 WKWebView 自己的 `fetch`（`window.CapacitorWebFetch`），连服务器和本机模式都一样，理由同 [Android](android.md#附件)。服务端的附件接口允许来源 `capacitor://localhost` 跨域，见 [API](api.md#附件)；加上 iOS App 以前的服务端不允许，要先升级服务器，否则上传、下载失败。
@@ -206,7 +217,6 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 - 小组件里的“一周”“时间轴”“插件卡片”，“月历”翻到别的月份。
 - 弹窗提醒、精确闹钟、自启动和省电设置：iOS 没有，也不需要。
-- 写入系统日历：第一版不做。
 - 网页热更新、App 自己安装新版本。
 - agent 接入：手机上没有命令行，同 Android。
 - 推送通知：提醒都是本地排定的。

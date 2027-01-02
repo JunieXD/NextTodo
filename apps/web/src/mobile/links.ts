@@ -25,7 +25,8 @@ function open(url: string) {
   if (/^(content|file):/.test(url)) return next(() => openedFile(url));
   const [, kind, id] = /^nexttodo:\/\/(task|plugin|shortcut|home|calendar|page|shared|oauth)\/?(.*)$/.exec(url) ?? [];
   if (kind === "oauth") signedIn(new URL(url).searchParams);
-  else if (kind === "task") navigate(`/?open=${id}`);
+  // From the iPhone's calendar, it says too which device wrote the event.
+  else if (kind === "task") navigate(`/?open=${id.split("?")[0]}`);
   else if (kind === "plugin") navigate(`/?plugin=${id.replace("?", "&")}`);
   else if (kind === "shortcut") {
     const [, plugin, shortcut, on] = /^(.+)\/([^/?]+)(\?.*)?$/.exec(id) ?? [];

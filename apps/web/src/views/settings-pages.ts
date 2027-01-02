@@ -4,13 +4,14 @@
 import { HardDrive, History, Info, KeyRound, LayoutGrid, LayoutPanelLeft, ListPlus, Lock, type LucideIcon, MonitorSmartphone, Palette, Server, Sparkles, Volume2 } from "lucide-react";
 import type { ChannelKind } from "../api/types/ChannelKind";
 import type { PluginId } from "../api/types/PluginId";
-import { app, desktopOs } from "../api/http";
+import { app, desktopOs, phoneApp } from "../api/http";
 import { builtInHere } from "../builtins";
 import { lockable, thisDevice } from "../devices";
 import { tr } from "../i18n";
 import * as local from "../local";
 import { usePrivacyLock } from "../lock";
 import { setsWidgets } from "../mobile";
+import { useCalendarOn } from "../mobile/calendar";
 import { useRunning } from "../plugins/here";
 import { useBuiltIn, useSession, useView } from "../session";
 import { Bell, Paperclip, Puzzle, Tag } from "../ui/icons";
@@ -74,7 +75,9 @@ export function useSections(): SettingsSection[][] {
   const { devices } = board.snapshot;
   const me = thisDevice(user.id);
   const inLocal = local.inLocalMode();
-  const apps = app === "android" || app === "harmony" || app === "desktop";
+  const calendar = useCalendarOn();
+  // On iPhones only the calendar tasks are written into, if they are, and the one to look at elsewhere.
+  const system = (app !== null && app !== "ios") || calendar || builtInHere(board, "ical");
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
   const widgets = setsWidgets || (app === "desktop" && desktopOs !== "Linux");
   // The privacy lock's settings while it is on here, and the user's web and desktop apps to lock
@@ -84,7 +87,7 @@ export function useSections(): SettingsSection[][] {
     [inLocal ? "local" : "account", "log", ...(locks ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; the calendar to look at
     // elsewhere everywhere (docs/design/ical.md).
-    ["appearance", "pages", "lists", "sounds", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || builtInHere(board, "ical") ? (["system"] as const) : [])],
+    ["appearance", "pages", "lists", "sounds", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(system ? (["system"] as const) : [])],
   ];
   groups.push(["plugins", ...(builtInHere(board, "ai") ? (["ai"] as const) : []), ...(!inLocal || app === "desktop" ? (["agent"] as const) : [])]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
@@ -102,13 +105,13 @@ const CHANNEL_KINDS = Object.keys(CHANNELS) as ChannelKind[];
 export type PluginAt = { id: BuiltInPlugin | PluginId | "add"; title: string } | { id: PluginId; title: string; settingsOf: string };
 
 /** Those this device has a use for: the daily summary in the apps, which notify; the system calendar in the
- * Android and HarmonyOS apps; the privacy lock in the browser and the desktop app; reminders by email and
+ * phones' apps; the privacy lock in the browser and the desktop app; reminders by email and
  * the like where there is a server. */
 export function useBuiltIns(): BuiltInPlugin[] {
   const inLocal = local.inLocalMode();
   const has: Partial<Record<BuiltInPlugin, boolean>> = {
     daily_summary: app !== null,
-    system_calendar: app === "android" || app === "harmony",
+    system_calendar: phoneApp,
     privacy_lock: app === null || app === "desktop",
     push: !inLocal,
   };

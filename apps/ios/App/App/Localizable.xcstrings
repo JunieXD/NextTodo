@@ -1,6 +1,23 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "asking_calendars": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking for access to the calendars"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求读写日历"
+          }
+        }
+      }
+    },
     "asking_notifications": {
       "extractionState": "manual",
       "localizations": {
@@ -82,6 +99,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "更换图标"
+          }
+        }
+      }
+    },
+    "clearing_calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleting the events written to the calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除写入日历的日程"
           }
         }
       }
@@ -455,6 +489,23 @@
         }
       }
     },
+    "reading_calendar_settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the calendar settings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取日历设置"
+          }
+        }
+      }
+    },
     "reading_calendars": {
       "extractionState": "manual",
       "localizations": {
@@ -604,6 +655,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器错误（%lld），请稍后重试"
+          }
+        }
+      }
+    },
+    "setting_calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setting the calendar to write to"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置写入的日历"
           }
         }
       }
@@ -781,6 +849,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "切换本机模式"
+          }
+        }
+      }
+    },
+    "updating_calendar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating the system calendar"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新系统日历"
           }
         }
       }

@@ -125,6 +125,14 @@ The first time you set a reminder, the app asks to send notifications; tap "Allo
 
 If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" and turn on "Allow Notifications" in the system settings that open.
 
+### Writing to the system calendar {#ios-calendar}
+
+Turn on "Add to system calendar" in "Settings → Plugins" and allow access to your calendars: open tasks with a due date then show in the iPhone's calendar, those with only a date as all-day events. Open an event there and tap "Open" in it to go to its task.
+
+- **Which calendar**: by default a new "NextTodo" calendar, in the account the iPhone puts new events in, mostly iCloud; which one is written under the switch. In iCloud it syncs to your other devices, so turning this on for one of them is enough. "Calendar written to" in "Settings → System" can switch to another calendar.
+- **Following the tasks**: tasks done or deleted leave the calendar, and an event changed or deleted there is written back from the task next time. Signing out or switching to a server deletes the events written.
+- **No alerts**: reminders still come from NextTodo.
+
 ### Widgets {#ios-widgets}
 
 Hold an empty part of the home screen, tap "Edit → Add Widget" at the top left (the + there on iOS 17 and earlier), search for NextTodo, pick one and its size, and tap "Add Widget":

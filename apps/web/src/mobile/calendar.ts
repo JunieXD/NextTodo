@@ -1,5 +1,7 @@
 // The tasks with a deadline in the system calendar (docs/android.md#写入系统日历).
 
+import { useEffect, useSyncExternalStore } from "react";
+import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board, FolderPicks } from "../domain/board";
 import { tr } from "../i18n";
@@ -26,14 +28,34 @@ export function calendarEvents(board: Board, picks: FolderPicks) {
 /** Where the tasks with a deadline are written, as of the changes asked before; with `calendars`, the
  * calendars on the phone they could be written into too, read along. */
 export const calendarState = (calendars: boolean) =>
-  inTurn(async () => ({ target: (await NextTodo.calendar()).target, calendars: calendars ? (await NextTodo.calendars()).calendars : null }));
+  inTurn(async () => ({ ...(await NextTodo.calendar()), calendars: calendars ? (await NextTodo.calendars()).calendars : null }));
+
+/** Whether they are written here, as last read or set: one for all that shows it, unknown until read. */
+let on: boolean | null = null;
+const watchers = new Set<() => void>();
+const watch = (f: () => void) => (watchers.add(f), () => void watchers.delete(f));
+const tell = (now: boolean) => {
+  on = now;
+  for (const f of watchers) f();
+};
+export const readCalendarOn = async () => tell((await calendarState(false)).target !== undefined);
 
 /** Writes the tasks with a deadline to `target` from now on, or nowhere without one. */
 export const setCalendar = (target: CalendarTarget | undefined) =>
   inTurn(async () => {
     await NextTodo.setCalendar({ target });
+    tell(target !== undefined);
     await session()?.writeCalendar?.();
   });
+
+/** In a phone's app, whether the tasks with a deadline are written into a system calendar here. */
+export function useCalendarOn(): boolean | null {
+  const now = useSyncExternalStore(watch, () => on);
+  useEffect(() => {
+    if (phoneApp && on === null) void readCalendarOn();
+  }, []);
+  return now;
+}
 
 /** The folders, each with those inside it, whose tasks the calendar gets on this phone, by user: the
  * root, which is all of them, until others are picked; one that has gone matches nothing. Kept on signing out, as the calendar

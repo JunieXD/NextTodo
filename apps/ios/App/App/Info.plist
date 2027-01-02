@@ -62,9 +62,9 @@
 		<true/>
 	</dict>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Lets plugins read your calendars, such as Calendar import showing their events here</string>
+	<string>Writes your tasks' due dates to a calendar, and lets plugins read your calendars, such as Calendar import</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Lets plugins read your calendars, such as Calendar import showing their events here</string>
+	<string>Writes your tasks' due dates to a calendar, and lets plugins read your calendars, such as Calendar import</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer or phone</string>
 	<key>NSLocationDefaultAccuracyReduced</key>

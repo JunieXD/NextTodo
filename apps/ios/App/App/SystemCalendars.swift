@@ -5,18 +5,23 @@ import UIKit
 enum SystemCalendars {
     private static let store = EKEventStore()
 
-    /// Whether they may be read: with `asking`, the user is asked where they weren't yet.
-    static func allowed(asking: Bool) async throws -> Bool {
+    /// Whether they may be read and written.
+    static var allowed: Bool {
         let status = EKEventStore.authorizationStatus(for: .event)
-        if #available(iOS 17, *) {
-            return status == .notDetermined && asking ? try await store.requestFullAccessToEvents() : status == .fullAccess
-        }
-        return status == .notDetermined && asking ? try await store.requestAccess(to: .event) : status == .authorized
+        if #available(iOS 17, *) { return status == .fullAccess }
+        return status == .authorized
     }
 
-    /// `[{id, name, account?, color}]`, `account` where the calendar isn't on this device alone.
+    /// As `allowed`; the user is asked where they weren't yet.
+    static func ask() async throws -> Bool {
+        guard EKEventStore.authorizationStatus(for: .event) == .notDetermined else { return allowed }
+        if #available(iOS 17, *) { return try await store.requestFullAccessToEvents() }
+        return try await store.requestAccess(to: .event)
+    }
+
+    /// `[{id, name, account?, color}]`, `account` where the calendar isn't on this device alone; but the app's own (`DeviceCalendar`).
     static func calendars() -> [[String: Any]] {
-        store.calendars(for: .event).map { c in
+        store.calendars(for: .event).filter { $0.calendarIdentifier != DeviceCalendar.ownId }.map { c in
             var said: [String: Any] = ["id": c.calendarIdentifier, "name": c.title, "color": hex(c.cgColor)]
             if let source = c.source, source.sourceType != .local { said["account"] = source.title }
             return said
@@ -38,9 +43,9 @@ enum SystemCalendars {
         days.dateFormat = "yyyy-MM-dd"
         let end = calendar.date(byAdding: .day, value: 1, to: days.date(from: to)!)!
         let found = store.events(matching: store.predicateForEvents(withStart: days.date(from: from)!, end: end, calendars: known))
-        // None called off or turned down.
+        // None of those the app wrote, here or on another device, called off or turned down.
         let turnedDown = { (e: EKEvent) in e.attendees?.contains { $0.isCurrentUser && $0.participantStatus == .declined } ?? false }
-        return found.filter { $0.status != .canceled && !turnedDown($0) }.sorted { $0.startDate < $1.startDate }.map { e in
+        return found.filter { !DeviceCalendar.wrote($0) && $0.status != .canceled && !turnedDown($0) }.sorted { $0.startDate < $1.startDate }.map { e in
             // All day, it ends as its last day does, or a second before.
             let at = { (d: Date) -> Any in e.isAllDay ? days.string(from: d) : Int(d.timeIntervalSince1970 * 1000) }
             // The server's id, as this device's own changes when all of the calendar is synced anew.

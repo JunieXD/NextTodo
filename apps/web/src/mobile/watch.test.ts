@@ -17,6 +17,7 @@ let late = 0;
 const told: string[] = [];
 vi.mock("../native", () => ({
   NextTodo: {
+    updateCalendar: async () => {},
     setReminders: async () => void (handed++, told.push("handed")),
     takeChanges: async () => {
       await new Promise((done) => setTimeout(done, late));

@@ -1,9 +1,9 @@
 // In the phone apps: what reminders, and on Android the widget and the calendar, need from the system,
 // and where to grant it.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { CalendarTarget, ReminderSettings } from "../mobile";
-import { calendarFolders, calendarState, setCalendar, setCalendarFolders } from "../mobile/calendar";
+import { calendarFolders, calendarState, readCalendarOn, setCalendar, setCalendarFolders, useCalendarOn } from "../mobile/calendar";
 import { NextTodo } from "../native";
 import { app } from "../api/http";
 import type { FolderPicks } from "../domain/board";
@@ -56,7 +56,7 @@ function useAskCalendar() {
 /** Asks for notifications. When they stay off, say because the system no longer asks once they
  * were turned off in its settings or turned down for good, opens the app's system settings. */
 async function allowNotifications() {
-  if (!(await NextTodo.allowNotifications()).notify) await NextTodo.openAppSettings();
+  if (!(await NextTodo.allowNotifications()).notify) await NextTodo.openAppSettings({ notifications: true });
 }
 
 /** What the system allows, read again on coming back from its settings. */
@@ -92,7 +92,7 @@ export function usePhoneReminders() {
     missing: [
       // The system calendar shows them on HarmonyOS: docs/harmonyos.md#提醒.
       !state.notify && { title: app === "harmony" ? tr("系统日历") : tr("通知"), without: tr("未允许时不会弹出提醒"), allow: [tr("允许"), () => allowNotifications().then(check)] satisfies Allow },
-      state.background === false && { title: tr("后台 App 刷新"), without: tr("未允许时，在其他设备上新设的提醒须打开 App 后才会弹出"), allow: settings(() => NextTodo.openAppSettings({ background: true })) },
+      state.background === false && { title: tr("后台 App 刷新"), without: tr("未允许时，在其他设备上新设的提醒须打开 App 后才会弹出"), allow: settings(() => NextTodo.openAppSettings()) },
       android && !state.exact && { title: tr("准时提醒"), without: tr("未允许时提醒可能延迟几分钟"), allow: settings(() => NextTodo.openExactAlarmSettings()) },
       android && state.calendars === false && { title: tr("读写日历"), without: tr("未允许时不会补发提醒"), allow: settings(() => NextTodo.openAppSettings()) },
       android && state.card && !state.overlay && { title: tr("显示在其他应用上层"), without: tr("未允许时弹窗提醒改用顶部横幅"), allow: settings(() => NextTodo.openOverlaySettings()) },
@@ -141,8 +141,7 @@ export const SoundRow = ({ quiet }: { quiet: boolean }) => (
   <Row title={tr("铃声和振动")} sub={quiet ? tr("“提醒”类通知已调低或静音，到时间可能不响铃或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
 );
 
-/** The system's section on Android and HarmonyOS: running in the background on Android, and the system
- * calendar. */
+/** The system's section in a phone's app: running in the background on Android, and the system calendar. */
 export function SystemSettings() {
   const [calendar] = useAllowed(calendarAllowed);
   return (
@@ -175,19 +174,6 @@ function Row({ title, sub, action }: { title: string; sub: string; action?: Allo
   );
 }
 
-/** Whether the tasks with a deadline are written into a system calendar here, as last read or set: one for
- * every switch showing it. */
-let calendarOn: boolean | null = null;
-const calendarWatchers = new Set<() => void>();
-const watchCalendar = (f: () => void) => {
-  calendarWatchers.add(f);
-  return () => calendarWatchers.delete(f);
-};
-const tellCalendar = (on: boolean) => {
-  calendarOn = on;
-  for (const f of calendarWatchers) f();
-};
-
 /** Whether the tasks with a deadline are written into a system calendar here (docs/android.md#写入系统日历),
  * unknown until read, and read again on coming back to the app: the account calendar written to may have
  * gone meanwhile, and writing with it. Turning it on writes into a calendar of its own once allowed. As
@@ -195,13 +181,9 @@ const tellCalendar = (on: boolean) => {
 export function useSystemCalendar(): [on: boolean | null, turn: (on: boolean) => Promise<void>] {
   const { snack } = useFeedback();
   const askCalendar = useAskCalendar();
-  const on = useSyncExternalStore(watchCalendar, () => calendarOn);
+  const on = useCalendarOn();
   useEffect(() => {
-    const read = () =>
-      calendarState(false).then(
-        (r) => tellCalendar(r.target !== undefined),
-        (e) => snack(forUser(tr("读取日历设置"), e)),
-      );
+    const read = () => readCalendarOn().catch((e: unknown) => snack(forUser(tr("读取日历设置"), e)));
     const shown = () => document.visibilityState === "visible" && read();
     void read();
     document.addEventListener("visibilitychange", shown);
@@ -209,10 +191,7 @@ export function useSystemCalendar(): [on: boolean | null, turn: (on: boolean) =>
   }, [snack]);
   const turn = async (to: boolean) => {
     if (to && !(await askCalendar())) return;
-    await setCalendar(to ? "own" : undefined).then(
-      () => tellCalendar(to),
-      (e) => snack(forUser(tr("设置写入的日历"), e)),
-    );
+    await setCalendar(to ? "own" : undefined).catch((e: unknown) => snack(forUser(tr("设置写入的日历"), e)));
   };
   return [on, turn];
 }
@@ -226,9 +205,9 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
   const [state, check] = useAllowed(read);
   // Off, as the 插件 page turns it.
   if (state?.target === undefined) return null;
-  const { target, calendars } = state;
+  const { target, account, calendars } = state;
   const change = (to: CalendarTarget) => setCalendar(to).then(check, (e) => snack(forUser(tr("设置写入的日历"), e)));
-  const chosen = typeof target === "number" ? calendars?.find((c) => c.id === target) : undefined;
+  const chosen = calendars?.find((c) => c.id === target);
   let body;
   if (!allowed) {
     body = <Row title={tr("写入系统日历")} sub={tr("未允许读写日历，日程暂停更新")} action={[tr("前往设置"), () => NextTodo.openAppSettings()]} />;
@@ -237,12 +216,12 @@ function CalendarSettings({ allowed }: { allowed: boolean }) {
     body = (
       <>
         {/* None but its own on HarmonyOS. */}
-        {calendars.length > 0 && <Select look="row" label={tr("写入的日历")} items={items} value={`${target}`} onChange={(v) => change(v === "own" ? v : Number(v))} />}
+        {calendars.length > 0 && <Select look="row" label={tr("写入的日历")} items={items} value={`${target}`} onChange={(v) => change(calendars.find((c) => `${c.id}` === v)?.id ?? "own")} />}
         <CalendarFolders />
       </>
     );
   }
-  const where = target === "own" ? tr("写入 App 新建的“NextTodo”日历，仅保存在这台设备上。") : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台设备上。");
+  const where = target === "own" ? (account ? tr("写入 App 新建的“NextTodo”日历，随账号 {{account}} 同步到云端。", { account }) : tr("写入 App 新建的“NextTodo”日历，仅保存在这台设备上。")) : chosen?.synced ? tr("日程会随账号 {{account}} 同步到云端。", { account: chosen.account }) : tr("该日历仅保存在这台设备上。");
   return (
     <>
       <h2 className="group-title">{tr("系统日历")}</h2>

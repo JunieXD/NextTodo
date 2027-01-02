@@ -42,6 +42,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 - Search results support batch actions, with tasks to do and completed ones listed in groups that can be selected at once.
 - A whole hour written in Chinese characters in a title is read as the due time too, while one that counts things, as in "three suggestions", no longer is.
 
+#### Calendar
+
+- On the timeline, tasks with only a due time that come less than half an hour apart are shown one by one rather than merged.
+
 #### Widgets and quick windows
 
 - On phones, widgets put a task's title first: a due date that doesn't fit beside it is written short, or goes below the title.

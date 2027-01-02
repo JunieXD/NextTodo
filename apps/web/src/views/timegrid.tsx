@@ -8,7 +8,7 @@ import { useLocation } from "wouter";
 import type { Board } from "../domain/board";
 import { completionKey } from "../domain/data";
 import { day, isoTime, monthDay, timeAt, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, DAY, drawnOver, firstLook, fit, type Fold, foldOf, HALF, laneSpans, layOut, opensAt, type Piece, type Shown, shownBy, type Slot, slotTime, spanOf, spansBetween, timed } from "../domain/timegrid";
+import { type Block, DAY, drawnOver, firstLook, fit, type Fold, foldOf, HALF, laneSpans, layOut, opensAt, type Piece, type Shown, shownBy, type Slot, slotTime, spanOf, spansBetween, spread, timed } from "../domain/timegrid";
 import { widgetLabel } from "../desktop";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
@@ -204,17 +204,10 @@ export function TimeGrid({
   // Opening a task from the panel closes it.
   const fromPanel: RowActions = { ...actions, open: (t) => (setCell(null), actions.open(t)) };
   // Gone with the week it is in, or once nothing is left in it.
-  const inCell =
-    cell &&
-    week
-      .get(cell.date)
-      ?.filter(timed)
-      .filter((b) => {
-        const fold = foldOf(b, shown);
-        if (cell.fold || fold) return cell.fold === fold;
-        const [from, to] = drawnOver(b, least, shown);
-        return from < cell.to && to > cell.from;
-      });
+  const then = cell && week.get(cell.date)?.filter(timed);
+  const inCell = cell?.fold
+    ? then?.filter((b) => foldOf(b, shown) === cell.fold)
+    : cell && then && spread(then, least, shown).flatMap((s) => (s.from < cell.to && s.to > cell.from ? [s.block] : []));
   if (cell && !inCell?.length) setCell(null);
   // Nor over what opens meanwhile from it or a snackbar: a copy's details from a block's menu, the tasks
   // added (`/added/…` over the panel's page).

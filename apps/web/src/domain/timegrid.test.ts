@@ -128,6 +128,17 @@ test("a day laid out by the minute: what overlaps side by side; with no room, to
   expect(where(layOut([at("上", "15:00", "14:00"), at("下", "16:00", "15:00")], 1))).toEqual(["上 14:00–15:00 0/1", "下 15:00–16:00 0/1"]);
 });
 
+test("one due with no start gives way to what begins within its half hour, as far as its title allows; one with a start doesn't", () => {
+  const at = (title: string, time: string, start?: string): Timed => ({ task: task(0, title, {}), look: "ready", time, ...(start && { start }) });
+  const where = (...day: Timed[]) => layOut(day, 1, 15).map((p) => `${"block" in p ? p.block.task.title : p.merged.map((b) => b.task.title).join("+")} ${timeAt(p.from)}–${timeAt(p.to)}`);
+  expect(where(at("药", "14:00"), at("水", "14:15"), at("会", "15:30", "14:35"))).toEqual(["药 14:00–14:15", "水 14:15–14:35", "会 14:35–15:30"]);
+  // Too close for a title each, or at once: together as ever.
+  expect(where(at("药", "14:00"), at("水", "14:10"))).toEqual(["药+水 14:00–14:40"]);
+  expect(where(at("药", "14:00"), at("水", "14:00"), at("饭", "14:20"))).toEqual(["药+水 14:00–14:20", "饭 14:20–14:50"]);
+  // What has a start is as long as it is.
+  expect(where(at("会", "14:30", "14:00"), at("水", "14:20"))).toEqual(["会+水 14:00–14:50"]);
+});
+
 test("with some hours shown: a block is cut where they begin and end, and one all before or after them is folded away", () => {
   const at = (time: string, start?: string): Timed => ({ task: task(0, time, {}), look: "ready", time, ...(start && { start }) });
   const hours = shownBy("8-22");

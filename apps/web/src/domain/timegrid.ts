@@ -252,7 +252,21 @@ export function resized(b: Drawn, edge: "top" | "bottom", to: number, [first, la
 /** Where a block goes on its day: over minutes `[from, to)`, `i`th of `k` side by side. */
 export type Placed = { from: number; to: number; i: number; k: number } & ({ block: Timed } | { merged: Timed[] });
 
-/** A day's `blocks` laid out over the minutes `shown`, each over at least `least` of them, but those folded away: those overlapping side by side, each in the first column free when it
+/** What each of a day's `blocks` is drawn over of the minutes `shown`, at least `least` of them, but those folded away: the first to start first,
+ * the longer of those starting together. One with no start, whose half hour is made up, ends where the next begins, if within it. */
+export function spread(blocks: Timed[], least = 0, shown = WHOLE): { block: Timed; from: number; to: number }[] {
+  const spans = blocks
+    .filter((b) => !foldOf(b, shown))
+    .map((block) => ({ block, span: drawnOver(block, least, shown) }))
+    .sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
+  return spans.map(({ block, span: [from, to] }) => {
+    const [start, end] = spanOf(block);
+    const next = start === end ? spans.find((s) => s.span[0] > from) : undefined;
+    return { block, from, to: next ? Math.min(to, Math.max(from + least, next.span[0])) : to };
+  });
+}
+
+/** A day's `blocks` as they are `spread` over the minutes `shown`: those overlapping go side by side, each in the first column free when it
  * starts, the longer first of those starting together, splitting the day's width; with more columns than `room` takes, those past the last but one go
  * together in it, from the first of them to start to the last to end, looking as the one that matters
  * most. With room for one, all overlapping go together. */
@@ -273,9 +287,7 @@ export function layOut(blocks: Timed[], room: number, least = 0, shown = WHOLE):
     group = [];
     ends = [];
   };
-  const drawn = blocks.filter((b) => !foldOf(b, shown));
-  const spans = drawn.map((block) => ({ block, span: drawnOver(block, least, shown) })).sort((a, b) => a.span[0] - b.span[0] || b.span[1] - a.span[1]);
-  for (const { block, span: [from, to] } of spans) {
+  for (const { block, from, to } of spread(blocks, least, shown)) {
     if (group.length && from >= Math.max(...ends)) close();
     let column = ends.findIndex((end) => end <= from);
     if (column < 0) column = ends.push(to) - 1;

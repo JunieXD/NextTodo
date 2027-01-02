@@ -343,7 +343,7 @@ export class Store {
    * with `plugin`, to say whose run it was. */
   commit(ops: Op[], plugin?: PluginId, run?: RunId): { id: MutationId; effects: Effect[] } {
     const now = new Date();
-    const made = { id: after(this.outbox), ops, ...(this.countsDays(ops) && nowOf(now)), ...(plugin && { plugin }), ...(plugin && run && { run }) };
+    const made = { id: after(this.outbox), ops, ...nowOf(now), ...(plugin && { plugin }), ...(plugin && run && { run }) };
     const pending = { mutation: made, at: now.getTime() };
     const cx = this.context(pending);
     const undid: MutationId[] = [];
@@ -598,16 +598,6 @@ export class Store {
   private context(p: Pending) {
     return { id: p.mutation.id, me: this.me, plugin: p.mutation.plugin, now: p.at, local: localOf(p.mutation, p.at), effectsOf: this.effectsOf, effectsAfter: this.effectsAfter, pluginOf: this.pluginOf,
       lastDone: (t: Task, record: (c: Completion) => Completion | undefined) => this.lastDone(t, p.mutation.id, p.mutation.plugin, record) };
-  }
-
-  /** Whether a change is to say the day and time it is made: where a due date may count from them
-   * (docs/design/dates.md#前置完成后的截止), or a completion record's new day must not be after it. Not
-   * otherwise, as a server older than that turns down every change that does. */
-  private countsDays(ops: Op[]): boolean {
-    return (
-      ops.some((op) => op.op === "completion.update" || ((op.op === "task.create" || op.op === "task.update") && op.due_after)) ||
-      [...this.data.tasks.values()].some((t) => t.due_after)
-    );
   }
 
   /** What the changes after `id` did: those confirmed, then those made here and applied so far. */

@@ -1,4 +1,4 @@
-// A twin of `crates/core/src/repeat.rs`; both are checked against `fixtures/repeat.json`.
+// A twin of `crates/core/src/repeat.rs`; both are checked against `fixtures/repeat.json` and `fixtures/repeat-clock.json`.
 
 import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
@@ -39,16 +39,31 @@ function on(day: Date, days: number[], region: Region | undefined): boolean {
   return days.includes(((day.getUTCDay() + 6) % 7) + 1);
 }
 
-/** The due date after `due`, the task done `today` (both `YYYY-MM-DD`): a step on from the start,
+/** How many minutes after it is done the next time is due, of one by the clock: every so many hours or minutes
+ * (docs/design/repeat.md#重复); null for one by days. As `Repeat::minutes` in Rust. */
+export const minutesApart = (r: Pick<Repeat, "every" | "unit">): number | null => (r.unit === "hour" ? r.every * 60 : r.unit === "minute" ? r.every : null);
+
+/** Whether `due` repeats by the clock, every so many hours or minutes. */
+export const byClock = (due: Pick<Due, "repeat">) => !!due.repeat && minutesApart(due.repeat) !== null;
+
+/** When one every `minutes` is due, done at `time` on `date`; null past the year 9999. */
+export function momentAfter(date: string, time: string, minutes: number): Required<Moment> | null {
+  const at = minutesOf(time) + minutes;
+  const day = new Date(utcDay(date) + Math.floor(at / 1440) * DAY);
+  return day.getUTCFullYear() > 9999 ? null : { date: iso(day), time: timeAt(at % 1440) };
+}
+
+/** The due date after `due`, the task done `today` (both `YYYY-MM-DD`), of one not by the clock: a step on from the start,
  * or as many as it takes to reach today, so that the times missed are made up for at once and today's
  * is still to do. On some days of the week or month, a step is to the next
  * of them: later that week or month, or in the first one `every` on; counted from the day done, from
  * `due` if done before it. Moved this time only, it steps
  * on from the day it was moved from, past `due`. Null when that was the last
  * time: the next is after `until`, past the year 9999, which dates don't go beyond, or past the lunar
- * calendar's table for a repeat by it. As `Repeat::next` in Rust. */
+ * calendar's table for a repeat by it; and for one by the clock, whose next time is known only once it is done
+ * (`nextTime`). As `Repeat::next_day` in Rust. */
 export function nextDue(r: Repeat, due: string, today: string): string | null {
-  const next = stepped(r, due, today);
+  const next = minutesApart(r) === null ? stepped(r, due, today) : null;
   return next && !(r.until && next > r.until) ? next : null;
 }
 
@@ -196,47 +211,95 @@ export function fromMoved(due: Due, date: string, time: string | undefined): Mom
   return due.from.time && due.time ? from : { date: from.date, time };
 }
 
-/** Whether a task due `due`, done `today`, is done for good: it repeats, and this was the last time. */
-export const lastTime = (due: Due, today: string) => due.repeat !== undefined && nextDue(due.repeat, due.date, today) === null;
+/** `due` gone on to be due `at`: on another day, or by the clock at another time too, its span as long as it is. As `Due::moved_to` in Rust. */
+const movedTo = (due: Due, at: Moment): Due =>
+  byClock(due) ? { ...due, ...at, ...(due.from && { from: { ...due.from, ...movedAlong(due.from, due, at) } }) } : movedOn(due, at.date);
 
-/** Where skipping the time due `due` moves it `today`, never back: skipped early, one counted from the
- * day done is counted from its due date. Null when that was the last time. */
-export const skipTo = (due: Due, today: string) => (due.repeat ? nextDue(due.repeat, due.date, due.date > today ? due.date : today) : null);
+/** As `due` is due next, done at `now`, without a time as if when it was due: on another day (`nextDue`), or by the clock, so long after.
+ * Null when that was the last time. As `Due::next` in Rust. */
+export function nextTime(due: Due, now: Moment): Due | null {
+  if (!due.repeat) return null;
+  const minutes = minutesApart(due.repeat);
+  if (minutes === null) {
+    const date = nextDue(due.repeat, due.date, now.date);
+    return date === null ? null : movedTo(due, { date });
+  }
+  const at = momentAfter(now.date, now.time ?? due.time!, minutes);
+  return at && !(due.repeat.until && at.date > due.repeat.until) ? movedTo(due, at) : null;
+}
 
-/** The due date a paused task due `due` is taken up again with `today`, as `Repeat::resumed` in Rust
- * (docs/design.md#暂停); null when it stays as it is. */
-export function resumeTo(r: Repeat, due: string, today: string): string | null {
-  if (due >= today) return null;
-  const next = r.from === "due" ? nextDue(r, due, today) : today;
-  return next !== null && !(r.until && next > r.until) ? next : null;
+/** As `due` was due the time recorded as due on `date`: of one by the clock on no more than the day, as the record has no time. As
+ * `Due::recorded` in Rust. */
+export const recordedAs = (due: Due, date: string): Due => (byClock(due) ? { date } : movedOn(due, date));
+
+/** Where `start` goes as `due` is due as `next`: as far before it (`nextStart`), by the clock to the minute. As `Due::start_then` in
+ * Rust. */
+export const startThen = (due: Due, start: Moment, next: Due): Moment =>
+  byClock(due) ? movedAlong(start, due, next) : { date: nextStart(due, start.date, start.time, next.date), time: start.time };
+
+/** Whether a task due `due`, done at `now`, is done for good: it repeats, and this was the last time. */
+export const lastTime = (due: Due, now: Moment) => due.repeat !== undefined && nextTime(due, now) === null;
+
+const isBefore = (a: Moment, b: Moment) => a.date < b.date || (a.date === b.date && (a.time ?? "") < (b.time ?? ""));
+
+/** As `due` is due next, this time skipped at `now`: never back, skipped early one counted from when it is done is counted from when
+ * it is due. Null when that was the last time. As `Due::skipped` in Rust. */
+export const skipTo = (due: Due, now: Moment): Due | null => nextTime(due, isBefore(now, due) ? due : now);
+
+/** As a paused task due `due` is due taken up again at `now`, as `Due::resumed` in Rust (docs/design.md#暂停); null when it stays as
+ * it is. */
+export function resumeTo(due: Due, now: Moment): Due | null {
+  const r = due.repeat;
+  if (!r) return null;
+  if (byClock(due)) return isBefore(due, now) ? nextTime(due, now) : null;
+  if (due.date >= now.date) return null;
+  const next = r.from === "due" ? nextDue(r, due.date, now.date) : now.date;
+  return next !== null && !(r.until && next > r.until) ? movedTo(due, { date: next }) : null;
 }
 
 type Update = Extract<Op, { op: "task.update" }>;
 
-/** The change taking repeating task `t` up again `today`, its due date past: that, and the start with it, moved on from
- * today (docs/design.md#暂停); null when it stays as it is. */
-export function fromToday(t: Task, today: string): Update | null {
-  const next = t.due?.repeat ? resumeTo(t.due.repeat, t.due.date, today) : null;
-  if (!t.due || !next) return null;
-  return { op: "task.update", id: t.id, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
+/** The change having task `t`, due as `due`, due as `next`, the start moved on with it. */
+function onTo(t: Task, due: Due, next: Due): Update {
+  const start = t.start === null ? null : startThen(due, { date: t.start, time: t.start_time }, next);
+  return { op: "task.update", id: t.id, due: next, ...(start && { start: start.date, ...(start.time !== t.start_time && { start_time: start.time }) }) };
 }
 
-/** The change taking paused task `t` up again `today`. */
-export const resumeOp = (t: Task, today: string): Update => ({ ...(fromToday(t, today) ?? { op: "task.update", id: t.id }), paused: false });
+/** The change taking repeating task `t` up again `now`, its due date past: that, and the start with it, moved on from
+ * now (docs/design.md#暂停); null when it stays as it is. */
+export function fromToday(t: Task, now: Moment): Update | null {
+  const next = t.due && resumeTo(t.due, now);
+  return t.due && next && onTo(t, t.due, next);
+}
 
-/** Whether a task can skip to its next time `today`: it repeats, is to do, and this isn't the last time. */
-export const skippable = (t: Task, today: string) => t.done_at === null && t.due !== null && skipTo(t.due, today) !== null;
+/** The change taking paused task `t` up again `now`. */
+export const resumeOp = (t: Task, now: Moment): Update => ({ ...(fromToday(t, now) ?? { op: "task.update", id: t.id }), paused: false });
 
-/** The change skipping task `t`'s time due now, `today`, the start moved on with it; none when that is its last time
+/** Whether a task can skip to its next time `now`: it repeats, is to do, and this isn't the last time. */
+export const skippable = (t: Task, now: Moment) => t.done_at === null && t.due !== null && skipTo(t.due, now) !== null;
+
+/** The change skipping task `t`'s time due now, `now`, the start moved on with it; none when that is its last time
  * (docs/design/repeat.md#重复). */
-export function skipOp(t: Task, today: string): Extract<Op, { op: "task.update" }> | null {
-  const next = t.due && skipTo(t.due, today);
-  if (!t.due || !next) return null;
-  return { op: "task.update", id: t.id, due: movedOn(t.due, next), ...(t.start && { start: nextStart(t.due, t.start, t.start_time, next) }) };
+export function skipOp(t: Task, now: Moment): Update | null {
+  const next = t.due && skipTo(t.due, now);
+  return t.due && next && onTo(t, t.due, next);
 }
 
 /** The time a task is due now, should it repeat, as `Task::occurrence` in Rust has it. */
 export const occurrence = (t: Task): Occurrence | undefined => (t.due?.repeat ? { due: t.due.date, completions: t.completions?.count ?? 0 } : undefined);
+
+/** Whether `o`, a time of `t` as a list from before has it, is past, as `Task::past` in Rust has it: by the clock, only once it was done since. */
+export function past(t: Task, o: Occurrence): boolean {
+  const now = occurrence(t);
+  return !!now && (now.completions !== o.completions || (now.due !== o.due && !byClock(t.due!)));
+}
+
+/** Whether `after`, `before` changed, is due another time of it, as `Task::turned` in Rust has it: repeating by the clock, maybe later the same day. */
+export function turned(before: Task, after: Task): boolean {
+  const [was, is] = [occurrence(before), occurrence(after)];
+  const clocks = [before, after].map((t) => t.due && byClock(t.due) && t.due.time);
+  return was?.due !== is?.due || was?.completions !== is?.completions || (clocks.every(Boolean) && clocks[0] !== clocks[1]);
+}
 
 /** The date `days` days after `date`, but no later than 9999-12-31: dates go no further. */
 export function plus(date: string, days: number): string {
@@ -407,6 +470,8 @@ export function periodLabel(r: Repeat, due: string): string {
   }
   if (r.unit === "month" && r.every % 12 === 0) return r.every === 12 ? tr("每年") : tr("每 {{count}} 年", { count: r.every / 12 });
   const count = r.every;
+  if (r.unit === "minute") return tr("每 {{count}} 分钟", { count });
+  if (r.unit === "hour") return count > 1 ? tr("每 {{count}} 小时", { count }) : tr("每小时");
   if (r.unit === "day") return count > 1 ? tr("每 {{count}} 天", { count }) : tr("每天");
   if (r.unit === "week") return count > 1 ? tr("每 {{count}} 周", { count }) : tr("每周");
   return count > 1 ? tr("每 {{count}} 个月", { count }) : tr("每月");

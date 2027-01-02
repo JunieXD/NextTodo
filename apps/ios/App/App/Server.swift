@@ -50,11 +50,11 @@ enum Server {
         Prefs.set("session", String(decoding: try! JSONSerialization.data(withJSONObject: one), as: UTF8.self))
     }
 
-    /// Submits the change `id`, made of `ops`, to the server at `url`; one submitted before gives what it
+    /// Submits `change`, as docs/api.md#改动 has it, to the server at `url`; one submitted before gives what it
     /// did then. Returns the change's sequence number.
-    static func mutate(url: String, token: String, id: String, ops: Any) throws -> Int64 {
+    static func mutate(url: String, token: String, _ change: [String: Any]) throws -> Int64 {
         // Not as the server answers, as from a proxy in between: kept, to send again.
-        try JSONDecoder().decode(Applied.self, from: post(url, token, "mutations", ["id": id, "ops": ops])).seq
+        try JSONDecoder().decode(Applied.self, from: post(url, token, "mutations", change)).seq
     }
 
     /// The reminders and daily digests as the page hands them over, and the change they are as of, `{reminders, digest, seq}`: of the phone's

@@ -10,6 +10,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Search results highlight what you look for; when it is in a description, that line shows under the title, and when the title doesn't have it, the details open right at it.
 - Up to three buttons of your choice, such as "Edit with AI" or "Copy title", can go at the top of a task's details: pick them in "Settings → Lists and adding". "More" has a new "Copy title and description".
+- Tasks can repeat every few hours or minutes, counted from the moment they are done, such as collecting something in a game every 8 hours: pick the unit under "Custom", or write "every 4 hours" in the title.
 
 #### Calendar
 
@@ -38,6 +39,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### AI and agents
 
 - The command line exports and imports folders: nexttodo export --folder, and nexttodo import.
+- The command line and agents can set repeats by the hour and minute, such as --repeat 4h or --repeat 90min.
 
 #### Accounts and sync
 

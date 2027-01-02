@@ -523,6 +523,59 @@ describe("a due written in a title", () => {
   });
 });
 
+describe("every so many hours or minutes, written in a title", () => {
+  const clock = (text: string, at = now) => {
+    const w = findDue(text, at, "monday");
+    return w?.repeat ? [text.slice(w.from, w.to), `${w.date} ${w.time}`, `${w.repeat.every} ${w.repeat.unit} ${w.repeat.from}`, without(text, w).trim()] : null;
+  };
+
+  test.each([
+    ["每4小时收菜", "每4小时", "2026-12-08 14:00", "4 hour done", "收菜"],
+    ["收菜 每隔 8 个小时一次", "每隔 8 个小时一次", "2026-12-08 18:00", "8 hour done", "收菜"],
+    ["每两个钟头喝水", "每两个钟头", "2026-12-08 12:00", "2 hour done", "喝水"],
+    ["每隔90分钟起来走走", "每隔90分钟", "2026-12-08 11:30", "90 minute done", "起来走走"],
+    ["每半小时看一眼锅", "每半小时", "2026-12-08 10:30", "30 minute done", "看一眼锅"],
+    ["每一个半小时翻一次面", "每一个半小时", "2026-12-08 11:30", "90 minute done", "翻一次面"],
+    ["喝水，每小时", "每小时", "2026-12-08 11:00", "1 hour done", "喝水"],
+    ["每4小时一片药", "每4小时", "2026-12-08 14:00", "4 hour done", "一片药"],
+    ["每4小时2片药", "每4小时", "2026-12-08 14:00", "4 hour done", "2片药"],
+    ["每4小时1次滴眼药水", "每4小时1次", "2026-12-08 14:00", "4 hour done", "滴眼药水"],
+    ["每2小时 200ml 水", "每2小时", "2026-12-08 12:00", "2 hour done", "200ml 水"],
+    ["每4小时1.5片", "每4小时", "2026-12-08 14:00", "4 hour done", "1.5片"],
+    // At a time said, the first is then, unless that is gone.
+    ["每4小时 15:00 收菜", "每4小时 15:00", "2026-12-08 15:00", "4 hour done", "收菜"],
+    ["每4小时 9:00 收菜", "每4小时 9:00", "2026-12-08 14:00", "4 hour done", "收菜"],
+    ["明天起每12小时吃药", "明天起每12小时", "2026-12-09 10:00", "12 hour done", "吃药"],
+    ["Stretch every 90 minutes", "every 90 minutes", "2026-12-08 11:30", "90 minute done", "Stretch"],
+    ["Water every 2 hours", "every 2 hours", "2026-12-08 12:00", "2 hour done", "Water"],
+    ["Check the oven every half hour", "every half hour", "2026-12-08 10:30", "30 minute done", "Check the oven"],
+  ])("%s", (text, ...want) => {
+    expect(clock(text)).toEqual(want);
+  });
+
+  test.each(["每2小时500港元的包车", "每4小时2万元的报价", "每 3 小时 1.5 万的场地", "每小时€80", "每小时200元的家教", "每小时一百元", "每小时200", "每小时 80km", "每2小时3次", "每小时五十页", "每12小时制", "每小时喝水", "每5分钟看一次", "每小时三公里", "做4小时题", "练琴一小时", "minutes of every meeting"])("not %s", (text) => {
+    expect(clock(text)).toBeNull();
+  });
+
+  test("past midnight it is of the next day", () => {
+    expect(clock("每4小时收菜", { today: "2026-12-31", time: "22:30" })?.[1]).toBe("2027-01-01 02:30");
+  });
+
+  test("a span goes along with the time it is due instead, but not into the day before", () => {
+    const at = (time: string) => findDue("每4小时 14:00-15:00 收菜", { today: "2026-12-08", time }, "monday");
+    expect(at("10:00")).toMatchObject({ date: "2026-12-08", time: "15:00", starts: "14:00" });
+    expect(at("22:30")).toMatchObject({ date: "2026-12-09", time: "02:30", starts: "01:30" });
+    const over = at("20:30")!;
+    expect([over.date, over.time, over.starts]).toEqual(["2026-12-09", "00:30", undefined]);
+  });
+
+  test("a long run of numbers after it is read at once", () => {
+    const from = performance.now();
+    expect(clock(`每4小时${"十一".repeat(90)}喝水`)?.[1]).toBe("2026-12-08 14:00");
+    expect(performance.now() - from).toBeLessThan(200);
+  });
+});
+
 describe("how often, written in a title", () => {
   // As `repeat` is made of: every so many of a unit, on these days.
   const often = (text: string) => {
@@ -600,7 +653,7 @@ describe("how often, written in a title", () => {
   });
 
   // Names, how many times, and what tells of something else.
-  test.each(["每日一题", "每周例会", "每周总结 PPT", "每周三次健身", "每周三天居家", "每周三到五次运动", "每周一两次锻炼", "每周一、两次跑步", "每周一小时学习", "每周五公里", "每周一 2 次训练", "每两周三次", "每月10号到15号出差", "每周日报", "每月账单", "每年体检报告", "工作日志", "统计每天的开销", "记录每天用量", "每30分钟休息", "每个人都看一遍", "everyday carry", "每周"])("none in %s", (text) => {
+  test.each(["每日一题", "每周例会", "每周总结 PPT", "每周三次健身", "每周三天居家", "每周三到五次运动", "每周一两次锻炼", "每周一、两次跑步", "每周一小时学习", "每周五公里", "每周一 2 次训练", "每两周三次", "每月10号到15号出差", "每周日报", "每月账单", "每年体检报告", "工作日志", "统计每天的开销", "记录每天用量", "每个人都看一遍", "everyday carry", "每周"])("none in %s", (text) => {
     expect(findDue(text === "每周" ? "写每周计划" : text, now, "monday")).toBeNull();
   });
 

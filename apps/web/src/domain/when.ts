@@ -4,8 +4,8 @@
 import type { Repeat } from "../api/types/Repeat";
 import type { WeekStart } from "../api/types/WeekStart";
 import { type Now, before } from "./board";
-import { day, isoDate, isoTime, minutesOf } from "./dates";
-import { WEEKEND, WORKDAYS, firstNth, firstPicked, nextDue } from "./repeat";
+import { timeAt as clockAt, day, isoDate, isoTime, minutesOf } from "./dates";
+import { WEEKEND, WORKDAYS, firstNth, firstPicked, minutesApart, momentAfter, nextDue } from "./repeat";
 import type { Span } from "./text";
 
 /** A due written in a text, and the day and time it means; written as a span, the time it `starts` at that day; and
@@ -209,6 +209,12 @@ const ZH_EVERY = new RegExp(
   `每个?(?:周|星期|礼拜)末|(?:每个?)?工作日(?![志程报历])|每\\s*(?:(天|日)都?|(早|晚)上?(?![期宴])|(?:(\\d{1,3}|${ZH_NUM})\\s*)?(?:(天)|(${ZH_WEEKS})|(个?月)|(年))|(?:个|一)?季度|半年)`,
   "y",
 );
+// Every so many hours or minutes: 每 4 小时, 每隔 90 分钟, 每两个钟头, 每半小时, 每隔一个半小时; and what after it tells of something else,
+// what it costs, how fast it goes or how many it takes, 每小时 200 元, 每小时三公里, 每小时 3 次, so many of nothing said, or a clock of 12 hours,
+// 每 12 小时制; not how much of what to do then, 每 4 小时 2 片药. The number is read as one run: read by `ZH_NUM`, 十一十一… has countless readings.
+const ZH_CLOCK = new RegExp(`每\\s*隔?\\s*(?:(\\d{1,3}|${ZH_NUM})\\s*)?(?:个\\s*)?(半\\s*(?:个\\s*)?)?(?:(小时|钟头)|分钟)`, "y");
+const NO_CLOCK =
+  /\s*(?:制|[¥￥$€£]|(?:\d+(?:\.\d+)?\s*[百千万亿]*|[零〇一二两三四五六七八九十百千万亿几多半]+)\s*(?:[港美欧日韩澳加新台]?元|[港台]币|人民币|英镑|块|圆|公里|千米|km|米|里|度|页|字|人|次|单|件|题|步|转|圈|(?![\p{L}\d.])))/iuy;
 // 每天 after the days of the week it is on, each week's then with no 每 before them: 周一到周五每天, 工作日每晚, 每周六周日每天.
 const ZH_DAILY = /\s*(?:[,，]\s*)?每(?:([早晚])上?(?![期宴])|[天日]都?)(?!的)/y;
 const ZH_DAYS_EACH = /(?:周|星期|礼拜)(末)?/y;
@@ -227,9 +233,10 @@ const ZH_NTH = new RegExp(`\\s*(?:的\\s*)?(?:第([一二三四1-4])|(最后一)
 const EN_ALSO = "(?:\\s*,\\s*(?:and\\s+)?|\\s*[/&]\\s*|\\s+and\\s+)(?:on\\s+)?";
 const EN_WEEKDAYS = `((?:${EN_WEEK_NAMES})s?(?:${EN_ALSO}(?:${EN_WEEK_NAMES})s?)*)(?:(?:\\s*[-–—]\\s*|\\s+(?:to|through|thru)\\s+)(${EN_WEEK_NAMES})s?)?`;
 const EN_EVERY = new RegExp(
-  `every\\s+(?:(day|morning|afternoon|evening|night)|(weekday|weekend)|(?:(\\d{1,3}|other|two|three|four|five|six)\\s+)?(day|week|month|quarter|year)s?|${EN_WEEKDAYS})(?:s(?![a-z]))?`,
+  `every\\s+(?:(day|morning|afternoon|evening|night)|(weekday|weekend)|(?:(\\d{1,3}|other|two|three|four|five|six)\\s+)?(day|week|month|quarter|year|hour|minute|min)s?|${EN_WEEKDAYS})(?:s(?![a-z]))?`,
   "iy",
 );
+const EN_HALF_HOUR = /every\s+half(?:\s+an|-)?\s*hour/iy;
 // So many of a unit, once: 每两周一次, which is no Monday.
 const ONCE = /\s*[一1]\s*次/y;
 const EN_ON_WEEKDAYS = new RegExp(`\\s+(?:on|from)\\s+${EN_WEEKDAYS}(?![a-z])`, "iy");
@@ -777,11 +784,24 @@ function oftenAt(text: string, i: number, today: string): Often | null {
     const once = at(ONCE, text, to);
     return n < 1 || n > 365 ? null : { repeat: { ...EVERY_DAY, every: n, unit }, first: today, to: once?.[1] ?? to, period, loose: !once };
   };
+  // From when it is done, as it only can.
+  const byClock = (minutes: number, to: number): Often | null => {
+    const o = minutes < 10 ? null : minutes % 60 ? every(minutes, "minute", to) : every(minutes / 60, "hour", to);
+    return o && { ...o, repeat: { ...o.repeat, from: "done" } };
+  };
   const named = at(ZH_DAYS_EACH, text, i);
   const own = named && (named[0][1] ? { days: WEEKEND, to: named[1] } : weekdaysAt(text, named[1]));
   if (own && own.days.length > 1) {
     const o = eachOf(text, weekly(today, 1, own.days, own.to));
     return o.to > own.to ? o : null;
+  }
+  const clock = at(ZH_CLOCK, text, i);
+  if (clock) {
+    const [[, number, half, hours], to] = clock;
+    if (half && !hours) return null;
+    if (!at(ONCE, text, to) && at(NO_CLOCK, text, to) && !timesAt(text, at(JOIN, text, to)![1], false)) return null;
+    const n = number ? num(number) : half ? 0 : 1;
+    return byClock(hours ? n * 60 + (half ? 30 : 0) : n, to);
   }
   const zh = at(ZH_EVERY, text, i);
   if (zh) {
@@ -828,6 +848,8 @@ function oftenAt(text: string, i: number, today: string): Often | null {
   }
   const days = at(EN_DAYS_EVERY, text, i);
   if (days && apart(nextChar(text, days[1]))) return monthly(today, 1, days[0][1] ? [31] : days[0][2].match(/\d+/g)!.map(Number), days[1]);
+  const half = at(EN_HALF_HOUR, text, i);
+  if (half && apart(nextChar(text, half[1]))) return byClock(30, half[1]);
   const en = at(EN_EVERY, text, i);
   if (!en || !apart(nextChar(text, en[1]))) return null;
   const [[, part, some, number, unit, names, until], to] = en;
@@ -839,6 +861,7 @@ function oftenAt(text: string, i: number, today: string): Often | null {
   }
   const n = !number ? 1 : /other/i.test(number) ? 2 : /^\d/.test(number) ? Number(number) : EN_NUMS.indexOf(number.toLowerCase());
   const u = unit.toLowerCase();
+  if (u === "hour" || u.startsWith("min")) return byClock(n * (u === "hour" ? 60 : 1), to);
   const onMonth = u === "month" && at(EN_ON_DAYS, text, to);
   if (onMonth) return n < 1 ? null : monthly(today, n, onMonth[0][1].match(/\d+/g)!.map(Number), onMonth[1]);
   const onWeek = u === "week" && at(EN_ON_WEEKDAYS, text, to);
@@ -853,7 +876,7 @@ function oftenAt(text: string, i: number, today: string): Often | null {
  * days, or so many of a unit, after it too, as 每周 is but not the one of 每周例会. */
 function meant(text: string, i: number, o: Often): boolean {
   const after = nextChar(text, o.to);
-  const numbered = o.repeat.unit === "day" ? text[i + 1] !== "日" : /[\d两二三四五六七八九十]/.test(text.slice(i, o.to)) || /^e/i.test(text.slice(i));
+  const numbered = o.repeat.unit === "day" ? text[i + 1] !== "日" : (minutesApart(o.repeat) === null ? /[\d两二三四五六七八九十]/ : /[\d一两二三四五六七八九十半]/).test(text.slice(i, o.to)) || /^e/i.test(text.slice(i));
   return (apart(prevChar(text, i)) || after === undefined) && (numbered || apart(after));
 }
 
@@ -937,9 +960,20 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const late = !!t && !!said && !repeat?.days && (passed ? t.late || (said.today && t.period === "small") : t.late && said.date > today);
     const date = said ? plus(said.date, late ? 1 : 0) : t && (passed ? plus(today, 1) : today);
     if (!date) continue;
-    // The first time gone by today, the next.
+    // The first time gone by today, the next; by the clock, with that gone or none said, so long from now, or from another day on at the
+    // time it is now.
     const falls = isoDate(date);
-    const due = repeat && passed && falls === now.today ? nextDue(repeat, falls, falls)! : falls;
+    const minutes = repeat ? minutesApart(repeat) : null;
+    const due =
+      minutes === null
+        ? { date: repeat && passed && falls === now.today ? nextDue(repeat, falls, falls)! : falls, time }
+        : falls === now.today && (!time || passed)
+          ? now.time && momentAfter(falls, now.time, minutes)
+          : { date: falls, time: time ?? now.time };
+    if (!due) continue;
+    // Its span as long before it, should it be due another time than is written: within that day, or none.
+    const early = t?.starts !== undefined && due.time !== time ? minutesOf(due.time!) - (minutesOf(time!) - minutesOf(t.starts)) : null;
+    const begun = early === null ? t?.starts : early >= 0 ? clockAt(early) : undefined;
     // In English with the word that leads to it, unless that is part of a tag or a folder.
     const lead = /[a-z\d]/i.test(text[i]) && LEAD.exec(text.slice(Math.max(0, i - 12), i));
     let begins = lead && !taken.some((s) => i - lead[1].length < s.to && s.from < i) ? i - lead[1].length : i;
@@ -949,7 +983,7 @@ export function findDue(text: string, now: Now, weekStart: WeekStart, plain: rea
     const starts = SINCE_LEAD.exec(text.slice(Math.max(0, i - 14), i));
     const start = at(ZH_SINCE, text, to)!;
     if (starts && (start[0][1] || (since && often))) [begins, to] = [i - starts[1].length, start[0][1] ? start[1] : to];
-    const w: Written = { from: begins, to, date: due, ...(time && { time }), ...(t?.starts && { starts: t.starts }), ...(repeat && { repeat }), ...(said?.tomorrow && !late && { tomorrow: true }) };
+    const w: Written = { from: begins, to, date: due.date, ...(due.time && { time: due.time }), ...(begun && { starts: begun }), ...(repeat && { repeat }), ...(said?.tomorrow && !late && { tomorrow: true }) };
     if (taken.some((s) => w.from < s.to && s.from < w.to)) continue;
     if (!plain.includes(text.slice(w.from, w.to))) {
       if (often?.loose && !t) loose ??= w;

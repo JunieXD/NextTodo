@@ -81,7 +81,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         let mut was =
             Task { done_at: Some(cx.now), dropped: false, start: None, start_time: None, start_reminders: Vec::new(), ..t.clone() };
         match &mut was.due {
-            Some(due) => due.moved_on(r.due.clone()),
+            Some(due) => *due = due.recorded(r.due.clone()),
             none => *none = Some(Due { date: r.due.clone(), at: None, remind_on: Vec::new(), repeat: None, from: None }),
         }
         was

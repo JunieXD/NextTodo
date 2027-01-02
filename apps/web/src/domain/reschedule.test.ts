@@ -70,6 +70,11 @@ test("a span follows the due date's time", () => {
   expect(moved(night, "2026-12-11", null)).toMatchObject({ due: { date: "2026-12-11", from: { date: "2026-12-10" } } });
 });
 
+test("one repeating by the clock keeps its time on a day alone, having nothing else to go on from", () => {
+  const due = { date: "2026-12-10", time: "14:00", repeat: { every: 4, unit: "hour", from: "done" } } as const;
+  expect(moved(task({ due }), "2026-12-12", null)).toEqual({ op: "task.update", id: ID, due: { ...due, date: "2026-12-12" } });
+});
+
 test("the reminder card moves the time it reminded of, not the next one, should that one be done meanwhile", () => {
   const t = task({ due: { date: "2026-12-17", repeat: { every: 1, unit: "week", from: "due" } }, completions: { count: 3, last: "2026-12-10" } });
   const board = boardOf(t);

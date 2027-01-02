@@ -42,6 +42,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 use crate::error::ApiError;
+use crate::reminders::now_in;
 use crate::{log, store};
 
 use done::{Seen, Side};
@@ -186,6 +187,16 @@ pub fn run_then(c: &Connection, actor: &Actor, ops: &[Op], jobs: Vec<JobStep>, n
     run_with(c, actor, Vec::new(), ops, jobs, now, local)
 }
 
+/// `local` with its time of day: an app of before 1.11 doesn't say it on its widgets and notifications, and it is taken as it is in `user`'s
+/// zone, should it be that day there (docs/design/repeat.md#重复).
+fn timed(c: &Connection, user: &str, now: i64, local: &Now) -> Result<Now, ApiError> {
+    if local.time.is_some() {
+        return Ok(local.clone());
+    }
+    let here = now_in(store::prefs(c, user)?.zone(), now).filter(|here| here.today == local.today);
+    Ok(here.unwrap_or_else(|| local.clone()))
+}
+
 /// Takes `first`, runs `ops`, then takes `jobs`, in one change.
 fn run_with(
     c: &Connection,
@@ -199,6 +210,7 @@ fn run_with(
     if ops.len() > MAX_OPS {
         return Err(ApiError::invalid(tr!("每次最多 {{max}} 个操作，本次有 {{count}} 个", count = ops.len(), max = MAX_OPS), None));
     }
+    let local = &timed(c, actor.user, now, local)?;
     let mut cx = Cx::new(c, actor, now);
     for op in ops {
         // Moved ones too, whether or not they move: those that don't leave a key unused.
@@ -467,7 +479,7 @@ impl<'a> Cx<'a> {
             Op::FolderUpdate(op) => self.folder_update(op),
             Op::FolderDelete { id } => self.folder_delete(*id),
             Op::TaskCreate(op) => self.task_create(op),
-            Op::TaskUpdate(op) => self.task_update(op),
+            Op::TaskUpdate(op) => self.task_update(op, local),
             Op::TaskDrop { id } => self.task_drop(*id),
             Op::TaskDelete { id } => self.task_delete(*id),
             Op::CompletionUpdate { task_id, due, again, done } => self.completion_update(*task_id, due, *again, done, local),

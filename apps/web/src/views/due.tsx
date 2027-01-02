@@ -6,7 +6,7 @@ import { type ReactNode, useState } from "react";
 import type { Repeat } from "../api/types/Repeat";
 import type { TaskFields } from "../domain/apply";
 import { same } from "../domain/data";
-import { formatDue, isoDate, startLabel, upperFirst } from "../domain/dates";
+import { formatDue, isoDate, momentOf, startLabel, upperFirst } from "../domain/dates";
 import {
   type DatesDraft,
   type DatesTab,
@@ -31,6 +31,7 @@ import {
   withFrom,
   withFromThatDay,
   withReminders,
+  withRepeat,
   withStart,
   without,
 } from "../domain/dates-draft";
@@ -255,7 +256,7 @@ function DuePane({ d, t, now, reminders, change, pickTime, prereqs, endedAs, onS
         {due.on && !due.after && due.time && <FromRow d={d} t={t} now={now} elsewhere={from.on ? from.days > 0 : due.time === "00:00"} onChange={(to) => change((d) => withFromThatDay(d, to))} onFrom={onFrom} />}
         {reminders}
         {due.on && !due.after && (
-          <RepeatRows draft={d.repeat} rule={rule} was={t.due?.repeat} endedAs={endedAs} onChange={(f) => change((d) => ({ ...d, repeat: f(d.repeat) }))} />
+          <RepeatRows draft={d.repeat} rule={rule} was={t.due?.repeat} endedAs={endedAs} onChange={(f) => change((d) => withRepeat(d, f(d.repeat), momentOf(now)))} />
         )}
       </div>
     </>

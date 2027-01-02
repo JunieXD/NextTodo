@@ -4,8 +4,8 @@ import { Ban, Pause, SkipForward } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
-import { day, isoDate, monthDay, startLabel, upperFirst } from "../domain/dates";
-import { skipTo, skippable } from "../domain/repeat";
+import { day, formatDue, momentOf, monthDay, startLabel, upperFirst } from "../domain/dates";
+import { byClock, skipTo } from "../domain/repeat";
 import { tr } from "../i18n";
 import { useView } from "../session";
 import { Hourglass, Inbound } from "../ui/icons";
@@ -24,16 +24,16 @@ export const canWait = (board: Board, t: Task) => t.done_at === null && board.ed
  * dialogs it opens. */
 export function useNotNow(t: Task, now: Date, actions: RowActions, remind: MenuItem[]): { items: MenuItem[] | null; dialogs: ReactNode } {
   const { board } = useView();
-  const today = isoDate(now);
+  const at = momentOf(now);
+  const today = at.date;
   const days = useDays(today, (date) => actions.reschedule(t, date), t.due?.date);
   const [asking, setAsking] = useState<"start" | "pred" | null>(null);
   const close = () => setAsking(null);
   // Out of the folder tree, as a plugin's folder may be, there are none to pick from.
   const links = board.shows(t.folder_id, "tree");
+  const next = t.due && t.done_at === null && !t.paused ? skipTo(t.due, at) : null;
   const others: MenuItem[] = [
-    ...(!t.paused && skippable(t, today)
-      ? [{ icon: SkipForward, label: tr("跳过这一次"), hint: tr("下次 {{date}}", { date: monthDay(day(skipTo(t.due!, today)!)) }), onSelect: () => actions.skip(t) }]
-      : []),
+    ...(next ? [{ icon: SkipForward, label: tr("跳过这一次"), hint: tr("下次 {{date}}", { date: byClock(next) ? formatDue(next, now) : monthDay(day(next.date)) }), onSelect: () => actions.skip(t) }] : []),
     // No day is left before it is due today or was: moving that is what puts it off (docs/design/dates.md#可做时间).
     ...(t.due && t.due.date <= today
       ? []

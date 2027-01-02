@@ -21,7 +21,7 @@ import { dueAfter } from "./apply/check";
 import { same } from "./data";
 import { newKeys } from "./keys";
 import { Board } from "./board";
-import { dueAfterLabel, formatDue, formatMoment, formatSpan, fromRemindLabel, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
+import { dueAfterLabel, formatDue, formatMoment, formatSpan, fromRemindLabel, isoDate, momentOf, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange, sortOp } from "./reorder";
 import { daysBefore, lastTime, occurrence, repeatText, sameRule, usual } from "./repeat";
 import { tr } from "../i18n";
@@ -266,7 +266,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   // A repeating one done that time since, or due another, would be done the next.
   if (!(done && !sameTime(t, s.was.occurrence)) && ((done !== undefined && done !== (t.done_at !== null)) || (done_at !== undefined && done_at !== t.done_at))) {
     const due = s.due === undefined ? t.due : s.due;
-    const moves = due?.repeat && !lastTime(due, date ?? isoDate(now));
+    const moves = due?.repeat && !lastTime(due, { ...momentOf(now), ...(date && { date }) });
     const at = date && formatDue({ date }, now);
     const action = s.done === false ? tr("重新打开") : t.done_at !== null ? tr("修改完成时间") : moves ? tr("标为完成，截止时间顺延到下一次") : tr("标为完成");
     const text = at ? tr("{{action}}（{{at}}）", { action, at }) : action;

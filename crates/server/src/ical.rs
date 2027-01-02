@@ -154,10 +154,13 @@ fn event(out: &mut String, b: &Board, zone: Option<&Local>, task: &Task, date: &
     };
     // A record of a task whose due date was cleared since keeps the day alone. The span moved with this
     // time's due date, as completing moves it.
-    let due = task.due.as_ref();
-    let from = due.and_then(|d| d.from.as_ref().map(|f| (f.date.shifted(&d.date, date), f.time())));
+    let due = match when {
+        When::Ended(Some(_)) => task.due.as_ref().map(|d| d.recorded(date.clone())),
+        _ => task.due.clone(),
+    };
+    let from = due.as_ref().and_then(|d| d.from.as_ref().map(|f| (f.date.shifted(&d.date, date), f.time())));
     // How long each is said, as some calendars add an hour to what says nothing.
-    match (due.and_then(Due::time), from) {
+    match (due.as_ref().and_then(Due::time), from) {
         (Some(at), Some((start, Some(time)))) => {
             let end = moment(date, at);
             // A start in the hour the clocks skip is as long after it, maybe past the end.

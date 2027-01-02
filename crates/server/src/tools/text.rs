@@ -562,9 +562,12 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
         }
         (12, Period::Month(None)) => tr!("每年"),
         (n, Period::Month(None)) if n % 12 == 0 => tr!("每 {{count}} 年", count = n / 12),
+        (1, Period::Hour) => tr!("每小时"),
         (1, Period::Day) => tr!("每天"),
         (1, Period::Week(None)) => tr!("每周"),
         (1, Period::Month(None)) => tr!("每月"),
+        (n, Period::Minute) => tr!("每 {{count}} 分钟", count = n),
+        (n, Period::Hour) => tr!("每 {{count}} 小时", count = n),
         (n, Period::Day) => tr!("每 {{count}} 天", count = n),
         (n, Period::Week(None)) => tr!("每 {{count}} 周", count = n),
         (n, Period::Month(None)) => tr!("每 {{count}} 个月", count = n),
@@ -578,6 +581,7 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
     };
     let every = match r.from {
         RepeatFrom::Due => every,
+        RepeatFrom::Done if r.minutes().is_some() => tr!("{{repeat}}，从完成那时算", repeat = every),
         RepeatFrom::Done => tr!("{{repeat}}，从完成那天算", repeat = every),
     };
     match &r.until {

@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
-import { deadline, dueIn, dueKind, formatSpan, isoDate } from "../domain/dates";
+import { deadline, dueIn, dueKind, formatSpan, isoDate, momentOf } from "../domain/dates";
 import { firstWords } from "../domain/reminders";
 import { skippable } from "../domain/repeat";
 import { inPanel, widgetLabel } from "../desktop";
@@ -179,7 +179,7 @@ function Ways({ task: t, round, now, onLater }: { task: Task; round: Round; now:
   const gone = time !== undefined && deadline({ date: today, time }) <= now;
   const { items, dialog } = useDays(today, (date) => actions.reschedule(t, date, date === today && gone && !repeat && !from ? null : undefined), t.due!.date);
   const [first, ...others] = items;
-  const skips = skippable(t, today);
+  const skips = skippable(t, momentOf(now));
   const days = round === "today" ? others : [gone ? { ...first, hint: repeat || from ? tr("{{time}} 已过", { time }) : tr("不设时间"), disabled: !!(repeat || from) } : first, ...others];
   return (
     <>

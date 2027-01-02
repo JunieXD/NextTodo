@@ -60,6 +60,7 @@ struct Batch {
     id: String,
     ops: Vec<Value>,
     today: Option<String>,
+    time: Option<String>,
     /// Whether the plugin makes it, as all changes are when the case says so.
     #[serde(default)]
     by_plugin: bool,
@@ -147,18 +148,20 @@ impl World {
     }
 
     async fn mutate(&mut self, by: &str, ops: &[Value], today: Option<&str>) -> (StatusCode, Value) {
-        self.submit(by, id(), ops, today).await
+        self.submit(by, id(), ops, today, None).await
     }
 
-    async fn submit(&mut self, by: &str, mutation: String, ops: &[Value], today: Option<&str>) -> (StatusCode, Value) {
+    async fn submit(&mut self, by: &str, mutation: String, ops: &[Value], today: Option<&str>, time: Option<&str>) -> (StatusCode, Value) {
         let ops: Vec<Value> = ops.iter().map(|op| self.op(op)).collect();
         // What is saved back is uploaded first.
         for op in ops.iter().filter(|op| op["op"] == "attachment.save") {
             assert_eq!(self.t.upload(&self.secrets[by], op["file"].as_str().unwrap(), "text/plain", b"1").await.status, StatusCode::OK);
         }
         let mut m = json!({ "id": mutation, "ops": ops });
-        if let Some(today) = today {
-            m["today"] = today.into();
+        for (at, given) in [("today", today), ("time", time)] {
+            if let Some(given) = given {
+                m[at] = given.into();
+            }
         }
         if self.other {
             m["plugin"] = "file/forest".into();
@@ -511,7 +514,7 @@ async fn goes_as_it_says(c: Case) {
     for batch in c.prior {
         w.plugin = c.by_plugin || batch.by_plugin;
         let mutation = w.id(&batch.id);
-        let (status, body) = w.submit(&me, mutation, &batch.ops, batch.today.as_deref()).await;
+        let (status, body) = w.submit(&me, mutation, &batch.ops, batch.today.as_deref(), batch.time.as_deref()).await;
         assert_eq!(status, StatusCode::OK, "{name}, {id}: {body}", name = c.name, id = batch.id);
     }
     w.plugin = c.by_plugin;

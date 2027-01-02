@@ -487,10 +487,10 @@ pub struct AddArgs {
     #[arg(
         long,
         value_name = tr!("间隔"),
-        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，可在冒号后写日期（1–30，初一到三十），不写的按截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；须有截止时间")
+        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，4h 每 4 小时、90min 每 90 分钟（至少 10 分钟，从完成那时算起，没写几点的第一次是现在起隔一次），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，可在冒号后写日期（1–30，初一到三十），不写的按截止日期的农历日期：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；每几小时、几分钟以外的须有截止时间")
     )]
     pub repeat: Option<String>,
-    #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天"))]
+    #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天；每几小时、几分钟的总是从完成那时算，不用写"))]
     pub repeat_from: Option<String>,
     #[arg(
         long,
@@ -568,10 +568,10 @@ pub struct EditArgs {
         long,
         value_name = tr!("间隔"),
         conflicts_with = "no_repeat",
-        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，不写日期的按截止日期的农历日期，1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五")
+        help = tr!("重复：1d 每天、2w 每两周、3m 每三个月、1y 每年，4h 每 4 小时、90min 每 90 分钟（至少 10 分钟，从完成那时算起，没写几点的第一次是现在起隔一次），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五，2w:1,3/2,4 本周一三、下周二四（每 2–4 周、每一周不同的用 / 隔开），按周的加 -holidays 按调休（放假当周末、补班当工作日），workdays 每个法定工作日（1w:1,2,3,4,5-holidays），sixdays 单休、restdays 休息日、bigweek 或 smallweek 大小周（本周是大周或小周），2on2off 做二休二、4d:1,3 每 4 天的第 1、3 天（轮班，从截止那天算，@日期 另定一轮的第一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天，1m:-1fr 每月最后一个周五、1m:1tu,3tu 每月第一、三个周二（1–4 或最后一个 -1，周几 mo tu we th fr sa su）；按农历的在单位前加 l，不写日期的按截止日期的农历日期，1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五")
     )]
     pub repeat: Option<String>,
-    #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天"))]
+    #[arg(long, requires = "repeat", value_parser = ["due", "done"], help = tr!("下一次从哪天算：due 按截止日期（默认），done 从完成那天；每几小时、几分钟的总是从完成那时算，不用写"))]
     pub repeat_from: Option<String>,
     #[arg(
         long,

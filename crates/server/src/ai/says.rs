@@ -17,7 +17,7 @@ pub(super) const WEEKDAYS: [&str; 7] = ["一", "二", "三", "四", "五", "六"
 
 /// What a text may say of a task, and the words for it: broad, as it is taken not to say what none of them is in. Besides these,
 /// what is said in numbers (`Says::of`).
-const WORDS: [(&str, &[&str]); 23] = [
+const WORDS: [(&str, &[&str]); 24] = [
     (
         "time",
         &[
@@ -90,8 +90,9 @@ const WORDS: [(&str, &[&str]); 23] = [
             "按年",
         ],
     ),
-    // What of a repeat: the nth of some day in a month, days off, a big and a small week in turn, one day off a week, a shift,
+    // What of a repeat: so many hours or minutes apart, the nth of some day in a month, days off, a big and a small week in turn, one day off a week, a shift,
     // weeks in turn, past midnight, when it begins.
+    ("hours", &["小时", "钟头", "分钟"]),
     ("nth", &["第", "最后"]),
     ("holidays", &["放假", "节假", "假日", "法定", "调休", "补班"]),
     ("weeks", &["大小周", "大周", "小周", "单双休"]),
@@ -552,6 +553,7 @@ mod tests {
             ("start", &["下周一起才能报名", "等开营再说"], &["周六买菜", "周五前交报告"]),
             ("remind", &["周三交报告，前一天提醒我", "记得带伞"], &["周三交报告"]),
             ("repeat", &["每周五交周报", "周一三五健身", "周一到周五打卡", "做二休二", "工作日写日报"], &["周五交周报", "平时少吃甜的"]),
+            ("hours", &["药每 8 个小时吃一次", "隔 90 分钟走走"], &["每天背单词"]),
             (
                 "until",
                 &[

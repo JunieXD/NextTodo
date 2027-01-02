@@ -50,7 +50,7 @@ pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
         return Err(ApiError::invalid(message, Some("due".into())));
     }
     if let Some(d) = &t.due
-        && let Some(m) = d.repeat.as_ref().and_then(|r| r.misfit(&d.date))
+        && let Some(m) = d.repeat.as_ref().and_then(|r| r.misfit(&d.date, d.time()))
     {
         return Err(ApiError::invalid(tr!("“{{title}}”：{{problem}}", title = t.title.as_str(), problem = m), Some("due".into())));
     }

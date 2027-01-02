@@ -524,7 +524,7 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
             return done()
         }
         let task = Reminders.task(of: request.content)
-        let change = { (send: @escaping () -> Void) -> Void in
+        let change = { (send: @escaping (Date) -> Void) -> Void in
             Task {
                 await Changes.make(send)
                 DispatchQueue.main.async { done() }
@@ -532,18 +532,18 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
         }
         switch response.actionIdentifier {
         case "done":
-            change {
+            change { at in
                 let occurrence = Reminders.occurrence(of: request.content)
                 // Nothing, should that time be done already, from another of its reminders still shown say: a repeating task would
                 // move on twice.
                 guard Reminders.queue.sync(execute: { Reminders.listed(task: task, occurrence: occurrence) }) else { return }
-                Changes.complete(task: task, title: request.content.title, occurrence: occurrence)
+                Changes.complete(task: task, title: request.content.title, occurrence: occurrence, at: at)
             }
         case let action where action.hasPrefix("snooze-"):
             Reminders.queue.async {
                 let until = Reminders.until(action.dropFirst("snooze-".count))
                 Reminders.snooze(content: request.content, until: until)
-                change { Changes.snooze(task: task, title: request.content.title, at: Reminders.at(of: request.content), until: until) }
+                change { _ in Changes.snooze(task: task, title: request.content.title, at: Reminders.at(of: request.content), until: until) }
             }
         case UNNotificationDefaultActionIdentifier:
             Opening.open(URL(string: "nexttodo://task/\(task)")!)

@@ -27,13 +27,14 @@ enum Changes {
         let until: Int64
     }
 
-    /// A change kept to send: `task` done on `today`, the user's day there, its time `occurrence` should
-    /// it repeat (none in one kept by an earlier version); or its reminder put off, `handle`. `what` names it
+    /// A change kept to send: `task` done on `today` at `time`, as it was there then (no time in one kept by an app of before
+    /// 1.11), its time `occurrence` should it repeat (none in one kept by an earlier version); or its reminder put off, `handle`. `what` names it
     /// for the user, as in `完成“交房租”`, and `user` is who was signed in, once the page has said.
     private struct Change: Codable {
         let id: String
         let task: String
         let today: String?
+        let time: String?
         let occurrence: Occurrence?
         let handle: Handle?
         let what: String
@@ -41,12 +42,15 @@ enum Changes {
 
         /// As the server and the page take it: should the list it was done from be behind, that time
         /// done already, the server does not do the next (docs/api.md#改动).
-        var ops: [[String: Any]] {
-            if let handle { return [["op": "reminder.handle", "task": task, "at": handle.at, "until": handle.until]] }
+        var mutation: [String: Any] {
+            if let handle { return ["id": id, "ops": [["op": "reminder.handle", "task": task, "at": handle.at, "until": handle.until]]] }
             var op: [String: Any] = ["op": "task.update", "id": task, "done": true]
             op["today"] = today
             op["occurrence"] = occurrence?.json
-            return [op]
+            var change: [String: Any] = ["id": id, "ops": [op]]
+            change["today"] = today
+            change["time"] = time
+            return change
         }
     }
 
@@ -68,17 +72,18 @@ enum Changes {
 
     private static var user: String? { UserDefaults.standard.string(forKey: USER) }
 
-    /// Does `work`, which makes a change, on `queue`, and has the widgets show what came of it: in local mode with the server to answer
+    /// Does `work`, which makes a change, on `queue`, told when it was asked for, and has the widgets show what came of it: in local mode with the server to answer
     /// it, started, or started again where it was should the system have taken its port while the app was suspended. Should it not be,
     /// the change is kept for later.
-    static func make(_ work: @escaping () -> Void) async {
+    static func make(_ work: @escaping (_ at: Date) -> Void) async {
+        let at = Date()
         await withCheckedContinuation { done in
             Local.queue.async {
                 if Local.on {
                     if Local.running { _ = Local.resume() } else { _ = try? Local.open() }
                 }
                 queue.async {
-                    work()
+                    work(at)
                     done.resume()
                 }
             }
@@ -86,15 +91,16 @@ enum Changes {
         await Widgets.refresh()
     }
 
-    /// Marks `task`, titled `title`, done from here, at its time `occurrence` should it repeat; a
-    /// repeating one moves on from today here. Done or kept, its reminders go, and the widgets are without it; turned
+    /// Marks `task`, titled `title`, done from here `at` then, at its time `occurrence` should it repeat; a
+    /// repeating one moves on from there. Done or kept, its reminders go, and the widgets are without it; turned
     /// down, a notification says why.
-    static func complete(task: String, title: String, occurrence: Occurrence?) {
+    static func complete(task: String, title: String, occurrence: Occurrence?, at: Date) {
         dispatchPrecondition(condition: .onQueue(queue))
-        let day = DateFormatter()
-        day.locale = Locale(identifier: "en_US_POSIX")
-        day.dateFormat = "yyyy-MM-dd"
-        let change = Change(id: Server.uuid7(), task: task, today: day.string(from: Date()), occurrence: occurrence, handle: nil, what: tr("completing", title), user: user)
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm"
+        let now = format.string(from: at).split(separator: " ").map(String.init)
+        let change = Change(id: Server.uuid7(), task: task, today: now[0], time: now[1], occurrence: occurrence, handle: nil, what: tr("completing", title), user: user)
         kept.append(change)
         // Once kept, before it may be sent: a list handed over behind it leaves that time out.
         Reminders.queue.sync { Reminders.completing(id: change.id, task: task, occurrence: occurrence) }
@@ -109,7 +115,7 @@ enum Changes {
     static func snooze(task: String, title: String, at: Int64, until: Int64) {
         dispatchPrecondition(condition: .onQueue(queue))
         // Its `what` is never told: turned down, it goes untold.
-        let change = Change(id: Server.uuid7(), task: task, today: nil, occurrence: nil, handle: Handle(at: at, until: until), what: title, user: user)
+        let change = Change(id: Server.uuid7(), task: task, today: nil, time: nil, occurrence: nil, handle: Handle(at: at, until: until), what: title, user: user)
         kept.append(change)
         Reminders.queue.sync { Reminders.snoozing(id: change.id, task: task) }
         send()
@@ -127,7 +133,7 @@ enum Changes {
         for change in kept {
             let id = change.id
             do {
-                let seq = try Server.mutate(url: url, token: token, id: id, ops: change.ops)
+                let seq = try Server.mutate(url: url, token: token, change.mutation)
                 Reminders.queue.sync { Reminders.sent(id: id, seq: seq) }
                 if change.handle == nil { Widgets.queue.sync { Widgets.mark(change.task, change.occurrence, doneBy: seq) } }
                 kept.removeAll { $0.id == id }
@@ -179,8 +185,7 @@ enum Changes {
         }
         kept = theirs
         UserDefaults.standard.set(user, forKey: USER)
-        let changes: [[String: Any]] = theirs.map { ["id": $0.id, "ops": $0.ops] }
-        return String(data: try! JSONSerialization.data(withJSONObject: changes), encoding: .utf8)!
+        return String(data: try! JSONSerialization.data(withJSONObject: theirs.map(\.mutation)), encoding: .utf8)!
     }
 
     /// The server has answered the changes `ids` that the page had taken over, which it knows the outcome of: they are not to be sent

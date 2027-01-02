@@ -642,6 +642,104 @@ async fn done_moves_a_repeating_task_on_by_the_day_on_the_device() {
 }
 
 #[tokio::test]
+async fn a_task_repeating_by_the_clock_moves_on_from_the_time_it_is_done() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let task = id();
+    let due = json!({ "date": "2026-11-20", "time": "10:00", "reminders": [{ "before": 0 }], "repeat": { "every": 4, "unit": "hour", "from": "done" } });
+    t.mutate(&s, json!([{ "op": "task.create", "id": task, "title": "收菜", "start": "2026-11-20", "start_time": "09:30", "due": due }]))
+        .await;
+    let times = |v: &Value| json!([v["due"]["date"], v["due"]["time"], v["start"], v["start_time"]]);
+    let mutate = async |at: Value, ops: Value| {
+        let mut body = json!({ "id": id(), "ops": ops });
+        body.as_object_mut().unwrap().extend(at.as_object().unwrap().clone());
+        t.call("POST", "/mutations", Some(&s), Some(body)).await
+    };
+    let done = json!([{ "op": "task.update", "id": task, "done": true, "today": "2026-11-20" }]);
+    let r = mutate(json!({ "today": "2026-11-20", "time": "21:10" }), done.clone()).await;
+    let after = &r.body["effects"][0]["after"];
+    assert_eq!(
+        (times(after), &after["due"]["reminders"]),
+        (json!(["2026-11-21", "01:10", "2026-11-21", "00:40"]), &due["reminders"]),
+        "{}",
+        r.body
+    );
+
+    // Its record keeps the day alone: changed, the task is due as it was.
+    let r = mutate(
+        json!({ "today": "2026-11-20", "time": "21:30" }),
+        json!([{ "op": "completion.update", "task_id": task, "due": "2026-11-20", "again": 0, "done": "2026-11-19" }]),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(times(&t.snapshot(&s).await["tasks"][0]), json!(["2026-11-21", "01:10", "2026-11-21", "00:40"]));
+
+    // An app's widget of before says only the day: it is the time in the account's zone, 20:26 by the clock here; of another day, when it
+    // was due.
+    t.mutate(&s, json!([{ "op": "prefs.set", "time_zone": "Asia/Shanghai" }])).await;
+    for (today, next) in
+        [("2025-11-01", ["2025-11-02", "00:26", "2025-11-01", "23:56"]), ("2025-11-03", ["2025-11-03", "04:26", "2025-11-03", "03:56"])]
+    {
+        let r = t.mutate(&s, json!([{ "op": "task.update", "id": task, "done": true, "today": today }])).await;
+        assert_eq!(times(&r.body["effects"][0]["after"]), json!(next), "{}", r.body);
+    }
+    // And so what waits for it has its days to go from there.
+    let (feed, clean) = (id(), id());
+    let soon = json!({ "date": "2025-11-01", "time": "20:00", "repeat": { "every": 4, "unit": "hour", "from": "done" } });
+    t.mutate(
+        &s,
+        json!([
+            { "op": "task.create", "id": feed, "title": "喂鱼", "due": soon },
+            { "op": "task.create", "id": clean, "title": "换水", "due_after": { "days": 1 } },
+            { "op": "dep.add", "before": feed, "after": clean },
+        ]),
+    )
+    .await;
+    t.mutate(&s, json!([{ "op": "task.update", "id": feed, "done": true, "today": "2025-11-01" }])).await;
+    let task_of = async |id: &str| t.snapshot(&s).await["tasks"].as_array().unwrap().iter().find(|t| t["id"] == *id).unwrap().clone();
+    let cleaned = task_of(&clean).await;
+    assert_eq!((&cleaned["unlocked_on"], &cleaned["due"]["date"]), (&json!("2025-11-01"), &json!("2025-11-02")), "{cleaned}");
+
+    // Skipped, it may be due later the same day: what was asked for the time before counts no more.
+    let handled = async || t.snapshot(&s).await["reminder_handles"].as_array().unwrap().len();
+    t.mutate(&s, json!([{ "op": "reminder.handle", "task": feed, "at": 1, "until": 2, "asked": true }])).await;
+    assert_eq!(handled().await, 1);
+    let mut later = task_of(&feed).await["due"].clone();
+    later["time"] = json!("04:30");
+    t.mutate(&s, json!([{ "op": "task.update", "id": feed, "due": later }])).await;
+    assert_eq!(handled().await, 0);
+    // Done from a reminder of before it was skipped, on another day too, it was done just now; not once it was done since.
+    let from_before = json!([{ "op": "task.update", "id": feed, "done": true, "today": "2025-11-01", "occurrence": { "due": "2025-11-01", "completions": 1 } }]);
+    for count in [2, 2] {
+        t.mutate(&s, from_before.clone()).await;
+        let fed = task_of(&feed).await;
+        assert_eq!((&fed["completions"]["count"], &fed["due"]["time"]), (&json!(count), &json!("00:26")), "{fed}");
+    }
+
+    for (wrong, why) in [
+        (
+            json!({ "date": "2026-11-20", "repeat": { "every": 4, "unit": "hour", "from": "done" } }),
+            "每隔几小时、几分钟的重复需要具体的截止时间",
+        ),
+        (
+            json!({ "date": "2026-11-20", "time": "10:00", "repeat": { "every": 4, "unit": "hour", "from": "due" } }),
+            "每隔几小时、几分钟的重复只能从完成时算起",
+        ),
+        (
+            json!({ "date": "2026-11-20", "time": "10:00", "repeat": { "every": 5, "unit": "minute", "from": "done" } }),
+            "重复至少间隔 10 分钟",
+        ),
+        (
+            json!({ "date": "2026-11-20", "time": "10:00", "repeat": { "every": 4, "unit": "hour", "from": "done", "days": [1] } }),
+            "每隔几小时、几分钟的重复不能选择星期或日期",
+        ),
+    ] {
+        let r = t.mutate(&s, json!([{ "op": "task.update", "id": task, "due": wrong }])).await;
+        assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some(why)), "{}", r.body);
+    }
+}
+
+#[tokio::test]
 async fn done_from_a_list_behind_does_not_do_the_next_time_too() {
     let t = TestApp::new();
     let s = t.admin().await;

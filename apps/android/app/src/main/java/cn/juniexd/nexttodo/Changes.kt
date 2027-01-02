@@ -19,7 +19,7 @@ import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
 import cn.juniexd.nexttodo.widget.Widget
 import java.io.IOException
-import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -68,25 +68,27 @@ object Changes {
      * `occurrence`, as where it was done showed it: should that be behind, the time done already, the
      * server does not do the next (docs/android.md#原生发出的改动). */
     suspend fun complete(context: Context, task: String, title: String, occurrence: Occurrence?): Outcome {
-        val op = JSONObject().put("op", "task.update").put("id", task).put("done", true).put("today", LocalDate.now().toString())
+        val now = LocalDateTime.now()
+        val op = JSONObject().put("op", "task.update").put("id", task).put("done", true).put("today", now.toLocalDate().toString())
             .put("occurrence", occurrence?.json())
         // Before it may be sent: a list handed over behind it leaves that time out.
-        return submit(context, op, Language.speaking(context).getString(R.string.completing, title)) { id -> Reminders.completing(context, id, task, occurrence) }
+        return submit(context, op, now, Language.speaking(context).getString(R.string.completing, title)) { id -> Reminders.completing(context, id, task, occurrence) }
     }
 
     /** Tells the user's other devices reminder `r` was seen, or put off `until` then (docs/design/dates.md#提醒). */
     suspend fun handle(context: Context, r: Reminder, until: Long?) {
         val op = JSONObject().put("op", "reminder.handle").put("task", r.task).put("at", r.at).put("until", until)
         // Its `what` is never told: turned down, it goes untold.
-        submit(context, op, r.title) { id -> Reminders.handling(context, id, r.task) }
+        submit(context, op, LocalDateTime.now(), r.title) { id -> Reminders.handling(context, id, r.task) }
     }
 
-    /** Submits `op` as a change, after those kept from before; `noted` is told its id once it is kept,
-     * before it is sent. */
-    private suspend fun submit(context: Context, op: JSONObject, what: String, noted: (id: String) -> Unit): Outcome = sending.withLock {
+    /** Submits `op`, made here at `at`, as a change, after those kept from before; `noted` is told its id once it is kept,
+     * before it is sent. It says when it was made, not when its turn came, which one repeating by the clock goes on from. */
+    private suspend fun submit(context: Context, op: JSONObject, at: LocalDateTime, what: String, noted: (id: String) -> Unit): Outcome = sending.withLock {
         val token = Server.token(context)
         val id = Server.uuid7()
-        val change = JSONObject().put("id", id).put("ops", JSONArray().put(op)).put("what", what).put("user", prefs(context).getString(USER, null))
+        val change = JSONObject().put("id", id).put("today", at.toLocalDate().toString()).put("time", at.toLocalTime().hhmm())
+            .put("ops", JSONArray().put(op)).put("what", what).put("user", prefs(context).getString(USER, null))
         keep(context, kept(context).objects() + change)
         noted(id)
         val (outcome, offline) = send(context, id)
@@ -105,7 +107,7 @@ object Changes {
         for (change in kept(context).objects()) {
             val id = change.getString("id")
             try {
-                val seq = Server.mutate(context, token, id, change.getJSONArray("ops"))
+                val seq = Server.mutate(context, token, mutation(change))
                 // Before it goes from the queue: stopped in between, it is sent again, and the
                 // server gives the same `seq`.
                 for ((task, occurrence) in completed(change)) Widget.hide(context, task, occurrence, token, seq)
@@ -185,7 +187,10 @@ object Changes {
         prefs(context).edit().putString(KEPT, JSONArray(theirs).toString()).putString(USER, user).commit()
     }
 
-    /** The app opened a session of `user`: the changes kept for them, as `[{id, ops}]`, which it takes
+    /** The change kept as `change` as the server and the app take it; one kept by an app of before 1.11 doesn't say when. */
+    private fun mutation(change: JSONObject) = JSONObject().put("id", change.getString("id")).putOpt("today", change.opt("today")).putOpt("time", change.opt("time")).put("ops", change.getJSONArray("ops"))
+
+    /** The app opened a session of `user`: the changes kept for them, as `mutation` has each, which it takes
      * in, to show and send as its own. They stay kept here, sent from here too, the server taking each
      * once: none is lost should the app be stopped before it has saved them, and the widget learns
      * the change each of its ticks became. Those of anyone else go. Ones from before the app first
@@ -194,7 +199,7 @@ object Changes {
         val theirs = kept(context).objects().filter { it.optString("user", user) == user }.onEach { it.put("user", user) }
         prefs(context).edit().putString(KEPT, JSONArray(theirs).toString()).putString(USER, user).commit()
         if (theirs.isNotEmpty()) retry(context)
-        JSONArray(theirs.map { JSONObject().put("id", it.getString("id")).put("ops", it.getJSONArray("ops")) }).toString()
+        JSONArray(theirs.map(::mutation)).toString()
     }
 
     /** Deletes the changes kept, and who is signed in: signed out, or the data is gone. */

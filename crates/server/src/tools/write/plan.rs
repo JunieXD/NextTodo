@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{Write, WriteCx, people};
 use crate::error::ApiError;
 use crate::tools::args::{AddArgs, ApplyArgs, Plan, PlanRef, PlanTask, TaskRef};
-use crate::tools::dates::{RepeatGiven, defaults_for, new_due, others, when};
+use crate::tools::dates::{RepeatGiven, defaults_for, new_due, others, timed, when};
 use crate::tools::typed::DueText;
 use crate::tools::{find_task, open_folder};
 
@@ -142,6 +142,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             Some((date, time)) => (Some(date), time),
             None => (None, None),
         };
+        let due_timed = timed(due_text.as_ref(), repeat_text.as_ref()).or(due_after.as_ref().map(|a| a.time.is_some()));
         let repeat = RepeatGiven {
             rule: repeat_text,
             from: repeat_from,
@@ -150,9 +151,8 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             today: b.now().today.clone(),
         };
         let remind = remind.unwrap_or_else(|| {
-            let due = due_text.as_ref().map(DueText::timed).or(due_after.as_ref().map(|a| a.time.is_some()));
             let from = due_text.as_ref().and_then(DueText::span);
-            defaults_for(b.prefs().reminders.as_ref(), due, from, start.as_ref().map(|_| start_time.is_some()))
+            defaults_for(b.prefs().reminders.as_ref(), due_timed, from, start.as_ref().map(|_| start_time.is_some()))
         });
         let (start_reminders, remind_at) = others(remind.start, remind.at, start.as_ref().map(|s| (s, start_time.as_ref())), b.now())?;
         let (due, due_after) = new_due(due_text, due_after, remind.due, remind.from, repeat, start.as_ref(), b.now())?;

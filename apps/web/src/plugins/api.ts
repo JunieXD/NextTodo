@@ -609,7 +609,8 @@ export interface Nt {
   };
   /** NextTodo's own reckoning of days, as its lists and calendar have it. Since 1.2. */
   dates: {
-    /** The due date after one due on `due` repeating as `repeat` is done on `today`; none after the last time. */
+    /** The due date after one due on `due` repeating as `repeat` is done on `today`; none after the last time, nor by the hour or the
+     * minute, as that one is due so long after the time it is done. */
     next(repeat: Repeat, due: string, today: string): Promise<string | null>;
     /** The days from `from` to `to` (`YYYY-MM-DD`, both in) one due as `due` is due, a repeating one going on as if
      * done on each, as the calendar shows them. */

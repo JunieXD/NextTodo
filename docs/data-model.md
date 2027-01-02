@@ -99,8 +99,8 @@
 | due_from_reminders | TEXT，可空 | 按时段的开始算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 `reminders`；只能在有 `due_from_date` 时设置；没有时为空 |
 | reminders | TEXT，可空 | 按截止时间算的[提醒](design/dates.md#提醒)，JSON 列表，写法同 [API](api.md) 的 `reminders`；提前多久的只能在有 `due_time` 时设置；没有提醒时为空 |
 | repeat_every | INTEGER，可空 | [重复](design/repeat.md#重复)的间隔数，1–365；只能在有 `due_date` 时设置 |
-| repeat_unit | TEXT，可空 | `day`、`week` 或 `month` |
-| repeat_from | TEXT，可空 | 下一次从哪天算：`due`（截止日期）或 `done`（完成那天） |
+| repeat_unit | TEXT，可空 | `minute`、`hour`、`day`、`week` 或 `month`；`minute`、`hour` 时要有 `due_time`，`repeat_from` 是 `done`，`minute` 的间隔至少 10 |
+| repeat_from | TEXT，可空 | 下一次从哪天算：`due`（截止日期）或 `done`（完成那天、那一刻） |
 | repeat_days | INTEGER，可空 | 按周重复在周几，按位存：周一是 1，周二是 2，……，周日是 64；每一周分开选的（有 `repeat_cycle_from`）一周 7 位，第一组在最低的 7 位，往上依次是第二组……；按月第几个周几的（有 `repeat_nth`）也是周几；只能在 `repeat_unit` 为 `week` 或有 `repeat_nth` 时设置，空表示截止日期那天 |
 | repeat_monthdays | INTEGER，可空 | 按月重复在几号，按位存：1 号是 1，2 号是 2，3 号是 4，……，31 号是 2³⁰；只能在 `repeat_unit` 为 `month` 且没有 `repeat_nth`（或轮班）时设置，空表示截止日期那天 |
 | repeat_lunar | INTEGER | 按[农历](design/repeat.md#重复)重复为 1，否则为 0；为 1 时 `repeat_unit` 是 `month`，`repeat_monthdays` 不为空，只到 30 号（初一到三十） |

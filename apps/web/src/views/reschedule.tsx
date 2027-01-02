@@ -4,7 +4,7 @@ import { CalendarRange, type LucideIcon, Sunrise } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import type { Task } from "../api/types/Task";
 import { day, isoDate, monthDay, weekdayName } from "../domain/dates";
-import { plus } from "../domain/repeat";
+import { plus, turned } from "../domain/repeat";
 import { weekday } from "../domain/when";
 import { useWeekStart } from "../session";
 import { Modal } from "../ui/feedback";
@@ -18,7 +18,7 @@ export const dayLabel = (date: string) => tr("{{date}} {{weekday}}", { date: mon
 
 /** Whether `now` is due as `was` was, the same time of a repeating one: not done that time or moved
  * elsewhere meanwhile, as while a day was being picked. */
-export const sameDue = (now: Task, was: Task) => now.due?.date === was.due?.date && (now.completions?.count ?? 0) === (was.completions?.count ?? 0);
+export const sameDue = (now: Task, was: Task) => now.due?.date === was.due?.date && (now.completions?.count ?? 0) === (was.completions?.count ?? 0) && !turned(was, now);
 
 /** The days most tasks are moved to, from `today`: 今天, 明天, 下周一 as a title says it
  * (docs/design/dates.md#写在标题里的时间). */

@@ -99,9 +99,9 @@ enum Widgets {
 /// What the intents of the widgets do, in the app (`WidgetIntents.swift`).
 enum InApp {
     static func complete(task: String, title: String, at occurrence: Occurrence?) async {
-        await Changes.make {
+        await Changes.make { at in
             RunLog.say("a task done from a widget")
-            Changes.complete(task: task, title: title, occurrence: occurrence)
+            Changes.complete(task: task, title: title, occurrence: occurrence, at: at)
         }
     }
 

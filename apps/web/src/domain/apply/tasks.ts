@@ -10,7 +10,7 @@ import { tr } from "../../i18n";
 import { same } from "../data";
 import { MAX_UNTIL, timesInOrder } from "../dates";
 import { firstKeys, lastKey } from "../keys";
-import { movedOn, nextDue, nextStart, occurrence } from "../repeat";
+import { nextTime, past, startThen, turned } from "../repeat";
 import { deleteAttachment } from "./attachments";
 import { bothDue, byStart, checkDoneAt, checkRepeat, checkTask, dueAfter, fitStart, listed, retag } from "./check";
 import { type Cx, type OpOf, push, Rejected } from "./cx";
@@ -119,8 +119,7 @@ export function taskUpdate(cx: Cx, op: OpOf<"task.update">) {
   let record: Completion | undefined;
   // Done from a list behind the task: that time of a repeating one is done already, or gone
   // (docs/api.md#改动).
-  const time = occurrence(before);
-  const behind = !!op.occurrence && (!!t.paused || (!!time && (op.occurrence.due !== time.due || op.occurrence.completions !== time.completions)));
+  const behind = !!op.occurrence && (!!t.paused || past(before, op.occurrence));
   // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
   if (op.done && t.paused && t.due?.repeat && !op.occurrence) throw new Rejected("invalid", tr("“{{title}}”已暂停，请先恢复", { title: t.title }));
   // Done once given up, it was done after all, ending when it did; not a time of a repeating one
@@ -130,18 +129,20 @@ export function taskUpdate(cx: Cx, op: OpOf<"task.update">) {
   }
   else if (op.done !== undefined && op.done !== (t.done_at !== null) && !(op.done && behind)) {
     t.dropped = false;
-    const repeat = t.due?.repeat;
     // Done, a repeating task stays open, due next time; done the last time, it is done
     // (docs/design/repeat.md#重复).
-    if (op.done && t.due && repeat) {
+    if (op.done && t.due?.repeat) {
       if (!op.today) throw new Rejected("invalid", tr("完成重复的事项须提供今天的日期"));
       record = { task_id: t.id, due: t.due.date, done: op.today, again: nextAgain(cx, t.id, t.due.date) };
-      const date = nextDue(repeat, t.due.date, op.today);
-      if (date) {
-        // When it can be done from keeps as far before it, at the same time
-        // (docs/design/dates.md#可做时间); the span moves with it.
-        if (t.start) t.start = nextStart(t.due, t.start, t.start_time, date);
-        t.due = movedOn(t.due, date);
+      const next = nextTime(t.due, { date: op.today, time: cx.local.time });
+      if (next) {
+        // When it can be done from keeps as far before it (docs/design/dates.md#可做时间).
+        if (t.start) {
+          const start = startThen(t.due, { date: t.start, time: t.start_time }, next);
+          t.start = start.date;
+          if (start.time) t.start_time = start.time;
+        }
+        t.due = next;
       } else {
         const { repeat: ended, ...rest } = t.due;
         t.due = rest;
@@ -232,7 +233,7 @@ export function updateTask(cx: Cx, before: Task, changed: Task) {
   push(cx, { kind: "task", before, after: { ...t, updated_at: cx.now, updated_by: cx.me, updated_via: null } });
   // Done, or a time of it done or moved, its reminders seen or put off count no more, nor once it is reopened, nor as
   // the next time's at the same moment (docs/design/dates.md#提醒).
-  const movedOn = (before.done_at === null && t.done_at !== null) || !same(occurrence(before), occurrence(t));
+  const movedOn = (before.done_at === null && t.done_at !== null) || turned(before, t);
   const handled = movedOn && cx.d.reminder_handles.get(t.id);
   if (handled) push(cx, { kind: "reminder_handle", before: handled, after: null });
 }

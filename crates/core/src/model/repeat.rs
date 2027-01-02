@@ -1,6 +1,6 @@
 //! How a task repeats, and the times it was done.
 
-use super::{Date, TaskId};
+use super::{Date, TaskId, Time};
 use crate::holidays::Region;
 use crate::tr;
 use serde::{Deserialize, Serialize};
@@ -22,14 +22,39 @@ pub struct Repeat {
     pub moved_from: Option<Date>,
 }
 
+/// The shortest a repeat by the clock may be, in minutes.
+pub const MIN_MINUTES: u32 = 10;
+
 impl Repeat {
-    /// Why it can't repeat from the due date `date`, if it can't. An undo, setting back the date or
-    /// the repeat alone, may come to either.
-    pub fn misfit(&self, date: &Date) -> Option<Misfit> {
+    /// Why it can't repeat from the due date `date`, at `time` if any, if it can't. An undo, setting back the date, the
+    /// time or the repeat alone, may come to any.
+    pub fn misfit(&self, date: &Date, time: Option<&Time>) -> Option<Misfit> {
         if self.until.as_ref().is_some_and(|until| until < date) {
             return Some(Misfit::Late);
         }
+        if self.minutes().is_some() && time.is_none() {
+            return Some(Misfit::Untimed);
+        }
         (matches!(self.period, Period::LunarMonth(_)) && date.lunar().is_none()).then_some(Misfit::OffTable)
+    }
+
+    /// Whether one by the clock counts from when it is done, as it only can, and takes long enough.
+    pub fn check(&self) -> Result<(), String> {
+        let Some(minutes) = self.minutes() else { return Ok(()) };
+        if self.from == RepeatFrom::Due {
+            return Err(tr!("每隔几小时、几分钟的重复只能从完成时算起"));
+        }
+        if minutes < MIN_MINUTES { Err(tr!("重复至少间隔 {{MIN_MINUTES}} 分钟", MIN_MINUTES = MIN_MINUTES)) } else { Ok(()) }
+    }
+
+    /// How many minutes after it is done the next time is due, of one by the clock: every so many hours or minutes
+    /// (docs/design/repeat.md#重复).
+    pub fn minutes(&self) -> Option<u32> {
+        match self.period {
+            Period::Hour => Some(self.every.get() * 60),
+            Period::Minute => Some(self.every.get()),
+            _ => None,
+        }
     }
 }
 
@@ -38,6 +63,8 @@ impl Repeat {
 pub enum Misfit {
     /// The date is after the day it repeats until.
     Late,
+    /// It goes by the clock, and there is no time of day.
+    Untimed,
     /// It goes by the lunar calendar, and the date is outside its table.
     OffTable,
 }
@@ -46,18 +73,21 @@ impl std::fmt::Display for Misfit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&match self {
             Misfit::Late => tr!("重复到不能早于截止日期"),
+            Misfit::Untimed => tr!("每隔几小时、几分钟的重复需要具体的截止时间"),
             Misfit::OffTable => tr!("按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间"),
         })
     }
 }
 
-/// What `every` counts (docs/design/repeat.md#重复): days, or a cycle of `every` of them, 2–31, on some days of it (轮班),
+/// What `every` counts (docs/design/repeat.md#重复): minutes, 10 or more, or hours, from when it is done alone; days, or a cycle of `every` of them, 2–31, on some days of it (轮班),
 /// the first cycle starting on the date; weeks, on the due date's day of the week or on some, or 2–4 of them in turn on
 /// some days of each, the first the week of the date; months, on some days of the month or the due date's, or on some
 /// days of the week of some weeks of it; lunar months, always on some days of them, the 1st to the 30th. A year is 12
 /// months. Weekly ones on some days may go by a region's public holidays (按调休).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Period {
+    Minute,
+    Hour,
     Day,
     Shift(Monthdays, Date),
     Week(Option<(Weekdays, Option<Region>)>),
@@ -70,6 +100,8 @@ pub enum Period {
 impl Period {
     pub fn unit(&self) -> RepeatUnit {
         match self {
+            Period::Minute => RepeatUnit::Minute,
+            Period::Hour => RepeatUnit::Hour,
             Period::Day | Period::Shift(..) => RepeatUnit::Day,
             Period::Week(_) | Period::Turns(..) => RepeatUnit::Week,
             Period::Month(_) | Period::Nth(..) | Period::LunarMonth(_) => RepeatUnit::Month,
@@ -174,6 +206,14 @@ impl From<Nths> for Vec<i8> {
 #[serde(deny_unknown_fields)]
 #[ts(rename = "RepeatFields")]
 #[schemars(extend("allOf" = [
+    {
+        "if": { "properties": { "unit": { "enum": ["minute", "hour"] } } },
+        "then": {
+            "properties": { "from": { "const": "done" }, "days": false },
+            "if": { "properties": { "unit": { "const": "minute" } } },
+            "then": { "properties": { "every": { "minimum": 10 } } }
+        }
+    },
     {
         "if": { "properties": { "unit": { "const": "week" } } },
         "then": { "properties": { "days": { "items": { "maximum": 7 } }, "nth": false } }
@@ -283,6 +323,11 @@ impl TryFrom<RepeatFields> for Repeat {
             return Err(tr!("仅选了周几的按周重复可按调休"));
         }
         let period = match (f.unit, f.days, f.weeks, f.nth, f.lunar, f.cycle_from) {
+            (RepeatUnit::Minute, None, None, None, false, None) => Period::Minute,
+            (RepeatUnit::Hour, None, None, None, false, None) => Period::Hour,
+            (RepeatUnit::Minute | RepeatUnit::Hour, Some(_), None, None, false, None) => {
+                return Err(tr!("每隔几小时、几分钟的重复不能选择星期或日期"));
+            }
             (RepeatUnit::Day, None, None, None, false, None) => Period::Day,
             (RepeatUnit::Day, Some(days), None, None, false, Some(start)) => Period::Shift(shift_days(f.every, days)?, start),
             (RepeatUnit::Day, None, None, None, false, Some(_)) => return Err(tr!("轮班须选择一轮里的第几天")),
@@ -302,7 +347,8 @@ impl TryFrom<RepeatFields> for Repeat {
             (_, _, _, Some(_), ..) => return Err(tr!("仅按月重复可选第几个周几")),
             (..) => return Err(tr!("仅轮班和每一周分开选周几的可写从哪天算起")),
         };
-        Ok(Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from })
+        let repeat = Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from };
+        repeat.check().map(|()| repeat)
     }
 }
 
@@ -311,7 +357,7 @@ impl From<Repeat> for RepeatFields {
         let unit = r.period.unit();
         let region = r.period.region();
         let (days, weeks, nth, lunar, cycle_from) = match r.period {
-            Period::Day => (None, None, None, false, None),
+            Period::Minute | Period::Hour | Period::Day => (None, None, None, false, None),
             Period::Shift(days, start) => (Some(Vec::from(days)), None, None, false, Some(start)),
             Period::Week(days) => (days.map(|(d, _)| Vec::from(d)), None, None, false, None),
             Period::Turns(turns, start, _) => (None, Some(turns.weeks(r.every)), None, false, Some(start)),
@@ -405,6 +451,8 @@ impl From<Every> for u32 {
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum RepeatUnit {
+    Minute,
+    Hour,
     Day,
     Week,
     Month,
@@ -499,7 +547,7 @@ pub enum RepeatFrom {
     Done,
 }
 
-sql_text_enum!(RepeatUnit { Day = "day", Week = "week", Month = "month" });
+sql_text_enum!(RepeatUnit { Minute = "minute", Hour = "hour", Day = "day", Week = "week", Month = "month" });
 sql_text_enum!(RepeatFrom { Due = "due", Done = "done" });
 
 /// Stored as bits, Monday the lowest.

@@ -7,7 +7,7 @@ import type { Task } from "../../api/types/Task";
 import { tr } from "../../i18n";
 import { MAX_REMINDERS, startInOrder } from "../dates";
 import { lunarDate } from "../lunar";
-import { plus } from "../repeat";
+import { byClock, plus } from "../repeat";
 import { MAX_TAGS } from "../tags";
 import { Rejected } from "./cx";
 
@@ -20,6 +20,7 @@ export function retag(tags: Tag[], add: Tag[], remove: Tag[]): Tag[] {
  * table for a repeat by it. */
 export function checkRepeat(title: string, due: Due | null) {
   if (due?.repeat?.until && due.repeat.until < due.date) throw new Rejected("invalid", tr("“{{title}}”的重复到不能早于截止日期", { title }));
+  if (due && byClock(due) && !due.time) throw new Rejected("invalid", tr("“{{title}}”：{{problem}}", { title, problem: tr("每隔几小时、几分钟的重复需要具体的截止时间") }));
   if (due?.repeat?.lunar && !lunarDate(due.date)) throw new Rejected("invalid", tr("“{{title}}”的按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间", { title }));
 }
 

@@ -363,10 +363,7 @@ fn timing(time: Option<Time>, reminders: Vec<Remind>, untimed: fn() -> String) -
 
 /// The reminders of a due date at `at` with `on`, the first to come first.
 fn in_order(at: Option<&DueAt>, on: &[RemindOn]) -> Vec<Remind> {
-    let minutes = |t: &Time| {
-        let (h, m) = t.as_str().split_once(':').expect("HH:MM");
-        i64::from(h.parse::<u16>().expect("hours")) * 60 + i64::from(m.parse::<u16>().expect("minutes"))
-    };
+    let minutes = |t: &Time| i64::from(t.minutes());
     // Minutes from the start of the due date.
     let mut all: Vec<(i64, Remind)> = at
         .iter()
@@ -402,7 +399,7 @@ impl Due {
         from: Option<DueFrom>,
     ) -> Result<Due, String> {
         // Before the reminders, as editing says which is wrong (tools::write::edit_fields).
-        if let Some(m) = repeat.as_ref().and_then(|r| r.misfit(&date)) {
+        if let Some(m) = repeat.as_ref().and_then(|r| r.misfit(&date, time.as_ref())) {
             return Err(m.to_string());
         }
         let (at, remind_on) = timing(time, reminders, || tr!("提前多久的提醒需要具体的截止时间"))?;
@@ -424,6 +421,11 @@ impl Due {
 
     pub fn time(&self) -> Option<&Time> {
         self.at.as_ref().map(|at| &at.time)
+    }
+
+    /// Whether it repeats by the clock, every so many hours or minutes.
+    pub fn by_clock(&self) -> bool {
+        self.repeat.as_ref().is_some_and(|r| r.minutes().is_some())
     }
 
     /// The day this time is in its repeat: the one it was moved from this time only, else its own.

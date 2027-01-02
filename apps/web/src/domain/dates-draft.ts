@@ -10,11 +10,11 @@ import { tr } from "../i18n";
 import type { TaskFields } from "./apply";
 import { dueAfterOn } from "./apply/check";
 import { same } from "./data";
-import { follow, inOrder, isoDate, minutesOf, startInOrder, timeAt } from "./dates";
+import { type Moment, follow, inOrder, isoDate, minutesOf, startInOrder, timeAt } from "./dates";
 import { lunarDate } from "./lunar";
 import type { Timing } from "./reminders";
-import { type RepeatDraft, onDay, repeatDraft } from "./repeat-draft";
-import { daysBefore, plus } from "./repeat";
+import { type RepeatDraft, clockOf, onDay, repeatDraft } from "./repeat-draft";
+import { daysBefore, momentAfter, plus } from "./repeat";
 
 /** The sides of the dialog: the due date, the start of the span, and when it can be done from. */
 export type DatesTab = "due" | "from" | "start";
@@ -37,6 +37,8 @@ export interface DatesDraft {
    * (docs/design/dates.md#前置完成后的截止). */
   due: Side & { after: boolean; days: number };
   repeat: RepeatDraft;
+  /** When it is due as repeating by the clock had it be, on `day` with no time before: while it is, it goes along with the rule. */
+  clocked: (Required<Moment> & { day: string }) | null;
   /** The start of the span, `days` before the due date, moving with it (docs/design/dates.md#时段). */
   from: Side & { days: number };
   /** The due date as picking the start left it, with how the two were `set` before and how long the span is to stay: while it is
@@ -82,6 +84,7 @@ export function datesDraft(t: Dated, opened: DatesTab, adding: { day?: string; t
     given,
     due: { on: timing !== null, time, after: !!t.due_after, days: t.due_after?.days ?? 7 },
     repeat: repeatDraft(t.due?.repeat, t.due?.date ?? adding?.day ?? later, today),
+    clocked: null,
     from: from ? { on: true, days: daysBefore(from.date, due.date), time: from.time ?? "" } : { on: false, days: freshFrom(time).days, time: "" },
     picked: null,
     start: { on: t.start !== null, date: t.start ?? (due && (back || due.date < today) ? due.date : today), time: t.start_time ?? "", back },
@@ -105,10 +108,24 @@ function withSide(d: DatesDraft, side: DatesTab, time: string | null): DatesDraf
 }
 
 /** Due at `time`, "" for none, the start of the span following as docs/design/dates.md#时段 says: a time only changed, it
- * stays; one given, it starts at the same; taken away, one on the day goes, one before loses its own. */
+ * stays; one given, it starts at the same; taken away, one on the day goes, one before loses its own. By the clock, it has nothing to
+ * repeat from without one. */
 export function withDue(d: DatesDraft, time: string): DatesDraft {
-  const to = withSide({ ...d, picked: null }, "due", time);
+  const repeat: RepeatDraft = time || clockOf(d.repeat) === null ? d.repeat : { ...d.repeat, kind: "off" };
+  const to = withSide({ ...d, picked: null, repeat }, "due", time);
   return d.from.on && !!time !== !!d.due.time ? withSide(to, "from", time || d.from.days > 0 ? time : null) : to;
+}
+
+/** Repeating as `repeat`: by the clock with no time of day to go from, due so long from `now`, or on a day to come at the time it is now,
+ * till it repeats another way. */
+export function withRepeat(d: DatesDraft, repeat: RepeatDraft, now: Required<Moment>): DatesDraft {
+  const clocked = d.clocked?.date === d.repeat.date && d.clocked.time === d.due.time ? d.clocked : null;
+  const minutes = clockOf(repeat);
+  if (minutes === null && clocked) return withDue({ ...d, repeat }, "");
+  if (minutes === null || (d.due.time && !clocked)) return { ...d, repeat };
+  const day = clocked?.day ?? repeat.date;
+  const at = day > now.date ? { date: day, time: now.time } : momentAfter(now.date, now.time, minutes);
+  return at ? { ...withDue({ ...d, repeat: onDay(repeat, at.date) }, at.time), clocked: { ...at, day } } : { ...d, repeat };
 }
 
 /** To be done from `time`. */

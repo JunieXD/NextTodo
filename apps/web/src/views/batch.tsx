@@ -14,7 +14,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS } from "../domain/apply";
 import { copyTasks } from "../domain/copy";
-import { isoDate } from "../domain/dates";
+import { isoDate, momentOf } from "../domain/dates";
 import { aiEdits } from "../domain/jobs";
 import { type Together, remindTogether } from "../domain/reminders";
 import { lastTime, occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
@@ -232,7 +232,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (!fits(todo.length)) return;
     const waiting = todo.filter((t) => board().status(t) === "waiting").length;
     // Done the last time, a repeating task is done for good instead.
-    const moving = todo.filter((t) => t.due?.repeat && !lastTime(t.due, isoDate(new Date()))).length;
+    const moving = todo.filter((t) => t.due?.repeat && !lastTime(t.due, momentOf(new Date()))).length;
     const notes = [waiting && tr("其中 {{count}} 项仍在等待", { count: waiting }), moving && tr("重复的 {{count}} 项将顺延到下一次", { count: moving })].filter(Boolean);
     const body = notes.length ? tr("{{v1}}。", { v1: notes.join(tr("，")) }) : tr("可撤销。");
     // The times seen: one done elsewhere while the dialog is open is not done again, nor the next.
@@ -294,13 +294,13 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const going = still(todo).filter((t) => (on ? pausable(t) : t.paused));
     if (!going.length) return end();
     const readyBefore = new Set(board().next().map((t) => t.id));
-    const today = isoDate(new Date());
-    const r = commit(going.map((t): Op => (on ? { op: "task.update", id: t.id, paused: true } : resumeOp(t, today))));
+    const now = momentOf(new Date());
+    const r = commit(going.map((t): Op => (on ? { op: "task.update", id: t.id, paused: true } : resumeOp(t, now))));
     if (!r) return;
     marking.flash(board().next().flatMap((t) => (readyBefore.has(t.id) ? [] : [t.id])));
     done(r, on ? tr("已暂停 {{count}} 项", { count: going.length }) : tr("已恢复 {{count}} 项", { count: going.length }));
   };
-  const skipping = (t: Task) => !t.paused && skippable(t, isoDate(new Date()));
+  const skipping = (t: Task) => !t.paused && skippable(t, momentOf(new Date()));
   /** Moves each on past its time due now, as one alone is (docs/design/repeat.md#重复): days missed and not to be made up. */
   const skip = async () => {
     const todo = chosen.filter(skipping);
@@ -308,9 +308,9 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const asked = { title: tr("跳过 {{count}} 项的这一次？", { count: todo.length }), body: tr("按重复的规则顺延到下一次，不算完成，可撤销。"), ok: tr("跳过") };
     const was = new Map(todo.map((t) => [t.id, t]));
     if (!(await confirm(asked))) return;
-    const today = isoDate(new Date());
+    const now = momentOf(new Date());
     // Done or moved on elsewhere meanwhile, the time asked about is gone: not the next one too.
-    const ops = still(todo).flatMap((t) => (t.paused || !sameDue(t, was.get(t.id)!) ? [] : (skipOp(t, today) ?? [])));
+    const ops = still(todo).flatMap((t) => (t.paused || !sameDue(t, was.get(t.id)!) ? [] : (skipOp(t, now) ?? [])));
     if (!ops.length) return end();
     const readyBefore = new Set(board().next().map((t) => t.id));
     const r = commit(ops);

@@ -1,7 +1,7 @@
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
 import { clock } from '../widgets/Clock';
-import { isoDay } from '../widgets/Said';
+import { isoDay, isoTime } from '../widgets/Said';
 import { forUser, HttpError, post } from '../widgets/Fetch';
 import { app, Completing, hide, Occurrence, unhide, updateApp } from '../widgets/Kept';
 import { draw, tell } from '../widgets/Draw';
@@ -14,9 +14,12 @@ import { words } from './Words';
  * (docs/android.md#原生发出的改动, docs/harmonyos.md#实现). They go to the server in the order made; offline
  * they are kept, sent with the next, and taken in by the app as it opens a session. */
 
-/** A change not sent yet: `what` names it for the user, `完成“交房租”`; `user` who was signed in. */
+/** A change not sent yet, made `today` at `time` here (neither in one kept by an app of before 1.11): `what` names it for the user,
+ * `完成“交房租”`; `user` who was signed in. */
 interface Change {
   id: string;
+  today?: string;
+  time?: string;
   ops: TaskDone[];
   what: string;
   user?: string;
@@ -109,12 +112,14 @@ function uuid7(): string {
 /** Marks `c.task` done, after those kept from before. Done or kept, its reminders go, and the cards stop
  * showing it. */
 export function complete(c: Completing): Promise<Outcome> {
+  // As it is done, not as its turn comes.
+  const now = clock(app().zone);
   return inTurn(async () => {
     const token = session()?.token;
     const what = words().getStringSync($r('app.string.completing').id, c.title);
     const id = uuid7();
     const user = changes().hasSync(USER) ? changes().getSync(USER, '') as string : undefined;
-    const change: Change = { id: id, ops: [new TaskDone(c.task, isoDay(clock(app().zone)), c.occurrence)], what: what, user: user };
+    const change: Change = { id: id, today: isoDay(now), time: isoTime(now), ops: [new TaskDone(c.task, isoDay(now), c.occurrence)], what: what, user: user };
     await keep([...kept(), change]);
     await completing(id, c.task, c.occurrence);
     const outcome = await send(id);
@@ -152,7 +157,7 @@ async function send(mine?: string): Promise<Outcome> {
   }
   for (const change of kept()) {
     try {
-      const seq = (JSON.parse(await post(now, '/mutations', new Mutation(change.id, change.ops))) as Mutated).seq;
+      const seq = (JSON.parse(await post(now, '/mutations', new Mutation(change))) as Mutated).seq;
       // Before it goes from the queue: stopped in between, it is sent again, and the server gives the
       // same `seq`.
       hidden(change, now.token, seq);
@@ -194,11 +199,15 @@ async function send(mine?: string): Promise<Outcome> {
 
 class Mutation {
   id: string;
+  today?: string;
+  time?: string;
   ops: TaskDone[];
 
-  constructor(id: string, ops: TaskDone[]) {
-    this.id = id;
-    this.ops = ops;
+  constructor(change: Change) {
+    this.id = change.id;
+    this.today = change.today;
+    this.time = change.time;
+    this.ops = change.ops;
   }
 }
 
@@ -248,7 +257,7 @@ export const takeOver = (user: string): Promise<string> => inTurn(async () => {
   await keep(theirs);
   changes().putSync(USER, user);
   await changes().flush();
-  return JSON.stringify(theirs.map((c) => new Mutation(c.id, c.ops)));
+  return JSON.stringify(theirs.map((c) => new Mutation(c)));
 });
 
 /** Deletes the changes kept, and who is signed in: signed out, or the data is gone. */

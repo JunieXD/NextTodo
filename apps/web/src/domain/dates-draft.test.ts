@@ -16,10 +16,11 @@ import {
   withDue,
   withFrom,
   withFromThatDay,
+  withRepeat,
   withStart,
   without,
 } from "./dates-draft";
-import { byEvery, byMenu, inTurns, onDays, onNth, onShift, presets, repeatDraft, ruleOf } from "./repeat-draft";
+import { byEvery, byMenu, byUnit, inTurns, onDays, onNth, onShift, presets, repeatDraft, ruleOf } from "./repeat-draft";
 
 const NOW = new Date(2026, 11, 25, 10); // A Friday
 const TODAY = "2026-12-25";
@@ -129,6 +130,24 @@ test("a rule moves the due date to its first day, from the day picked rather tha
   expect(onDays(mondays, [6], true).date).toBe("2026-12-26");
   expect(onNth(byMenu(friday, "month"), [1], [3]).date).toBe("2027-01-06");
   expect(byMenu(mondays, "off")).toMatchObject({ date: TODAY, days: null });
+});
+
+test("by the clock it is due so long from now, going along with the rule until picked itself, and not without a time", () => {
+  const now = { date: TODAY, time: "22:00" };
+  const every = (d: ReturnType<typeof open>, n: number) => withRepeat(d, byEvery(d.repeat, n, TODAY), now);
+  const due = (d: ReturnType<typeof open>) => [d.repeat.date, d.due.time, ruleOf(d.repeat, null, TODAY).repeat];
+  const opened = open({ due: { date: TODAY, reminders: [{ days: 0, time: "09:00" }] } });
+  const hours = withRepeat(opened, byUnit(opened.repeat, "hour"), now);
+  expect(due(hours)).toEqual(["2026-12-26", "00:00", { every: 2, unit: "hour", from: "done" }]);
+  expect(hours.reminders.due).toEqual([{ before: 30 }]);
+  expect(due(every(hours, 1))).toEqual([TODAY, "23:00", { every: 1, unit: "hour", from: "done" }]);
+  const minutes = withRepeat(hours, byUnit(hours.repeat, "minute"), now);
+  expect(due(minutes)).toEqual([TODAY, "22:30", { every: 30, unit: "minute", from: "done" }]);
+  expect(due(every(withDue(minutes, "23:15"), 45))).toEqual([TODAY, "23:15", { every: 45, unit: "minute", from: "done" }]);
+  expect(due(withRepeat(minutes, byMenu(minutes.repeat, "day"), now))).toEqual([TODAY, "", { every: 1, unit: "day", from: "due" }]);
+  expect(due(withDue(minutes, ""))).toEqual([TODAY, "", null]);
+  const later = dueOn(opened, "2026-12-30");
+  expect(due(withRepeat(later, byUnit(later.repeat, "hour"), now)).slice(0, 2)).toEqual(["2026-12-30", "22:00"]);
 });
 
 test("weeks in turn go by this week, and fall back to plain days as they no longer take turns", () => {

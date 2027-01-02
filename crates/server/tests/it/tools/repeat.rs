@@ -189,6 +189,76 @@ async fn a_time_skipped_moves_on_without_counting_as_done() {
 }
 
 #[tokio::test]
+async fn a_repeat_by_the_clock_goes_on_from_when_it_is_done_skipped_or_taken_up_again() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let at = |time: &str, args: Value| {
+        let mut args = args;
+        args["today"] = "2026-11-20".into();
+        args["time"] = time.into();
+        args
+    };
+    let due = async || t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+    // With no due date, or today's without a time, it is first due that long from now; on a day to come, at the time it is now.
+    t.ok(&s, "add", at("10:00", json!({ "title": "收菜", "repeat": "4h" }))).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert!(text(&shown).contains("每 4 小时，从完成那时算"), "{}", text(&shown));
+    assert_eq!(due().await, json!({ "date": "2026-11-20", "time": "14:00", "repeat": { "every": 4, "unit": "hour", "from": "done" } }));
+    // And so it is at a time of day for the default reminders too.
+    t.mutate(&s, json!([{ "op": "prefs.set", "reminders": { "timed": [{ "before": 0 }], "dated": [{ "days": 0, "time": "09:00" }] } }]))
+        .await;
+    t.ok(&s, "add", at("10:00", json!({ "title": "走走", "due": "2026-11-22", "repeat": "90min" }))).await;
+    let walk = t.ok(&s, "show", json!({ "task": 2 })).await["data"]["due"].clone();
+    assert_eq!(
+        (&walk["date"], &walk["time"], &walk["reminders"]),
+        (&json!("2026-11-22"), &json!("10:00"), &json!([{ "before": 0 }])),
+        "{walk}"
+    );
+
+    let done = t.ok(&s, "done", at("11:20", json!({ "tasks": [1] }))).await;
+    assert!(text(&done).contains("下一次 2026-11-20 15:20") || text(&done).contains("→ 2026-11-20 15:20"), "{}", text(&done));
+    // Skipped before it is due, from when it is; undone, as it was.
+    let skipped = t.ok(&s, "skip", at("12:00", json!({ "tasks": [1] }))).await;
+    assert!(text(&skipped).starts_with("顺延 #1 收菜 → 2026-11-20 19:20"), "{}", text(&skipped));
+    t.ok(&s, "undo", json!({ "batch": skipped["data"]["batch"] })).await;
+    assert_eq!(due().await["time"], "15:20");
+    t.ok(&s, "pause", json!({ "tasks": [1] })).await;
+    t.ok(&s, "resume", at("18:00", json!({ "tasks": [1] }))).await;
+    assert_eq!(due().await["time"], "22:00");
+    // The time done has only its day; the one to come is the only one there is.
+    let agenda = t.ok(&s, "agenda", at("18:00", json!({ "days": 7, "done": true }))).await;
+    assert_eq!(text(&agenda).matches("收菜").count(), 2, "{}", text(&agenda));
+
+    t.ok(&s, "edit", json!({ "tasks": [1], "repeat": "90min" })).await;
+    assert_eq!(due().await, json!({ "date": "2026-11-20", "time": "22:00", "repeat": { "every": 90, "unit": "minute", "from": "done" } }));
+    t.ok(&s, "add", json!({ "title": "喝水" })).await;
+    t.ok(&s, "edit", at("09:00", json!({ "tasks": [3], "repeat": "1h" }))).await;
+    let drink = t.ok(&s, "show", json!({ "task": 3 })).await["data"]["due"].clone();
+    assert_eq!((&drink["time"], &drink["reminders"]), (&json!("10:00"), &json!([{ "before": 0 }])), "{drink}");
+    // A span of whole days starts at the same time of day then, as many days before, its own reminders with it.
+    let days = json!({ "title": "看孩子", "due": "2026-11-24 - 2026-11-26", "remind": ["from 1d 20:00"] });
+    t.ok(&s, "add", at("09:00", days)).await;
+    t.ok(&s, "edit", at("09:00", json!({ "tasks": [4], "repeat": "8h" }))).await;
+    let span = t.ok(&s, "show", json!({ "task": 4 })).await["data"]["due"].clone();
+    assert_eq!(
+        (&span["date"], &span["time"], &span["from"]["date"], &span["from"]["time"]),
+        (&json!("2026-11-26"), &json!("09:00"), &json!("2026-11-24"), &json!("09:00")),
+        "{span}"
+    );
+    let r = t.tool(&s, "edit", json!({ "tasks": [3], "repeat": "1h", "repeat_from": "due" })).await;
+    assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("repeat")), "{}", r.body);
+
+    // One due some days after its prerequisites can't repeat by the clock either, and stays as it was; given a date along with it, it does.
+    t.ok(&s, "add", json!({ "title": "报销", "after": [2], "due_after": "30d" })).await;
+    let r = t.tool(&s, "edit", at("09:00", json!({ "tasks": [5], "repeat": "4h" }))).await;
+    assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("repeat")), "{}", r.body);
+    assert_eq!(t.ok(&s, "show", json!({ "task": 5 })).await["data"]["due_after"]["days"], 30);
+    t.ok(&s, "edit", at("09:00", json!({ "tasks": [5], "due": "2026-11-20", "repeat": "4h" }))).await;
+    let dated = t.ok(&s, "show", json!({ "task": 5 })).await["data"].clone();
+    assert_eq!((dated.get("due_after"), &dated["due"]["time"]), (None, &json!("13:00")), "{dated}");
+}
+
+#[tokio::test]
 async fn a_repeating_task_paused_holds_nothing_up_and_takes_up_again_from_today() {
     let t = TestApp::new();
     let s = t.admin().await;

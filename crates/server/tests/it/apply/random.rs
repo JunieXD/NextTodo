@@ -22,7 +22,7 @@ use tokio::sync::Semaphore;
 use super::{Batch, Case, World, give, kept};
 
 /// The batch `fixtures/random/apply.jsonl` holds.
-const SEED: u64 = 1;
+const SEED: u64 = 2;
 const COUNT: usize = 100;
 /// The batch a case ends with when the one before it undoes nothing: undoing that one.
 const UNDO: &str = "undo-last";
@@ -128,7 +128,7 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
     give(&mut w, &c, &me).await;
     for b in &c.prior {
         let mutation = w.id(&b.id);
-        let (status, body) = w.submit(&me, mutation, &b.ops, b.today.as_deref()).await;
+        let (status, body) = w.submit(&me, mutation, &b.ops, b.today.as_deref(), b.time.as_deref()).await;
         assert_eq!(status, StatusCode::OK, "{name}, {}: {body}", b.id);
     }
     let mut results = Vec::new();
@@ -138,7 +138,7 @@ async fn run(raw: Value) -> (Value, Vec<String>) {
     for b in &batches {
         let seen = w.seen_in(&snapshot);
         let mutation = w.id(&b.id);
-        let (status, body) = w.submit(&me, mutation, &b.ops, b.today.as_deref()).await;
+        let (status, body) = w.submit(&me, mutation, &b.ops, b.today.as_deref(), b.time.as_deref()).await;
         let went = status == StatusCode::OK;
         let after = w.t.snapshot(&w.secrets[&me]).await;
         if went {
@@ -402,6 +402,9 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
         let mut batch = json!({ "id": format!("m{b}"), "ops": ops });
         if dated || rng.random_bool(0.5) {
             batch["today"] = day(rng.random_range(-2..=2)).into();
+            if rng.random_bool(0.7) {
+                batch["time"] = format!("{:02}:{:02}", rng.random_range(0..24u32), rng.random_range(0..60u32)).into();
+            }
         }
         made.batches.push(format!("m{b}"));
         batches.push(batch);
@@ -414,8 +417,10 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
     let last = batches.last().unwrap().clone();
     if last["ops"].as_array().unwrap().iter().all(|op| op["op"] != "undo") {
         let mut undo = json!({ "id": UNDO, "ops": [{ "op": "undo", "mutation": last["id"] }] });
-        if let Some(today) = last.get("today") {
-            undo["today"] = today.clone();
+        for at in ["today", "time"] {
+            if let Some(given) = last.get(at) {
+                undo[at] = given.clone();
+            }
         }
         batches.push(undo);
     }
@@ -454,9 +459,15 @@ fn due(rng: &mut ChaCha8Rng) -> Value {
         }
     }
     if rng.random_bool(0.3) {
-        let unit = *["day", "week", "month"].choose(rng).unwrap();
-        let from = *["due", "done"].choose(rng).unwrap();
-        d["repeat"] = json!({ "every": rng.random_range(1..=2u32), "unit": unit, "from": from });
+        // By the clock only at a time of day, and from when it is done.
+        d["repeat"] = if hour.is_some() && rng.random_bool(0.4) {
+            let (every, unit) = *[(90, "minute"), (2, "hour"), (30, "hour")].choose(rng).unwrap();
+            json!({ "every": every, "unit": unit, "from": "done" })
+        } else {
+            let unit = *["day", "week", "month"].choose(rng).unwrap();
+            let from = *["due", "done"].choose(rng).unwrap();
+            json!({ "every": rng.random_range(1..=2u32), "unit": unit, "from": from })
+        };
     }
     d
 }

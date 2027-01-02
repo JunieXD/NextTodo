@@ -9,7 +9,7 @@ import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { tr } from "../i18n";
 import { day } from "./dates";
 import { type LunarDate, lunarDate } from "./lunar";
-import { SIX_DAYS, WEEKEND, WORKDAYS, firstInTurn, firstNth, firstOnShift, firstPicked, mondayOf, nthOf, plus, repeatLabel, resized, rotated, sameRule, turnOf, usual } from "./repeat";
+import { SIX_DAYS, WEEKEND, WORKDAYS, firstInTurn, firstNth, firstOnShift, firstPicked, minutesApart, mondayOf, nthOf, plus, repeatLabel, resized, rotated, sameRule, turnOf, usual } from "./repeat";
 
 export interface RepeatDraft {
   /** The day picked on the calendar, or the due date as it was: the first day of a rule is looked for from here, not
@@ -17,8 +17,8 @@ export interface RepeatDraft {
   anchor: string;
   /** The due date. */
   date: string;
-  /** One of the units, every one of them; a year, every 12 months; or every so many of a unit, a year 12 months. */
-  kind: RepeatUnit | "year" | "custom" | "off";
+  /** One of the units of days, every one of them; a year, every 12 months; or every so many of a unit, a year 12 months. */
+  kind: Exclude<RepeatUnit, "minute" | "hour"> | "year" | "custom" | "off";
   every: number;
   unit: RepeatUnit | "year";
   from: RepeatFrom;
@@ -56,7 +56,7 @@ export function repeatDraft(was: Repeat | undefined, date: string, today: string
   if (!was) return { ...plain, kind: "off" };
   const { every, unit, days = null, weeks, nth = null, lunar = false } = was;
   const yearly = every === 12 && unit === "month" && (!days || lunar || !!nth);
-  const kind = every === 1 && !was.cycle_from ? unit : yearly ? "year" : "custom";
+  const kind = unit === "minute" || unit === "hour" ? "custom" : every === 1 && !was.cycle_from ? unit : yearly ? "year" : "custom";
   const inYears = kind === "custom" && unit === "month" && every % 12 === 0;
   return {
     ...plain,
@@ -73,6 +73,9 @@ export function repeatDraft(was: Repeat | undefined, date: string, today: string
     until: was.until ?? null,
   };
 }
+
+/** How many minutes apart draft `d` is by the clock (`minutesApart`); null for one by days or none. */
+export const clockOf = (d: RepeatDraft): number | null => (d.kind === "custom" && d.unit !== "year" ? minutesApart({ every: d.every, unit: d.unit }) : null);
 
 /** What a draft comes to: the repeat to save, none for no repeat, and what the dialog shows of it. */
 export interface Rule {
@@ -124,7 +127,7 @@ export function ruleOf(d: RepeatDraft, was: Due | null, today: string): Rule {
       : {
           every: n,
           unit: on === "year" ? "month" : on,
-          from: d.from,
+          from: clockOf(d) === null ? d.from : "done",
           ...(picked && { days: picked }),
           ...(turns && { weeks: rotated(turns, (n - turnOf(first, today, n)) % n), cycle_from: first }),
           ...(monthly && d.nth && !d.lunar && { nth: d.nth }),
@@ -176,8 +179,16 @@ const afresh = (d: RepeatDraft, kind: RepeatDraft["kind"]): RepeatDraft => ({ ..
 /** The rule `menu` of the menu. */
 export const byMenu = (d: RepeatDraft, menu: Exclude<RepeatMenu, "days">): RepeatDraft => (menu === "workdays" ? onDays(afresh(d, "week"), WORKDAYS, true) : afresh(d, menu));
 
+/** The fewest minutes apart one may be. */
+export const MIN_MINUTES = 10;
+
 /** Every so many of `unit`. */
-export const byUnit = (d: RepeatDraft, unit: RepeatDraft["unit"]): RepeatDraft => ({ ...afresh(d, "custom"), unit, ...(unit === "year" && { every: Math.min(d.every, 30) }) });
+export const byUnit = (d: RepeatDraft, unit: RepeatDraft["unit"]): RepeatDraft => ({
+  ...afresh(d, "custom"),
+  unit,
+  ...(unit === "year" && { every: Math.min(d.every, 30) }),
+  ...(unit === "minute" && d.every < MIN_MINUTES && { every: 30 }),
+});
 
 /** Every `every` of its unit, what was picked going with what is left of it. */
 export function byEvery(d: RepeatDraft, every: number, today: string): RepeatDraft {

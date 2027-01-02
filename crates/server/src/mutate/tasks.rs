@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use std::iter::successors;
 use std::num::NonZeroU32;
 
+use nexttodo_core::board::Now;
 use nexttodo_core::model::{
     Change, Completion, Completions, Effect, FolderId, Link, MAX_UNTIL, NewTasks, NextOrder, PluginBadge, ReminderHandle, SortKey, Task,
     TaskId,
@@ -95,7 +96,7 @@ impl Cx<'_> {
         self.create_task(task, &owner)
     }
 
-    pub(super) fn task_update(&mut self, op: &TaskUpdate) -> Result<(), ApiError> {
+    pub(super) fn task_update(&mut self, op: &TaskUpdate, local: &Now) -> Result<(), ApiError> {
         let TaskUpdate {
             id,
             folder_id,
@@ -209,7 +210,7 @@ impl Cx<'_> {
         let mut record = None;
         // Done from a list behind the task: that time of a repeating one is done already, or
         // gone (docs/api.md#改动).
-        let behind = occurrence.as_ref().is_some_and(|o| t.paused || before.occurrence().is_some_and(|was| was != *o));
+        let behind = occurrence.as_ref().is_some_and(|o| t.paused || before.past(o));
         // One that doesn't repeat ends, whether paused or not; when a repeating one goes on from is told as it is resumed.
         if *done == Some(true) && t.paused && t.repeats() && occurrence.is_none() {
             return Err(ApiError::invalid(tr!("“{{title}}”已暂停，请先恢复", title = t.title.as_str()), Some("done".into())));
@@ -223,20 +224,22 @@ impl Cx<'_> {
             && !(*done && behind)
         {
             t.dropped = false;
-            match t.due.as_mut().map(|d| (d.repeat.clone(), d)) {
+            match t.due.as_mut() {
                 // Done, a repeating task stays open, due next time; done the last time, it is
                 // done (docs/design/repeat.md#重复).
-                Some((Some(r), d)) if *done => {
+                Some(d) if *done && d.repeat.is_some() => {
                     let today =
                         today.as_ref().ok_or_else(|| ApiError::invalid(tr!("完成重复的事项须提供今天的日期"), Some("today".into())))?;
                     let again = store::next_again(self.c, t.id, &d.date)?;
                     record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again, deleted: false });
-                    match r.next(&d.date, today) {
+                    match d.next(today, local.time.as_ref()) {
                         Some(next) => {
-                            // When it can be done from keeps as far before it, at the same time
-                            // (docs/design/dates.md#可做时间); the span moves with it.
-                            t.start = t.start.as_ref().map(|s| d.next_start(s, t.start_time.as_ref(), &next));
-                            d.moved_on(next);
+                            // When it can be done from keeps as far before it (docs/design/dates.md#可做时间).
+                            if let Some(start) = &t.start {
+                                let (date, time) = d.start_then(start, t.start_time.as_ref(), &next);
+                                (t.start, t.start_time) = (Some(date), time);
+                            }
+                            *d = next;
                         }
                         None => {
                             d.repeat = None;
@@ -371,7 +374,7 @@ impl Cx<'_> {
         after.updated_via = self.via.clone();
         store::update_task(self.c, &new_owner, &after)?;
         let id = after.id;
-        let moved_on = before.done_at.is_none() && after.done_at.is_some() || before.occurrence() != after.occurrence();
+        let moved_on = before.done_at.is_none() && after.done_at.is_some() || before.turned(&after);
         self.push(Effect::Task(Change::Updated { before: Box::new(before), after: Box::new(after) }), from.side(), to.side(), false);
         // Done, or a time of it done or moved, its reminders seen or put off count no more, nor once it is reopened,
         // nor as the next time's at the same moment (docs/design/dates.md#提醒).

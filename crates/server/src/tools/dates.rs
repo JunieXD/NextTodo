@@ -26,12 +26,25 @@ pub(crate) struct DueWhen {
 }
 
 impl DueWhen {
+    /// When `repeat` by the clock is first due with nothing said of it, set `now`.
+    pub(super) fn from_now(repeat: &Repeat, now: &Now) -> Option<DueWhen> {
+        let (date, time) = repeat.after(&now.today, now.time.as_ref()?)?;
+        Some(DueWhen { date, time: Some(time), from: None })
+    }
+
     /// Moved to the first day from it on that `repeat` falls on, its span starting as long before it: a rule given
-    /// starts on one of its days (`Repeat::first_from`).
-    pub(super) fn on_rule(self, repeat: &Repeat) -> DueWhen {
-        let date = repeat.first_from(&self.date);
-        let from = self.from.map(|(from, time)| (from.shifted(&self.date, &date), time));
-        DueWhen { date, from, ..self }
+    /// starts on one of its days (`Repeat::first_from`); by the clock, which takes a time, without one so long from `now`, or on a
+    /// day to come at the time it is now, as its span then starts too (docs/design/dates.md#时段).
+    pub(super) fn on_rule(self, repeat: &Repeat, now: &Now) -> DueWhen {
+        let clock = match (repeat.minutes(), &self.time, &now.time) {
+            (Some(_), None, Some(time)) if self.date > now.today => Some((self.date.clone(), time.clone())),
+            (Some(_), None, Some(time)) => repeat.after(&now.today, time),
+            _ => None,
+        };
+        let (date, time) = clock.map_or_else(|| (repeat.first_from(&self.date), self.time.clone()), |(date, time)| (date, Some(time)));
+        let filled = self.time.is_none().then(|| time.clone()).flatten();
+        let from = self.from.map(|(from, at)| (from.shifted(&self.date, &date), at.or(filled)));
+        DueWhen { date, time, from }
     }
 }
 
@@ -138,7 +151,7 @@ pub(crate) fn new_due(
     let due_at = due_text.map(|d| when_due(d, now, monthly)).transpose()?;
     let repeat = repeat(repeat_given, due_at.as_ref().map(|d| (&d.date, said)))?;
     let due_at = match &repeat {
-        Some(r) => due_at.map(|d| d.on_rule(r)),
+        Some(r) => due_at.map(|d| d.on_rule(r, now)).or_else(|| after.is_none().then(|| DueWhen::from_now(r, now))?),
         None => due_at,
     };
     match (due_at, after) {
@@ -147,6 +160,13 @@ pub(crate) fn new_due(
         (None, Some(_)) if repeat.is_some() => Err(repeating_after()),
         (None, Some(a)) => Ok((None, Some(due_after(a.days, a.time, remind)?))),
     }
+}
+
+/// Whether what `due` gives is at a time of day, none without one: repeating by the clock it is, whether it says one or not
+/// (`DueWhen::on_rule`).
+pub(crate) fn timed(due: Option<&DueText>, rule: Option<&RepeatText>) -> Option<bool> {
+    let clock = rule.is_some_and(RepeatText::by_clock);
+    due.map(|d| d.timed() || clock).or(clock.then_some(true))
 }
 
 /// The reminders a new task gets with none written, by `defaults` (docs/design/dates.md#提醒): for its due
@@ -197,7 +217,7 @@ pub(super) fn repeating_after() -> ApiError {
     ApiError::invalid(tr!("前置完成后几天内的截止不能重复：重复须从一个具体的截止日期往后推算"), Some("repeat".into()))
 }
 
-/// The repeat given, from the due date and on and on unless said, of a task due on `due`, a date and
+/// The repeat given, from the due date, or by the clock from when it is done, and on and on unless said, of a task due on `due`, a date and
 /// the day of the lunar month it was given as, if it was: 三十 in a month of 29 days is still 三十.
 pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> Result<Option<Repeat>, ApiError> {
     let RepeatGiven { rule, from, until, region, today } = given;
@@ -229,7 +249,10 @@ pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> R
             Period::LunarMonth(Monthdays::lunar(vec![u8::try_from(day).expect("1–30")]).expect("a day of a lunar month"))
         }
     };
-    Ok(Some(Repeat { every: r.every, period, from: from.unwrap_or(RepeatFrom::Due), until, moved_from: None }))
+    let from = from.unwrap_or(if matches!(period, Period::Minute | Period::Hour) { RepeatFrom::Done } else { RepeatFrom::Due });
+    let repeat = Repeat { every: r.every, period, from, until, moved_from: None };
+    repeat.check().map_err(|m| ApiError::invalid(m, Some("repeat".into())))?;
+    Ok(Some(repeat))
 }
 
 #[cfg(test)]
@@ -251,6 +274,8 @@ mod tests {
     fn a_repeat_reads_back_as_it_was_typed() {
         let [due, today] = ["2026-11-05", "2026-11-04"].map(|d| Date::try_from(d.to_owned()).unwrap());
         for typed in [
+            "90min",
+            "4h",
             "1d",
             "2w",
             "1w:1,3,5",
@@ -286,6 +311,8 @@ mod tests {
     fn a_repeat_typed_wrong_says_so() {
         let today = Date::try_from("2026-11-04".to_owned()).unwrap();
         for typed in [
+            "min",
+            "4h:1",
             "4d:1,5",
             "1d:1",
             "40on2off",

@@ -383,6 +383,13 @@ test("done from a list behind, a repeating task's time done already is not done 
   expect(d.tasks.get(id(2))).toMatchObject({ due: { date: "2026-11-21" }, completions: { count: 1 } });
   run(d, 137, [{ ...early, occurrence: { due: "2026-11-21", completions: 1 } }]);
   expect(d.tasks.get(id(2))).toMatchObject({ completions: { count: 2 } });
+
+  // By the clock it goes on from when it is done, whichever day it was skipped to since.
+  run(d, 138, [{ op: "task.create", id: id(3), title: "收菜", due: { date: "2026-11-21", time: "03:00", repeat: { every: 4, unit: "hour", from: "done" } } }]);
+  const then: Op = { op: "task.update", id: id(3), done: true, today: "2026-11-20", occurrence: { due: "2026-11-20", completions: 0 } };
+  run(d, 139, [then]);
+  run(d, 140, [then]);
+  expect(d.tasks.get(id(3))).toMatchObject({ due: { date: "2026-11-20", time: "07:00" }, completions: { count: 1 } });
 });
 
 test("each time a repeating task is done is recorded, the same time again too, until undone or deleted", () => {
@@ -416,6 +423,24 @@ test("each time a repeating task is done is recorded, the same time again too, u
   ]);
   run(d, 171, [{ op: "undo", mutation: id(170) }]);
   expect(records().slice(1)).toEqual([["2026-11-13", "2026-11-12", 0]]);
+});
+
+test("one repeating by the clock goes on from the time it is done, its record keeping the day alone", () => {
+  const d = empty();
+  const now = (mutation: number, time: string, ops: Op[]) => log.set(id(mutation), apply(d, ops, { ...cx, local: { today: "2026-11-20", time } }));
+  const due = { date: "2026-11-20", time: "10:00", reminders: [{ before: 0 }], repeat: { every: 4, unit: "hour", from: "done" } } as const;
+  now(180, "09:00", [{ op: "task.create", id: id(1), title: "收菜", start: "2026-11-20", start_time: "09:30", due: { ...due, reminders: [...due.reminders] } }]);
+  const task = () => d.tasks.get(id(1))!;
+  const times = () => [task().due?.date, task().due?.time, task().start, task().start_time];
+  now(181, "21:10", [{ op: "task.update", id: id(1), done: true, today: "2026-11-20" }]);
+  expect([times(), task().due?.reminders, task().completions]).toEqual([["2026-11-21", "01:10", "2026-11-21", "00:40"], [{ before: 0 }], { count: 1, last: "2026-11-20" }]);
+  now(182, "21:30", [{ op: "completion.update", task_id: id(1), due: "2026-11-20", again: 0, done: "2026-11-19" }]);
+  expect(times()).toEqual(["2026-11-21", "01:10", "2026-11-21", "00:40"]);
+  now(183, "21:31", [{ op: "undo", mutation: id(182) }]);
+  now(184, "21:32", [{ op: "undo", mutation: id(181) }]);
+  expect(times()).toEqual(["2026-11-20", "10:00", "2026-11-20", "09:30"]);
+  const { time: _, reminders: __, ...untimed } = due;
+  expect(() => now(185, "21:33", [{ op: "task.update", id: id(1), due: untimed }])).toThrow(new Rejected("invalid", "“收菜”：每隔几小时、几分钟的重复需要具体的截止时间"));
 });
 
 test("records come back with their task, not onto one back from elsewhere", () => {

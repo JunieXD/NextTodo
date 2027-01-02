@@ -15,7 +15,7 @@ import { roles } from "../domain/color";
 import { day as parseDay, isoDate, monthGrid } from "../domain/dates";
 import { type FolderPalette, blockTones, folderColor, hexOfColor, lateOn } from "../domain/folder-color";
 import { dayLabel, holidayIn, holidayName } from "../domain/holidays";
-import { moveTo, nextStart, plus } from "../domain/repeat";
+import { moveTo, nextStart, plus, recordedAs } from "../domain/repeat";
 import type { NativeLook } from "../domain/widget-look";
 import type { PlacedWidget } from "../mobile";
 import { ALL, type NextFilter, type PagedFilter, WEEK_DAYS, type WidgetFilter, byDue, letsThrough, pageFilter, pagedFilters, passes, restsIn, shownIn, takesNew, waitingIn, widgetFilter } from "../next-filter";
@@ -272,7 +272,7 @@ export function widgetAgenda(board: Board, filter: NextFilter, plugins: Plugin[]
         const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? later(d.task, d.due) : {}));
         // A time of a repeating one done, as that time was: due then and done, whatever the task is now, as the tool has it.
         const done = (ended.get(date) ?? []).map(({ task, record }) =>
-          record ? entry({ ...task, due: task.due ? moveTo(task.due, record.due) : { date: record.due }, start: null }, { status: "done", done_on: record.done }) : entry(task),
+          record ? entry({ ...task, due: task.due ? recordedAs(task.due, record.due) : { date: record.due }, start: null }, { status: "done", done_on: record.done }) : entry(task),
         );
         return { date, tasks, ...(done.length > 0 && { done }) };
       })

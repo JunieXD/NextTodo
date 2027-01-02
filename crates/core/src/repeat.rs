@@ -4,32 +4,98 @@
 
 use crate::holidays::{Holiday, Region};
 use crate::lunar;
-use crate::model::{Date, Period, Repeat, RepeatFrom, Weekdays, days_in_month};
+use crate::model::{Date, Due, Period, Repeat, RepeatFrom, Time, Weekdays, days_in_month};
 
-impl Repeat {
-    /// The due date a paused task due `due` is taken up again with `today` (docs/design.md#暂停):
-    /// the first time from today on, as if done today, or today when it counts from the day done. None
-    /// when it stays as it is: not past yet, or no time left before `until`.
-    pub fn resumed(&self, due: &Date, today: &Date) -> Option<Date> {
-        if due >= today {
-            return None;
+/// What moves a repeating task on, `today` at `time` on the device that does, if known: by the clock, without one, as if when it was due.
+impl Due {
+    /// As it is due next, done then: on another day (`Repeat::next_day`), or by the clock, so long after. None when this was the last time.
+    pub fn next(&self, today: &Date, time: Option<&Time>) -> Option<Due> {
+        let repeat = self.repeat.as_ref()?;
+        if !self.by_clock() {
+            return Some(self.moved_to(repeat.next_day(&self.date, today)?, None));
         }
-        let next = match self.from {
-            RepeatFrom::Due => self.next(due, today)?,
-            RepeatFrom::Done => today.clone(),
-        };
-        self.until.as_ref().is_none_or(|until| &next <= until).then_some(next)
+        let (date, time) = repeat.after(today, time.or(self.time())?)?;
+        repeat.until.as_ref().is_none_or(|until| &date <= until).then(|| self.moved_to(date, Some(time)))
     }
 
-    /// The due date after `due`, the task done `today`: a step on from the start, or as many as it
+    /// As it is due next, this time skipped: never back, skipped early one counted from when it is done is counted from when it is due.
+    pub fn skipped(&self, today: &Date, time: Option<&Time>) -> Option<Due> {
+        let (today, time) = (today, time).max((&self.date, self.time()));
+        self.next(today, time)
+    }
+
+    /// As a paused task due so is due taken up again (docs/design.md#暂停), when this is past: the first time from today on, as if done
+    /// today, or today when it counts from the day done; by the clock, as if done now. None when it stays as it is: not past yet, or no
+    /// time left before the day it repeats until.
+    pub fn resumed(&self, today: &Date, time: Option<&Time>) -> Option<Due> {
+        let repeat = self.repeat.as_ref()?;
+        if self.by_clock() {
+            return ((&self.date, self.time()) < (today, time)).then(|| self.next(today, time))?;
+        }
+        if &self.date >= today {
+            return None;
+        }
+        let date = match repeat.from {
+            RepeatFrom::Due => repeat.next_day(&self.date, today)?,
+            RepeatFrom::Done => today.clone(),
+        };
+        repeat.misfit(&date, self.time()).is_none().then(|| self.moved_to(date, None))
+    }
+
+    /// Where `start`, at `start_time`, goes as this is due as `next`: as far before it (`next_start`), by the clock to the minute.
+    pub fn start_then(&self, start: &Date, start_time: Option<&Time>, next: &Due) -> (Date, Option<Time>) {
+        match (start_time, self.time(), next.time()) {
+            (Some(at), Some(was), Some(to)) if self.by_clock() => {
+                let (date, time) = start.later(at, minutes_between((&self.date, was), (&next.date, to))).expect("before it is due");
+                (date, Some(time))
+            }
+            _ => (self.next_start(start, start_time, &next.date), start_time.cloned()),
+        }
+    }
+
+    /// Gone on to be due on `date`, by the clock at `time`, its span as long as it is, this time no longer moved from another day.
+    pub fn moved_to(&self, date: Date, time: Option<Time>) -> Due {
+        let mut due = self.clone();
+        let (Some(at), Some(time)) = (&mut due.at, time) else {
+            due.moved_on(date);
+            return due;
+        };
+        if let Some(from) = &mut due.from
+            && let Some(start) = &mut from.at
+        {
+            (from.date, start.time) =
+                from.date.later(&start.time, minutes_between((&due.date, &at.time), (&date, &time))).expect("before it is due");
+        }
+        (due.date, at.time) = (date, time);
+        due
+    }
+
+    /// As it was due the time recorded as due on `date`: of one by the clock on no more than the day, as the record has no time.
+    pub fn recorded(&self, date: Date) -> Due {
+        if self.by_clock() { Due { date, at: None, remind_on: Vec::new(), repeat: None, from: None } } else { self.moved_to(date, None) }
+    }
+}
+
+/// From one moment to another.
+fn minutes_between((from, at): (&Date, &Time), (to, then): (&Date, &Time)) -> i64 {
+    to.days_after(from) * 1440 + i64::from(then.minutes()) - i64::from(at.minutes())
+}
+
+impl Repeat {
+    /// The moment one by the clock is due, done at `time` on `date`; none for one by days.
+    pub fn after(&self, date: &Date, time: &Time) -> Option<(Date, Time)> {
+        date.later(time, i64::from(self.minutes()?))
+    }
+
+    /// The due date after `due`, the task done `today`, of one not by the clock: a step on from the start, or as many as it
     /// takes to reach today, so that the times missed are made up for at once and today's is still to
     /// do. On some days of the week or month, a step is to the next of them: later
     /// that week or month, or in the first one `every` on; counted from the day done, from `due` if done
     /// before it. Moved this time only, it steps on from the
     /// day it was moved from, past `due`. None when that was the last time: the next
     /// is after `until`, past the year 9999, which dates don't go beyond, or past the lunar calendar's
-    /// table for a repeat by it.
-    pub fn next(&self, due: &Date, today: &Date) -> Option<Date> {
+    /// table for a repeat by it; and for one by the clock, whose next time is known only once it is done (`Due::next`).
+    pub fn next_day(&self, due: &Date, today: &Date) -> Option<Date> {
         let next = self.stepped(due, today)?;
         self.until.as_ref().is_none_or(|until| &next <= until).then_some(next)
     }
@@ -45,7 +111,7 @@ impl Repeat {
             let (y, m, d) = civil(n);
             let day = 1 << weekday(n);
             match &self.period {
-                Period::Day | Period::Week(None) | Period::Month(None) | Period::LunarMonth(_) => true,
+                Period::Minute | Period::Hour | Period::Day | Period::Week(None) | Period::Month(None) | Period::LunarMonth(_) => true,
                 Period::Week(Some((days, _))) => days.bits() & day != 0,
                 Period::Turns(turns, first, _) => {
                     let week = (n - monday_of(day_number(parts(first)))).div_euclid(7).rem_euclid(every);
@@ -66,7 +132,7 @@ impl Repeat {
         date.plus(u32::try_from(first - start).expect("on or after it"))
     }
 
-    /// `next`, until whenever.
+    /// `next_day`, until whenever.
     fn stepped(&self, due: &Date, today: &Date) -> Option<Date> {
         let (y, m, d) = parts(match self.from {
             RepeatFrom::Due => self.moved_from.as_ref().unwrap_or(due),
@@ -89,6 +155,7 @@ impl Repeat {
         // A step on from the start, as many as it takes to reach today.
         let stepped = |step: &dyn Fn(u32) -> i64| (1..).map(step).find(|&n| n >= today);
         let next = match &self.period {
+            Period::Minute | Period::Hour => return None,
             Period::Day => stepped(&|k| start + i64::from(k * every)),
             Period::Week(None) => stepped(&|k| start + i64::from(7 * k * every)),
             // The end of a month stays the end of the month, the 28th or the 31st.
@@ -156,6 +223,16 @@ impl Date {
     pub fn plus(&self, days: u32) -> Date {
         let (y, m, d) = civil((day_number(parts(self)) + i64::from(days)).min(day_number((9999, 12, 31))));
         Date::try_from(format!("{y:04}-{m:02}-{d:02}")).expect("a date up to 9999-12-31")
+    }
+
+    /// The moment `minutes` after `time` on this date, or before it, if there is a date for it.
+    fn later(&self, time: &Time, minutes: i64) -> Option<(Date, Time)> {
+        let at = i64::from(time.minutes()) + minutes;
+        let (y, m, d) = civil(day_number(parts(self)) + at.div_euclid(1440));
+        Some((
+            Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok()?,
+            Time::of_minutes(u32::try_from(at.rem_euclid(1440)).expect("under a day")),
+        ))
     }
 
     /// The date `days` days back, but no earlier than 0000-01-01.

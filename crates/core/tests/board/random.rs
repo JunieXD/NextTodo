@@ -229,9 +229,15 @@ fn case(rng: &mut ChaCha8Rng, i: usize) -> Value {
                 }
             }
             if rng.random_bool(0.35) {
-                let unit = *["day", "week", "month"].choose(rng).unwrap();
-                let from = *["due", "done"].choose(rng).unwrap();
-                d["repeat"] = json!({ "every": rng.random_range(1..=3u32), "unit": unit, "from": from });
+                // By the clock only at a time of day, and from when it is done.
+                d["repeat"] = if time.is_some() && rng.random_bool(0.4) {
+                    let (every, unit) = *[(90, "minute"), (2, "hour"), (30, "hour")].choose(rng).unwrap();
+                    json!({ "every": every, "unit": unit, "from": "done" })
+                } else {
+                    let unit = *["day", "week", "month"].choose(rng).unwrap();
+                    let from = *["due", "done"].choose(rng).unwrap();
+                    json!({ "every": rng.random_range(1..=3u32), "unit": unit, "from": from })
+                };
                 repeats = true;
                 if rng.random_bool(0.5) {
                     t["completions"] = json!({ "count": rng.random_range(1..=4u32), "last": day(today - rng.random_range(0..=7)) });

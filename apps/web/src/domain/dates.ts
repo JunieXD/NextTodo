@@ -40,6 +40,9 @@ export const isoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}
 /** `HH:MM` of a moment, in local time. */
 export const isoTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
+/** The day and the time of a moment, in local time. */
+export const momentOf = (d: Date): Required<Moment> => ({ date: isoDate(d), time: isoTime(d) });
+
 /** The next time on the five minutes after `now`, as `HH:MM`: the nearest may be gone already, and a due
  * time it is set to would be due at once. 23:55 at the latest, gone or not. */
 export function nextFive(now: Date): string {
@@ -305,7 +308,7 @@ export function formatMoment(ms: number, now: Date): string {
 /** `今天 10:29`, `昨天 10:29`, `11月2日 10:29`: when a task ended. */
 export function formatEnded(ms: number, now: Date): string {
   const d = new Date(ms);
-  return daysFrom(now, isoDate(d)) >= -1 ? formatDue({ date: isoDate(d), time: isoTime(d) }, now) : formatMoment(ms, now);
+  return daysFrom(now, isoDate(d)) >= -1 ? formatDue(momentOf(d), now) : formatMoment(ms, now);
 }
 
 /** `刚刚`, `3 分钟前`, `2 小时前`, `5 天前`. */

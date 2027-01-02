@@ -32,9 +32,7 @@ impl TryFrom<String> for DoneWhen {
 }
 
 pub(crate) fn local_millis(date: &Date, time: &Time) -> i64 {
-    let (h, m) = time.as_str().split_once(':').expect("HH:MM");
-    let minute = h.parse::<i64>().expect("hours") * 60 + m.parse::<i64>().expect("minutes");
-    (date.days_after(&Date::utc(0)) * 1440 + minute) * 60_000
+    (date.days_after(&Date::utc(0)) * 1440 + i64::from(time.minutes())) * 60_000
 }
 
 impl DoneWhen {
@@ -477,7 +475,10 @@ pub const BY_DAYS_OFF: &str = "-holidays";
 /// The days of the week, Monday first, as the nth of a month are typed: `1m:-1fr`, the last Friday.
 pub const WEEKDAY_CODES: [&str; 7] = ["mo", "tu", "we", "th", "fr", "sa", "su"];
 
-/// A repeat as typed: `1d`, `2w`, `3m`, `1y` (12 months); weekly on some days, Monday 1 to Sunday 7, `1w:1,3,5`, or every
+/// What a repeat every so many minutes is typed with, `90min`: `m` are months.
+pub const MINUTES: &str = "min";
+
+/// A repeat as typed: `90min`, `4h`, `1d`, `2w`, `3m`, `1y` (12 months); weekly on some days, Monday 1 to Sunday 7, `1w:1,3,5`, or every
 /// 2–4 weeks on some of each in turn, this week first, `2w:1,3/2,4`; by the days off with `BY_DAYS_OFF` after them, or
 /// as `WORKWEEKS` and `ALTERNATE`; monthly on some days of the month, `1m:1,15`, or the nth days of the week of a month,
 /// 1–4 or -1 for the last before a day in `WEEKDAY_CODES`, `1m:-1fr`, `1y:2su`; by the lunar calendar on some days, 1–30,
@@ -505,18 +506,30 @@ pub enum PeriodText {
     Shift(Monthdays),
 }
 
+impl RepeatText {
+    pub fn by_clock(&self) -> bool {
+        matches!(self.period, PeriodText::Is(Period::Minute | Period::Hour))
+    }
+}
+
 impl TryFrom<String> for RepeatText {
     type Error = String;
 
     fn try_from(s: String) -> Result<Self, String> {
         let wrong = || {
             tr!(
-                "重复“{{s}}”格式错误，应为间隔数加单位，如 1d、2w、3m、1y；按周的可在冒号后写星期，如 1w:1,3,5，每 2–4 周的可用 / 分开每一周，如 2w:1,3/2,4；按月的可写日期，如 1m:1,15，或第几个周几，如 1m:-1fr；按农历的在单位前加 l，可写日期，如 1ly、1lm:1,15；轮班写做几天休几天，如 2on2off，不是连着做的写几天一轮和第几天，如 4d:1,3；按周的加 -holidays 按调休，如 1w:1,3,5-holidays，也可写 workdays、sixdays、restdays、bigweek 或 smallweek",
+                "重复“{{s}}”格式错误，应为间隔数加单位，如 90min、4h、1d、2w、3m、1y；按周的可在冒号后写星期，如 1w:1,3,5，每 2–4 周的可用 / 分开每一周，如 2w:1,3/2,4；按月的可写日期，如 1m:1,15，或第几个周几，如 1m:-1fr；按农历的在单位前加 l，可写日期，如 1ly、1lm:1,15；轮班写做几天休几天，如 2on2off，不是连着做的写几天一轮和第几天，如 4d:1,3；按周的加 -holidays 按调休，如 1w:1,3,5-holidays，也可写 workdays、sixdays、restdays、bigweek 或 smallweek",
                 s = s
             )
         };
         let once = |period| Ok(RepeatText { every: Every::try_from(1)?, period });
         let typed = s.trim();
+        if let Some(n) = typed.strip_suffix(MINUTES) {
+            return Ok(RepeatText {
+                every: Every::try_from(n.parse::<u32>().map_err(|_| wrong())?)?,
+                period: PeriodText::Is(Period::Minute),
+            });
+        }
         if let Some((_, days)) = WORKWEEKS.iter().find(|(name, _)| *name == typed) {
             return once(PeriodText::ByDaysOff(Some(*days)));
         }
@@ -559,6 +572,7 @@ impl TryFrom<String> for RepeatText {
         };
         let (n, period) = match (unit, list, lunar, by_days_off, from) {
             (_, _, _, true, _) if unit != 'w' => return Err(tr!("仅按周的重复可按调休（-holidays）")),
+            ('h', None, false, false, None) => (n, PeriodText::Is(Period::Hour)),
             ('d', None, false, false, None) => (n, PeriodText::Is(Period::Day)),
             ('d', Some(list), false, false, from) => {
                 let days = shift_days(every(n)?, numbers(&list)?)?;

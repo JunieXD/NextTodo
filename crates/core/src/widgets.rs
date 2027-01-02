@@ -380,10 +380,9 @@ impl<'a> Listed<'a> {
     /// The hours of `day` it is drawn in: the one it is due in, or those its span overlaps then, none on the day that ends at its midnight;
     /// nothing for one of whole days: with no time, or a span of a day or more.
     fn hours(&self, day: &Date) -> Option<Range<u32>> {
-        let minutes = |t: &Time| t.as_str()[..2].parse::<u32>().expect("an hour") * 60 + t.as_str()[3..].parse::<u32>().expect("minutes");
-        let end = minutes(self.time?);
+        let end = self.time?.minutes();
         let Some(from) = self.from else { return Some(end / 60..end / 60 + 1) };
-        let start = minutes(from.time.as_ref()?);
+        let start = from.time.as_ref()?.minutes();
         let (first, past) = (if *day == from.date { start / 60 } else { 0 }, if day == self.due { end } else { 1440 });
         // Over at the midnight it starts with, it is on no hour of the day, nor on all of it.
         if past > 0 && i64::from(end) + 1440 * self.due.days_after(&from.date) - i64::from(start) >= 1440 {

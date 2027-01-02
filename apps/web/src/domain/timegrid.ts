@@ -8,7 +8,7 @@ import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
 import { type Shows, dueBetween, endedBetween, showsAll } from "./calendar";
 import { dueKind, minutesOf, timeAt } from "./dates";
-import { daysBefore, moveTo, movedOn, nextDue, plus } from "./repeat";
+import { daysBefore, moveTo, movedOn, nextDue, plus, recordedAs } from "./repeat";
 
 /** In minutes: a day; and the half hour things are picked and dragged by, one due with no start being drawn as long. */
 export const DAY = 24 * 60;
@@ -92,9 +92,9 @@ export function weekBlocks(board: Board, days: string[], now: Date, shows = show
     for (const { task, record } of list) {
       const look = task.dropped && !record ? "dropped" : "done";
       // A record on the day its time was due alone, at its time of day; within it, from its start.
-      const due = task.due && (record ? moveTo(task.due, record.due) : task.due);
+      const due = task.due && (record ? recordedAs(task.due, record.due) : task.due);
       const piece = !due ? {} : record ? (due.from?.date === due.date && due.from.time ? { start: due.from.time } : {}) : pieceOf(due, day);
-      if (piece) put(day, { task, look, time: task.due?.time ?? null, ...piece, ...(record && { record }), ...(!board.mine(task) && { theirs: true }) });
+      if (piece) put(day, { task, look, time: due?.time ?? null, ...piece, ...(record && { record }), ...(!board.mine(task) && { theirs: true }) });
     }
   }
   const drawn = (b: Block) => (b.part === "tail" ? "00:00" : (b.start ?? b.time ?? ""));

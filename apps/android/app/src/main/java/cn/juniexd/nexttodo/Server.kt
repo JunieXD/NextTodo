@@ -106,10 +106,9 @@ object Server {
         return JSONObject(post(context, token, "/reminders", asked))
     }
 
-    /** Submits the change `id`, made of `ops`; one submitted before gives what it did then. Returns
+    /** Submits `change`, as docs/api.md#改动 has it; one submitted before gives what it did then. Returns
      * the change's sequence number. */
-    suspend fun mutate(context: Context, token: String, id: String, ops: JSONArray): Long =
-        JSONObject(post(context, token, "/mutations", JSONObject().put("id", id).put("ops", ops))).getLong("seq")
+    suspend fun mutate(context: Context, token: String, change: JSONObject): Long = JSONObject(post(context, token, "/mutations", change)).getLong("seq")
 
     /** Throws `HttpError` with the server's message when the server turns the request down. */
     private suspend fun post(context: Context, token: String, path: String, body: JSONObject): String = withContext(Dispatchers.IO) {

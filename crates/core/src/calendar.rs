@@ -28,10 +28,10 @@ fn days_of(due: &Due, from: &Date, to: &Date) -> impl Iterator<Item = Date> {
 }
 
 /// Each time `due` is due that begins by `to`: as it is now, then a repeating one's after that, as it goes on when done on
-/// the day, up to the day it repeats until.
+/// the day, up to the day it repeats until; of one by the clock none, as they come once it is done.
 pub fn times(due: &Due, to: &Date) -> impl Iterator<Item = Due> {
     std::iter::successors(Some(due.clone()), |at| {
-        let next = at.repeat.as_ref()?.next(&at.date, &at.date)?;
+        let next = at.repeat.as_ref()?.next_day(&at.date, &at.date)?;
         let mut due = at.clone();
         due.moved_on(next);
         Some(due)

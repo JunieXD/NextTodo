@@ -15,7 +15,9 @@ use crate::error::ApiError;
 use crate::mutate;
 use crate::reminders::Local;
 use crate::tools::args::{EditArgs, Replace};
-use crate::tools::dates::{RepeatGiven, due, due_after, lunar_days, no_span, on_days, others, repeat, repeating_after, when, when_due};
+use crate::tools::dates::{
+    DueWhen, RepeatGiven, due, due_after, lunar_days, no_span, on_days, others, repeat, repeating_after, when, when_due,
+};
 use crate::tools::text;
 use crate::tools::typed::{Monthly, PeriodText, RepeatText};
 
@@ -180,6 +182,47 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
     }
     let current_reminders = t.reminders();
     let current_from = current.and_then(|c| c.from.as_ref());
+    // `Some(None)` stops it repeating.
+    let new_repeat = if changes_repeat {
+        let date = match &due_at {
+            Some(at) => at.as_ref().map(|d| (&d.date, said)),
+            None => current.map(|c| (&c.date, None)),
+        };
+        // A repeat by days off given again goes by the region the task has kept, as the settings were when it was set.
+        let kept = current.and_then(|c| c.repeat.as_ref()).and_then(|r| r.period.region());
+        let given = RepeatGiven {
+            rule: a.repeat.flatten(),
+            from: a.repeat_from,
+            until: a.repeat_until,
+            region: kept.unwrap_or_else(|| b.prefs().region()),
+            today: b.now().today.clone(),
+        };
+        Some(repeat(given, date)?)
+    } else {
+        None
+    };
+    // The repeat as it is, given again, is no change: this time stays where it was moved to.
+    let rule = current.and_then(|c| c.repeat.clone()).map(|r| Repeat { moved_from: None, ..r });
+    let new_repeat = new_repeat.filter(|r| *r != rule);
+    // A rule changed starts on one of its days; one with only its end or what it counts from changed stays.
+    let new_rule = match &new_repeat {
+        Some(Some(r)) if rule.as_ref().is_none_or(|c| (c.every, &c.period) != (r.every, &r.period)) => Some(r),
+        _ => None,
+    };
+    // By the clock it is due at a time of day, and its span starts at one, whether what is given or there has one or not (`DueWhen::on_rule`).
+    // One due some days after its prerequisites gets no date here: it can't repeat, as is said below.
+    let relative = t.due_after.is_some() || a.due_after.is_some();
+    let due_at = match new_rule.filter(|r| r.minutes().is_some()) {
+        Some(r) => match due_at {
+            None if !relative && current.is_none_or(|c| c.time().is_none()) => {
+                let date = current.map_or_else(|| b.now().today.clone(), |c| c.date.clone());
+                let from = current_from.map(|f| (f.date.clone(), f.time().cloned()));
+                Some(Some(DueWhen { date, time: None, from }.on_rule(r, b.now())))
+            }
+            due_at => due_at.map(|d| d.map(|d| d.on_rule(r, b.now()))),
+        },
+        None => due_at,
+    };
     // `Some(empty)` clears them, all four kinds; of the due date's and its span's, the next lines.
     let given = a.remind.map(Option::unwrap_or_default);
     let (start_reminders, remind_at) = match given.as_ref() {
@@ -220,33 +263,6 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
     };
     let from_given = given.as_ref().is_some_and(|r| !r.from.is_empty());
     let remind = given.map(|r| r.due);
-    // `Some(None)` stops it repeating.
-    let new_repeat = if changes_repeat {
-        let date = match &due_at {
-            Some(at) => at.as_ref().map(|d| (&d.date, said)),
-            None => current.map(|c| (&c.date, None)),
-        };
-        // A repeat by days off given again goes by the region the task has kept, as the settings were when it was set.
-        let kept = current.and_then(|c| c.repeat.as_ref()).and_then(|r| r.period.region());
-        let given = RepeatGiven {
-            rule: a.repeat.flatten(),
-            from: a.repeat_from,
-            until: a.repeat_until,
-            region: kept.unwrap_or_else(|| b.prefs().region()),
-            today: b.now().today.clone(),
-        };
-        Some(repeat(given, date)?)
-    } else {
-        None
-    };
-    // The repeat as it is, given again, is no change: this time stays where it was moved to.
-    let rule = current.and_then(|c| c.repeat.clone()).map(|r| Repeat { moved_from: None, ..r });
-    let new_repeat = new_repeat.filter(|r| *r != rule);
-    // A rule changed starts on one of its days; one with only its end or what it counts from changed stays.
-    let new_rule = match &new_repeat {
-        Some(Some(r)) if rule.as_ref().is_none_or(|c| (c.every, &c.period) != (r.every, &r.period)) => Some(r),
-        _ => None,
-    };
     // Some days after the prerequisites, as given, or as it is with other reminders.
     let after = match (a.due_after, &t.due_after) {
         (Some(_), _) if due_at.is_some() => return Err(mutate::both_due()),
@@ -300,12 +316,12 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
             Some(None)
         }
         (Some(Some(when)), remind) => {
-            // Moving the deadline keeps the repeat; the reminders follow it.
-            let remind = remind.unwrap_or_else(|| follow_due(when.time.is_some()));
             let when = match new_rule {
-                Some(r) => when.on_rule(r),
+                Some(r) => when.on_rule(r, b.now()),
                 None => when,
             };
+            // Moving the deadline keeps the repeat; the reminders follow it.
+            let remind = remind.unwrap_or_else(|| follow_due(when.time.is_some()));
             let date = &when.date;
             // Moved this time only, it keeps the day it was due before; to another day for good, it
             // repeats from that (docs/design/repeat.md#重复).
@@ -325,9 +341,9 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs, defaults: Option<&De
                 let date = new_rule.map_or_else(|| c.date.clone(), |r| r.first_from(&c.date));
                 // The date as it is, only a new reminder or repeat can be wrong: the one before it
                 // repeats no more, one by the lunar calendar can't go from it, or the reminder.
-                let field = match new_repeat.as_ref().and_then(|r| r.as_ref()?.misfit(&date)) {
+                let field = match new_repeat.as_ref().and_then(|r| r.as_ref()?.misfit(&date, time.as_ref())) {
                     Some(Misfit::Late) => "repeat_until",
-                    Some(Misfit::OffTable) => "repeat",
+                    Some(Misfit::OffTable | Misfit::Untimed) => "repeat",
                     None => "remind",
                 };
                 let remind = remind.map(|r| on_days(r, time.is_some()));

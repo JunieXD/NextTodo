@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 
+use nexttodo_core::board::Now;
 use nexttodo_core::model::{Date, Due, FolderId, MutationId, Task};
 use nexttodo_core::ops::{FolderUpdate, Op, TaskUpdate};
 use nexttodo_core::reminders::{self, Zone};
@@ -138,28 +139,22 @@ pub fn snooze(w: &WriteCx, a: SnoozeArgs) -> Result<Write, ApiError> {
 
 /// Moves repeating tasks on to their next time without counting them done (docs/design/repeat.md#重复).
 pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
-    let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("跳过重复的事项须提供今天的日期"), Some("today".into())))?;
+    if w.today.is_none() {
+        return Err(ApiError::invalid(tr!("跳过重复的事项须提供今天的日期"), Some("today".into())));
+    }
+    let now = w.board.now();
     let mut ops = Vec::new();
     for (r, t) in each(w, &a.tasks)? {
-        let (Some(due @ Due { repeat: Some(repeat), .. }), None) = (&t.due, t.done_at) else {
+        let (Some(due @ Due { repeat: Some(_), .. }), None) = (&t.due, t.done_at) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 不是待办的重复事项", r = r)));
         };
         if t.paused {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已暂停，请先用 resume 恢复", r = r)));
         }
-        // Skipped early, one counted from the day done is counted from its due date: never back.
-        let Some(next) = repeat.next(&due.date, today.max(&due.date)) else {
+        let Some(next) = due.skipped(&now.today, now.time.as_ref()) else {
             return Err(ApiError::conflict(tr!("事项 {{r}} 已是最后一次，不能跳过；如不再执行，请用 done 的 end_repeat 结束重复", r = r)));
         };
-        ops.push(Op::TaskUpdate(TaskUpdate {
-            start: t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), &next))),
-            due: Some(Some({
-                let mut due = due.clone();
-                due.moved_on(next);
-                due
-            })),
-            ..TaskUpdate::of(t.id)
-        }));
+        ops.push(Op::TaskUpdate(moved(t, due, next)));
     }
     Ok(ops.into())
 }
@@ -193,7 +188,9 @@ pub fn pause(w: &WriteCx, a: PauseArgs) -> Result<Write, ApiError> {
 /// (docs/design.md#暂停).
 pub fn resume(w: &WriteCx, a: ResumeArgs) -> Result<Write, ApiError> {
     let b = w.board;
-    let today = w.today.as_ref().ok_or_else(|| ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())))?;
+    if w.today.is_none() {
+        return Err(ApiError::invalid(tr!("恢复暂停的事项须提供今天的日期"), Some("today".into())));
+    }
     if a.tasks.is_empty() && a.folders.is_empty() {
         return Err(ApiError::invalid(tr!("未指定要恢复的事项或文件夹"), Some("tasks".into())));
     }
@@ -227,27 +224,30 @@ pub fn resume(w: &WriteCx, a: ResumeArgs) -> Result<Write, ApiError> {
         ops.push(Op::FolderUpdate(FolderUpdate { archived: Some(false), ..FolderUpdate::of(id) }));
         // In an archived one still, its tasks stay as they are.
         if !aside(b.folder(id).expect("found by path").parent_id) {
-            ops.extend(b.archived_in(id).into_iter().filter(|t| !t.paused).filter_map(|t| from_today(t, today)).map(Op::TaskUpdate));
+            ops.extend(b.archived_in(id).into_iter().filter(|t| !t.paused).filter_map(|t| from_today(t, b.now())).map(Op::TaskUpdate));
         }
     }
     for (r, t) in once(w, &a.tasks)? {
         if !t.paused {
             return Err(ApiError::conflict(tr!("事项 {{r}} 没有暂停", r = r)));
         }
-        let update = from_today(t, today).unwrap_or_else(|| TaskUpdate::of(t.id));
+        let update = from_today(t, b.now()).unwrap_or_else(|| TaskUpdate::of(t.id));
         ops.push(Op::TaskUpdate(TaskUpdate { paused: Some(false), ..update }));
     }
     Ok(ops.into())
 }
 
-/// Repeating task `t` taken up again `today`, should its due date be past: that moved on, with the start.
-fn from_today(t: &Task, today: &Date) -> Option<TaskUpdate> {
+/// Repeating task `t` taken up again `now`, should its due date be past: that moved on, with the start.
+fn from_today(t: &Task, now: &Now) -> Option<TaskUpdate> {
     let due = t.due.as_ref()?;
-    let next = due.repeat.as_ref()?.resumed(&due.date, today)?;
-    let start = t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), &next)));
-    let mut due = due.clone();
-    due.moved_on(next);
-    Some(TaskUpdate { start, due: Some(Some(due)), ..TaskUpdate::of(t.id) })
+    Some(moved(t, due, due.resumed(&now.today, now.time.as_ref())?))
+}
+
+/// Task `t`, due as `due`, moved to be due as `next`, with when it can be done from.
+fn moved(t: &Task, due: &Due, next: Due) -> TaskUpdate {
+    let start = t.start.as_ref().map(|s| due.start_then(s, t.start_time.as_ref(), &next));
+    let (start, start_time) = start.map_or((None, None), |(date, time)| (Some(Some(date)), (time != t.start_time).then_some(time)));
+    TaskUpdate { start, start_time, due: Some(Some(next)), ..TaskUpdate::of(t.id) }
 }
 
 /// The tasks `refs`, at least one, each once.

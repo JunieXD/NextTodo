@@ -22,8 +22,8 @@ use crate::attachments::showable_image;
 use crate::error::{ApiError, from_value};
 use crate::files::Files;
 use crate::tools::args::{PlanRef, PlanTask};
-use crate::tools::defaults_for;
 use crate::tools::typed::{DueText, due_after_text, due_typed};
+use crate::tools::{defaults_for, timed};
 
 /// How many of the folder's open tasks the model is shown.
 const SHOWN: usize = 50;
@@ -117,6 +117,7 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
 @repeat - 写了 repeat 就要写 due：只写第一次的那一天，说了几点的带上几点；从开始那天起最近的一次，没说从哪天开始的就从今天起。不另写 start。
 @repeat - 写法：
 @repeat   - 隔多久："1d"、"2w"、"3m"、"1y"（天、周、月、年）；
+@repeat @hours   - 隔几小时、几分钟："4h"、"90min"，下一次总是从做完的时候算；没说第一次几点的，due 只写日期；
 @repeat   - 每周几："1w:1,3,5"（7 是周日）；每月几号："1m:1,15"，每月最后一天是 "1m:31"；
 @repeat @nth   - 每月第几个周几："1m:1tu,3tu"，最后一个："1m:-1fr"；每年某个月的第几个周日："1y:2su"，月份看 due（mo tu we th fr sa su）；
 @repeat @!weeks @!sixdays   - 每个工作日 "workdays"，跳过放假、算上补班；休息的日子 "restdays"；
@@ -497,7 +498,7 @@ pub fn plan(
         // The job's defaults, not the account's: those of the device that asked (docs/ai.md#提示词和结果).
         if task.fields.remind.is_none() {
             let t = &task.fields;
-            let due = t.due.as_ref().map(DueText::timed).or(t.due_after.as_ref().map(|a| a.time.is_some()));
+            let due = timed(t.due.as_ref(), t.repeat.as_ref()).or(t.due_after.as_ref().map(|a| a.time.is_some()));
             let from = t.due.as_ref().and_then(DueText::span);
             task.fields.remind = Some(defaults_for(reminders, due, from, t.start.as_ref().map(|s| s.time.is_some())));
         }
@@ -567,9 +568,9 @@ fn first_time(due: &mut Due, now: &Now, begins: bool) {
     let gone =
         |due: &Due| due.date < now.today || due.date == now.today && due.time().zip(now.time.as_ref()).is_some_and(|(at, now)| at < now);
     while gone(due)
-        && let Some(next) = due.repeat.as_ref().and_then(|r| r.next(&due.date, &now.today))
+        && let Some(next) = due.next(&now.today, now.time.as_ref())
     {
-        due.move_to(next);
+        *due = next;
     }
 }
 

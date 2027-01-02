@@ -50,7 +50,7 @@ export const showsAll = (board: Board, task = (t: Task) => board.onCalendar(t)):
 const starts = (due: Due) => due.from?.date ?? due.date;
 
 /** Each time `due` is due that begins by `to`: as it is now, then a repeating one's after that, as it goes on when done on
- * the day, up to the day it repeats until. As `times` in Rust. */
+ * the day, up to the day it repeats until; of one by the clock none, as they come once it is done. As `times` in Rust. */
 export function* times(due: Due, to: string): Generator<Due> {
   for (let at = due; starts(at) <= to; ) {
     yield at;

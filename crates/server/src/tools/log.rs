@@ -6,8 +6,8 @@ use std::hash::Hash;
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{
-    Access, AiJob, Attachment, AttachmentId, CallState, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link,
-    Person, Prefs, Show, Tag, Task, TaskId, Updated,
+    Access, AiJob, Attachment, AttachmentId, CallState, Change, Completion, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person,
+    Prefs, Show, Tag, Task, TaskId, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -483,21 +483,21 @@ impl Kind {
 }
 
 /// The due date a repeating task moved on to: done, counted once more, wherever its next time falls,
-/// also when it was made to repeat as it was done; or skipped, only its date changed, and to a later
-/// one, as a date moved on by hand reads too.
-fn moved_on<'a>(before: &Task, after: &'a Task) -> Option<&'a Date> {
+/// also when it was made to repeat as it was done; or skipped, only when it is due changed, and to a later
+/// time, as one moved on by hand reads too.
+fn moved_on<'a>(before: &Task, after: &'a Task) -> Option<&'a Due> {
     let count = |t: &Task| t.completions.as_ref().map_or(0, |c| c.count.get());
     let a = after.due.as_ref()?;
     let done = count(after) > count(before) && a.repeat.is_some();
-    let skipped =
-        before.due.as_ref().is_some_and(|b| b.repeat.is_some() && count(after) == count(before) && a.date > b.date && only_date(b, a));
-    (done || skipped).then_some(&a.date)
+    let skipped = before.due.as_ref().is_some_and(|b| {
+        b.repeat.is_some() && count(after) == count(before) && (&a.date, a.time()) > (&b.date, b.time()) && only_moved(b, a)
+    });
+    (done || skipped).then_some(a)
 }
 
-fn only_date(before: &Due, after: &Due) -> bool {
-    let mut moved = before.clone();
-    moved.moved_on(after.date.clone());
-    *after == moved
+/// Whether `before` went on to `after`, another day or, by the clock, another time.
+fn only_moved(before: &Due, after: &Due) -> bool {
+    *after == before.moved_to(after.date.clone(), after.time().filter(|_| before.by_clock()).cloned())
 }
 
 /// Whether a repeating task was done or given up for good, the repeat ending with it: the last time,
@@ -516,18 +516,20 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
     let moved = moved_on(before, after);
     let ended = ended(before, after);
     let start = match (moved, &before.due, &before.start, &after.start) {
-        (Some(to), Some(from), Some(b), Some(a)) => *a != from.next_start(b, before.start_time.as_ref(), to),
-        _ => before.start != after.start,
+        (Some(to), Some(from), Some(b), Some(a)) => {
+            from.start_then(b, before.start_time.as_ref(), to) != (a.clone(), after.start_time.clone())
+        }
+        _ => (&before.start, &before.start_time) != (&after.start, &after.start_time),
     };
     let due = match (moved, &before.due, &after.due) {
-        (Some(_), Some(b), Some(a)) => !only_date(b, a),
+        (Some(_), Some(b), Some(a)) => !only_moved(b, a),
         _ => (before.due != after.due || before.due_after != after.due_after) && !ended,
     };
     [
         ("title", before.title != after.title),
         ("description", before.description != after.description),
         ("done_at", before.done_at.zip(after.done_at).is_some_and(|(b, a)| b != a)),
-        ("start", start || before.start_time != after.start_time),
+        ("start", start),
         ("due", due),
         ("reminders", before.start_reminders != after.start_reminders || before.remind_at != after.remind_at),
         ("completions", before.completions != after.completions && moved.is_none() && !ended),
@@ -646,8 +648,9 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             if before.starred != t.starred {
                 found.push((if t.starred { Kind::TaskStarred } else { Kind::TaskUnstarred }, n.item(t), n.task(t)));
             }
-            if let Some(date) = moved_on(before, t) {
-                found.push((Kind::TaskRepeated, format!("{} → {}", n.item(t), date.as_str()), with(n.task(t), "due", json!(date))));
+            if let Some(due) = moved_on(before, t) {
+                let to = moment(&due.date, due.time().filter(|_| due.by_clock()));
+                found.push((Kind::TaskRepeated, format!("{} → {to}", n.item(t)), with(n.task(t), "due", json!(to))));
             }
             if before.folder_id != t.folder_id {
                 let to = n.path(t.folder_id);

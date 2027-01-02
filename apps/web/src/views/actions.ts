@@ -11,7 +11,7 @@ import { inWidget } from "../desktop";
 import { newTaskKeys } from "../domain/keys";
 import { copyTasks } from "../domain/copy";
 import { checkPauseNote } from "../domain/text";
-import { daysText, follow, formatSpan, inOrder, isoDate, startLabel, took, upperFirst } from "../domain/dates";
+import { daysText, follow, formatSpan, inOrder, isoDate, momentOf, startLabel, took, upperFirst } from "../domain/dates";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { occurrence, resumeOp, skipOp, skippable } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
@@ -155,7 +155,7 @@ export function useTaskActions(): RowActions & {
   const resume = (task: Task) => {
     const t = board().task(task.id);
     if (!t) return;
-    const op = resumeOp(t, isoDate(new Date()));
+    const op = resumeOp(t, momentOf(new Date()));
     const r = commit([op]);
     if (!r) return;
     const text = op.due ? tr("已恢复，下一次：{{v1}}", { v1: formatSpan(op.due, new Date()) }) : tr("已恢复");
@@ -176,7 +176,7 @@ export function useTaskActions(): RowActions & {
   /** Moves a repeating task on to its next time, this one not counted as done (docs/design/repeat.md#重复). */
   const skip = (task: Task) => {
     const t = board().task(task.id);
-    const op = t && skipOp(t, isoDate(new Date()));
+    const op = t && skipOp(t, momentOf(new Date()));
     if (!op?.due) return;
     const moved = op.due;
     const readyBefore = new Set(board().next().map((x) => x.id));
@@ -251,7 +251,7 @@ export function useTaskActions(): RowActions & {
       const t = board().task(task.id);
       if (!t || t.done_at !== null) return;
       const after = board().openAfter(t);
-      const skips = !t.paused && skippable(t, isoDate(new Date()));
+      const skips = !t.paused && skippable(t, momentOf(new Date()));
       let along = false;
       if (after.length || skips) {
         const chosen = await choose({

@@ -207,6 +207,19 @@ impl Task {
         Some(Occurrence { due: due.date.clone(), completions: self.completions.as_ref().map_or(0, |c| c.count.get()) })
     }
 
+    /// Whether `o`, a time of it as a list or a reminder from before has it, is past: done since, or moved on. By the clock, done since alone: done
+    /// from there it goes on from now, whenever it is due by then (docs/design/repeat.md#重复).
+    pub fn past(&self, o: &Occurrence) -> bool {
+        let by_clock = self.due.as_ref().is_some_and(Due::by_clock);
+        self.occurrence().is_some_and(|now| now.completions != o.completions || !by_clock && now.due != o.due)
+    }
+
+    /// Whether `after`, this one changed, is due another time of it: repeating by the clock, maybe later the same day.
+    pub fn turned(&self, after: &Task) -> bool {
+        let at = |t: &'_ Task| t.due.as_ref().filter(|d| d.by_clock()).and_then(|d| d.time().cloned());
+        self.occurrence() != after.occurrence() || at(self).zip(at(after)).is_some_and(|(was, is)| was != is)
+    }
+
     /// Keeps the reminders by `start` that have something left to go by: none without it, those so long
     /// before only with its time (docs/design/dates.md#提醒).
     pub fn fit_start_reminders(&mut self) {

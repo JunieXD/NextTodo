@@ -68,6 +68,8 @@ impl Columns for Option<Due> {
                 let monthdays = || c.monthdays.ok_or_else(|| invalid(at, "no days"));
                 let by = c.legal.then(|| c.region.unwrap_or(Region::CHINA));
                 let period = match (unit, c.cycle_from) {
+                    (RepeatUnit::Minute, _) => Period::Minute,
+                    (RepeatUnit::Hour, _) => Period::Hour,
                     (RepeatUnit::Day, Some(start)) => Period::Shift(monthdays()?, start),
                     (RepeatUnit::Day, None) => Period::Day,
                     (RepeatUnit::Week, Some(start)) => Period::Turns(of_bits(c.days)?, start, by),
@@ -106,7 +108,7 @@ impl From<&Due> for DueColumns {
         (c.every, c.unit, c.from, c.until, c.moved_from) =
             (Some(r.every), Some(r.period.unit()), Some(r.from), r.until.clone(), r.moved_from.clone());
         match &r.period {
-            Period::Day => {}
+            Period::Minute | Period::Hour | Period::Day => {}
             Period::Shift(days, start) => (c.monthdays, c.cycle_from) = (Some(*days), Some(start.clone())),
             Period::Week(days) => c.days = days.map(|(days, _)| days.bits().into()),
             Period::Turns(turns, start, _) => (c.days, c.cycle_from) = (Some(turns.bits()), Some(start.clone())),

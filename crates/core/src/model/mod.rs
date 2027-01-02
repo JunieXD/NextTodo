@@ -249,6 +249,19 @@ text_type!(
     }
 );
 
+impl Time {
+    /// How many minutes after midnight it is.
+    pub fn minutes(&self) -> u32 {
+        let n = |r: std::ops::Range<usize>| self.as_str()[r].parse::<u32>().expect("a valid time");
+        n(0..2) * 60 + n(3..5)
+    }
+
+    /// The one so many `minutes` after midnight, less than a day.
+    pub fn of_minutes(minutes: u32) -> Time {
+        Time::try_from(format!("{:02}:{:02}", minutes / 60, minutes % 60)).expect("a time of day")
+    }
+}
+
 /// The days in month `m` (1–12) of year `y`.
 pub fn days_in_month(y: u32, m: u32) -> u32 {
     match m {

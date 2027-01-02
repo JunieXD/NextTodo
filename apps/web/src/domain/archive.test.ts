@@ -31,8 +31,8 @@ test("restoring a folder takes up what repeats from today, not what is paused it
   );
   const dues = () => [4, 5, 6, 7].map((n) => board(d).task(id(n))!.due!.date);
   // Still in an archived one, it is as it was.
-  expect(restoreOps(board(d), id(3), "2026-11-20")).toEqual([{ op: "folder.update", id: id(3), archived: false }]);
-  apply(d, restoreOps(board(d), id(1), "2026-11-20"), cx);
+  expect(restoreOps(board(d), id(3), { date: "2026-11-20" })).toEqual([{ op: "folder.update", id: id(3), archived: false }]);
+  apply(d, restoreOps(board(d), id(1), { date: "2026-11-20" }), cx);
   expect(dues()).toEqual(["2026-11-20", "2026-11-16", "2026-11-16", "2026-11-16"]);
   expect(board(d).archive().map((f) => f.name)).toEqual(["旧书"]);
 });

@@ -123,9 +123,8 @@ impl Now {
     /// The day and time in UTC at `ms` milliseconds since 1970-01-01: now for those who don't say where
     /// they are.
     pub fn utc(ms: i64) -> Now {
-        let minutes = ms.rem_euclid(86_400_000) / 60_000;
-        let time = Time::try_from(format!("{:02}:{:02}", minutes / 60, minutes % 60)).expect("a time of day");
-        Now { today: Date::utc(ms), time: Some(time) }
+        let minutes = u32::try_from(ms.rem_euclid(86_400_000) / 60_000).expect("under a day");
+        Now { today: Date::utc(ms), time: Some(Time::of_minutes(minutes)) }
     }
 
     /// Whether a moment on `date`, at `time` or else at the start of the day, is still to come.
@@ -163,15 +162,20 @@ pub(crate) fn behind(own: &Due, by: &Task) -> Option<u32> {
     u32::try_from(own.date.days_after(date) + past).ok().filter(|days| *days > 0)
 }
 
-/// When a repeating task done before holds up the tasks after it again: as its current occurrence
-/// begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复).
+/// When a repeating task done before holds up the tasks after it again: as its current occurrence begins.
 fn again(t: &Task) -> Option<(&Date, Option<&Time>)> {
     let due = t.due.as_ref().filter(|d| d.repeat.is_some() && t.done_at.is_none() && t.completions.is_some())?;
-    Some(match (&t.start, &due.from) {
-        (Some(start), _) => (start, t.start_time.as_ref()),
+    Some(begins(due, t.start.as_ref().map(|s| (s, t.start_time.as_ref()))))
+}
+
+/// When the occurrence of a repeating task due as `due` begins: when it can be done from, `start`, or else as its span starts, or on
+/// its due date; by the clock, not before it is due, as that is less than a day on (docs/design/repeat.md#重复).
+fn begins<'a>(due: &'a Due, start: Option<(&'a Date, Option<&'a Time>)>) -> (&'a Date, Option<&'a Time>) {
+    match (start, &due.from) {
+        (Some(start), _) => start,
         (None, Some(from)) => (&from.date, from.time()),
-        (None, None) => (&due.date, None),
-    })
+        (None, None) => (&due.date, due.time().filter(|_| due.by_clock())),
+    }
 }
 
 /// When `t` is to be done by, by `due_by`: as the task after it it is to make is, or else as it is due.
@@ -584,13 +588,11 @@ impl<'a> Board<'a> {
     /// Whether a repeating task done now would still hold up the tasks after it: its next time has
     /// begun by now too, as one caught up on is due today again.
     fn held_again(&self, t: &Task) -> bool {
-        let Some(due @ Due { date, repeat: Some(r), .. }) = &t.due else { return false };
-        let Some(next) = r.next(date, &self.now.today) else { return false };
-        match (&t.start, &due.from) {
-            (Some(start), _) => !self.now.before(&due.next_start(start, t.start_time.as_ref(), &next), t.start_time.as_ref()),
-            (None, Some(from)) => !self.now.before(&from.date.shifted(date, &next), from.time()),
-            (None, None) => !self.now.before(&next, None),
-        }
+        let Some(due) = &t.due else { return false };
+        let Some(next) = due.next(&self.now.today, self.now.time.as_ref()) else { return false };
+        let start = t.start.as_ref().map(|s| due.start_then(s, t.start_time.as_ref(), &next));
+        let (date, time) = begins(&next, start.as_ref().map(|(date, time)| (date, time.as_ref())));
+        !self.now.before(date, time)
     }
 
     /// Tasks that become ready once this one is done.

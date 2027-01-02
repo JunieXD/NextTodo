@@ -3913,6 +3913,40 @@
           "if": {
             "properties": {
               "unit": {
+                "enum": [
+                  "minute",
+                  "hour"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "days": false,
+              "from": {
+                "const": "done"
+              }
+            },
+            "if": {
+              "properties": {
+                "unit": {
+                  "const": "minute"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "every": {
+                  "minimum": 10
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "unit": {
                 "const": "week"
               }
             }
@@ -4174,6 +4208,8 @@
     "RepeatUnit": {
       "type": "string",
       "enum": [
+        "minute",
+        "hour",
         "day",
         "week",
         "month"

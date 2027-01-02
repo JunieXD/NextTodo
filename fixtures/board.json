@@ -446,6 +446,30 @@
     }
   },
   {
+    "name": "每隔几小时重复的前置完成过，到这一次的截止之前不挡后续，到了又挡，做完再解锁；设了可做时间的从它算；日程里只有现在这一次",
+    "today": "2026-11-12",
+    "time": "11:00",
+    "folders": [],
+    "tasks": [
+      { "id": "收菜", "key": "a0", "due": { "date": "2026-11-12", "time": "14:07", "repeat": { "every": 4, "unit": "hour", "from": "done" } }, "completions": { "count": 3, "last": "2026-11-12" } },
+      { "id": "卖菜", "key": "a1" },
+      { "id": "攒体力", "key": "a2", "due": { "date": "2026-11-12", "time": "10:30", "repeat": { "every": 90, "unit": "minute", "from": "done" } }, "completions": { "count": 1, "last": "2026-11-12" } },
+      { "id": "打副本", "key": "a3" },
+      { "id": "吃药", "key": "a4", "due": { "date": "2026-11-12", "time": "12:00", "repeat": { "every": 8, "unit": "hour", "from": "done" } } },
+      { "id": "喝水", "key": "a5" },
+      { "id": "浇水", "key": "a6", "start": "2026-11-12", "start_time": "10:00", "due": { "date": "2026-11-12", "time": "13:00", "repeat": { "every": 6, "unit": "hour", "from": "done" } }, "completions": { "count": 1, "last": "2026-11-12" } },
+      { "id": "松土", "key": "a7" }
+    ],
+    "deps": [["收菜", "卖菜"], ["攒体力", "打副本"], ["吃药", "喝水"], ["浇水", "松土"]],
+    "expect": {
+      "status": { "收菜": "ready", "卖菜": "ready", "攒体力": "ready", "打副本": "waiting 1", "吃药": "ready", "喝水": "waiting 1", "浇水": "ready", "松土": "waiting 1" },
+      "unlocks": { "收菜": [], "攒体力": ["打副本"], "吃药": ["喝水"], "浇水": ["松土"] },
+      "next": ["攒体力", "吃药", "浇水", "收菜", "卖菜"],
+      "next_start": "2026-11-12 14:07",
+      "agenda": { "days": 2, "overdue": [], "due": { "2026-11-12": ["攒体力", "吃药", "浇水", "收菜"] } }
+    }
+  },
+  {
     "name": "重复的前置这一次开始时，要再取一次接下来",
     "today": "2026-11-12",
     "time": "09:00",

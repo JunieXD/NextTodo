@@ -9,7 +9,7 @@ import { formatDue, isoDate, nthWeekdayCircle, nthWeekdayLong, upperFirst } from
 import { regionName } from "../domain/holidays";
 import { dayName, lunarText } from "../domain/lunar";
 import { monthDays } from "../domain/repeat";
-import { type RepeatDraft, type RepeatMenu, type Rule, byEvery, byMenu, byUnit, inTurns, onDays, onMonthday, onNth, onShift, presets } from "../domain/repeat-draft";
+import { MIN_MINUTES, type RepeatDraft, type RepeatMenu, type Rule, clockOf, byEvery, byMenu, byUnit, inTurns, onDays, onMonthday, onNth, onShift, presets } from "../domain/repeat-draft";
 import { tr } from "../i18n";
 import { useBuiltIn } from "../session";
 import { useBack } from "../ui/back";
@@ -25,6 +25,8 @@ import { useMarkedRegion } from "./daynote";
 
 /** The units of a repeat every `n` of them. */
 const units = (n: number): [RepeatDraft["unit"], string][] => [
+  ["minute", tr("分钟", { count: n })],
+  ["hour", tr("小时", { count: n })],
   ["day", tr("天", { count: n })],
   ["week", tr("周", { count: n })],
   ["month", tr("个月", { count: n })],
@@ -73,16 +75,20 @@ export function RepeatRows({ draft: d, rule, was, endedAs, onChange }: RowsProps
         {repeat && (
           <>
             <Controls name={tr("下一次从")}>
-              <Seg<RepeatFrom>
-                label={tr("下一次从")}
-                small
-                items={[
-                  ["due", tr("截止日期算")],
-                  ["done", tr("完成那天算")],
-                ]}
-                value={d.from}
-                onChange={(from) => onChange((d) => ({ ...d, from }))}
-              />
+              {clockOf(d) === null ? (
+                <Seg<RepeatFrom>
+                  label={tr("下一次从")}
+                  small
+                  items={[
+                    ["due", tr("截止日期算")],
+                    ["done", tr("完成那天算")],
+                  ]}
+                  value={d.from}
+                  onChange={(from) => onChange((d) => ({ ...d, from }))}
+                />
+              ) : (
+                <span className="row-value">{tr("完成的时刻算")}</span>
+              )}
             </Controls>
             <DateRow name={tr("重复到")} value={d.until} min={d.date} none={tr("永不结束")} onChange={(until) => onChange((d) => ({ ...d, until }))} />
           </>
@@ -118,7 +124,7 @@ function CustomRows({ draft: d, onChange, onStart }: StartProps) {
       <Controls name={tr("频率")}>
         <span className="controls-lead">
           {tr("每")}
-          <Stepper label={tr("频率")} min={1} value={d.every} max={d.unit === "year" ? 30 : 365} onChange={(every) => pickEvery((d) => byEvery(d, every, today))} />
+          <Stepper label={tr("频率")} {...(d.unit === "minute" ? { min: MIN_MINUTES, step: 5 } : { min: 1 })} value={d.every} max={d.unit === "year" ? 30 : 365} onChange={(every) => pickEvery((d) => byEvery(d, every, today))} />
         </span>
         <Select<RepeatDraft["unit"]> label={tr("频率的单位")} look="text" items={units(d.every)} value={d.unit} onChange={(unit) => onStart((d) => byUnit(d, unit))} />
       </Controls>

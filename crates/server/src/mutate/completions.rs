@@ -35,8 +35,10 @@ impl Cx<'_> {
             && let Some(d) = &mut t.due
             && let Some(r) = &d.repeat
             && r.from == RepeatFrom::Done
+            // By the clock, it went on from a time of day, which the record doesn't keep.
+            && !d.by_clock()
         {
-            let date = if let Some(next) = r.next(due, done) {
+            let date = if let Some(next) = r.next_day(due, done) {
                 next
             } else {
                 d.repeat = None;

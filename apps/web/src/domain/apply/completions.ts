@@ -3,7 +3,7 @@
 import { tr } from "../../i18n";
 import { compareCompletion } from "../board";
 import { completionKey } from "../data";
-import { moveTo, nextDue, shifted } from "../repeat";
+import { byClock, moveTo, nextDue, shifted } from "../repeat";
 import { type Cx, type OpOf, Rejected } from "./cx";
 import { getTask } from "./places";
 import { deleteCompletion, recordCompletion } from "./records";
@@ -22,7 +22,8 @@ export function completionUpdate(cx: Cx, op: OpOf<"completion.update">) {
   deleteCompletion(cx, old);
   recordCompletion(cx, { ...old, done: op.done });
   if (t.completions) t.completions = { ...t.completions, last: others.reduce((last, c) => c.done > last ? c.done : last, op.done) };
-  if (latest && t.due?.repeat?.from === "done") {
+  // By the clock, it went on from a time of day, which the record doesn't keep.
+  if (latest && t.due?.repeat?.from === "done" && !byClock(t.due)) {
     const next = nextDue(t.due.repeat, op.due, op.done);
     const date = next ?? op.due;
     if (t.start) t.start = shifted(t.start, t.due.date, date);

@@ -19,7 +19,7 @@ import type { SortBy } from "../api/types/SortBy";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Moment, isoDate, isoTime } from "./dates";
-import { nextDue, nextStart, plus, shifted } from "./repeat";
+import { byClock, nextTime, plus, startThen } from "./repeat";
 import { tr } from "../i18n";
 
 export type Status = "ready" | "waiting" | "paused" | "archived" | "done" | "dropped";
@@ -69,29 +69,28 @@ export const nowOf = (d: Date): Now => ({ today: isoDate(d), time: isoTime(d) })
 export const before = (now: Now, date: string, time?: string) =>
   date > now.today || (date === now.today && time !== undefined && now.time !== undefined && time > now.time);
 
-/** When a repeating task done before holds up the tasks after it again: as its current occurrence
- * begins, when it can be done from, or else as its span starts, or on its due date (docs/design/repeat.md#重复). */
-function again(t: Task): Moment | null {
-  if (!t.due?.repeat || t.done_at !== null || !t.completions) return null;
-  if (t.start !== null) return { date: t.start, time: t.start_time };
-  return t.due.from ?? { date: t.due.date };
-}
+/** When `t` can be done from. */
+const starting = (t: Task): Moment | null => (t.start === null ? null : { date: t.start, time: t.start_time });
 
-/** When repeating task `t` begins next, should this time be done `today`. */
-function nextTime(t: Task, today: string): Moment | null {
-  const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, today);
-  if (!t.due || !next) return null;
-  if (t.start !== null) return { date: nextStart(t.due, t.start, t.start_time, next), time: t.start_time };
-  const from = t.due.from;
-  return { date: from ? shifted(from.date, t.due.date, next) : next, time: from?.time };
+/** When the occurrence of a repeating task due as `due` begins: when it can be done from, `start`, or else as its span starts, or on
+ * its due date; by the clock, not before it is due, as that is less than a day on (docs/design/repeat.md#重复). As `begins` in Rust. */
+const begins = (due: Due, start: Moment | null): Moment => start ?? due.from ?? { date: due.date, ...(byClock(due) && { time: due.time }) };
+
+/** When a repeating task done before holds up the tasks after it again: as its current occurrence begins. */
+const again = (t: Task): Moment | null => (t.due?.repeat && t.done_at === null && t.completions ? begins(t.due, starting(t)) : null);
+
+/** When repeating task `t` begins next, should this time be done `now`. */
+function beginsNext(t: Task, now: Now): Moment | null {
+  const next = t.due && nextTime(t.due, { date: now.today, time: now.time });
+  const start = starting(t);
+  return t.due && next && begins(next, start && startThen(t.due, start, next));
 }
 
 /** Whether a board of `tasks` made `now` may differ from the one made at `was`, later or, the clock or the time zone
  * turned back, earlier: it is another day, or one of them begins in between, this time or the next. */
 export function turned(tasks: Task[], was: Now, now: Now): boolean {
   const crossed = (m: Moment | null) => m !== null && before(was, m.date, m.time) !== before(now, m.date, m.time);
-  const start = (t: Task) => (t.start !== null ? { date: t.start, time: t.start_time } : again(t));
-  return was.today !== now.today || tasks.some((t) => t.done_at === null && (crossed(start(t)) || crossed(nextTime(t, now.today))));
+  return was.today !== now.today || tasks.some((t) => t.done_at === null && (crossed(starting(t) ?? again(t)) || crossed(beginsNext(t, now))));
 }
 
 /** Whether `t` repeats and has been done before: when it holds up the tasks after it, it is that its
@@ -545,7 +544,7 @@ export class Board {
   /** Whether a repeating task done now would still hold up the tasks after it: its next time has
    * begun by now too, as one caught up on is due today again. */
   private heldAgain(t: Task): boolean {
-    const next = nextTime(t, this.now.today);
+    const next = beginsNext(t, this.now);
     return next !== null && !before(this.now, next.date, next.time);
   }
 

@@ -9,7 +9,7 @@ import { UserError, tr } from "../i18n";
 import { dueDefaults, fromDefaults } from "../remind-settings";
 import { type Board, type Dated, dueAfter, makes } from "./board";
 import { follow, inOrder } from "./dates";
-import { daysBefore, fromMoved, movedAlong, nextStart, occurrence, plus, usual } from "./repeat";
+import { byClock, daysBefore, fromMoved, movedAlong, nextStart, occurrence, plus, usual } from "./repeat";
 
 /** Whether it repeats until before `date`, which it cannot then be due on. */
 export function pastUntil(t: Task, date: string) {
@@ -17,14 +17,14 @@ export function pastUntil(t: Task, date: string) {
   return !!until && until < date;
 }
 
-/** `t` due on `date`, at `time`, with none for `null` or as it is for none given; its span moved whole, when it
+/** `t` due on `date`, at `time`, with none for `null`, but for one repeating by the clock, or as it is for none given; its span moved whole, when it
  * can be done from as far, a repeating one's this time only (docs/ui/drag.md). One with no due date yet gets the reminders a new
  * one does. None when it is due then already. */
 export function rescheduled(board: Board, t: Task, date: string, time?: string | null): Op | null {
   const due = t.due;
   // Due some days after its prerequisites, it keeps the time and reminders, now on a day of its own.
   const was = due ?? t.due_after;
-  const at = time === undefined ? was?.time : (time ?? undefined);
+  const at = time === undefined || (time === null && due && byClock(due)) ? was?.time : (time ?? undefined);
   // Due some days after its prerequisites, it is due that day from now on, even the day worked out.
   if (due && !t.due_after && date === due.date && at === due.time) return null;
   let repeat = due?.repeat;

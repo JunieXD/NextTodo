@@ -3,7 +3,7 @@
 import type { FolderId } from "../api/types/FolderId";
 import { restoreOps } from "../domain/archive";
 import type { Board } from "../domain/board";
-import { isoDate } from "../domain/dates";
+import { momentOf } from "../domain/dates";
 import { tr } from "../i18n";
 import { useCommit, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
@@ -28,7 +28,7 @@ export function useArchive() {
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
     restore(f: FolderId) {
-      const r = commit(restoreOps(now(), f, isoDate(new Date())));
+      const r = commit(restoreOps(now(), f, momentOf(new Date())));
       if (r) snack({ text: tr("已恢复“{{name}}”", { name: now().folderName(f) }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
   };

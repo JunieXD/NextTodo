@@ -27,10 +27,10 @@ use super::says::{Says, exact, says_again, shared};
 use crate::error::{ApiError, from_value};
 use crate::tools::args::{EditArgs, PlanRef};
 use crate::tools::typed::{
-    ALTERNATE, BY_DAYS_OFF, DueText, PeriodText, RemindText, RepeatText, WEEKDAY_CODES, WORKWEEKS, WhenText, by_remind_text,
+    ALTERNATE, BY_DAYS_OFF, DueText, MINUTES, PeriodText, RemindText, RepeatText, WEEKDAY_CODES, WORKWEEKS, WhenText, by_remind_text,
     due_after_text, due_typed, remind_text,
 };
-use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, when};
+use crate::tools::{Edit, RepeatGiven, defaults_for, edit_fields, new_due, others, text, timed, when};
 
 /// How many of the open tasks in the folder and the folders inside it the model is shown, and of the
 /// done ones, the latest.
@@ -77,6 +77,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 @remind     - 和它们都没有关系的某个时刻："2026-12-15 10:00"。
 @repeat   - repeat、repeat_until、repeat_from：重复、重复到哪天、从哪天算下一次。只在 request 要求设或改重复时写，也只写要改的那一项，不写的照旧；原来没有截止的，同时写 due（第一次）。从做完那天算下一次的，repeat_from 写 "done"。
 @repeat     - repeat 的写法：隔多久是 "1d"、"2w"、"3m"、"1y"（天、周、月、年），按天数说的照天数写，每 90 天是 "90d"；每周几是 "1w:1,3,5"（7 是周日），每两周的周六是 "2w:6"；每月几号是 "1m:1,15"，每月最后一天是 "1m:31"；
+@repeat @hours     - 隔几小时、几分钟是 "4h"、"90min"，下一次总是从做完的时候算，不写 repeat_from；
 @repeat @nth     - 每月第几个周几："1m:1tu,3tu"，最后一个："1m:-1fr"；每年某个月的第几个周日："1y:2su"，月份看 due（mo tu we th fr sa su）；
 @repeat @!weeks @!sixdays     - 每个工作日 "workdays"，跳过放假、算上补班，不是 "1d"；休息的日子 "restdays"；
 @repeat @sixdays     - 单休的上班日写 "sixdays"，跳过放假、算上补班；
@@ -433,7 +434,7 @@ fn with_references(was: &Description, new: Description) -> Result<Description, S
     Description::try_from(format!("{}{gap}{}", text.trim_end(), missing.join(" ")))
 }
 
-/// `1d`, `2w`, `3m`, `1w:1,3,5`, `1m:1,15`, `1m:-1fr`, `12lm:15`, `workdays`, `bigweek`, `2w:1,3/2,4`, `2on2off`, `4d:1,3`,
+/// `90min`, `4h`, `1d`, `2w`, `3m`, `1w:1,3,5`, `1m:1,15`, `1m:-1fr`, `12lm:15`, `workdays`, `bigweek`, `2w:1,3/2,4`, `2on2off`, `4d:1,3`,
 /// `1w:1,3,5-holidays`, as the tools take a repeat of a task due `due`, `today`.
 pub fn repeat_text(r: &Repeat, due: &Date, today: &Date) -> String {
     let n = r.every.get();
@@ -474,12 +475,14 @@ pub fn repeat_text(r: &Repeat, due: &Date, today: &Date) -> String {
             let codes: Vec<&str> = (0..7).zip(WEEKDAY_CODES).filter(|&(i, _)| on.has(i)).map(|(_, c)| c).collect();
             Some(nths.iter().flat_map(|o| codes.iter().map(move |c| format!("{o}{c}"))).collect::<Vec<_>>().join(","))
         }
-        Period::Day => None,
+        Period::Minute | Period::Hour | Period::Day => None,
         Period::Week(on) => on.map(|(on, _)| listed(&Vec::from(on))),
         Period::Month(on) => on.map(|on| listed(&Vec::from(on))),
         Period::LunarMonth(on) => Some(listed(&Vec::from(*on))),
     };
     let unit = match &r.period {
+        Period::Minute => MINUTES,
+        Period::Hour => "h",
         Period::Day | Period::Shift(..) => "d",
         Period::Week(_) | Period::Turns(..) => "w",
         Period::Month(_) | Period::Nth(..) => "m",
@@ -1036,7 +1039,7 @@ impl Reading<'_> {
             ));
         }
         let (due, from, start) =
-            (s.due.as_ref().map(DueText::timed), s.due.as_ref().and_then(DueText::span), s.start.as_ref().map(|w| w.time.is_some()));
+            (timed(s.due.as_ref(), s.repeat.as_ref()), s.due.as_ref().and_then(DueText::span), s.start.as_ref().map(|w| w.time.is_some()));
         let remind = s.remind.unwrap_or_else(|| defaults_for(self.shown.reminders.as_ref(), due, from, start));
         let repeat = RepeatGiven {
             rule: s.repeat,
@@ -1139,11 +1142,10 @@ impl Reading<'_> {
                         && !clear(Setting::Repeat)
                         && (s.repeat.is_some() || s.repeat_from.is_some() || s.repeat_until.is_some() || clear(Setting::RepeatUntil)) =>
                 {
-                    (
-                        Some(s.repeat.unwrap_or(RepeatText { every: r.every, period: PeriodText::Is(r.period.clone()) })),
-                        s.repeat_from.or(Some(r.from)),
-                        if clear(Setting::RepeatUntil) { None } else { s.repeat_until.or_else(|| r.until.clone()) },
-                    )
+                    let rule = s.repeat.unwrap_or(RepeatText { every: r.every, period: PeriodText::Is(r.period.clone()) });
+                    // By the clock, it has nothing else to count from.
+                    let from = s.repeat_from.or_else(|| (!rule.by_clock()).then_some(r.from));
+                    (Some(rule), from, if clear(Setting::RepeatUntil) { None } else { s.repeat_until.or_else(|| r.until.clone()) })
                 }
                 _ => (s.repeat, s.repeat_from, s.repeat_until),
             };

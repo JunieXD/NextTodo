@@ -10,6 +10,7 @@ import { Icon, X } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import type { MenuItem } from "../ui/menu";
 import { pressedOutside } from "../ui/over";
+import { takeMoves } from "../ui/sideways";
 import { useDragRegion } from "../widget";
 import { tr } from "../i18n";
 import { coverInBlack } from "../theme";
@@ -182,7 +183,9 @@ export function PictureViewer({
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", cancel);
     el.addEventListener("wheel", wheel, { passive: false });
+    const release = takeMoves(el, () => true);
     return () => {
+      release();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", up);

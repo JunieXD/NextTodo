@@ -4,6 +4,7 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useState } from "react";
 import { type Hex, type Hsv, hexOf, hsvOfRgb, parseHex, type Rgb, rgbOf, rgbOfHsv } from "../domain/color";
 import { tr } from "../i18n";
+import { takeMoves } from "./sideways";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -48,6 +49,7 @@ function Pad({
   };
   return (
     <div
+      ref={(el) => (el ? takeMoves(el, () => true) : undefined)}
       className={className}
       style={style}
       role="slider"

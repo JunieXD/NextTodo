@@ -105,6 +105,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Apps
 
 - Fixed a false "Something went wrong" message while typing on some phones.
+- Fixed a tap right after a swipe being ignored on Android and HarmonyOS phones, such as beside the sidebar just drawn out, or on a day after turning the calendar.
 
 ## 1.10.1596 · 2027-01-01
 

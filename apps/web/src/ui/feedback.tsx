@@ -13,6 +13,7 @@ import { useHeldLayout } from "./hooks";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
 import { pressedOutside } from "./over";
+import { goesSideways, takeMoves } from "./sideways";
 import { UserError, tr } from "../i18n";
 
 export const RootContext = createContext<HTMLElement | null>(null);
@@ -325,8 +326,9 @@ function useGoing(ref: RefObject<HTMLElement | null>, ms: number, close: () => v
       if ((dx - last.dx) * (last.dx - s.moves[0].dx) < 0) s.moves = [last];
       s.moves.push({ dx, at: e.timeStamp });
       if (!s.active) {
-        if (Math.abs(e.touches[0].clientY - s.y) > 10) return void (s = null);
-        if (Math.abs(dx) < 12) return;
+        const sideways = goesSideways(dx, e.touches[0].clientY - s.y);
+        if (sideways === null) return;
+        if (!sideways) return void (s = null);
         s.active = swiped = true;
         clearTimeout(timer);
         el.classList.add("swiping");
@@ -363,9 +365,11 @@ function useGoing(ref: RefObject<HTMLElement | null>, ms: number, close: () => v
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
     el.addEventListener("click", click, true);
+    const release = takeMoves(el, () => !!s?.active);
     return () => {
       mounted = false;
       clearTimeout(timer);
+      release();
       el.removeEventListener("pointerdown", down);
       el.removeEventListener("touchstart", start);
       el.removeEventListener("touchmove", move);

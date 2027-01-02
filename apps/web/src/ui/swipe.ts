@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { useKept } from "../kept";
 import type { SwipeAction } from "../plugins/api";
 import { still } from "./motion";
+import { goesSideways, takeMoves } from "./sideways";
 
 /** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
  * swiped by mistake (docs/ui.md#交互细节). */
@@ -38,17 +39,21 @@ export interface Sideways {
   end(dx: number, far: boolean): void;
 }
 
-/** Swiping sideways across `el`, with these handlers on it too; one that `starts` turns down, by what it began on and which way it
- * goes, is none.
+/** Swiping sideways across `el`, with these handlers on it too, `does` so; nothing where it is `null`. One that `starts` turns down, by what
+ * it began on and which way it goes, is none.
  *
  * What it began on takes no click from it; a browser may send none, so a key's click (`detail` 0) still counts. Not in what
  * they open, a panel or a menu, whose events come by React's tree, nor on a task row swiped the way it does something,
  * which keeps those moves (rows.tsx). Up and down, the page scrolls. One finger, or pen, at a time: once sideways, that
  * one; a second finger down, none, as when the browser takes the touch. */
-export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end }: Sideways, starts?: (on: Element, dx: number) => boolean) {
+export function useSideways(el: RefObject<HTMLElement | null>, does: Sideways | null, starts?: (on: Element, dx: number) => boolean) {
   type Swipe = { id: number; x: number; y: number; at: number; dx: number; sideways: boolean };
   const swipe = useRef<Swipe | null>(null);
   const swept = useRef(false);
+  // After each time it is drawn, as `el` may be another then.
+  useEffect(() => (does ? takeMoves(el.current!, () => !!swipe.current?.sideways) : undefined));
+  if (!does) return {};
+  const { take, move, end } = does;
   const mine = (e: React.PointerEvent) => (swipe.current?.id === e.pointerId ? swipe.current : null);
   const handlers = {
     onPointerDown(e: React.PointerEvent) {
@@ -68,9 +73,9 @@ export function useSideways(el: RefObject<HTMLElement | null>, { take, move, end
           swipe.current = null;
           return;
         }
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) swipe.current = null;
-        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-        if (starts && !starts(e.target as Element, dx)) {
+        const sideways = goesSideways(dx, dy);
+        if (sideways === null) return;
+        if (!sideways || (starts && !starts(e.target as Element, dx))) {
           swipe.current = null;
           return;
         }

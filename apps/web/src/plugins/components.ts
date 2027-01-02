@@ -5,6 +5,7 @@
 import { type Editing, type Toggle, editing, fit, isFormat, keysOf, reveal, sideways } from "../ui/md-edit";
 import { toggleTick } from "../ui/md-lists";
 import { still } from "../ui/motion";
+import { goesAlong, goesSideways, take, takeMoves } from "../ui/sideways";
 import { faceAt } from "../domain/card-face";
 import type { Data, Nt, SwipeAction } from "./api";
 import type { CardOf, Start, ToFrame } from "./protocol";
@@ -22,10 +23,14 @@ addEventListener("message", (e) => {
   if (m.nt === "look") parts.set(m.look.parts);
 });
 
-/** `host`'s closed shadow root, with the parts' rules. */
+/** `host`'s closed shadow root, with the parts' rules. A finger on what goes sideways in it is its own. */
 function shadow(host: HTMLElement, init?: { delegatesFocus: boolean }) {
   const root = host.attachShadow({ mode: "closed", ...init });
   adopt(root, parts);
+  root.addEventListener("pointerdown", (e) => {
+    const on = e.composedPath();
+    if (on.slice(0, on.indexOf(root)).some((e) => e instanceof Element && goesAlong(e))) take(e);
+  });
   return root;
 }
 
@@ -872,6 +877,7 @@ class NtTask extends HTMLElement {
   #press: { id: number; task: string | null; x: number; y: number; dx: number; active: boolean } | null = null;
   /** Whether a swipe just ended, which is then not also a click. */
   #swiped = false;
+  #release: (() => void) | undefined;
   connectedCallback() {
     shownTasks.add(this);
     if (!this.#root) {
@@ -900,6 +906,8 @@ class NtTask extends HTMLElement {
     const can = (a: SwipeAction | null) => !!t && this.hasAttribute("swipe") && !!a && !(a === "done" && paused) && !(a === "reschedule" && t.done_at !== null);
     const { left, right } = nt.context.swipe;
     this.#sides = { left: can(left), right: can(right) };
+    this.#release?.();
+    this.#release = this.#sides.left || this.#sides.right ? takeMoves(this, () => !!this.#press?.active) : undefined;
     const under = (a: SwipeAction | null, on: boolean) => {
       if (!a || !on) return "<span></span>";
       const [icon, zh, en, color] = a === "star" && t?.starred ? ["star-off", "取消标星", "Unstar", SWIPES.star[3]] : SWIPES[a];
@@ -966,12 +974,12 @@ class NtTask extends HTMLElement {
       if (pinching(e)) return end(e, false);
       let dx = e.clientX - s.x;
       if (!s.active) {
-        const dy = e.clientY - s.y;
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) return void (this.#press = null);
-        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-        // Nothing that way: a swipe there is no swipe.
-        if (!(dx > 0 ? this.#sides.right : this.#sides.left)) return void (this.#press = null);
+        const sideways = goesSideways(dx, e.clientY - s.y);
+        if (sideways === null) return;
+        // With nothing that way, a swipe there is none either.
+        if (!sideways || !(dx > 0 ? this.#sides.right : this.#sides.left)) return void (this.#press = null);
         s.active = true;
+        take(e);
         this.setPointerCapture(e.pointerId);
       }
       // Not over to the side that does nothing.

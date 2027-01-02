@@ -307,8 +307,8 @@ function Screen(p: {
   useBack("page", up && !level ? goUp : null);
   const back = level ?? (first ? null : { label: up.label, onClick: goUp });
   const page = useRef<HTMLElement>(null);
-  const swipe = useSideways(page, side.draw, (at, dx) => dx > 0 && !keepsSideways(at, page.current!));
   const draws = !back && !choosing && !turns;
+  const swipe = useSideways(page, draws ? side.draw : null, (at, dx) => dx > 0 && !keepsSideways(at, page.current!));
   useLayoutEffect(() => {
     const top = places.current.get(location)?.top;
     if (top !== undefined) scroller.current!.scrollTop = top;
@@ -340,7 +340,7 @@ function Screen(p: {
     [measure],
   );
   return (
-    <section ref={page} {...(draws && swipe)} className={`screen${draws ? " draws" : ""}${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
+    <section ref={page} {...swipe} className={`screen${draws ? " draws" : ""}${first ? " first" : ""}${arted ? " arted" : ""}${under && !head ? " under" : ""}${scrolled && !head ? " scrolled" : ""}${head ? " pinned" : ""}${choosing ? " choosing" : ""}${after === undefined || away ? "" : " adds"}${anim}`}>
       <header className="nav" data-tauri-drag-region="deep">
         {choosing ? (
           <BatchHead />

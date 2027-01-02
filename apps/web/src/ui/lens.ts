@@ -3,8 +3,7 @@
 // nearest (docs/ui/themes.md#玻璃): the row's `--drag` is where it is meanwhile. The theme is the page's, as the CSS
 // has it.
 
-/** How far a finger goes before it drags rather than taps. */
-const SLOP = 6;
+import { goesSideways, takeMoves } from "./sideways";
 
 /** Whether a finger drags the lens of row `el` now. */
 export const lensDragged = (el: HTMLElement) => el.classList.contains("dragging");
@@ -21,7 +20,7 @@ export function lens(el: HTMLElement | null) {
     const left = Math.min(Math.max(x - el.getBoundingClientRect().left - parseFloat(lens.left) - width / 2, 0), (buttons().length - 1) * width);
     return { left, i: Math.round(left / width) };
   };
-  let pressed: { x: number; id: number } | undefined;
+  let pressed: { x: number; y: number; id: number } | undefined;
   let dragging = false;
   const end = () => {
     pressed = undefined;
@@ -31,11 +30,15 @@ export function lens(el: HTMLElement | null) {
   };
   const down = (e: PointerEvent) => {
     const root = document.documentElement.dataset;
-    if (e.button === 0 && (el.classList.contains("tabbar") ? root.barMarker === "lens" : root.controls === "glass")) pressed = { x: e.clientX, id: e.pointerId };
+    if (e.button === 0 && (el.classList.contains("tabbar") ? root.barMarker === "lens" : root.controls === "glass")) pressed = { x: e.clientX, y: e.clientY, id: e.pointerId };
   };
   const move = (e: PointerEvent) => {
-    if (pressed?.id !== e.pointerId || (!dragging && Math.abs(e.clientX - pressed.x) < SLOP)) return;
+    if (pressed?.id !== e.pointerId) return;
     if (!dragging) {
+      const sideways = goesSideways(e.clientX - pressed.x, e.clientY - pressed.y);
+      if (sideways === null) return;
+      // Up or down, it scrolls the page.
+      if (!sideways) return void (pressed = undefined);
       dragging = true;
       el.setPointerCapture(e.pointerId);
       el.classList.add("dragging");
@@ -55,8 +58,10 @@ export function lens(el: HTMLElement | null) {
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
   el.addEventListener("pointercancel", end);
+  const release = takeMoves(el, () => dragging);
   return () => {
     end();
+    release();
     el.removeEventListener("pointerdown", down);
     el.removeEventListener("pointermove", move);
     el.removeEventListener("pointerup", up);

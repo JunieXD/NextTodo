@@ -47,6 +47,7 @@ import { FolderPicker } from "./pickers";
 import { useLater } from "./later";
 import { canWait, useNotNow } from "./not-now";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
+import { goesSideways, takeMoves } from "../ui/sideways";
 import { pinching, useSwipeAction } from "../ui/swipe";
 import { Avatars, FolderName } from "./share";
 import { EdgeBadges, TitleBadges, useRowBadges } from "./badges";
@@ -676,14 +677,10 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       if (pinching(e)) return end(e);
       let dx = e.clientX - s.x;
       if (!s.active) {
-        const dy = e.clientY - s.y;
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
-          s = null;
-          return;
-        }
-        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-        // Nothing that way: a swipe there is no swipe.
-        if (!(dx > 0 ? sides.right : sides.left)) {
+        const sideways = goesSideways(dx, e.clientY - s.y);
+        if (sideways === null) return;
+        // With nothing that way, a swipe there is none either.
+        if (!sideways || !(dx > 0 ? sides.right : sides.left)) {
           s = null;
           return;
         }
@@ -722,6 +719,11 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
       row.removeEventListener("pointercancel", end);
     };
   }, [inner]);
+  const swipes = !!(sides?.left || sides?.right);
+  useEffect(() => {
+    const row = inner.current!.parentElement!;
+    return swipes ? takeMoves(row, () => row.classList.contains("swiping")) : undefined;
+  }, [inner, swipes]);
   return swiped;
 }
 

@@ -253,7 +253,7 @@ Swiped the notification away, or want to be reminded once more a little later? T
 
 If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding. Those that come at once share one card, a line each: tap a line to deal with it alone, and its title again to open it; "Got them all" and "Snooze all" below deal with all of them.
 
-The Mac and Windows apps use such cards by default too: one pops up in the bottom right corner of the screen (top right on a Mac) on time and stays until you deal with it, without taking the focus from the window you're using; those that come at once share one here too. Plugins' notifications, like the end of a Pomodoro, do the same. For system notifications instead, turn off "Pop-up reminders" in "Settings → Reminders".
+The Mac and Windows apps use such cards by default too: one pops up in the bottom right corner of the screen (top right on a Mac) on time and stays until you deal with it, without taking the focus from the window you're using; those that come at once share one here too. Plugins' notifications, like the end of a Pomodoro, do the same. A card comes with the system's sound; if you hear none or want another, change "Reminder sound" in "Settings → Reminders". For system notifications instead, turn off "Pop-up reminders" there.
 
 On HarmonyOS, reminders are written into the system calendar, which shows them on time, see [HarmonyOS reminders](./install#harmonyos-reminders).
 

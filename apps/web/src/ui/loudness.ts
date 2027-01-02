@@ -5,8 +5,8 @@ import { useSyncExternalStore } from "react";
 import type { PluginId } from "../api/types/PluginId";
 import { keep, onKept, read, useKept } from "../kept";
 
-/** Whose sounds they are: NextTodo's, as a task is done, or a plugin's. */
-export type SoundSource = "done" | PluginId;
+/** Whose sounds they are: NextTodo's, as a task is done or a reminder comes, or a plugin's. */
+export type SoundSource = "done" | "reminder" | PluginId;
 
 const LEVELS = "nexttodo.soundLevels";
 /** The loudest they go: twice as loud as the others, which are 100. */

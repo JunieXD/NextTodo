@@ -15,6 +15,10 @@ A section for each release, the latest first, and before them "Unreleased", for 
 
 - Export a folder, or a few tasks you pick, as a file to send to someone: they double-click it, or open it with NextTodo on a phone, and import a separate copy to tick off, attachments and dependencies included. You don't need to be on the same server, and it works in local mode too.
 
+#### Reminders
+
+- Reminder cards on computers can use another sound: the system's, one of six built in, or none; the built-in ones have a volume.
+
 #### Plugins
 
 - Plugins can let a swipe to the right over their pages open the sidebar on phones.

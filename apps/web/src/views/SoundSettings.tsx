@@ -11,10 +11,19 @@ import { Select, Switch } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { HAPTICS, hasHaptics } from "../ui/haptics";
 import { MOST_LEVEL, type SoundSource, setLevel, useLevel, useSounded } from "../ui/loudness";
-import { DONE_SOUND, type DoneSound, THEME_SOUNDS, isDoneSound, play, playTheirs, useThemeSounds } from "../ui/sounds";
+import { DONE_SOUND, type DoneSound, type Sound, THEME_SOUNDS, isDoneSound, play, playTheirs, useThemeSounds } from "../ui/sounds";
 import { PluginIcon } from "./PluginPages";
 import { installedName } from "./plugin-switches";
 import { tr } from "../i18n";
+
+export const SOUND_NAMES: [Sound, string][] = [
+  ["ding", tr("叮")],
+  ["crisp", tr("清脆")],
+  ["drop", tr("水滴")],
+  ["wood", tr("木块")],
+  ["bubble", tr("气泡")],
+  ["chord", tr("和弦")],
+];
 
 export function SoundSettings() {
   const [sound] = useKept(DONE_SOUND);
@@ -34,12 +43,7 @@ export function SoundSettings() {
             ["off", tr("关")],
             // Chosen, it stays while the theme has none, playing none, for it to be changed.
             themeSounds.done || sound === "theme" ? ["theme", tr("主题音效")] : null,
-            ["ding", tr("叮")],
-            ["crisp", tr("清脆")],
-            ["drop", tr("水滴")],
-            ["wood", tr("木块")],
-            ["bubble", tr("气泡")],
-            ["chord", tr("和弦")],
+            ...SOUND_NAMES,
           ]}
           value={isDoneSound(sound) ? sound : "off"}
           onChange={(s) => {
@@ -96,7 +100,7 @@ function PluginLoudness({ plugin: p }: { plugin: Plugin }) {
 
 /** A row setting how loud `source` plays, which its middle has as loud as the others, its slider read out as `label`: heard by `onTry` as
  * it is let go of, or its name is tapped. */
-function Loudness({ source, name, label, icon, sub, onTry }: { source: SoundSource; name: string; label: string; icon?: ReactNode; sub?: string; onTry?: () => void }) {
+export function Loudness({ source, name, label, icon, sub, onTry }: { source: SoundSource; name: string; label: string; icon?: ReactNode; sub?: string; onTry?: () => void }) {
   const level = useLevel(source);
   const slider = useRef<HTMLInputElement>(null);
   // Once it is let go of: React's `onChange` is called all along.

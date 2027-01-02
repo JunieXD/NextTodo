@@ -270,6 +270,9 @@ export const setLanguage = (language: Language) => invoke<void>("set_language", 
 export const reminderCard = {
   list: () => invoke<OnCard[]>("reminder_cards"),
   onChange: (changed: () => void) => getCurrentWindow().listen("cards-changed", changed),
+  /** One has come: the sound is its page's to make (reminder-sound.ts), but for the system's. */
+  onRing: (ring: () => void) => getCurrentWindow().listen("cards-ring", ring),
+  ringSystem: () => invoke<void>("ring_system"),
   place: (height: number) => invoke<void>("place_card", { height }),
   close: () => invoke<void>("close_card"),
   dismiss: (cards: OnCard[]) => invoke<void>("dismiss_cards", { cards: cards.map((c) => (isNotice(c) ? { key: c.key, made: c.made } : { task: c.task, at: c.at })) }),

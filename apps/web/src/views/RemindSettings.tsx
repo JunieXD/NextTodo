@@ -24,13 +24,16 @@ import {
   useRemindAgain,
   useRemindNotes,
 } from "../remind-settings";
+import { type ReminderSound, ring, useReminderSound } from "../reminder-sound";
 import { Select, Switch } from "../ui/controls";
+import { isSound } from "../ui/sounds";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Missing, SoundRow, usePhoneReminders } from "./Background";
 import { ChannelRows, onesOn } from "./Channels";
 import { useGroupOpen } from "./closed-groups";
 import { TimeRow } from "./day-time";
 import { RemindPick, useRemindBefore, useRemindOn } from "./remind";
+import { Loudness, SOUND_NAMES } from "./SoundSettings";
 import { tr } from "../i18n";
 import type { Counts } from "../domain/badge";
 
@@ -40,6 +43,27 @@ export const RemindSettings = () => (phoneApp ? <OnPhone /> : <Page phone={null}
 function OnPhone() {
   const phone = usePhoneReminders();
   return phone && <Page phone={phone} />;
+}
+
+/** What the card sounds like: a notification has the system's sound. */
+function CardSound() {
+  const [sound, setSound] = useReminderSound();
+  return (
+    <>
+      <Select<ReminderSound>
+        look="row"
+        label={tr("提醒声音")}
+        sub={sound === "system" ? tr("音量和静音在系统的声音设置中调整") : undefined}
+        items={[["off", tr("关")], ["system", tr("系统提示音")], ...SOUND_NAMES]}
+        value={sound}
+        onChange={(s) => {
+          setSound(s);
+          ring(s);
+        }}
+      />
+      {isSound(sound) && <Loudness source="reminder" name={tr("响度")} label={tr("提醒声音的响度")} onTry={() => ring(sound)} />}
+    </>
+  );
 }
 
 function Page({ phone }: { phone: ReturnType<typeof usePhoneReminders> }) {
@@ -98,6 +122,7 @@ function Page({ phone }: { phone: ReturnType<typeof usePhoneReminders> }) {
               onChange={setCardShown}
             />
           )}
+          {cardHere && card && <CardSound />}
           {app && (
             <Select
               look="row"

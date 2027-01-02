@@ -439,7 +439,7 @@ impl Step {
                     card::show(&card)?;
                 }
                 if ring {
-                    card::ring();
+                    card::ring(&card);
                 }
             }
         }

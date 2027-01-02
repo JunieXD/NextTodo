@@ -19,7 +19,8 @@ export type Sound = (typeof SOUNDS)[number];
 
 export type DoneSound = Sound | "theme";
 
-export const isDoneSound = (s: string | null): s is DoneSound => s === "theme" || SOUNDS.includes(s as Sound);
+export const isSound = (s: string | null): s is Sound => SOUNDS.includes(s as Sound);
+export const isDoneSound = (s: string | null): s is DoneSound => s === "theme" || isSound(s);
 
 /** What tasks done can do: be done, unlock tasks of the user's, leave nothing for today in 接下来 as it lists them. */
 export type Tick = "done" | "unlock" | "clear";
@@ -113,11 +114,11 @@ function samples(sound: Sound, rate: number) {
 let audio: AudioContext | undefined;
 const made = new Map<Sound, Promise<Ready>>();
 
-/** Plays `sound`, of the theme's the one for `tick`. */
-export function play(sound: DoneSound, tick: Tick = "done") {
+/** Plays `sound`, of the theme's the one for `tick`, as loud as `whose` are to be. */
+export function play(sound: DoneSound, tick: Tick = "done", whose: SoundSource = "done") {
   const context = sounding();
   // eslint-disable-next-line no-restricted-syntax -- done in the background, as docs/web.md#出错 has it: to the console
-  (sound === "theme" ? themeSound(context, tick) : ownSound(context, sound)).catch((e: unknown) => console.warn("the sound not played", e));
+  (sound === "theme" ? themeSound(context, tick) : ownSound(context, sound, whose)).catch((e: unknown) => console.warn("the sound not played", e));
 }
 
 function sounding() {
@@ -143,14 +144,14 @@ async function start(context: AudioContext, { sound, even }: Ready, whose: Sound
   return { source, set: () => set(level()) };
 }
 
-async function ownSound(context: AudioContext, sound: Sound) {
+async function ownSound(context: AudioContext, sound: Sound, whose: SoundSource) {
   const make = () => {
     const buffer = context.createBuffer(1, Math.floor(SHAPES[sound][0] * context.sampleRate), context.sampleRate);
     buffer.copyToChannel(samples(sound, context.sampleRate), 0);
     return readied(buffer);
   };
   if (!made.has(sound)) made.set(sound, make());
-  await start(context, await made.get(sound)!, "done");
+  await start(context, await made.get(sound)!, whose);
 }
 
 /** The theme's sound for `tick`, for 3 seconds at most; none with no such sound. */

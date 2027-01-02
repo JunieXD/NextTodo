@@ -10,6 +10,7 @@ import { REMIND_UNITS, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { plus } from "../domain/repeat";
 import { tr } from "../i18n";
 import { useKept } from "../kept";
+import { ring } from "../reminder-sound";
 import { playDone } from "../ui/sounds";
 import type { DeviceNotice } from "../plugins/here";
 import { Check, Seg, Stepper } from "../ui/controls";
@@ -68,9 +69,9 @@ export function ReminderCard() {
       });
     };
     // Listening first, then reading: what changes meanwhile is read again.
-    const stop = reminderCard.onChange(read);
-    void stop.then(read);
-    return () => void stop.then((unlisten) => unlisten());
+    const listening = Promise.all([reminderCard.onChange(read), reminderCard.onRing(() => ring())]);
+    void listening.then(read);
+    return () => void listening.then((stops) => stops.forEach((stop) => stop()));
   }, []);
   const listed = (r: OnCard) => list?.some((l) => keyOf(l) === keyOf(r)) ?? false;
   // Told the app once their moment is over, whether they are shown then or not.

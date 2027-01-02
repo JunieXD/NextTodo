@@ -90,7 +90,8 @@ fn webview(window: &tauri::Window) -> Option<tauri::WebviewWindow> {
 
 /// What every window has. Links that would open a new window, like those in descriptions, open in the
 /// default browser or mail app instead; `webcal:` ones in the calendar app, to subscribe to
-/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, pages reaching a
+/// (docs/design/ical.md). WebView2's arguments, the same for all as it requires: Tauri's own, which these take the
+/// place of, pages sounding before they are touched among them, as the reminder card's does; pages reaching a
 /// server on the local network without the user being asked (docs/desktop.md#连接服务器), timers going on in a hidden
 /// window (src/seen.rs), and all the windows' pages in one process (docs/desktop.md#窗口和图标).
 /// Its page is told of Windows 10, and what the portable app runs from, whose folder has the pages' data too.
@@ -109,7 +110,7 @@ fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) ->
             NewWindowResponse::Deny
         })
         .additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,LocalNetworkAccessChecks --disable-background-timer-throttling --process-per-site",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,LocalNetworkAccessChecks --autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --process-per-site",
         )
 }
 
@@ -491,6 +492,7 @@ pub fn run() {
             reminders::open_card,
             reminders::open_notice,
             reminders::tap_notice,
+            card::ring_system,
             language::set_language,
             updates::update,
             updates::restart,

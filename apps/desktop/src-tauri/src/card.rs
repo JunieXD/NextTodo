@@ -21,6 +21,9 @@ const WIDTH: f64 = 384.0;
 /// What has its page show what is on it now.
 const CHANGED: &str = "cards-changed";
 
+/// What has its page make the sound chosen for reminders.
+const RING: &str = "cards-ring";
+
 /// Whether it is being made: updates close together make it once.
 static MAKING: AtomicBool = AtomicBool::new(false);
 
@@ -28,6 +31,15 @@ static MAKING: AtomicBool = AtomicBool::new(false);
 pub fn tell(card: &WebviewWindow) {
     if let Err(e) = card.emit_to(LABEL, CHANGED, ()) {
         tracing::warn!("reminder card not told: {e}");
+    }
+}
+
+/// Has its page ring for one come: with the system's sound, by `ring_system`, or one of its own, or not at all
+/// (docs/desktop.md#弹窗提醒).
+pub fn ring(card: &WebviewWindow) {
+    match card.emit_to(LABEL, RING, ()) {
+        Ok(()) => tracing::info!("reminder card rung"),
+        Err(e) => tracing::warn!("reminder card not rung: {e}"),
     }
 }
 
@@ -386,11 +398,15 @@ fn show_inactive(card: windows::Win32::Foundation::HWND) {
 
 /// Plays the system's sound for something come up: on Windows its notifications', on macOS the alert sound
 /// chosen in the sound settings.
-pub fn ring() {
-    #[cfg(target_os = "macos")]
-    objc2_app_kit::NSBeep();
-    #[cfg(windows)]
-    ring_notification();
+#[tauri::command]
+pub fn ring_system(app: AppHandle) {
+    tracing::info!("the system's sound played");
+    crate::in_turn(&app, |_| {
+        #[cfg(target_os = "macos")]
+        objc2_app_kit::NSBeep();
+        #[cfg(windows)]
+        ring_notification();
+    });
 }
 
 #[cfg(windows)]

@@ -9,6 +9,7 @@ A section for each release, the latest first, and before them "Unreleased", for 
 #### Tasks
 
 - Search results highlight what you look for; when it is in a description, that line shows under the title, and when the title doesn't have it, the details open right at it.
+- Up to three buttons of your choice, such as "Edit with AI" or "Copy title", can go at the top of a task's details: pick them in "Settings → Lists and adding". "More" has a new "Copy title and description".
 
 #### Folders and tags
 

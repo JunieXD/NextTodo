@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
+import { ArrowUpRight, CalendarArrowRight, CheckCheck, ChevronDown, ChevronRight, ClipboardCopy, Copy, CopyPlus, FolderInput, Check as CheckIcon, type LucideIcon, PanelRightOpen, Play, RotateCcw, Sparkles, Star, StarOff } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
@@ -94,6 +94,7 @@ export interface RowActions {
   copy(t: Task): void;
   /** Puts its title on the clipboard. */
   copyTitle(t: Task): void;
+  copyAll(t: Task): void;
   remove(t: Task): void;
 }
 
@@ -516,9 +517,10 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
       {edit.panel}
     </>
   );
-  const title: MenuItem = { icon: Copy, label: tr("复制标题"), onSelect: () => actions.copyTitle(t) };
+  const own = (key: OwnButton, onSelect: () => void): MenuItem => ({ key, icon: OWN_BUTTONS[key][0], label: OWN_BUTTONS[key][1], onSelect });
+  const copies = [own("copy", () => actions.copyTitle(t)), ...(details ? [own("copyAll", () => actions.copyAll(t))] : [])];
   // Reminders are each user's own, of what they can only view too.
-  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, title, ...plugins.items], later: null, move: null, picker: dialogs };
+  if (!board.editable(t.folder_id)) return { menu: [...seeing, ...remind.items, ...copies, ...plugins.items], later: null, move: null, picker: dialogs };
   const open = t.done_at === null;
   const move = () => setMoving(true);
   // What its circle does.
@@ -536,13 +538,13 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const rest: MenuItem[] = [
     ...(details && store.lastDone(t) ? [{ icon: Undo2, label: tr("撤销上一次完成"), onSelect: () => actions.undoLastDone(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
-    ...(ai && aiEdits(board, t) ? [{ icon: Sparkles, label: tr("AI 修改"), onSelect: () => edit.start([t]) }] : []),
-    title,
+    ...(ai && aiEdits(board, t) ? [own("ai", () => edit.start([t]))] : []),
+    ...copies,
     // It goes beside it: not in an archived folder, which takes nothing more.
-    ...(board.archived(t.folder_id) ? [] : [{ icon: CopyPlus, label: tr("复制一份"), onSelect: () => actions.copy(t) }]),
+    ...(board.archived(t.folder_id) ? [] : [own("duplicate", () => actions.copy(t))]),
     ...plugins.items,
   ];
-  const menu = details ? [toggle, ...rest, { icon: Trash2, label: tr("删除"), danger: true, apart: true, onSelect: () => actions.remove(t) }] : [...heads, ...rest];
+  const menu = details ? [toggle, ...rest, { ...own("delete", () => actions.remove(t)), danger: true, apart: true }] : [...heads, ...rest];
   const picker = (
     <>
       {moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />}
@@ -553,6 +555,16 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const can = opens(board, t);
   return { menu, later: later.items, move: can.move ? move : null, picker };
 }
+
+/** Of what a task's details have under 更多, what the user may have at their top too (views/detail-buttons.tsx), each's icon and name. */
+export type OwnButton = "ai" | "copy" | "copyAll" | "duplicate" | "delete";
+export const OWN_BUTTONS: Record<OwnButton, [LucideIcon, string]> = {
+  ai: [Sparkles, tr("AI 修改")],
+  copy: [Copy, tr("复制标题")],
+  copyAll: [ClipboardCopy, tr("复制标题和描述")],
+  duplicate: [CopyPlus, tr("复制一份")],
+  delete: [Trash2, tr("删除")],
+};
 
 /** What a task's menu opens on besides its menu, as a swipe opens it: what to do with it later. */
 type Opening = "reschedule" | "move" | "more";

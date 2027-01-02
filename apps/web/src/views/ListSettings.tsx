@@ -16,6 +16,7 @@ import { useMedia, useThreeColumns, useWide } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { CLIPBOARD_OFFERS, offersClipboard } from "./clipboard-offers";
+import { OwnButtonsRow } from "./detail-buttons";
 import { FolderPicker } from "./pickers";
 import type { SwipeAction } from "../plugins/api";
 import { SWIPE_ACTIONS, useSwipeAction } from "../ui/swipe";
@@ -95,14 +96,11 @@ export function Lists() {
         <Switch label={tr("提示条")} sub={tr("关闭后，可在“改动记录”中撤销")} on={undoSnacks !== "off"} onChange={(on) => keepUndoSnacks(on ? "on" : "off")} />
       </div>
       <EditTaps />
-      {three && wide && (
-        <>
-          <h2 className="group-title">{tr("详情")}</h2>
-          <div className="group">
-            <Switch label={tr("点空白处收起")} sub={tr("点中栏的空白处时收起右边的详情")} on={blankCloses} onChange={keepBlankCloses} />
-          </div>
-        </>
-      )}
+      <h2 className="group-title">{tr("详情")}</h2>
+      <div className="group settings">
+        <OwnButtonsRow />
+        {three && wide && <Switch label={tr("点空白处收起")} sub={tr("点中栏的空白处时收起右边的详情")} on={blankCloses} onChange={keepBlankCloses} />}
+      </div>
       {touch && <Swipes />}
       {(!phoneApp || harmonyComputer) && ai && <SendKeys />}
     </>

@@ -66,7 +66,10 @@
 /* Where the task is, above its title (docs/ui.md#详情): the path, which moves it, and the button showing it
    there; its number and closing at the other end. */
 .d-crumb { display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 16px; font-size: 13px; color: var(--on-surface-variant); }
-.d-where { flex: 1; min-width: 0; display: flex; align-items: center; }
+.d-where { flex: 1; min-width: 60px; display: flex; align-items: center; }
+/* The user's own buttons (views/detail-buttons.tsx), as many as fit in a row with something of the path before them. */
+.d-own { min-width: 0; height: 44px; display: flex; flex-wrap: wrap; gap: 4px; overflow: clip; }
+.d-crumb > .icon-btn { flex: none; }
 .d-path { display: inline-flex; align-items: center; gap: 6px; min-width: 0; height: 36px; }
 .d-path > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* As small as the path beside it: with the mouse, the ring lit about it 24 across. */

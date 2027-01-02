@@ -21,6 +21,9 @@ import { said } from "./plugin-switches";
 
 type On = { task: TaskId } | { folder: FolderId };
 
+/** Item `menu` of plugin `plugin` among a menu's others. */
+export const menuKey = (plugin: PluginId, menu: string) => `${plugin} ${menu}`;
+
 /** An item picked: which of which plugin's. */
 interface Item {
   plugin: PluginId;
@@ -54,7 +57,7 @@ export function usePluginMenu(on: On | null): { items: MenuItem[]; dialog: React
   const items = here.filter(reaches).flatMap((plugin) =>
     (plugin.package!.manifest.menus ?? [])
       .filter((m) => m.on === kind)
-      .map((menu): MenuItem => ({ icon: Puzzle, picture: <PluginIcon k={plugin.package!} path={plugin.package!.manifest.icon} />, label: said(menu.title), onSelect: () => pick({ plugin: plugin.id, menu: menu.id }) })),
+      .map((menu): MenuItem => ({ key: menuKey(plugin.id, menu.id), icon: Puzzle, picture: <PluginIcon k={plugin.package!} path={plugin.package!.manifest.icon} />, label: said(menu.title), onSelect: () => pick({ plugin: plugin.id, menu: menu.id }) })),
   );
   if (items.length) items[0].apart = true;
   return { items, dialog: open && <PluginMenu on={on} item={open} onClose={() => setOpen(null)} /> };

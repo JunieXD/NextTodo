@@ -14,6 +14,8 @@ import { Back, Ellipsis, Icon, Onward } from "./icons";
 /** Something to do, or a page of more: choosing it shows `items` in the menu's place, under a way back
  * (docs/ui.md#其他). */
 export type MenuItem = {
+  /** What a button of the user's own for it is kept by (views/detail-buttons.tsx), where there may be one. */
+  key?: string;
   icon: LucideIcon;
   /** Shown in place of `icon`: a plugin's own. */
   picture?: ReactElement;

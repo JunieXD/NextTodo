@@ -43,6 +43,7 @@ import { FolderPath, PropChips } from "./detail-head";
 import { tr } from "../i18n";
 import { PluginPanels } from "./PluginPanels";
 import { DetailBar } from "./detail-bar";
+import { OwnButtons } from "./detail-buttons";
 import { Adders, Links } from "./detail-links";
 import { JobRows } from "./jobs";
 
@@ -197,6 +198,7 @@ function TaskDetail({ id, now, closing, onClose, from, onGo }: { id: TaskId; now
           // On a phone, not while the folder is the page under the details.
           onReveal={listed && (wide || location !== folderUrl(t.folder_id)) ? () => actions.reveal(t) : undefined}
         />
+        <OwnButtons task={t} now={now} actions={actions} />
         <Tip label={t.starred ? tr("取消标星") : tr("标星")}>
           <button className={t.starred ? "icon-btn d-star on" : "icon-btn d-star"} aria-pressed={!!t.starred} disabled={viewing} onClick={() => actions.star(t)}>
             <Icon of={Star} />
